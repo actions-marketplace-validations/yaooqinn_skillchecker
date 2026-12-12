@@ -25,7 +25,7 @@ jobs:
         # Hosted macOS runners are scarce: macOS runs only in the nightly and manual runs.
         exclude: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[]' || '[{"os":"macos-latest"}]') }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
@@ -37,7 +37,7 @@ jobs:
   bench-judge:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
@@ -56,7 +56,7 @@ jobs:
   hermes-scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       # Hermes's interpreter first: the setup-python after it makes 3.13 the default python.
       - uses: actions/setup-python@v7
         id: hermes-python
@@ -99,7 +99,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-python@v7
@@ -361,7 +361,7 @@ jobs:
         # macOS runs only in the nightly and manual runs (see the test job).
         exclude: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[]' || '[{"os":"macos-latest"}]') }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - name: Clean tree passes
         id: clean
@@ -408,7 +408,7 @@ jobs:
         # macOS runs only in the nightly and manual runs (see the test job).
         exclude: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[]' || '[{"os":"macos-latest"}]') }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
 
       - name: Clean tree passes
         id: clean
