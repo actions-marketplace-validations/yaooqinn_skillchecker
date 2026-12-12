@@ -22,8 +22,8 @@ passed can fail and a baseline entry can be reported unused. The blocks below na
   (#283). A numbered finding's `-N` can move (#32, #168, #189, #283).
 - **New exit `2`:** two rules that share an id and check different kinds (#32), and paths
   below the top of a Windows share (#265).
-- **Other messages, same outcome:** `eval trigger` errors that 0.10.1 also stopped on (#266,
-  #270, #271, #286), and `lint` stopping on a file of the checkout that it cannot look up
+- **Other messages, same outcome:** `eval trigger` errors that 0.10.1 also stopped on (#265,
+  #266, #270, #271, #286), and `lint` stopping on a file of the checkout that it cannot look up
   (#275).
 
 **Files read in more than one role (#32).** Giving a file every kind changes no fingerprint of
@@ -200,11 +200,18 @@ links, gives `a path that cannot be looked up (<the OS's reason>): <path>`, not 
 leads to nothing`.
 
 **The top of a Windows share (#265).** Such a top, as `\\host\share`, now holds the paths below
-it, so a run that 0.10.1 passed can exit `2`: `security --judge` or `eval trigger` with `--log`
-below an `--out` at the top of a share (`--log <log> must be outside --out <out>`), and `eval
-trigger --host copilot` with `XDG_CACHE_HOME` below a trusted root, `--out` or `--log` at the
-top of a share (`the cache path is inside <folder>`). With the trusted root at the top of a
-share, 0.10.1 refused every path below it, so such a run exited `2` before as well.
+it, which 0.10.1 took for outside it. So a run that 0.10.1 passed can exit `2`:
+
+- `security --judge` whose `PATH` is a trusted root at the top of a share, with `--out` or
+  `--log` below it (`<option> <path> must be outside the trusted root <root>`), or with a `PATH`
+  that reaches it through a link below it (`PATH <path>: <link> is a symlink; ...`);
+- `security --judge` or `eval trigger` with `--log` below an `--out` at the top of a share
+  (`--log <log> must be outside --out <out>`).
+
+`eval trigger` with the trusted root at the top of a share exited `2` before as well, since
+0.10.1 refused its arms. `eval trigger --host copilot`, which exits `2` on Windows (the capture
+runs on Linux only), now stops earlier with `the cache path is inside <folder>` when the cache
+is below an `--out` or `--log` at the top of a share.
 
 **Findings at two key paths on one line (#168, #189).** No finding's 16 hex digits change, and
 no finding goes away. Findings on one line that 0.10.1 reported as one, because their key
