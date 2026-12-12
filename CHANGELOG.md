@@ -6,7 +6,24 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-12
+
 ### Upgrading from 0.10.1
+
+This minor release adds findings and changes the fingerprints of some, so a run that 0.10.1
+passed can fail and a baseline entry can be reported unused. The blocks below name each case:
+
+- **Findings that come or go:** on files read in more than one role (#32), at links whose
+  target leaves the lint root (#251) and at the lookups through links (#274), and where
+  findings on one line were one (#168, #189, #283).
+- **New fingerprints:** of `repo.not-checked` at a link whose target leaves the root (#251) or
+  at a file that cannot be looked up (#275), and of a schema finding through a YAML null key
+  (#283). A numbered finding's `-N` can move (#32, #168, #189, #283).
+- **New exit `2`:** two rules that share an id and check different kinds (#32), and paths
+  below the top of a Windows share (#265).
+- **Other messages, same outcome:** `eval trigger` errors that 0.10.1 also stopped on (#266,
+  #270, #271, #286), and `lint` stopping on a file of the checkout that it cannot look up
+  (#275).
 
 **Files read in more than one role (#32).** Giving a file every kind changes no fingerprint of
 a finding that 0.10.1 reports, and, but for the two rare cases at the end of step 1, no `-N` of
@@ -54,7 +71,7 @@ role, so a run that 0.10.1 passed can fail. Before you upgrade a project:
 
 **Links whose target leaves the lint root (#251).** `lint` and `baseline write` now look up no
 name outside the lint root as they walk it, and as
-they look for a file next to the one checked or for a Claude Code plugin manifest (#251).
+they look for a file next to the one checked or for a Claude Code plugin manifest.
 Whether a link whose target leaves the root leads to a folder, to a file or to nothing cannot
 be told without such a lookup, so each such link now gives one `repo.not-checked` finding,
 `symlink to a path outside the lint root`, whatever it leads to. A link is a symlink or, on
@@ -169,15 +186,20 @@ those of #274, or add an entry for it, and remove an entry left unused because i
 away. Or accept every current finding again with `skillchecker baseline write ... --force`, as
 the 0.10.0 notes describe.
 
-**`eval trigger --host copilot`: an entry the walk cannot look up (#270).** An entry of a skill
-root that the OS cannot look up for a reason other than a missing target, such as a path too
-long for the OS, a folder without the right to search it, or a link into a loop of links, now
-exits `2` with `a path that cannot be looked up (<the OS's reason>): <path>`. 0.10.1 exited `2`
-too, with `a link that leads to nothing`.
+**`eval trigger`: other messages (#266, #270, #271, #286).** Each case that Fixed lists for
+these issues exits `2` with a new message, the reason before the path, where 0.10.1 exited `2`
+with another message or, on Windows, ended with a traceback. For `--host copilot`, an entry of
+a skill root that the OS cannot look up for a reason other than a missing target, such as a
+path too long for the OS, a folder without the right to search it, or a link into a loop of
+links, gives `a path that cannot be looked up (<the OS's reason>): <path>`, not `a link that
+leads to nothing`.
 
-**`eval trigger --host copilot` with a trusted root at the top of a Windows share (#265).**
-Such a run, which 0.10.1 refused as outside the trusted root, now exits `2` with `the cache path
-is inside <root>` when `XDG_CACHE_HOME` is below the share's top, as for any other trusted root.
+**The top of a Windows share (#265).** Such a top, as `\\host\share`, now holds the paths below
+it, so a run that 0.10.1 passed can exit `2`: `security --judge` or `eval trigger` with `--log`
+below an `--out` at the top of a share (`--log <log> must be outside --out <out>`), and `eval
+trigger --host copilot` with `XDG_CACHE_HOME` below a trusted root, `--out` or `--log` at the
+top of a share (`the cache path is inside <folder>`). With the trusted root at the top of a
+share, 0.10.1 refused every path below it, so such a run exited `2` before as well.
 
 **Findings at two key paths on one line (#168, #189).** No finding's 16 hex digits change, and
 no finding goes away. Findings on one line that 0.10.1 reported as one, because their key
@@ -1492,7 +1514,8 @@ First preview release.
 - A GitHub Action that prints findings as annotations and sets an `exit-code` output.
 - Runs on Linux and macOS with Python 3.10 or later. Windows is not supported.
 
-[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.10.1...HEAD
+[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/yaooqinn/skillchecker/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/yaooqinn/skillchecker/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/yaooqinn/skillchecker/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/yaooqinn/skillchecker/compare/v0.9.1...v0.9.2
