@@ -14,8 +14,9 @@ This minor release adds findings and changes the fingerprints of some, so a run 
 passed can fail and a baseline entry can be reported unused. The blocks below name each case:
 
 - **Findings that come or go:** on files read in more than one role (#32), at links whose
-  target leaves the lint root (#251) and at the lookups through links (#274), and where
-  findings on one line were one (#168, #189, #283).
+  target leaves the lint root (#251) and at the lookups through links (#274), where findings on
+  one line were one (#168, #189, #283), and where two findings for a path that cannot be looked
+  up become one (#275).
 - **New fingerprints:** of `repo.not-checked` at a link whose target leaves the root (#251) or
   at a file that cannot be looked up (#275), and of a schema finding through a YAML null key
   (#283). A numbered finding's `-N` can move (#32, #168, #189, #283).
@@ -130,11 +131,10 @@ OS. These findings change; none other does:
      gave `symlink to a file outside the lint root`, and listed one that Windows marks a file
      as a file, which gave that finding when a selected rule reads its kind.
 
-**One reason for a file that cannot be looked up (#275).** A file that a check looks for next
-to the checked one (see step 2 above), and that the walk also lists, got two
-`repo.not-checked` findings with different reasons when it could not be looked up: one from
-`read` and one from the check. Both now give `read`'s reason for a link and the lookup's for
-another file, so these messages change, and with them the fingerprints:
+**One reason for a file that cannot be looked up (#275).** `read`, which reports a file that
+the walk lists, and the lookup of a file that a check looks for next to the checked one (see
+step 2 above) now give one reason for a path that cannot be looked up: `read`'s for a link and
+the lookup's for another file. These `repo.not-checked` messages change:
 
 - a file that a check looks for next to the checked one and that is a link that cannot be
   followed for a reason other than a missing target, such as one through more than 40 links:
@@ -145,6 +145,10 @@ another file, so these messages change, and with them the fingerprints:
   other than that it is missing, such as one in a folder that can be listed but not searched:
   `file not found` is now `not resolvable (<reason>)`, such as `not resolvable (Permission
   denied)`, as the check reports it.
+
+Where `read` and a check both reported one path, 0.10.1 gave two findings, one with each
+reason; the one with the shared reason remains, so the other's baseline entry is left unused.
+Where only one of them reported it, the finding gets a new fingerprint.
 
 The same reason shows when `lint` or `baseline write` stops, with exit `2`, on a file of the
 checkout that it reads, such as the `baseline` file named by a `.skillchecker.yaml` found in
@@ -181,10 +185,11 @@ or fingerprint changes. These findings can come or go:
 
 To update a baseline, run `skillchecker lint --format json` with the roots, `--config` and
 `--hosts` CI uses. Replace the `fingerprint` of each entry that step 1 of #251 or the changes of
-#275 left unused with the one the report prints for its finding; fix each new finding, such as
-those of #274, or add an entry for it, and remove an entry left unused because its finding went
-away. Or accept every current finding again with `skillchecker baseline write ... --force`, as
-the 0.10.0 notes describe.
+#275 left unused with the one the report prints for its finding, or remove the entry when
+another entry already accepts that finding, as where #275 leaves one of two findings. Fix each
+new finding, such as those of #274, or add an entry for it, and remove an entry left unused
+because its finding went away. Or accept every current finding again with `skillchecker
+baseline write ... --force`, as the 0.10.0 notes describe.
 
 **`eval trigger`: other messages (#266, #270, #271, #286).** Each case that Fixed lists for
 these issues exits `2` with a new message, the reason before the path, where 0.10.1 exited `2`
