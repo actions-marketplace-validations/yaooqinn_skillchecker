@@ -10,39 +10,35 @@ All notable changes to this project are listed here. The format follows
 
 ### Upgrading from 0.12.0
 
-This patch release can add findings, so a run that 0.12.0 passed can fail: with the default
-kinds, a file in or below a folder of the lint root that holds a `SKILL.md` is a `skill-file`,
-wherever that folder is (#314), unless the kind's `exclude` leaves it out (a `SKILL.md`, or a
-`*.instructions.md` under `.github/instructions`), so the rules for `skill-file` files (the
-`security` pack, repository rules, and those of a host profile from `host-dirs`) now also run
-on these files, and one of them that such a rule cannot read, such as a broken link or a file
-over 1 MiB, gets `repo.not-checked`:
+This patch release changes which files are `skill-file` files (#314). With the default kinds,
+a file in or below a folder of the lint root that holds a `SKILL.md` is one too, wherever that
+folder is, unless the kind's `exclude` matches its path. The rules for `skill-file` files (the
+`security` pack, repository rules, and those of a host profile from `host-dirs`) therefore run
+on more files, with the effects a rule has on any file it checks, such as its findings and
+`repo.not-checked` on a file it cannot read (a broken link, a file over 1 MiB). A run that
+0.12.0 passed can fail, and a baseline can need an update. The files that gain the kind:
 
-- the files of a folder of skills, or of one skill folder, linted as the root outside a Git
-  checkout, such as a copy of `~/.copilot/skills` or of one skill in it, as in 0.11.1;
-- the files of a skill folder outside any `skills/<name>/` folder, such as a skill kept at the
-  top of a checkout, which no release checked.
+- in a folder of skills linted as the root outside a Git checkout, such as a copy of
+  `~/.copilot/skills`, or in one skill folder of it linted as the root: those 0.11.1 checked
+  and 0.12.0 did not;
+- in a skill folder that no `skills/<name>/` folder holds, such as a skill kept at the top of a
+  checkout: no release checked them.
 
-The findings of other files do not change, but for the baseline's (below), and a finding that
-stays keeps its fingerprint, except where a rule for `skill-file` files reads the frontmatter
-of a file that already had another kind, such as an `*.agent.md` beside a `SKILL.md`: a new
-`repo.frontmatter-unchecked` there can take the `-N` of an existing one, and a rule that
-reports the parse error itself, such as a `frontmatter-parses` check, takes the place of the
-`repo.frontmatter-unchecked` for the error of the YAML parser it uses, whose baseline entry is
-then reported as `repo.baseline-unused`; one for a host's other parser, such as the text
-parser of VS Code's instructions files, stays.
-A baseline entry that accepted a finding these files get, which 0.12.0 reported as
-`repo.baseline-unused`, accepts it again, so that `repo.baseline-unused` goes away; for a
+On such a file that already had another kind, such as an `*.agent.md` beside a `SKILL.md`, a
+rule for `skill-file` files that reads the frontmatter can change the file's
+`repo.frontmatter-unchecked` findings, their `-N` included. A baseline entry for a finding
+these files get, which 0.12.0 reported as `repo.baseline-unused`, accepts it again; for a
 size-limit finding, such as one of `max-lines`, an entry without `size` then gets
 `repo.baseline-size`, as any such entry does. A config with its own `kinds` map keeps its
 globs: add `{skill-folder: files}` to its `skill-file` globs for the same.
 
 ### Fixed
 
-- Linting a folder of skills, or one skill folder, that is not in a Git checkout, such as an
-  installed personal skills folder, checks the files next to each `SKILL.md` again. 0.12.0
-  gave them no kind, as the `skill-file` glob `**/skills/*/**` no longer matched the names
-  above the lint root, so their findings were lost without notice (#314).
+- Linting a folder of skills that is not in a Git checkout, such as an installed personal
+  skills folder, or one skill folder of it, gives the files next to each `SKILL.md` the
+  `skill-file` kind again, as 0.11.1 did. 0.12.0 gave them no kind, as the `skill-file` glob
+  `**/skills/*/**` no longer matched the names above the lint root, so their findings were lost
+  without notice (#314).
 
 ## [0.12.0] - 2026-12-13
 
