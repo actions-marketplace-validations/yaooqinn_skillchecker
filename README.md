@@ -423,7 +423,7 @@ a JavaScript object member such as `constructor`, not a name Claude Code keeps f
 no marketplace (`inline`, `builtin`, `skills-dir`, `synced`) or `claude-plugin-test`, and not
 starting with `claudeai-`), an `owner` with a non-empty `name`, and a `plugins` list, adds no
 plugin; nor does an entry whose `strict` is not a boolean or whose `skills` or `agents` is not a
-`./` path (or `.` for `skills`) or a list of them. Without
+`./` path without a `..` name (or `.` for `skills`) or a list of them. Without
 its own `plugin.json`, the plugin's manifest is the entry.
 With one, the entry's `skills` and `agents` are added to those of `plugin.json`, unless the entry
 sets `"strict": false`: then an entry that also sets `commands`, `agents`, `skills`, `hooks`,

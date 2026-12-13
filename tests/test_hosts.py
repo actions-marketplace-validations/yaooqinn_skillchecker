@@ -597,10 +597,11 @@ def test_claude_code_loads_no_plugin_from_a_marketplace_entry_it_refuses(tree):
                {"name": "u", "source": "./u", "agents": 42},
                {"name": "v", "source": "./v", "skills": "extra"},
                {"name": "w", "source": "./w", "agents": ["custom/a.md"]},
+               {"name": "x", "source": "./x", "skills": "./extra/../extra"},
                # A valid entry next to them still adds its plugin.
                {"name": "ok", "source": "./ok"}]
     files = {f"{d}/skills/{d.replace('/', '')}/SKILL.md": skill(d.replace("/", ""))
-             for d in ("b", "c", "d/e", "f/g", "h", "i", "j", "s", "t", "u", "v", "w")}
+             for d in ("b", "c", "d/e", "f/g", "h", "i", "j", "s", "t", "u", "v", "w", "x")}
     # A marketplace Claude Code cannot register loads no plugin.
     refused = {"m": {"name": "a b", "owner": {"name": "T"}},
                "js": {"name": "constructor", "owner": {"name": "T"}},

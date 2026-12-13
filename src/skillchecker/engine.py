@@ -732,8 +732,9 @@ def _marketplace_named(value: dict) -> bool:
 
 def _component_path(key: str, path: object) -> bool:
     """A component path that passes the manifest path rules: it starts with './', or, for
-    `skills`, is '.'."""
-    return isinstance(path, str) and (path.startswith("./") or key == "skills" and path == ".")
+    `skills`, is '.', and has no '..' name."""
+    return (isinstance(path, str) and (path.startswith("./") or key == "skills" and path == ".")
+            and ".." not in path.split("/"))
 
 
 def _valid_entry(entry: object) -> bool:
