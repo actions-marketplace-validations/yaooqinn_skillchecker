@@ -565,6 +565,123 @@ def test_copilot_reports_a_typed_key_at_its_line(tree):
     assert found(run(root, ["copilot"])) == [("host.copilot.agent-unknown-key", rel, 3)]
 
 
+# --- copilot skill fields --------------------------------------------------------------------
+
+def test_copilot_accepts_every_skill_field_the_cli_reference_documents(tree):
+    # Uppercase, '_', '.', ':' and spaces are allowed; the name need not match the folder, and
+    # a field outside the table (license, metadata) is no finding.
+    root = tree({".github/skills/a/SKILL.md": skill(
+        "'My_Skill.v2:search tool'", "argument-hint: '[target] [mode]'",
+        "allowed-tools: [shell, 'write']", "user-invocable: false",
+        "disable-model-invocation: true", "license: MIT", "metadata: {owner: x}"),
+        ".github/skills/b/SKILL.md": skill("b", "allowed-tools: shell, write"),
+        ".github/skills/c/SKILL.md": skill("c" * 64).replace(
+            "Use when testing. Short.", "d" * 1024)})
+    assert run(root, ["copilot"]) == []
+
+
+def test_copilot_requires_a_string_name_and_description(tree):
+    root = tree({".github/skills/a/SKILL.md": "---\nname: a\n---\nBody\n",
+                 ".github/skills/b/SKILL.md": "---\ndescription: Use when testing.\n---\nBody\n",
+                 ".github/skills/c/SKILL.md": skill("[c]"),
+                 ".github/skills/d/SKILL.md": "---\nname: d\ndescription: 12\n---\nBody\n"})
+    got = sorted((f.id, f.path, f.line, f.severity) for f in run(root, ["copilot"]))
+    assert got == [("host.copilot.required-field", ".github/skills/a/SKILL.md", 1, "warning"),
+                   ("host.copilot.required-field", ".github/skills/b/SKILL.md", 1, "warning"),
+                   ("host.copilot.required-field", ".github/skills/c/SKILL.md", 2, "warning"),
+                   ("host.copilot.required-field", ".github/skills/d/SKILL.md", 3, "warning")]
+
+
+@pytest.mark.parametrize("name", ["-a", "_a", "a/b", "caf\u00e9", "a\tb", "''"])
+def test_copilot_name_starts_with_a_letter_or_digit_and_holds_only_the_listed_characters(
+        tree, name):
+    rel = ".github/skills/a/SKILL.md"
+    root = tree({rel: skill(f'"{name}"' if name != "''" else name)})
+    assert found(run(root, ["copilot"])) == [("host.copilot.name-format", rel, 2)]
+
+
+def test_copilot_name_and_description_lengths_follow_the_cli_reference(tree):
+    name, desc = ".github/skills/n/SKILL.md", ".github/skills/d/SKILL.md"
+    root = tree({name: skill("n" * 65),
+                 desc: skill("d").replace("Use when testing. Short.", "d" * 1025)})
+    assert found(run(root, ["copilot"])) == [("host.copilot.description-max-length", desc, 3),
+                                             ("host.copilot.name-max-length", name, 2)]
+
+
+def test_copilot_warns_on_a_documented_skill_field_of_the_wrong_type(tree):
+    rel = ".github/skills/a/SKILL.md"
+    root = tree({rel: skill("a", "argument-hint: 3", "allowed-tools: [shell, 1]",
+                            "user-invocable: 'no'", "disable-model-invocation: 'true'")})
+    got = sorted((f.id, f.line, f.severity) for f in run(root, ["copilot"]))
+    assert got == [("host.copilot.field-value", line, "warning") for line in (4, 5, 6, 7)]
+
+
+# --- copilot instructions files --------------------------------------------------------------
+
+def test_copilot_loads_instructions_from_the_github_instructions_folder_and_its_subfolders(tree):
+    bad = "---\napplyTo: '**'\nexcludeAgent: reviewer\n---\nUse type hints.\n"
+    root = tree({".github/instructions/a.instructions.md": bad,
+                 ".github/instructions/python/b.instructions.md": bad,
+                 "pkg/.github/instructions/c.instructions.md": bad,
+                 "misc/d.instructions.md": "Reuse the test fixtures.\n"})
+    got = sorted((f.id, f.path, f.line, f.severity) for f in run(root, ["copilot"]))
+    assert got == [
+        ("host.copilot.instructions-exclude-agent", ".github/instructions/a.instructions.md", 3,
+         "warning"),
+        ("host.copilot.instructions-exclude-agent", ".github/instructions/python/b.instructions.md",
+         3, "warning"),
+        ("host.copilot.instructions-exclude-agent", "pkg/.github/instructions/c.instructions.md", 3,
+         "warning"),
+        ("host.copilot.instructions-not-in-root", "misc/d.instructions.md", None, "warning")]
+
+
+def test_copilot_instructions_location_finding_names_the_other_locations(tree):
+    root = tree({"misc/d.instructions.md": "Reuse the test fixtures.\n"})
+    [finding] = run(root, ["copilot"])
+    assert "~/.copilot/instructions" in finding.message
+    assert "COPILOT_CUSTOM_INSTRUCTIONS_DIRS" in finding.message
+
+
+def test_copilot_accepts_the_documented_instructions_fields_and_no_header(tree):
+    root = tree({".github/instructions/a.instructions.md":
+                 "---\napplyTo: '**/*.ts,**/*.tsx'\nexcludeAgent: code-review\n---\nUse strict.\n",
+                 ".github/instructions/b.instructions.md":
+                 "---\napplyTo: ['**/*.py']\ndescription: Python\n---\nUse type hints.\n",
+                 ".github/instructions/c.instructions.md": "Reuse the test fixtures.\n"})
+    assert run(root, ["copilot"]) == []
+
+
+def test_copilot_excludeagent_takes_one_of_the_two_documented_values(tree):
+    rel = ".github/instructions/a.instructions.md"
+    for value in ("[code-review]", "code-review, cloud-agent", "Code-Review", "''"):
+        root = tree({rel: f"---\napplyTo: '**'\nexcludeAgent: {value}\n---\nUse strict.\n"})
+        assert found(run(root, ["copilot"])) == [
+            ("host.copilot.instructions-exclude-agent", rel, 3)], value
+
+
+def test_copilot_cli_ignores_instructions_that_exclude_the_cloud_agent(tree):
+    rel = ".github/instructions/a.instructions.md"
+    root = tree({rel: "---\napplyTo: '**'\nexcludeAgent: cloud-agent\n---\nReview only.\n"})
+    got = [(f.id, f.line, f.severity) for f in run(root, ["copilot"])]
+    assert got == [("host.copilot.instructions-cli-excluded", 3, "info")]
+
+
+def test_copilot_reports_instructions_whose_frontmatter_it_could_not_check(tree):
+    rel = ".github/instructions/a.instructions.md"
+    root = tree({rel: "---\napplyTo: [unclosed\n---\nUse strict.\n"})
+    [finding] = run(root, ["copilot"])
+    assert (finding.id, finding.path, finding.severity) == (
+        "repo.frontmatter-unchecked", rel, "error")
+    assert finding.message.endswith("(copilot)")
+
+
+def test_copilot_has_no_rule_for_agents_md(tree):
+    # The Copilot docs state where AGENTS.md is read but no frontmatter, size or other limit.
+    root = tree({"AGENTS.md": "---\nx: 1\n---\n" + "Run the tests.\n" * 5000,
+                 "pkg/AGENTS.md": ""})
+    assert run(root, ["copilot"]) == []
+
+
 # --- claude-code subagents ------------------------------------------------------------------
 
 def agent(name: str = "a", *extra: str) -> str:

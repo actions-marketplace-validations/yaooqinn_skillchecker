@@ -162,6 +162,16 @@
    "fingerprint": "05595424e748f0bb-1"
   },
   {
+   "id": "host.copilot.description-max-length",
+   "path": "repo/.agents/skills/long-description/SKILL.md",
+   "line": 3,
+   "host": "copilot",
+   "severity": "warning",
+   "source": "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-frontmatter-fields (description: Max 1024 characters)",
+   "message": "description over 1,024 characters, the Copilot CLI skill reference's limit: 1,110 characters, limit 1,024",
+   "fingerprint": "6d6441d9f3dced74-1"
+  },
+  {
    "id": "host.hermes.description-max-length",
    "path": "repo/.agents/skills/long-description/SKILL.md",
    "line": 3,
@@ -290,6 +300,16 @@
    "source": "https://code.claude.com/docs/en/skills#where-skills-live (project: .claude/skills/<skill-name>/SKILL.md; nested: <subdir>/.claude/skills/<skill-name>/SKILL.md; plugin: <plugin>/skills/<skill-name>/SKILL.md); https://code.claude.com/docs/en/plugins/components#skills (a plugin's manifest is .claude-plugin/plugin.json; each skill in its own directory under skills/; the skills manifest key adds directories to the skills/ scan; with no skills/ directory and no skills key, a SKILL.md at the plugin root loads as one skill); https://code.claude.com/docs/en/plugins/manifest-reference#fields (skills: a path or array of paths, each a directory of <name>/SKILL.md folders or one folder holding SKILL.md directly; '.' names the plugin root); https://code.claude.com/docs/en/plugins/manifest-reference#path-rules (every component path is relative to the plugin root and must start with ./, and skills also accepts '.'); https://code.claude.com/docs/en/plugins/manifest-reference#containment-and-existence (a path that resolves outside the plugin root doesn't load); https://code.claude.com/docs/en/plugins/troubleshooting#plugin-has-a-corrupt-manifest-file-or-has-an-invalid-manifest-file (a manifest that isn't valid JSON or fails the schema, such as a missing name, is not installed); https://github.com/NVIDIA/SkillEvaluator/blob/v1.3.1/src/skillevaluator/harness/profiles/claude-code.yaml#L10-L11 (CC-ROOT; CC-GROUPING: grouping folders are not searched)",
    "message": "Claude Code does not load a skill outside .claude/skills or a plugin's skills: roots **/.claude/skills/*/SKILL.md",
    "fingerprint": "0e3ef6c80ef07ad9-1"
+  },
+  {
+   "id": "host.copilot.required-field",
+   "path": "repo/.agents/skills/type-error/SKILL.md",
+   "line": 2,
+   "host": "copilot",
+   "severity": "warning",
+   "source": "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-frontmatter-fields (name: string, Required Yes; description: string, Required Yes); https://github.com/github/copilot-cli/blob/ec33a3025ed18084949a1efb16dd63517bec88be/changelog.md#L5776 (0.0.410: name and description became optional, with fallbacks)",
+   "message": "name and description are required by the Copilot CLI skill reference, each a string: name (type)",
+   "fingerprint": "9b0e25563ddb2831-1"
   },
   {
    "id": "host.hermes.name-format",
@@ -468,7 +488,7 @@
    "vscode"
   ],
   "packs": [],
-  "findings": 45,
+  "findings": 47,
   "accepted": 0
  }
 }

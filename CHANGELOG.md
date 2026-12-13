@@ -6,6 +6,38 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.11.1
+
+**New `copilot` findings (#296).** With the `copilot` host selected, these findings are new; no
+existing finding changes or loses its fingerprint. A run that 0.11.1 passed can fail on the
+warnings with `--fail-on warning`, and on the info finding with `--fail-on info`. Fix each, or
+add its `fingerprint` to the baseline with a reason.
+
+- On a `SKILL.md` that Copilot CLI loads (warnings): `host.copilot.required-field` (no `name`
+  or `description`, or one that is not a string), `host.copilot.name-format` (a name that does
+  not start with an ASCII letter or digit, or holds a character other than ASCII letters,
+  digits, `-`, `_`, `.`, `:` and space, an empty name too), `host.copilot.name-max-length`
+  (over 64 characters), `host.copilot.description-max-length` (over 1,024 characters) and
+  `host.copilot.field-value` (`argument-hint` not a string, `allowed-tools` not a string or a
+  list of strings, `user-invocable` or `disable-model-invocation` not a boolean).
+- On a `*.instructions.md` (the `instructions` kind, which the `copilot` host now checks too,
+  so the summary can count more files as checked): `host.copilot.instructions-not-in-root`
+  (warning) outside a `.github/instructions` folder, `host.copilot.instructions-exclude-agent`
+  (warning) for an `excludeAgent` that is not `code-review` or `cloud-agent`, a list or a
+  comma-separated value included, and `host.copilot.instructions-cli-excluded` (info) for
+  `excludeAgent: cloud-agent`, which Copilot CLI ignores. With the `copilot` host and without
+  `vscode`, such a file whose frontmatter does not parse now gets `repo.frontmatter-unchecked`
+  (error), as it did with `vscode`; with both, that finding keeps its fingerprint and names
+  both hosts.
+
+### Added
+
+- The `copilot` host checks the `SKILL.md` fields of the Copilot CLI command reference and the
+  location and `excludeAgent` of `*.instructions.md` files, as the Copilot custom instructions
+  docs give them (#296). [docs/copilot-rules.md](docs/copilot-rules.md) quotes each source and
+  lists what is left out: the docs give no constraint on `AGENTS.md`, so it gets no `copilot`
+  rule.
+
 ## [0.11.1] - 2026-12-13
 
 ### Upgrading from 0.11.0

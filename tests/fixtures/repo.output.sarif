@@ -99,6 +99,32 @@
        }
       },
       {
+       "id": "host.copilot.description-max-length",
+       "shortDescription": {
+        "text": "description over 1,024 characters, the Copilot CLI skill reference's limit"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "properties": {
+        "host": "copilot",
+        "source": "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-frontmatter-fields (description: Max 1024 characters)"
+       }
+      },
+      {
+       "id": "host.copilot.required-field",
+       "shortDescription": {
+        "text": "name and description are required by the Copilot CLI skill reference, each a string"
+       },
+       "defaultConfiguration": {
+        "level": "warning"
+       },
+       "properties": {
+        "host": "copilot",
+        "source": "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-frontmatter-fields (name: string, Required Yes; description: string, Required Yes); https://github.com/github/copilot-cli/blob/ec33a3025ed18084949a1efb16dd63517bec88be/changelog.md#L5776 (0.0.410: name and description became optional, with fallbacks)"
+       }
+      },
+      {
        "id": "host.hermes.description-max-length",
        "shortDescription": {
         "text": "description over 1,024 characters; rejected on write"
@@ -452,7 +478,7 @@
     },
     {
      "ruleId": "host.hermes.dmi-ignored",
-     "ruleIndex": 9,
+     "ruleIndex": 11,
      "level": "note",
      "message": {
       "text": "[hermes] Hermes ignores disable-model-invocation; the model can still pick this skill: disable-model-invocation"
@@ -479,7 +505,7 @@
     },
     {
      "ruleId": "spec.unknown-key",
-     "ruleIndex": 27,
+     "ruleIndex": 29,
      "level": "error",
      "message": {
       "text": "[spec] key not in the specification field table: 'disa***' (24 characters)"
@@ -530,7 +556,7 @@
     },
     {
      "ruleId": "repo.governance-value",
-     "ruleIndex": 19,
+     "ruleIndex": 21,
      "level": "error",
      "message": {
       "text": "[repo] governance must be 'platform-team': governance (const)"
@@ -605,7 +631,7 @@
     },
     {
      "ruleId": "spec.metadata-string-map",
-     "ruleIndex": 23,
+     "ruleIndex": 25,
      "level": "error",
      "message": {
       "text": "[spec] metadata must map string keys to string values: 'meta***' (15 characters) (type)"
@@ -656,7 +682,7 @@
     },
     {
      "ruleId": "repo.no-home-path",
-     "ruleIndex": 20,
+     "ruleIndex": 22,
      "level": "warning",
      "message": {
       "text": "[repo] home directory path in the text: '/home/alice/'"
@@ -707,7 +733,7 @@
     },
     {
      "ruleId": "spec.skill-md-max-lines",
-     "ruleIndex": 26,
+     "ruleIndex": 28,
      "level": "warning",
      "message": {
       "text": "[spec] SKILL.md is not under 500 lines: 620 lines, limit 499"
@@ -784,8 +810,35 @@
      }
     },
     {
-     "ruleId": "host.hermes.description-max-length",
+     "ruleId": "host.copilot.description-max-length",
      "ruleIndex": 7,
+     "level": "warning",
+     "message": {
+      "text": "[copilot] description over 1,024 characters, the Copilot CLI skill reference's limit: 1,110 characters, limit 1,024"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "repo/.agents/skills/long-description/SKILL.md",
+         "uriBaseId": "%SRCROOT%"
+        },
+        "region": {
+         "startLine": 3
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "skillchecker/v2": "6d6441d9f3dced74-1"
+     },
+     "properties": {
+      "host": "copilot"
+     }
+    },
+    {
+     "ruleId": "host.hermes.description-max-length",
+     "ruleIndex": 9,
      "level": "error",
      "message": {
       "text": "[hermes] description over 1,024 characters; rejected on write: 1,110 characters, limit 1,024"
@@ -812,7 +865,7 @@
     },
     {
      "ruleId": "host.hermes.description-over-60",
-     "ruleIndex": 8,
+     "ruleIndex": 10,
      "level": "error",
      "message": {
       "text": "[hermes] description over 60 characters; rejected on write when new or changed, and the skill index clips it: 1,110 characters, limit 60"
@@ -839,7 +892,7 @@
     },
     {
      "ruleId": "spec.description-max-length",
-     "ruleIndex": 21,
+     "ruleIndex": 23,
      "level": "error",
      "message": {
       "text": "[spec] description over 1,024 characters: description (maxLength)"
@@ -866,7 +919,7 @@
     },
     {
      "ruleId": "host.vscode.description-max-length",
-     "ruleIndex": 15,
+     "ruleIndex": 17,
      "level": "error",
      "message": {
       "text": "[vscode] description is over 1024 characters: 1,110 characters, limit 1,024"
@@ -917,7 +970,7 @@
     },
     {
      "ruleId": "host.hermes.name-matches-dir",
-     "ruleIndex": 11,
+     "ruleIndex": 13,
      "level": "warning",
      "message": {
       "text": "[hermes] str(name) differs from the skill directory: '***' (10 characters) vs directory 'name-mismatch'"
@@ -944,7 +997,7 @@
     },
     {
      "ruleId": "spec.name-matches-dir",
-     "ruleIndex": 24,
+     "ruleIndex": 26,
      "level": "error",
      "message": {
       "text": "[spec] name differs from the parent directory: '***' (10 characters) vs directory 'name-mismatch'"
@@ -971,7 +1024,7 @@
     },
     {
      "ruleId": "host.vscode.name-matches-dir",
-     "ruleIndex": 16,
+     "ruleIndex": 18,
      "level": "error",
      "message": {
       "text": "[vscode] name does not match the skill directory: '***' (10 characters) vs directory 'name-mismatch'"
@@ -1022,7 +1075,7 @@
     },
     {
      "ruleId": "repo.description-trigger",
-     "ruleIndex": 18,
+     "ruleIndex": 20,
      "level": "warning",
      "message": {
       "text": "[repo] description has no 'Use when' or 'Apply when' trigger: description (pattern)"
@@ -1073,7 +1126,7 @@
     },
     {
      "ruleId": "spec.frontmatter-yaml",
-     "ruleIndex": 22,
+     "ruleIndex": 24,
      "level": "error",
      "message": {
       "text": "[spec] frontmatter is not a closed YAML mapping: strictyaml does not allow flow style ({...} or [...])"
@@ -1123,8 +1176,35 @@
      }
     },
     {
+     "ruleId": "host.copilot.required-field",
+     "ruleIndex": 8,
+     "level": "warning",
+     "message": {
+      "text": "[copilot] name and description are required by the Copilot CLI skill reference, each a string: name (type)"
+     },
+     "locations": [
+      {
+       "physicalLocation": {
+        "artifactLocation": {
+         "uri": "repo/.agents/skills/type-error/SKILL.md",
+         "uriBaseId": "%SRCROOT%"
+        },
+        "region": {
+         "startLine": 2
+        }
+       }
+      }
+     ],
+     "partialFingerprints": {
+      "skillchecker/v2": "9b0e25563ddb2831-1"
+     },
+     "properties": {
+      "host": "copilot"
+     }
+    },
+    {
      "ruleId": "host.hermes.name-format",
-     "ruleIndex": 10,
+     "ruleIndex": 12,
      "level": "warning",
      "message": {
       "text": "[hermes] name must be lowercase letters, digits, hyphens and underscores: \"['ty***\" (14 characters)"
@@ -1151,7 +1231,7 @@
     },
     {
      "ruleId": "host.hermes.name-matches-dir",
-     "ruleIndex": 11,
+     "ruleIndex": 13,
      "level": "warning",
      "message": {
       "text": "[hermes] str(name) differs from the skill directory: \"['ty***\" (14 characters) vs directory 'type-error'"
@@ -1178,7 +1258,7 @@
     },
     {
      "ruleId": "spec.name-type",
-     "ruleIndex": 25,
+     "ruleIndex": 27,
      "level": "error",
      "message": {
       "text": "[spec] name must be a string: name (type)"
@@ -1205,7 +1285,7 @@
     },
     {
      "ruleId": "host.vscode.required-field",
-     "ruleIndex": 17,
+     "ruleIndex": 19,
      "level": "error",
      "message": {
       "text": "[vscode] name and description are required, each a non-empty string: name (type)"
@@ -1256,7 +1336,7 @@
     },
     {
      "ruleId": "host.hermes.not-in-root",
-     "ruleIndex": 12,
+     "ruleIndex": 14,
      "level": "warning",
      "message": {
       "text": "[hermes] Hermes does not load a project skill outside .hermes/skills or .agents/skills, or in a folder it skips there: roots .hermes/skills/**/SKILL.md, .agents/skills/**/SKILL.md"
@@ -1331,7 +1411,7 @@
     },
     {
      "ruleId": "host.vscode.agent-unknown-key",
-     "ruleIndex": 14,
+     "ruleIndex": 16,
      "level": "note",
      "message": {
       "text": "[vscode] key not in the VS Code custom agent field table: '***' (11 characters)"
@@ -1406,7 +1486,7 @@
     },
     {
      "ruleId": "host.hermes.not-in-root",
-     "ruleIndex": 12,
+     "ruleIndex": 14,
      "level": "warning",
      "message": {
       "text": "[hermes] Hermes does not load a project skill outside .hermes/skills or .agents/skills, or in a folder it skips there: roots .hermes/skills/**/SKILL.md, .agents/skills/**/SKILL.md"
@@ -1430,7 +1510,7 @@
     },
     {
      "ruleId": "repo.no-home-path",
-     "ruleIndex": 20,
+     "ruleIndex": 22,
      "level": "warning",
      "message": {
       "text": "[repo] home directory path in the text: '/home/alice/'"
@@ -1505,7 +1585,7 @@
     },
     {
      "ruleId": "host.vscode.agent-not-in-root",
-     "ruleIndex": 13,
+     "ruleIndex": 15,
      "level": "warning",
      "message": {
       "text": "[vscode] not in a default agent location (.github/agents, .claude/agents); VS Code loads it from elsewhere only if chat.agentFilesLocations lists its folder or a plugin provides it: roots **/.github/agents/**"
@@ -1544,7 +1624,7 @@
      "vscode"
     ],
     "packs": [],
-    "findings": 45,
+    "findings": 47,
     "accepted": 0
    }
   }
