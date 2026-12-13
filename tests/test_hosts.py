@@ -1669,7 +1669,7 @@ def test_vscode_reads_a_percent_line_inside_a_quoted_instructions_value_as_text(
                    ("host.vscode.instructions-anchor-alias-tag", 5)]
 
 
-def test_vscode_reads_on_after_a_control_character_in_an_instructions_header(tree):
+def test_vscode_keeps_the_unchecked_finding_for_a_control_character_in_instructions(tree):
     # The YAML reader rejects the character before any token, which keeps the unchecked
     # finding and gives no other.
     root = tree({".github/instructions/a.instructions.md": vsc_agent("name: &a x\x01")})

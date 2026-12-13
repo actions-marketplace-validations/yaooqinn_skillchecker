@@ -441,6 +441,10 @@ def anchors_aliases_tags(doc: Document) -> list[tuple[int, str]]:
         return found
     try:
         while not scanner.check_token(yaml.StreamEndToken):
+            # Deeper nesting fails the load (MAX_DEPTH), and the scanner would end each level
+            # with a token it takes from the front of a list: stop before that grows.
+            if len(scanner.indents) + scanner.flow_level > MAX_DEPTH:
+                break
             token = scanner.get_token()
             if type(token) in _PROPERTIES:
                 # The block starts on file line 2.
