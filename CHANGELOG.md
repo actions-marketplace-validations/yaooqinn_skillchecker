@@ -24,9 +24,10 @@ changes (#298) and a finding can change in any way. The blocks below name each c
   plugin subagent findings, and `repo.not-checked` and `repo.frontmatter-unchecked` (#304).
 - **Findings that go away**, whose baseline entries are reported as `repo.baseline-unused`
   (info), which fails a run with `--fail-on info`: the location warnings in a VS Code settings
-  location (#300) and in a marketplace plugin, and in its `agents/` folder the
-  `host.claude-code.agent-*` findings and a `repo.frontmatter-unchecked` that a plugin subagent
-  rule now reports as its own, such as `host.claude-code.plugin-agent-frontmatter-yaml` (#304).
+  location (#300) and in a marketplace plugin, the `host.claude-code.agent-*` findings in its
+  `agents/` folder, and a `repo.frontmatter-unchecked` on a file it loads as a subagent that a
+  plugin subagent rule now reports as its own, such as
+  `host.claude-code.plugin-agent-frontmatter-yaml` (#304).
 - **Marketplace plugins (#304)** are plugins for every rule that asks for one: `plugin-roots`,
   `skip-in-plugin` and the `claude-plugin: agents` kind glob, in the default kinds and in a
   config's kinds and rules and the host profiles of `host-dirs`, whichever hosts are selected.
@@ -38,7 +39,7 @@ changes (#298) and a finding can change in any way. The blocks below name each c
   finding whose message changes with them can change its fingerprint. Run `skillchecker lint
   --format json` of this release on such a tree and compare.
 - **Same fingerprint, other message:** a `repo.frontmatter-unchecked` finding whose list of
-  hosts changes, as a host starts reading the file (#296, #300, #304) or stops (#298).
+  hosts changes, as a host starts reading the file (#296, #300, #304) or stops (#298, #304).
 - **A `-N` that moves:** findings with one id, path and detail share their 16 hex digits and
   are numbered in order; all the `repo.frontmatter-unchecked` findings of a file do. Where one
   comes or goes as above, a later one can move to another `-N`, and the baseline entry for its
@@ -66,15 +67,17 @@ changes (#298) and a finding can change in any way. The blocks below name each c
   `target: github-copilot`, other than the Copilot names (`preToolUse`, `agentStop`, ...) and
   their PascalCase aliases. Without `target`, only a name no harness takes. VS Code shows the
   same key as an unknown hook event type. Rename the event, or put the finding in the baseline.
-- **Locations in VS Code workspace settings (#300):** a skill, agent or instructions file in a
-  location that `chat.agentSkillsLocations`, `chat.agentFilesLocations` or
-  `chat.instructionsFilesLocations` adds in a `.vscode/settings.json` inside the lint root, in a
-  folder at or above a checked file, no longer gets `host.vscode.not-in-root`,
+- **Locations in VS Code workspace settings (#300):** a skill, agent or instructions file that
+  VS Code finds through a location that `chat.agentSkillsLocations`, `chat.agentFilesLocations`
+  or `chat.instructionsFilesLocations` adds in a `.vscode/settings.json` inside the lint root,
+  in a folder at or above a checked file (a skill folder with a `SKILL.md`, an `*.agent.md`
+  file, or an `*.instructions.md` file up to 5 folders down, none below a location that is the
+  workspace folder), no longer gets `host.vscode.not-in-root`,
   `host.vscode.agent-not-in-root` or `host.vscode.instructions-not-in-root`, and now gets the
   other `vscode` findings, as VS Code loads it, and `repo.frontmatter-unchecked` (error) when
   its frontmatter does not parse and no selected rule reports that error, which fails a run
-  with the default `--fail-on error`. A baseline entry for the location warning becomes unused
-  (`repo.baseline-unused`): remove it.
+  with the default `--fail-on error`. A baseline entry for the location warning is reported as
+  `repo.baseline-unused` unless another lint root still has the finding: remove it then.
 - **New finding `repo.settings-location-ignored` (info, #300):** on a `.vscode/settings.json`
   with such a location that is not read: in the home folder (`~/`), absolute, with a `\` or a
   glob, or outside the lint root; or a settings file that is not JSON with comments or not
@@ -122,12 +125,12 @@ with a reason.
   `host.copilot.instructions-cli-excluded` (info) for `excludeAgent: cloud-agent`, which
   Copilot CLI ignores.
 - `repo.frontmatter-unchecked` (error) on a file of either kind that Copilot loads and whose
-  frontmatter does not parse, now that the `copilot` host checks fields there. A `SKILL.md` is
-  read with PyYAML, as the `claude-code`, `codex` and `vscode` hosts read it, and a
-  `*.instructions.md` as text, as the `vscode` host reads it. When one of those hosts already
-  reported the file, its finding now also names `copilot` and keeps its fingerprint; otherwise,
-  such as with `copilot` alone or with `spec`, whose own parse error is
-  `spec.frontmatter-yaml`, the finding can be new.
+  frontmatter does not parse, when no selected rule reports that error, now that the `copilot`
+  host checks fields there. A `SKILL.md` is read with PyYAML, as the `claude-code`, `codex` and
+  `vscode` hosts read it, and a `*.instructions.md` as text, as the `vscode` host reads it.
+  When one of those hosts already reported the file, its finding now also names `copilot` and
+  keeps its fingerprint; otherwise, such as with `copilot` alone or with `spec`, whose own parse
+  error is `spec.frontmatter-yaml`, the finding can be new.
 - `repo.not-checked` (error) on a file of the `instructions` kind that cannot be read, such as
   a broken link, in any folder, as the `vscode` host reports it.
 
@@ -139,21 +142,25 @@ with `plugin.json` now count with those of `plugin.json`:
 - their skills no longer get `host.claude-code.not-in-root`, and get the other
   `host.claude-code.*` skill rules instead, as a host that loads a file does; a baseline entry
   that accepted a location finding is reported as `repo.baseline-unused` (info), which fails a
-  run with `--fail-on info`: remove it;
+  run with `--fail-on info`, unless another lint root still has the finding: remove it then;
 - the files their manifests' `agents` list, or without one the `*.md` files in their `agents/`
   folder, are now of the `plugin-agent` kind and get the `host.claude-code.plugin-agent-*`
   findings, and the repository rules of that kind whichever hosts are selected, which a
-  baseline may need to accept; for the `agent` kind, a file in their `agents/` folder is left to
-  those rules, as in a plugin with `plugin.json`, so a baseline entry that accepted a
-  `host.claude-code.agent-*` finding there is reported as `repo.baseline-unused`; a file there
-  that an `agents` list leaves out gets neither, so a finding of the `agent` kind there, such as
-  `repo.not-checked`, goes away;
+  baseline may need to accept;
+- the `claude-code` agent rules skip their `agents/` folder, as in a plugin with
+  `plugin.json`, so a baseline entry that accepted a `host.claude-code.agent-*` finding there
+  is reported as `repo.baseline-unused`. A file there that no manifest of the plugin loads as a
+  subagent gets neither those rules nor the plugin subagent rules: a finding of theirs there,
+  such as `repo.not-checked`, goes away unless another selected host still reads the file, and
+  a parse error that `host.claude-code.agent-frontmatter-yaml` reported can come back as
+  `repo.frontmatter-unchecked` from another selected host;
 - as these subagents are now read by the `claude-code` rules, one that cannot be read gets
   `repo.not-checked`, and a skill or subagent whose frontmatter does not parse gets
-  `repo.frontmatter-unchecked` when no selected host reports the error; a
-  `repo.frontmatter-unchecked` that 0.11.1 reported on a subagent there goes away when a plugin
-  subagent rule reports the error, such as `host.claude-code.plugin-agent-frontmatter-yaml` (a
-  warning), and its baseline entry is reported as `repo.baseline-unused`;
+  `repo.frontmatter-unchecked` when no selected rule reports the error; a
+  `repo.frontmatter-unchecked` that 0.11.1 reported on a file the plugin loads as a subagent,
+  in any folder, goes away when a plugin subagent rule reports the error, such as
+  `host.claude-code.plugin-agent-frontmatter-yaml` (a warning), and its baseline entry is
+  reported as `repo.baseline-unused`;
 - a plugin whose marketplace entry has the marketplace root as its source, no `plugin.json`,
   and its own `skills` list loads only those skills: a `SKILL.md` elsewhere in its `skills/`
   folder gets `host.claude-code.not-in-root` unless another location loads it.
