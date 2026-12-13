@@ -106,20 +106,26 @@ def prefixes(root: Path) -> tuple[str, ...]:
     then from each directory above it, so a root that is itself inside a host's folder
     (linting .agents/skills or .github/agents) keeps that location. The walk stops at the
     nearest directory, the root included, that holds .git, as the Copilot CLI search stops at
-    the Git root: a checkout inside another tree's folder is not in it. Above the root, only
-    the names and whether .git exists are used (and, for an in-root check's `support-dirs`,
-    whether a folder holds a SKILL.md)."""
+    the Git root: a checkout inside another tree's folder is not in it. Outside a Git checkout,
+    with no .git above the root's path nor above the real path it leads to, only the root's
+    own path counts, as a host outside a repository reads only its working directory. Above
+    the root, only the names and whether .git exists are used (and, for an in-root check's
+    `support-dirs`, whether a folder holds a SKILL.md)."""
     out, prefix, directory = [""], "", Path(os.path.abspath(root))
+    real = os.path.realpath(root)
     # exists(), not lexists(): a dangling .git link is neither a Git directory nor a .git file,
     # but one whose target leaves the root counts (see _present). The root's own .git is looked
     # up inside it, those above it by their path.
-    found = _present(os.path.realpath(root), [".git"])
+    found = _present(real, [".git"])
     while not found and directory.parent != directory:
         prefix = f"{directory.name}/{prefix}"
         out.append(prefix)
         directory = directory.parent
         found = os.path.exists(directory / ".git")
-    return tuple(out)
+    # A root linked into a checkout keeps the names of its own path, to the file system root.
+    if found or any(os.path.exists(Path(p) / ".git") for p in Path(real).parents):
+        return tuple(out)
+    return ("",)
 
 
 def _present(real_root: str, names: list[str]) -> bool:
@@ -804,9 +810,10 @@ def check_in_root(check: dict, ctx: Context) -> Iterator[Hit]:
     roots = tuple(check["roots"])
     skipped = None  # why the first root that matches skips the file
     # A glob with no folder before its first wildcard scans from the directory it is matched
-    # from. When it matches from several, it is judged from the outermost, so linting a folder
-    # sees the skipped folders above it as linting the checkout does. Without a Git root the
-    # walk ends at the file system root, whose folders are not the tree's: then any counts.
+    # from. When it matches from several inside a Git checkout, it is judged from the
+    # outermost, so linting a folder sees the skipped folders above it as linting the checkout
+    # does. A root linked into a checkout keeps the names of its path up to the file system
+    # root, whose folders are not the tree's: then any counts.
     from_git_root = len(ctx.above) > 1 and os.path.exists(
         _directory_of(ctx, ctx.above[-1]) / ".git")
     for i, prefix in enumerate(ctx.above):

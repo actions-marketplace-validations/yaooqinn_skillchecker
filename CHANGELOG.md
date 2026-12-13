@@ -35,6 +35,18 @@ changes its fingerprint.
   with such a location that is not read: in the home folder (`~/`), absolute, with a `\` or a
   glob, or outside the lint root; or a settings file that is not JSON with comments or not
   read. A repository rule of that id now clashes with the built-in one: rename it.
+- **Matching outside a Git checkout (#298):** with no `.git` at or above the lint root, nor
+  above the folder a linked lint root leads to, such as on a `git archive` export, kinds and
+  location rules now match paths from the lint root only; 0.11.1 matched them from every
+  directory above it, up to the file system root. Inside a Git checkout nothing changes.
+  Outside one, a file that a host loads only through the names of folders above the lint root,
+  such as a skill in `.agents/skills/proj/notes/a/SKILL.md` when the tree `proj` is linted,
+  now gets the host's location finding (`host.<host>.not-in-root` and the like), and a file
+  that only those names gave a kind, such as `bad.md` when `.github/agents/team` is linted, is
+  no longer checked. Linting a folder inside a host's folder, such as `.agents/skills` itself,
+  no longer keeps that location: lint the top of the tree, or a Git checkout of it. The reason
+  in the message of a location finding there can change too, such as a skipped folder above
+  the lint root that is no longer named; its fingerprint stays the same.
 
 **New `copilot` findings (#296).** With the `copilot` host selected, these findings are new. A
 run that 0.11.1 passed can fail: on the new `repo.frontmatter-unchecked` errors below with the
@@ -78,6 +90,14 @@ with `--fail-on info`. Fix each, or add its `fingerprint` to the baseline with a
   `target` (#299).
 - The `vscode` host reads the locations that VS Code workspace settings add for skills, agents
   and instructions (#300), with the new `settings` option of the `in-root` check.
+
+### Changed
+
+- Outside a Git checkout, kinds and location rules match paths from the lint root only, as a host
+  started there reads only its working directory: Codex reads `AGENTS.md` from the working
+  directory alone when it finds no project root marker, and Copilot CLI and Claude Code read
+  project agents from the working directory up to the Git root (#298). The same tree now gets
+  the same findings wherever it sits.
 
 ## [0.11.1] - 2026-12-13
 
