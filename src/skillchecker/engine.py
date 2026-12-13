@@ -136,15 +136,17 @@ def _present(real_root: str, names: list[str]) -> bool:
 
 
 def kinds_of(rel: str, above: tuple[str, ...], kinds: dict[str, KindGlobs],
-             plugins: "Plugins") -> tuple[str, ...]:
+             plugins: "Plugins", skills: "SkillFolders") -> tuple[str, ...]:
     """Every kind, in the order of `kinds`, whose globs match the file's path from the root or
     a directory above it (`above`: the root's prefixes), or, for a kind of plugin subagents,
-    that a plugin loads; and whose `exclude` matches none of the paths from the root or above
-    it. A host or a skill may read one file in several roles (#32)."""
+    that a plugin loads, or, for a kind of skill folders, that is in or below a folder of the
+    root that holds a SKILL.md; and whose `exclude` matches none of the paths from the root or
+    above it. A host or a skill may read one file in several roles (#32)."""
     paths = [p + rel for p in above]
     return tuple(k for k, spec in kinds.items()
                  if (spec.globs and any(matches(p, spec.globs) for p in paths)
-                     or spec.plugin_agents and plugins.loads_agent(rel))
+                     or spec.plugin_agents and plugins.loads_agent(rel)
+                     or spec.skill_folders and skills.holds(rel))
                  and not any(matches(p, spec.exclude) for p in paths))
 
 
@@ -158,19 +160,19 @@ def whole_dirs(exclude: tuple[str, ...]) -> tuple[str, ...]:
 
 def none_below(rel: str, above: tuple[str, ...], kinds: dict[str, KindGlobs]) -> bool:
     """Whether no path below the directory `rel` can get a kind (see kinds_of): for each kind,
-    it takes no plugin subagents and each of its globs starts with folders (_scanned_from)
-    that neither hold the directory nor lie in it, from the root and from each directory above
-    it, or a glob of its `exclude` leaves the directory out whole (see whole_dirs). It can be
-    False when no path below gets a kind, as for `*.md` below `a`, never True when one does.
-    The walk asks it of each directory, so a kind whose globs could match and that excludes no
-    directory whole answers without matching a path."""
+    it takes no plugin subagents nor the files of skill folders, and each of its globs starts
+    with folders (_scanned_from) that neither hold the directory nor lie in it, from the root
+    and from each directory above it, or a glob of its `exclude` leaves the directory out whole
+    (see whole_dirs). It can be False when no path below gets a kind, as for `*.md` below `a`,
+    never True when one does. The walk asks it of each directory, so a kind whose globs could
+    match and that excludes no directory whole answers without matching a path."""
     dirs = _dir_paths(rel, above)
     folders = [p + rel + "/" for p in above] if rel else list(above)
 
     def none_of(spec: KindGlobs) -> bool:
-        if spec.plugin_agents or any(start.startswith(f) or f.startswith(start)
-                                     for start in map(_scanned_from, spec.globs)
-                                     for f in folders):
+        if spec.plugin_agents or spec.skill_folders or any(
+                start.startswith(f) or f.startswith(start)
+                for start in map(_scanned_from, spec.globs) for f in folders):
             whole = whole_dirs(spec.exclude)
             return bool(whole) and any(matches(d, whole) for d in dirs)
         return True
@@ -918,6 +920,28 @@ def _holds_skill_md(folder: Path, root: Path | None) -> bool:
     except (OSError, ValueError):
         # os.walk lists an entry whose type it cannot tell among the files.
         return entry is not None
+
+
+class SkillFolders:
+    """The folders of the lint root, the root included, that hold a SKILL.md (see
+    _holds_skill_md), found as the files ask: each folder is looked at once. Folders above the
+    root are not looked at, so a tree gets the same files wherever it sits."""
+
+    def __init__(self, root: Path):
+        self.root = root
+        self._holds: dict[str, bool] = {}  # folder from the root -> whether it holds a SKILL.md
+
+    def holds(self, rel: str) -> bool:
+        """Whether the file `rel` is in or below a folder of the root that holds a SKILL.md."""
+        folder = rel
+        while folder:
+            folder = posixpath.dirname(folder)
+            if folder not in self._holds:
+                self._holds[folder] = _holds_skill_md(
+                    self.root.joinpath(*folder.split("/")), self.root)
+            if self._holds[folder]:
+                return True
+        return False
 
 
 def _directory_of(ctx: Context, prefix: str) -> Path:
@@ -1816,9 +1840,9 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
                             *config.rules.values()]
               for r in rules if r.validator is not None}
     above, real_root = prefixes(root), os.path.realpath(root)
-    plugins = Plugins(root)
+    plugins, skills = Plugins(root), SkillFolders(root)
     files, problems = discover(
-        root, lambda rel: kinds_of(rel, above, config.kinds, plugins),
+        root, lambda rel: kinds_of(rel, above, config.kinds, plugins, skills),
         lambda rel: none_below(rel, above, config.kinds))
     findings = [Finding.make(NOT_CHECKED, rel, None, reason) for rel, reason in problems]
     # Read only when a selected in-root rule takes the locations VS Code settings add, and only

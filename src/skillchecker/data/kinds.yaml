@@ -10,10 +10,14 @@ agent: ["**/*.agent.md", "**/.github/agents/**/*.md", "**/.claude/agents/**/*.md
 # Codex reads an AGENTS.md in any folder from the project root down to where it runs, so one
 # among subagents or in a skill folder is also an agents-md.
 agents-md: ["**/AGENTS.md"]
-# The other files of a skill: its SKILL.md is a skill. VS Code and Copilot read the instructions
-# files in .github/instructions and its subfolders, a skills/<name>/ subfolder too.
+# The other files of a skill: its SKILL.md is a skill. {skill-folder: files} is not a glob: it
+# stands for the files in or below a folder of the lint root, the root included, that holds a
+# SKILL.md, as the Agent Skills specification counts every file beside SKILL.md as part of the
+# skill; so a folder of skills linted as the root, such as ~/.copilot/skills outside a Git
+# checkout, keeps them. VS Code and Copilot read the instructions files in .github/instructions
+# and its subfolders, a skills/<name>/ subfolder too.
 skill-file:
-  globs: ["**/skills/*/**"]
+  globs: ["**/skills/*/**", {skill-folder: files}]
   exclude: ["**/SKILL.md", "**/.github/instructions/**/*.instructions.md"]
 # Custom instructions files of VS Code and Copilot. One in a skill folder elsewhere is also a
 # skill-file, which neither loads as instructions: their in-root rules say so, as for any other
