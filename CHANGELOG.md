@@ -14,9 +14,10 @@ This minor release adds findings, so a run that 0.11.1 passed can fail, and some
 away, so a baseline entry can be reported unused. Inside a Git checkout a finding that stays
 keeps its 16 hex digits, but its `-N` can move where others come or go; outside one, matching
 changes (#298) and a finding can change in any way. Where this section says a baseline entry is
-reported as `repo.baseline-unused`, that holds unless another lint root that shares the
-baseline still has the finding, or another finding takes its `-N`. The blocks below name each
-case:
+reported as `repo.baseline-unused`, that holds for an entry with a reason, unless another lint
+root that shares the baseline still has the finding, or another finding takes its `-N`. Where
+it names `repo.frontmatter-unchecked` for a file a host now reads, a file that is not UTF-8
+text gets it too, even with a valid header. The blocks below name each case:
 
 - **New findings:** `host.vscode.instructions-anchor-alias-tag` (#295),
   `host.vscode.agent-hook-event` (#299), `repo.settings-location-ignored`, and the other
@@ -26,12 +27,11 @@ case:
   (#296), and in the plugins that a Claude Code marketplace adds, the `claude-code` skill and
   plugin subagent findings, and `repo.not-checked` and `repo.frontmatter-unchecked` (#304).
 - **Findings that go away**, whose baseline entries are reported as `repo.baseline-unused`
-  (info), which fails a run with `--fail-on info`, unless another lint root that shares the
-  baseline still has the finding or another finding takes its `-N` (below): the location
-  warnings in a VS Code settings location (#300) and in a marketplace plugin, the
-  `host.claude-code.agent-*` findings in its `agents/` folder, and a
-  `repo.frontmatter-unchecked` on a file it loads as a subagent that a plugin subagent rule now
-  reports as its own, such as `host.claude-code.plugin-agent-frontmatter-yaml` (#304).
+  (info), which fails a run with `--fail-on info`: the location warnings in a VS Code settings
+  location (#300) and in a marketplace plugin, the `host.claude-code.agent-*` findings in its
+  `agents/` folder, and a `repo.frontmatter-unchecked` on a file it loads as a subagent that a
+  plugin subagent rule now reports as its own, such as
+  `host.claude-code.plugin-agent-frontmatter-yaml` (#304).
 - **Marketplace plugins (#304)** are plugins for every rule that asks for one: `plugin-roots`,
   `skip-in-plugin` and the `claude-plugin: agents` kind glob, in the default kinds and in a
   config's kinds and rules and the host profiles of `host-dirs`, whichever hosts are selected.
@@ -40,8 +40,9 @@ case:
 - **Outside a Git checkout (#298),** globs no longer match the names of folders above the lint
   root: kinds and their `exclude`, location roots, the `paths` of a host profile entry, and the
   folders the walk skips. Findings can come and go, a file can change kind or format, and a
-  finding whose message changes with them can change its fingerprint. Run `skillchecker lint
-  --format json` of this release on such a tree and compare.
+  finding whose message changes with them can change its fingerprint. Run `skillchecker lint .
+  --format json` of this release in such a tree, with the hosts or config of the old run, and
+  compare.
 - **Same 16 hex digits, other message:** a `repo.frontmatter-unchecked` finding whose list of
   hosts changes, as a host starts or stops reading the file (#296, #298, #300, #304), and a
   `repo.baseline-size` whose largest size across lint roots changes as rules start or stop
@@ -87,6 +88,7 @@ case:
 - **New finding `repo.settings-location-ignored` (info, #300):** on a `.vscode/settings.json`
   with such a location that is not read: in the home folder (`~/`), absolute, with a `\` or a
   glob, or outside the lint root; or a settings file that is not JSON with comments or not
+  read. Only the settings at or above a file that a location rule with settings checks are
   read. A repository rule of that id now clashes with the built-in one: rename it.
 - **Matching outside a Git checkout (#298):** with no `.git` at or above the lint root, nor
   above the folder a linked lint root leads to, such as on a `git archive` export, kinds and
@@ -169,10 +171,10 @@ with `plugin.json` now count with those of `plugin.json`:
   `host.claude-code.plugin-agent-frontmatter-yaml` (a warning), and its baseline entry is
   reported as `repo.baseline-unused` unless another lint root still has the finding or another
   finding takes its `-N` (see above);
-- a plugin whose marketplace entry has the marketplace root as its source, no `plugin.json`,
-  and its own `skills` list loads only those skills: a `SKILL.md` elsewhere in its `skills/`
-  folder gets `host.claude-code.not-in-root` unless another location loads it, and no
-  `plugin-roots` glob of any rule matches through that plugin.
+- a plugin whose marketplace entries all have the marketplace root as their source and their
+  own `skills` list, and that has no `plugin.json`, loads only those skills: a `SKILL.md`
+  elsewhere in its `skills/` folder gets `host.claude-code.not-in-root` unless another location
+  loads it, and no `plugin-roots` glob of any rule matches through that plugin.
 
 ### Added
 
@@ -197,9 +199,10 @@ with `plugin.json` now count with those of `plugin.json`:
   that starts with `./`, or a bare name (no `/`) under `metadata.pluginRoot`. One with a `..`
   name, a backslash or a link out of the marketplace adds none, as Claude Code refuses it, nor
   does an entry whose `name`, `strict`, `skills` or `agents` has the wrong type, or whose
-  `skills` or `agents` path Claude Code refuses, such as an `agents` path without `./`, or
-  whose plugin name it cannot install, nor a marketplace without a name it can register or an
-  owner (#304).
+  `skills` or `agents` path is not one Claude Code takes, such as an `agents` path without
+  `./`, or whose plugin name it cannot install, nor a marketplace without a name of the form it
+  registers or an owner (#304). A listed path that leads out of the plugin is dropped, not its
+  entry, and the reserved official marketplace names are not checked.
 - `scripts/check_sources.py` and a weekly workflow that runs it: every http(s) URL in the
   source of a shipped rule is requested until a deadline (default 1,200 s; a URL not tried by
   then is reported as unchecked), and a dead one (an answer other than 2xx, 401, 403 or 429,
