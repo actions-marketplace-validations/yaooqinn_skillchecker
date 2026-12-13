@@ -8,19 +8,30 @@ All notable changes to this project are listed here. The format follows
 
 ### Upgrading from 0.11.1
 
-Outside a Git checkout (no `.git` at or above the lint root, nor above the folder a linked lint
-root leads to), such as on a `git archive` export,
-kinds and location rules now match paths from the lint root only (#298); 0.11.1 matched them
-from every directory above it, up to the file system root. Inside a Git checkout nothing
-changes. Outside one:
+This minor release adds findings, so a run that 0.11.1 passed can fail. No existing finding
+changes its fingerprint.
 
-- a file that a host loads only through the names of folders above the lint root, such as a
-  skill in `.agents/skills/proj/notes/a/SKILL.md` when the tree `proj` is linted, now gets the
-  host's location finding (`host.<host>.not-in-root` and the like), which a baseline may need to
-  accept, and a file that only those names gave a kind, such as `bad.md` when `.github/agents/team`
-  is linted, is no longer checked;
-- linting a folder inside a host's folder, such as `.agents/skills` itself, no longer keeps that
-  location: lint the top of the tree, or a Git checkout of it.
+- **New finding `host.vscode.instructions-anchor-alias-tag` (warning, #295):** at each YAML
+  anchor (`&a`), alias (`*a`) and tag (`!t`, `!!str`) in an instructions header. VS Code's YAML
+  parser has none of them and reads them as text, part of a key or value, so
+  `applyTo: &py '**/*.py'` is the glob `&py '**/*.py'` for VS Code. Write the value out, or
+  put the finding in the baseline.
+- **Matching outside a Git checkout (#298):** with no `.git` at or above the lint root, nor
+  above the folder a linked lint root leads to, such as on a `git archive` export, kinds and
+  location rules now match paths from the lint root only; 0.11.1 matched them from every
+  directory above it, up to the file system root. Inside a Git checkout nothing changes.
+  Outside one, a file that a host loads only through the names of folders above the lint root,
+  such as a skill in `.agents/skills/proj/notes/a/SKILL.md` when the tree `proj` is linted,
+  now gets the host's location finding (`host.<host>.not-in-root` and the like), and a file
+  that only those names gave a kind, such as `bad.md` when `.github/agents/team` is linted, is
+  no longer checked. Linting a folder inside a host's folder, such as `.agents/skills` itself,
+  no longer keeps that location: lint the top of the tree, or a Git checkout of it.
+
+### Added
+
+- The `vscode` host reports each anchor, alias and tag in an instructions header (#295), with
+  the new check type `anchors-aliases-tags`. 0.11.1 gave no finding for them, only
+  `repo.frontmatter-unchecked` where one stopped the YAML load, such as an undefined alias.
 
 ### Changed
 
