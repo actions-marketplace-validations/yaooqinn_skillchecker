@@ -143,24 +143,24 @@ with `plugin.json` now count with those of `plugin.json`:
   `host.claude-code.*` skill rules instead, as a host that loads a file does; a baseline entry
   that accepted a location finding is reported as `repo.baseline-unused` (info), which fails a
   run with `--fail-on info`, unless another lint root still has the finding: remove it then;
-- the files their manifests' `agents` list, or without one the `*.md` files in their `agents/`
-  folder, are now of the `plugin-agent` kind and get the `host.claude-code.plugin-agent-*`
-  findings, and the repository rules of that kind whichever hosts are selected, which a
-  baseline may need to accept;
+- the `*.md` files their manifests' `agents` list, or without one the `*.md` files in their
+  `agents/` folder, are now of the `plugin-agent` kind and get the
+  `host.claude-code.plugin-agent-*` findings, and the repository rules of that kind whichever
+  hosts are selected, which a baseline may need to accept;
 - the `claude-code` agent rules skip their `agents/` folder, as in a plugin with
   `plugin.json`, so a baseline entry that accepted a `host.claude-code.agent-*` finding there
   is reported as `repo.baseline-unused`. A file there that no manifest of the plugin loads as a
   subagent gets neither those rules nor the plugin subagent rules: a finding of theirs there,
-  such as `repo.not-checked`, goes away unless another selected host still reads the file, and
-  a parse error that `host.claude-code.agent-frontmatter-yaml` reported can come back as
-  `repo.frontmatter-unchecked` from another selected host;
+  such as `repo.not-checked`, goes away unless another selected host or a repository rule still
+  reads the file, and a parse error that `host.claude-code.agent-frontmatter-yaml` reported can
+  come back as `repo.frontmatter-unchecked` from another selected host;
 - as these subagents are now read by the `claude-code` rules, one that cannot be read gets
   `repo.not-checked`, and a skill or subagent whose frontmatter does not parse gets
   `repo.frontmatter-unchecked` when no selected rule reports the error; a
   `repo.frontmatter-unchecked` that 0.11.1 reported on a file the plugin loads as a subagent,
   in any folder, goes away when a plugin subagent rule reports the error, such as
   `host.claude-code.plugin-agent-frontmatter-yaml` (a warning), and its baseline entry is
-  reported as `repo.baseline-unused`;
+  reported as `repo.baseline-unused` unless another finding takes its `-N` (see above);
 - a plugin whose marketplace entry has the marketplace root as its source, no `plugin.json`,
   and its own `skills` list loads only those skills: a `SKILL.md` elsewhere in its `skills/`
   folder gets `host.claude-code.not-in-root` unless another location loads it.
@@ -169,8 +169,8 @@ with `plugin.json` now count with those of `plugin.json`:
 
 - The `vscode` host reports each anchor, alias and tag that the YAML scanner reads in an
   instructions header (#295), with the new check type `anchors-aliases-tags`. 0.11.1 gave no
-  finding for them, only `repo.frontmatter-unchecked` where one stopped the YAML load, such as
-  an undefined alias.
+  finding for them, only a parse error where one stopped the YAML load, such as an undefined
+  alias.
 - The `copilot` host checks the `SKILL.md` fields of the Copilot CLI command reference, and the
   location, `applyTo` and `excludeAgent` of `*.instructions.md` files, as the Copilot custom
   instructions docs give them (#296). [docs/copilot-rules.md](docs/copilot-rules.md) quotes
@@ -188,8 +188,9 @@ with `plugin.json` now count with those of `plugin.json`:
   that starts with `./`, or a bare name (no `/`) under `metadata.pluginRoot`. One with a `..`
   name, a backslash or a link out of the marketplace adds none, as Claude Code refuses it, nor
   does an entry whose `name`, `strict`, `skills` or `agents` has the wrong type, or whose
-  `skills` or `agents` path Claude Code refuses, such as an `agents` path without `./`, nor a
-  marketplace without a name it can register or an owner (#304).
+  `skills` or `agents` path Claude Code refuses, such as an `agents` path without `./`, or
+  whose plugin name it cannot install, nor a marketplace without a name it can register or an
+  owner (#304).
 - `scripts/check_sources.py` and a weekly workflow that runs it: every http(s) URL in the
   source of a shipped rule is requested until a deadline (default 1,200 s; a URL not tried by
   then is reported as unchecked), and a dead one (an answer other than 2xx, 401, 403 or 429,
