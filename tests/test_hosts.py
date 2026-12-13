@@ -1475,6 +1475,7 @@ def test_vscode_checks_the_hook_actions_of_an_explicit_copilot_target(tree):
     ("vscode", "Stop", False),
     ("vscode", "SessionEnd", True),  # in the Copilot and default lists, not in target vscode's
     ("vscode", "preToolUse", True),
+    ("vscode", "OnSave", True),  # in no list: one finding, not one for each list
     ("github-copilot", "preToolUse", False),
     ("github-copilot", "PermissionRequest", False),
     ("github-copilot", "pretooluse", True),

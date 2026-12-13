@@ -16,8 +16,9 @@ changes its fingerprint.
   parser has none of them and reads them as text, part of a key or value, so
   `applyTo: &py '**/*.py'` is the glob `&py '**/*.py'` for VS Code. Write the value out, or
   put the finding in the baseline.
-- **New finding `host.vscode.agent-hook-event` (warning, #299):** at each key of an agent's
-  `hooks` that VS Code's validator does not take as an event name for the file's `target`:
+- **New finding `host.vscode.agent-hook-event` (warning, #299):** at each key of the `hooks` of
+  an agent in the VS Code format (not one in `.claude/agents`) that VS Code's validator does
+  not take as an event name for the file's `target`:
   with `target: vscode`, other than `SessionStart`, `UserPromptSubmit`, `PreToolUse`,
   `PostToolUse`, `PreCompact`, `SubagentStart`, `SubagentStop` and `Stop`; with
   `target: github-copilot`, other than the Copilot names (`preToolUse`, `agentStop`, ...) and
@@ -29,7 +30,8 @@ changes its fingerprint.
 - The `vscode` host reports each anchor, alias and tag in an instructions header (#295), with
   the new check type `anchors-aliases-tags`. 0.11.1 gave no finding for them, only
   `repo.frontmatter-unchecked` where one stopped the YAML load, such as an undefined alias.
-- The `vscode` host checks the event names of an agent's `hooks` by `target` (#299).
+- The `vscode` host checks the event names of the `hooks` of an agent in the VS Code format by
+  `target` (#299).
 
 ## [0.11.1] - 2026-12-13
 
