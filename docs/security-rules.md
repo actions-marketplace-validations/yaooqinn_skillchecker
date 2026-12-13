@@ -719,12 +719,14 @@ Anything that needs a model, the network or execution:
 - Recall is low: 1.9% of the malicious test skills. Most of the malicious skills of this test
   split (728 of 839) are harmful requests in prose. The test split had been read before the
   last changes to every rule, so this is not an independent estimate.
-- The default `skill-file` kind is `**/skills/*/**`. In a repository whose root is a single
-  skill, with no `skills/` folder above it, only `SKILL.md` is read; the other files of the
-  skill (for example `scripts/run.sh`) get no rule, as for the host rules. A repository can
-  add its own globs to `skill-file` with the config's `kinds` map. Conversely, every file two
-  levels under a `skills/` folder is a `skill-file`, such as the JSON index in the Hermes
-  skills tree.
+- The default `skill-file` kind is `**/skills/*/**` and, from 0.12.1, `{skill-folder: files}`:
+  the other files of every folder of the lint root, the root included, that holds a `SKILL.md`,
+  so a repository or lint root that is a single skill has its other files (for example
+  `scripts/run.sh`) read too. A lint root below a skill folder, such as its `scripts` folder,
+  does not see the `SKILL.md` above it: its files get no rule unless a `skills/<name>/` folder
+  holds them. A repository can add its own globs to `skill-file` with the config's `kinds` map.
+  Conversely, every file two levels under a `skills/` folder is a `skill-file`, such as the
+  JSON index in the Hermes skills tree.
 
 ## Follow-ups
 
