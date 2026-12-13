@@ -6,10 +6,34 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-13
+
 ### Upgrading from 0.11.1
 
-This minor release adds findings, so a run that 0.11.1 passed can fail. No existing finding
-changes its fingerprint.
+This minor release adds findings, so a run that 0.11.1 passed can fail, and some findings go
+away, so a baseline entry can be reported unused. No existing finding changes its fingerprint.
+The blocks below name each case:
+
+- **New findings:** `host.vscode.instructions-anchor-alias-tag` (#295),
+  `host.vscode.agent-hook-event` (#299), `repo.settings-location-ignored` and the other
+  `vscode` findings on files in a location that VS Code workspace settings add (#300), the
+  `copilot` rules for `SKILL.md` and `*.instructions.md` files and `repo.frontmatter-unchecked`
+  with the `copilot` host (#296), the `claude-code` skill and plugin subagent findings in the
+  plugins that a Claude Code marketplace adds (#304), and, outside a Git checkout, location
+  findings on files that a host loads only through the names of folders above the lint root
+  (#298).
+- **Findings that go away**, whose baseline entries are reported as `repo.baseline-unused`
+  (info), which fails a run with `--fail-on info`: the location warnings in a VS Code settings
+  location (#300) and in a marketplace plugin, and the `host.claude-code.agent-*` findings in
+  its `agents/` folder (#304); outside a Git checkout, the findings on a file that only those
+  names gave a kind (#298).
+- **Same fingerprint, other message:** a `repo.frontmatter-unchecked` finding that now also
+  names `copilot` (#296), and outside a Git checkout, a location finding whose reason changes
+  (#298).
+- **New exit `2`:** a repository rule with the id `repo.settings-location-ignored`, now the id
+  of a built-in finding (#300).
+
+**VS Code and matching outside a Git checkout (#295, #298, #299, #300).**
 
 - **New finding `host.vscode.instructions-anchor-alias-tag` (warning, #295):** at each YAML
   anchor (`&a`), alias (`*a`) and tag (`!t`, `!!str`) in an instructions header. VS Code's YAML
@@ -132,6 +156,12 @@ with `plugin.json` now count with those of `plugin.json`:
   directory alone when it finds no project root marker, and Copilot CLI and Claude Code read
   project agents from the working directory up to the Git root (#298). The same tree now gets
   the same findings wherever it sits.
+
+### Fixed
+
+- The README's Limitations said in one place that only `name` and `skills` of a Claude Code
+  plugin manifest are checked, and in another only `name` and `agents`; it now says `name`,
+  `skills` and `agents` in one place (#297).
 
 ## [0.11.1] - 2026-12-13
 
@@ -1684,7 +1714,8 @@ First preview release.
 - A GitHub Action that prints findings as annotations and sets an `exit-code` output.
 - Runs on Linux and macOS with Python 3.10 or later. Windows is not supported.
 
-[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/yaooqinn/skillchecker/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/yaooqinn/skillchecker/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/yaooqinn/skillchecker/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/yaooqinn/skillchecker/compare/v0.10.0...v0.10.1
