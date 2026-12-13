@@ -15,18 +15,20 @@ away, so a baseline entry can be reported unused. No existing finding changes it
 The blocks below name each case:
 
 - **New findings:** `host.vscode.instructions-anchor-alias-tag` (#295),
-  `host.vscode.agent-hook-event` (#299), `repo.settings-location-ignored` and the other
-  `vscode` findings on files in a location that VS Code workspace settings add (#300), the
-  `copilot` rules for `SKILL.md` and `*.instructions.md` files and `repo.frontmatter-unchecked`
-  with the `copilot` host (#296), the `claude-code` skill and plugin subagent findings in the
+  `host.vscode.agent-hook-event` (#299), `repo.settings-location-ignored`, and the other
+  `vscode` findings and `repo.frontmatter-unchecked` on files in a location that VS Code
+  workspace settings add (#300), the `copilot` rules for `SKILL.md` and `*.instructions.md`
+  files and `repo.frontmatter-unchecked` with the `copilot` host (#296), the `claude-code` skill
+  and plugin subagent findings, `repo.not-checked` and `repo.frontmatter-unchecked` in the
   plugins that a Claude Code marketplace adds (#304), and, outside a Git checkout, location
   findings on files that a host loads only through the names of folders above the lint root
   (#298).
 - **Findings that go away**, whose baseline entries are reported as `repo.baseline-unused`
   (info), which fails a run with `--fail-on info`: the location warnings in a VS Code settings
   location (#300) and in a marketplace plugin, and the `host.claude-code.agent-*` findings in
-  its `agents/` folder (#304); outside a Git checkout, the findings on a file that only those
-  names gave a kind (#298).
+  its `agents/` folder (#304); outside a Git checkout, a host's other findings on a file that
+  now gets its location finding, and the findings on a file that only the names of folders
+  above the lint root gave a kind (#298).
 - **Same fingerprint, other message:** a `repo.frontmatter-unchecked` finding that now also
   names `copilot` (#296), and outside a Git checkout, a location finding whose reason changes
   (#298).
@@ -53,8 +55,9 @@ The blocks below name each case:
   `chat.instructionsFilesLocations` adds in a `.vscode/settings.json` inside the lint root, in a
   folder at or above a checked file, no longer gets `host.vscode.not-in-root`,
   `host.vscode.agent-not-in-root` or `host.vscode.instructions-not-in-root`, and now gets the
-  other `vscode` findings, as VS Code loads it. A baseline entry for the location warning
-  becomes unused (`repo.baseline-unused`): remove it.
+  other `vscode` findings, as VS Code loads it, and `repo.frontmatter-unchecked` (error) when
+  its frontmatter does not parse, which fails a run with the default `--fail-on error`. A
+  baseline entry for the location warning becomes unused (`repo.baseline-unused`): remove it.
 - **New finding `repo.settings-location-ignored` (info, #300):** on a `.vscode/settings.json`
   with such a location that is not read: in the home folder (`~/`), absolute, with a `\` or a
   glob, or outside the lint root; or a settings file that is not JSON with comments or not
@@ -65,12 +68,14 @@ The blocks below name each case:
   directory above it, up to the file system root. Inside a Git checkout nothing changes.
   Outside one, a file that a host loads only through the names of folders above the lint root,
   such as a skill in `.agents/skills/proj/notes/a/SKILL.md` when the tree `proj` is linted,
-  now gets the host's location finding (`host.<host>.not-in-root` and the like), and a file
-  that only those names gave a kind, such as `bad.md` when `.github/agents/team` is linted, is
-  no longer checked. Linting a folder inside a host's folder, such as `.agents/skills` itself,
-  no longer keeps that location: lint the top of the tree, or a Git checkout of it. The reason
-  in the message of a location finding there can change too, such as a skipped folder above
-  the lint root that is no longer named; its fingerprint stays the same.
+  now gets the host's location finding (`host.<host>.not-in-root` and the like) and no longer
+  that host's other findings, such as `host.hermes.name-format`, and a file that only those
+  names gave a kind, such as `bad.md` when `.github/agents/team` is linted, is no longer
+  checked. A baseline entry for a finding that goes away is reported as `repo.baseline-unused`.
+  Linting a folder inside a host's folder, such as `.agents/skills` itself, no longer keeps that
+  location: lint the top of the tree, or a Git checkout of it. The reason in the message of a
+  location finding there can change too, such as a skipped folder above the lint root that is
+  no longer named; its fingerprint stays the same.
 
 **New `copilot` findings (#296).** With the `copilot` host selected, these findings are new. A
 run that 0.11.1 passed can fail: on the new `repo.frontmatter-unchecked` errors below with the
