@@ -563,7 +563,7 @@ Check types:
 | `schema` | Frontmatter that fails an inline JSON Schema (draft 2020-12). |
 | `text-absent` | Lines that match a regular expression. With `redact: true`, a finding shows only `***` and the match length, plus the first 4 characters when the match has 12 or more, such as `'skc_***' (30 characters)`: use it when a match can hold a credential. Other checks mask the frontmatter text they quote this way ([Frontmatter text in findings](#frontmatter-text-in-findings)). |
 | `max-lines` | Files longer than `max` lines. |
-| `in-root` | Files whose path matches none of the `roots` globs. The globs are matched against the path from the root and from each directory above it, up to the nearest directory that holds `.git` (the root included), so linting `.agents/skills` or a single skill directory keeps the location, and a checkout inside another tree's folder does not count as inside it. Outside a Git checkout (no `.git` at or above the root, nor above the folder a linked root leads to), only the path from the root counts, as a host outside a repository reads only its working directory, so a tree such as a `git archive` export is judged by its own folders wherever it sits. An optional `plugin-roots` also accepts a file at one of those globs below a directory of the lint root that holds a Claude Code plugin manifest, `.claude-plugin/plugin.json`, as a regular file inside the root (of any size: it is not read). An optional `extension-contributes: chatSkills` also accepts a file that a VS Code extension lists (below). With `plugin-skills: true`, it also accepts a `SKILL.md` that such a plugin's manifest loads (see below). An optional `skip-dirs` lists folder names, as globs (`.*` for every hidden folder), that the host's scan skips: a file below such a folder between the start of a root, the folders before the glob's first wildcard, and the file is not loaded from that root. A glob with no folder before its first wildcard, such as `**/SKILL.md`, may match from several of these directories; when the root's own path is inside a Git checkout, it is then judged from the outermost, so linting a folder keeps the skipped folders above it. An optional `support-dirs` lists folders the scan skips only directly inside a folder that holds a `SKILL.md` (any entry of that name but a folder, also one above the lint root). Both apply to `host-roots` too. |
+| `in-root` | Files whose path matches none of the `roots` globs. The globs are matched against the path from the root and from each directory above it, up to the nearest directory that holds `.git` (the root included), so linting `.agents/skills` or a single skill directory keeps the location, and a checkout inside another tree's folder does not count as inside it. Outside a Git checkout (no `.git` at or above the root, nor above the folder a linked root leads to), only the path from the root counts, as a host outside a repository reads only its working directory, so a tree such as a `git archive` export is judged by its own folders wherever it sits. An optional `plugin-roots` also accepts a file at one of those globs below a directory of the lint root that holds a Claude Code plugin manifest, `.claude-plugin/plugin.json`, as a regular file inside the root (of any size: it is not read). An optional `extension-contributes: chatSkills` also accepts a file that a VS Code extension lists (below). An optional `settings`, the name of a VS Code setting, also accepts a file in a location that setting adds in workspace settings (below). With `plugin-skills: true`, it also accepts a `SKILL.md` that such a plugin's manifest loads (see below). An optional `skip-dirs` lists folder names, as globs (`.*` for every hidden folder), that the host's scan skips: a file below such a folder between the start of a root, the folders before the glob's first wildcard, and the file is not loaded from that root. A glob with no folder before its first wildcard, such as `**/SKILL.md`, may match from several of these directories; when the root's own path is inside a Git checkout, it is then judged from the outermost, so linting a folder keeps the skipped folders above it. An optional `support-dirs` lists folders the scan skips only directly inside a folder that holds a `SKILL.md` (any entry of that name but a folder, also one above the lint root). Both apply to `host-roots` too. |
 | `name-matches-dir` | A `field` (default `name`) not equal to the parent directory (the root's name for a file at the root). An empty value is skipped. |
 | `field-pattern` | A `field` that does not match `pattern` (a Python regular expression, searched). |
 | `field-max-length` | A `field` longer than `max` characters. |
@@ -604,6 +604,35 @@ and accepts a `SKILL.md`:
 
 A manifest that Claude Code does not install adds no skill: one that is not a JSON object,
 has no string `name`, or has a `skills` value that is not a path or a list of such paths.
+
+With `settings: chat.agentSkillsLocations`, `chat.agentFilesLocations` or
+`chat.instructionsFilesLocations`, `in-root` also accepts a file in a location that the setting
+adds in a `.vscode/settings.json` inside the lint root, in a folder at or above a checked file.
+The file is read once per run, up to 1 MiB, as JSON with comments: `//` and `/* */` comments
+and trailing commas are allowed ([JSON with Comments](https://code.visualstudio.com/docs/languages/json#_json-with-comments)).
+As the settings' descriptions in VS Code say (microsoft/vscode at a0a27bd, chat.shared.contribution.ts:
+[instructions](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts#L2093-L2125),
+[agents](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts#L2192-L2228),
+[skills](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts#L2304-L2335)):
+
+- each setting maps a path to a boolean; a path set to `true` adds a location. As VS Code
+  reads it ([config.ts](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/workbench/contrib/chat/common/promptSyntax/config/config.ts#L150-L166)),
+  the path is trimmed, and a later boolean entry for the same path wins;
+- "Relative paths are resolved from the root folder(s) of your workspace": the path is joined
+  to the folder that holds `.vscode`, and `..` may lead to another folder of the lint root;
+- a skills location holds skill folders, each with a `SKILL.md` ("add `my-skills` if you have
+  `my-skills/skillA/SKILL.md`"); an agents location holds `*.agent.md` files; an instructions
+  location holds `*.instructions.md` files, also in its subfolders, as
+  [instruction directories are searched recursively](https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference#_additional-search-locations):
+  up to 5 folders down, and not below a location that is the workspace folder itself
+  ([promptFilesLocator.ts](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/workbench/contrib/chat/common/promptSyntax/utils/promptFilesLocator.ts#L641-L676)).
+
+"Paths must be relative or start with '~/'. Absolute paths and '\\' separators are not
+supported", and for instructions "Glob patterns are deprecated": a path in the home folder
+(`~/`), an absolute path, a path with a `\` or a glob, and a path that resolves outside the
+lint root are not read here, and each gets a `repo.settings-location-ignored` finding (info) on
+the settings file, one for each setting and reason, as does a settings file that is not JSON
+with comments or that is not read (over 1 MiB, or not a regular file inside the root).
 
 `text-present` and `max-bytes` take an optional `unless-sibling`, a file name: a file with a
 regular file of that name next to it is not reported, as when the host reads that file instead.
@@ -980,11 +1009,15 @@ keeps the old values.
   event allows, and whether a Local timeout string holds a number are not checked, nor the
   event names of `.claude/agents` files, since the Claude harness takes more than VS Code's
   list.
-- The `vscode` host does not model skill, agent or instructions locations added by settings
-  (`chat.agentSkillsLocations`, `chat.agentFilesLocations`, `chat.instructionsFilesLocations`),
-  by agent plugins or by extensions (`chatInstructions`); files there get a location warning
-  that says how VS Code can still load them, and no other `vscode` finding unless `host-roots`
-  declares their folder. It reads skills an extension contributes
+- The `vscode` host reads the locations that settings add (`chat.agentSkillsLocations`,
+  `chat.agentFilesLocations`, `chat.instructionsFilesLocations`) only from a
+  `.vscode/settings.json` inside the lint root, in a folder at or above a checked file, and
+  only relative ones that stay inside the lint root; not from user, remote or `.code-workspace`
+  settings, nor an instructions glob, which VS Code still reads though deprecated, and a
+  location set to `false` does not remove a default one. It does not model
+  locations added by agent plugins or by extensions (`chatInstructions`); files there get a
+  location warning that says how VS Code can still load them, and no other `vscode` finding
+  unless `host-roots` declares their folder. It reads skills an extension contributes
   (`chatSkills`) only from a `package.json` inside the lint root, and does not check that a
   listed `SKILL.md` exists.
 - The `vscode` host does not check Claude rules, the `.md` files under `.claude/rules`, which

@@ -24,6 +24,17 @@ changes its fingerprint.
   `target: github-copilot`, other than the Copilot names (`preToolUse`, `agentStop`, ...) and
   their PascalCase aliases. Without `target`, only a name no harness takes. VS Code shows the
   same key as an unknown hook event type. Rename the event, or put the finding in the baseline.
+- **Locations in VS Code workspace settings (#300):** a skill, agent or instructions file in a
+  location that `chat.agentSkillsLocations`, `chat.agentFilesLocations` or
+  `chat.instructionsFilesLocations` adds in a `.vscode/settings.json` inside the lint root, in a
+  folder at or above a checked file, no longer gets `host.vscode.not-in-root`,
+  `host.vscode.agent-not-in-root` or `host.vscode.instructions-not-in-root`, and now gets the
+  other `vscode` findings, as VS Code loads it. A baseline entry for the location warning
+  becomes unused (`repo.baseline-unused`): remove it.
+- **New finding `repo.settings-location-ignored` (info, #300):** on a `.vscode/settings.json`
+  with such a location that is not read: in the home folder (`~/`), absolute, with a `\` or a
+  glob, or outside the lint root; or a settings file that is not JSON with comments or not
+  read. A repository rule of that id now clashes with the built-in one: rename it.
 - **Matching outside a Git checkout (#298):** with no `.git` at or above the lint root, nor
   above the folder a linked lint root leads to, such as on a `git archive` export, kinds and
   location rules now match paths from the lint root only; 0.11.1 matched them from every
@@ -77,6 +88,8 @@ with `--fail-on info`. Fix each, or add its `fingerprint` to the baseline with a
   gets no `copilot` rule.
 - The `vscode` host checks the event names of the `hooks` of an agent in the VS Code format by
   `target` (#299).
+- The `vscode` host reads the locations that VS Code workspace settings add for skills, agents
+  and instructions (#300), with the new `settings` option of the `in-root` check.
 
 ### Changed
 

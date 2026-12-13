@@ -204,6 +204,8 @@ class Context:
     # root), filled as files need them: the files above a folder are counted once per lint run,
     # not once per file below them.
     chains: dict[tuple[int, str], "Chain"]
+    # The locations the VS Code workspace settings inside the root add, read once per run.
+    settings: "SettingsLocations"
 
     @property
     def size(self) -> int:
@@ -413,6 +415,150 @@ def _contributed_paths(manifest: Path, root: Path, point: str) -> frozenset[str]
                if isinstance(e, dict) and isinstance(e.get("path"), str)]
     return frozenset(posixpath.normpath(f"{folder}/{e['path']}") for e in entries
                      if not (isinstance(e.get("when"), str) and e["when"].strip() == "false"))
+
+
+VSCODE_SETTINGS = ".vscode/settings.json"
+# What a location that a VS Code workspace setting adds holds, as a test of the names below it
+# and of whether the location is the workspace folder itself (the settings' descriptions, and
+# promptFilesLocator.ts#L641-L676: instruction folders are searched 5 levels deep, but not
+# below a location that is the workspace folder).
+SETTING_FILES: dict[str, Callable[[list[str], bool], bool]] = {
+    "chat.agentSkillsLocations": lambda names, _: len(names) == 2 and names[1] == "SKILL.md",
+    "chat.agentFilesLocations":
+        lambda names, _: len(names) == 1 and names[0].endswith(".agent.md"),
+    "chat.instructionsFilesLocations": lambda names, workspace: (
+        len(names) <= (1 if workspace else 6) and names[-1].endswith(".instructions.md")),
+}
+
+SETTINGS_LOCATION_IGNORED = Rule(
+    id="repo.settings-location-ignored", host="repo", severity=Severity.INFO,
+    source="https://github.com/yaooqinn/skillchecker#add-a-repository-rule (in-root with "
+           "settings: only a relative location inside the lint root is read)",
+    message="a location in this VS Code workspace settings file is not read", check=None)
+
+
+_STRING = r'"(?:[^"\\]|\\.)*"?'
+# A string, a comment (an unclosed one as '/*' alone), or a run of other text.
+_JSONC_COMMENTS = re.compile(_STRING + r'|//[^\r\n]*|/\*.*?\*/|/\*|[^"/]+|/', re.S)
+_JSONC_COMMAS = re.compile(_STRING + r'|,|[^",]+', re.S)
+_CLOSES = re.compile(r"[ \t\r\n]*[}\]]")
+# What JavaScript's String.prototype.trim removes, which VS Code uses on a location's path.
+_JS_SPACE = ("\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008"
+             "\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff")
+
+
+def _jsonc(text: str) -> str:
+    """JSON with comments as JSON: each comment, '//' to the line end or '/* */', and then each
+    comma after a value and before a closing '}' or ']', which VS Code accepts in settings,
+    replaced with a space. Raises ValueError on an unclosed block comment."""
+    out: list[str] = []
+    for token in _JSONC_COMMENTS.finditer(text):
+        part = token.group()
+        if part == "/*":
+            raise ValueError("unclosed comment")
+        out.append(" " if part.startswith("/*") else "" if part.startswith("//") else part)
+    text, out, last = "".join(out), [], ""
+    for token in _JSONC_COMMAS.finditer(text):
+        part = token.group()
+        if part == "," and last not in ("", "[", "{", ",") and _CLOSES.match(text, token.end()):
+            part = " "
+        out.append(part)
+        last = part.rstrip(" \t\r\n")[-1:] or last
+    return "".join(out)
+
+
+def _unread_reason(key: str) -> str | None:
+    """Why a location is not read, for the forms VS Code's setting description names."""
+    if key.startswith("~/"):
+        return "in the home folder"
+    if "\\" in key:
+        return "a '\\' separator"
+    if key.startswith("/") or re.match(r"[A-Za-z]:", key):
+        return "an absolute path"
+    if re.search(r"[*?\[\]{}]", key):
+        return "a glob pattern"
+    return None
+
+
+@dataclass(frozen=True)
+class SettingsLocations:
+    """The folders that the VS Code workspace settings inside the lint root add, by setting, as
+    (names of the location from the root; names of the folder that holds `.vscode`), and
+    (settings file, detail) of each note on what is not read."""
+    locations: dict[str, tuple[tuple[tuple[str, ...], tuple[str, ...]], ...]]
+    notes: tuple[tuple[str, str], ...]
+
+
+def _settings_value(root: Path, rel: str) -> dict | str | None:
+    """The settings in `rel`, None when there is no such file, or why it is not read."""
+    data = read(root / rel, root)
+    if data == "file not found":
+        return None
+    if not isinstance(data, bytes):
+        return ("not read (over 1 MiB, or not a regular file inside the root), so no location "
+                "in it is read")
+    try:
+        text = _jsonc(data.decode("utf-8-sig"))
+        # VS Code reads an empty settings file as no settings. No setting here is a number, so
+        # one is not built: a very long one would raise.
+        value = (json.loads(text, parse_constant=_not_json, parse_int=lambda _: 0)
+                 if text.strip(" \t\r\n") else {})
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        value = None
+    if isinstance(value, dict):
+        return value
+    return "not JSON with comments, so no location in it is read"
+
+
+def workspace_settings(root: Path, files: Iterable[str]) -> SettingsLocations:
+    """The locations that the VS Code workspace settings in each folder of the lint root at or
+    above one of `files` add. As VS Code reads a setting (config.ts), a path is trimmed and an
+    entry whose value is not a boolean is dropped; a later one of the same path wins, and only
+    `true` adds it. A relative path is joined to the folder that holds `.vscode`, as VS Code
+    resolves it from the workspace folder; one that leaves the lint root by name is not read."""
+    top = PurePosixPath(Path(os.path.abspath(root)).as_posix())
+    folders = sorted({"/".join(parts[:i]) for parts in (f.split("/") for f in files)
+                      for i in range(len(parts))})
+    locations: dict[str, list[tuple[tuple[str, ...], tuple[str, ...]]]] = {
+        setting: [] for setting in SETTING_FILES}
+    notes: list[tuple[str, str]] = []
+    for folder in folders:
+        rel = f"{folder}/{VSCODE_SETTINGS}" if folder else VSCODE_SETTINGS
+        value = _settings_value(root, rel)
+        if isinstance(value, str):
+            notes.append((rel, value))
+        if not isinstance(value, dict):
+            continue
+        for setting in SETTING_FILES:
+            entries = value.get(setting)
+            paths = {k.strip(_JS_SPACE): v for k, v in entries.items() if isinstance(v, bool)
+                     } if isinstance(entries, dict) else {}
+            for key in (k for k, v in paths.items() if k and v):
+                reason = _unread_reason(key)
+                if reason is None:
+                    try:
+                        names = PurePosixPath(posixpath.normpath(
+                            posixpath.join(top.as_posix(), folder, key))).relative_to(top).parts
+                    except ValueError:
+                        reason = "outside the lint root"
+                if reason is None:
+                    locations[setting].append((names, tuple(folder.split("/")) if folder else ()))
+                else:
+                    notes.append((rel, f"{setting}, {reason}"))
+    return SettingsLocations({k: tuple(v) for k, v in locations.items()}, tuple(notes))
+
+
+def _in_settings_location(setting: str, ctx: Context) -> bool:
+    """The file is one that a location the workspace settings add for `setting` holds. Like
+    VS Code, the check compares names and does not follow links; on Windows, without case."""
+    names = ctx.path.split("/")
+    same = [os.path.normcase(name) for name in names]
+    for location, workspace in ctx.settings.locations.get(setting, ()):
+        folded = [os.path.normcase(name) for name in location]
+        if same[:len(folded)] == folded and len(names) > len(folded) and SETTING_FILES[setting](
+                names[len(folded):], folded == [os.path.normcase(name) for name in workspace]):
+            return True
+    return False
 
 
 def _contributed(point: str, ctx: Context) -> bool:
@@ -683,6 +829,8 @@ def check_in_root(check: dict, ctx: Context) -> Iterator[Hit]:
     if "plugin-roots" in check and _in_plugin(tuple(check["plugin-roots"]), ctx.path, ctx.root):
         return
     if "extension-contributes" in check and _contributed(check["extension-contributes"], ctx):
+        return
+    if "settings" in check and _in_settings_location(check["settings"], ctx):
         return
     if check.get("plugin-skills", False) and _plugin_skill(ctx):
         return
@@ -1522,6 +1670,17 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
         root, lambda rel: kinds_of(rel, above, config.kinds, plugins),
         lambda rel: none_below(rel, above, config.kinds))
     findings = [Finding.make(NOT_CHECKED, rel, None, reason) for rel, reason in problems]
+    # Read only when a selected in-root rule takes the locations VS Code settings add, and only
+    # above the files of a kind such a rule checks.
+    settings_kinds = {kind for kind, rules in [
+        *((kind, kp.rules) for p in selected for kind, kp in p.kinds.items()),
+        *config.rules.items()]
+        for r in rules if r.check and r.check["type"] == "in-root" and "settings" in r.check}
+    settings = (workspace_settings(root, [rel for rel, kinds, _ in files
+                                          if settings_kinds.intersection(kinds)])
+                if settings_kinds else SettingsLocations({}, ()))
+    findings += [Finding.make(SETTINGS_LOCATION_IGNORED, rel, None, detail)
+                 for rel, detail in settings.notes]
     reported: set[Finding] = set()
     contributions: dict[tuple[Path, str], frozenset[str]] = {}
     chains: dict[tuple[int, str], Chain] = {}
@@ -1556,7 +1715,7 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
 
         def context(owner: Owner) -> Context:
             return Context(rel, docs[owner[3]], root, real_root, above, data, checks,
-                           contributions, plugins, owner[4], chains)
+                           contributions, plugins, owner[4], chains, settings)
 
         owners: list[Owner] = []
         for owner in by_host:
