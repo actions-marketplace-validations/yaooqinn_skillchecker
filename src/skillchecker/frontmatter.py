@@ -428,10 +428,12 @@ def anchors_aliases_tags(doc: Document) -> list[tuple[int, str]]:
     if not doc.present or doc.unclosed:
         return []
     lines = doc.lines[1:doc.body_line - 2]
+    # VS Code skips only spaces and tabs before a '%' (yaml.ts, scanLine).
     opening = next((i for i, line in enumerate(lines)
-                    if not line.lstrip().startswith(("%", "#")) and line.strip()), len(lines))
-    block = "\n".join(["" if line.lstrip().startswith("%") else line for line in lines[:opening]]
-                      + lines[opening:])
+                    if not line.lstrip(" \t").startswith(("%", "#")) and line.strip(" \t")),
+                   len(lines))
+    block = "\n".join(["" if line.lstrip(" \t").startswith("%") else line
+                       for line in lines[:opening]] + lines[opening:])
     line_in_block, found = line_numbers(block), []
     try:
         scanner = _TextScalarLoader(block)  # its reader rejects a control character at once

@@ -1660,11 +1660,13 @@ def test_vscode_reports_no_anchor_alias_or_tag_in_text_or_a_comment(tree):
 
 
 def test_vscode_reads_a_percent_line_inside_a_quoted_instructions_value_as_text(tree):
-    # Only the directives that open the header are skipped.
+    # Only the directives that open the header are skipped; a no-break space before a '%' is
+    # not one VS Code skips.
     root = tree({".github/instructions/a.instructions.md": vsc_agent(
-        "description: \"first", "%end\"", "name: &a hi")})
+        "\u00a0%key: &a hi", "description: \"first", "%end\"", "name: &b hi")})
     got = [(f.id, f.line) for f in run(root, ["vscode"]) if "anchor" in f.id]
-    assert got == [("host.vscode.instructions-anchor-alias-tag", 4)]
+    assert got == [("host.vscode.instructions-anchor-alias-tag", 2),
+                   ("host.vscode.instructions-anchor-alias-tag", 5)]
 
 
 def test_vscode_reads_on_after_a_control_character_in_an_instructions_header(tree):
