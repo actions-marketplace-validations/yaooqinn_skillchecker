@@ -26,14 +26,15 @@ changes its fingerprint.
   same key as an unknown hook event type. Rename the event, or put the finding in the baseline.
 - **Locations in VS Code workspace settings (#300):** a skill, agent or instructions file in a
   location that `chat.agentSkillsLocations`, `chat.agentFilesLocations` or
-  `chat.instructionsFilesLocations` adds in a `.vscode/settings.json` inside the lint root no
-  longer gets `host.vscode.not-in-root`, `host.vscode.agent-not-in-root` or
-  `host.vscode.instructions-not-in-root`, and now gets the other `vscode` findings, as VS Code
-  loads it. A baseline entry for the location warning becomes unused
-  (`repo.baseline-unused`): remove it.
+  `chat.instructionsFilesLocations` adds in a `.vscode/settings.json` inside the lint root, in a
+  folder at or above a checked file, no longer gets `host.vscode.not-in-root`,
+  `host.vscode.agent-not-in-root` or `host.vscode.instructions-not-in-root`, and now gets the
+  other `vscode` findings, as VS Code loads it. A baseline entry for the location warning
+  becomes unused (`repo.baseline-unused`): remove it.
 - **New finding `repo.settings-location-ignored` (info, #300):** on a `.vscode/settings.json`
   with such a location that is not read: in the home folder (`~/`), absolute, with a `\` or a
-  glob, or outside the lint root; or a settings file that is not JSON with comments.
+  glob, or outside the lint root; or a settings file that is not JSON with comments or not
+  read. A repository rule of that id now clashes with the built-in one: rename it.
 
 ### Added
 

@@ -608,22 +608,29 @@ With `settings: chat.agentSkillsLocations`, `chat.agentFilesLocations` or
 adds in a `.vscode/settings.json` inside the lint root, in a folder at or above a checked file.
 The file is read once per run, up to 1 MiB, as JSON with comments: `//` and `/* */` comments
 and trailing commas are allowed ([JSON with Comments](https://code.visualstudio.com/docs/languages/json#_json-with-comments)).
-As the settings' descriptions in VS Code say (microsoft/vscode at a0a27bd,
-[chat.shared.contribution.ts](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts#L2093-L2125)):
+As the settings' descriptions in VS Code say (microsoft/vscode at a0a27bd, chat.shared.contribution.ts:
+[instructions](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts#L2093-L2125),
+[agents](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts#L2192-L2228),
+[skills](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/workbench/contrib/chat/browser/chat.shared.contribution.ts#L2304-L2335)):
 
-- each setting maps a path to a boolean; a path set to `true` adds a location;
+- each setting maps a path to a boolean; a path set to `true` adds a location. As VS Code
+  reads it ([config.ts](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/workbench/contrib/chat/common/promptSyntax/config/config.ts#L150-L166)),
+  the path is trimmed, and a later entry for the same path wins;
 - "Relative paths are resolved from the root folder(s) of your workspace": the path is joined
   to the folder that holds `.vscode`, and `..` may lead to another folder of the lint root;
 - a skills location holds skill folders, each with a `SKILL.md` ("add `my-skills` if you have
   `my-skills/skillA/SKILL.md`"); an agents location holds `*.agent.md` files; an instructions
   location holds `*.instructions.md` files, also in its subfolders, as
-  [instruction directories are searched recursively](https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference#_additional-search-locations).
+  [instruction directories are searched recursively](https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference#_additional-search-locations):
+  up to 5 folders down, and not below a location that is the workspace folder itself
+  ([promptFilesLocator.ts](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/workbench/contrib/chat/common/promptSyntax/utils/promptFilesLocator.ts#L641-L676)).
 
 "Paths must be relative or start with '~/'. Absolute paths and '\\' separators are not
-supported. Glob patterns are deprecated": a path in the home folder (`~/`), an absolute path, a
-path with a `\` or a glob, and a path that resolves outside the lint root are not read, and
-each gets a `repo.settings-location-ignored` finding (info) on the settings file, one for each
-setting and reason, as does a settings file that is not JSON with comments.
+supported", and for instructions "Glob patterns are deprecated": a path in the home folder
+(`~/`), an absolute path, a path with a `\` or a glob, and a path that resolves outside the
+lint root are not read here, and each gets a `repo.settings-location-ignored` finding (info) on
+the settings file, one for each setting and reason, as does a settings file that is not JSON
+with comments or that is not read (over 1 MiB, or not a regular file inside the root).
 
 `text-present` and `max-bytes` take an optional `unless-sibling`, a file name: a file with a
 regular file of that name next to it is not reported, as when the host reads that file instead.
@@ -1001,7 +1008,8 @@ keeps the old values.
   `chat.agentFilesLocations`, `chat.instructionsFilesLocations`) only from a
   `.vscode/settings.json` inside the lint root, in a folder at or above a checked file, and
   only relative ones that stay inside the lint root; not from user, remote or `.code-workspace`
-  settings, and a location set to `false` does not remove a default one. It does not model
+  settings, nor an instructions glob, which VS Code still reads though deprecated, and a
+  location set to `false` does not remove a default one. It does not model
   locations added by agent plugins or by extensions (`chatInstructions`); files there get a
   location warning that says how VS Code can still load them, and no other `vscode` finding
   unless `host-roots` declares their folder. It reads skills an extension contributes

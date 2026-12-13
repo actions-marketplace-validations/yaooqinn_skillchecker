@@ -3,9 +3,9 @@
 # published on 2026-12-02 (read on 2026-12-08), and the chatSkills contribution point of the
 # extension contribution points reference, as published on 2026-12-02 (read on 2026-12-08).
 # Locations are the workspace defaults; settings such as chat.agentSkillsLocations,
-# chat.agentFilesLocations and chat.instructionsFilesLocations add others, which a lint run
-# cannot see. Any folder of a repository can be a workspace folder, so the roots match at any
-# depth.
+# chat.agentFilesLocations and chat.instructionsFilesLocations add others, which the in-root
+# checks read from .vscode/settings.json files inside the lint root (settings:). Any folder of
+# a repository can be a workspace folder, so the roots match at any depth.
 # No page says what happens to a field it does not list: a skill gets no key check (the spec
 # host has one), and an agent key outside its format's field table or an instructions key
 # outside its field table is info only.

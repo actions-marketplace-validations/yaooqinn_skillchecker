@@ -1641,6 +1641,40 @@ def test_vscode_notes_a_settings_location_it_does_not_read(tree):
         "outside the lint root")]
 
 
+def test_vscode_searches_a_settings_instructions_location_five_folders_deep(tree):
+    # Not below a location that is the workspace folder itself.
+    root = tree({".vscode/settings.json":
+                 '{"chat.instructionsFilesLocations": {"rules": true, ".": true}}',
+                 "rules/a/b/c/d/e/deep.instructions.md": vsc_agent("applyTo: '**'"),
+                 "rules/a/b/c/d/e/f/deeper.instructions.md": vsc_agent("applyTo: '**'"),
+                 "top.instructions.md": vsc_agent("applyTo: '**'"),
+                 "sub/below.instructions.md": vsc_agent("applyTo: '**'")})
+    assert [(f.id, f.path) for f in run(root, ["vscode"])] == [
+        ("host.vscode.instructions-not-in-root", "rules/a/b/c/d/e/f/deeper.instructions.md"),
+        ("host.vscode.instructions-not-in-root", "sub/below.instructions.md")]
+
+
+@pytest.mark.parametrize("text, read", [
+    ('{"chat.agentSkillsLocations": {" my-skills ": true}}', True),  # VS Code trims a path
+    ('{"chat.agentSkillsLocations": {"my-skills": true, " my-skills": false}}', False),
+    ('{// a comment\r"chat.agentSkillsLocations": {"my-skills": true}}', True),
+    ('\ufeff{"chat.agentSkillsLocations": {"my-skills": true /* on */,},}', True),
+    ('{"chat.agentSkillsLocations": {"my-skills": "true"}}', False),
+], ids=["trimmed", "last-wins", "cr", "bom-comment-commas", "string"])
+def test_vscode_reads_settings_paths_as_vscode_does(tree, text, read):
+    root = tree({".vscode/settings.json": text, "my-skills/a/SKILL.md": skill("a")})
+    got = [f.id for f in run(root, ["vscode"])]
+    assert got == ([] if read else ["host.vscode.not-in-root"])
+
+
+@pytest.mark.parametrize("text", ['{"x": [,], "chat.agentSkillsLocations": {"my-skills": true}}',
+                                  '{,"chat.agentSkillsLocations": {"my-skills": true}}'])
+def test_vscode_does_not_read_settings_with_a_comma_after_no_value(tree, text):
+    root = tree({".vscode/settings.json": text, "my-skills/a/SKILL.md": skill("a")})
+    assert [f.id for f in run(root, ["vscode"])] == [
+        "repo.settings-location-ignored", "host.vscode.not-in-root"]
+
+
 def test_vscode_notes_workspace_settings_that_do_not_parse(tree):
     root = tree({".vscode/settings.json": '{"chat.agentSkillsLocations": {"my-skills": true}',
                  "my-skills/a/SKILL.md": skill("a")})
