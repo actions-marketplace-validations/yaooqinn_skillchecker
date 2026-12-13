@@ -9,7 +9,8 @@ All rules are data. Every rule has an id, a severity, a message and a `source` t
 the document or code line it comes from. `lint` does not read your home directory or any
 environment variable, so the same tree gives the same findings on every machine. (File kinds
 and location rules also look at the names of the directories above the lint root, up to the
-nearest one that holds `.git`, and whether one holds a `SKILL.md`, but read no file there.)
+nearest one that holds `.git`, and whether one holds a `SKILL.md`, but read no file there.
+Outside a Git checkout they look at none.)
 
 It runs on your machine, as a GitHub Action, and in Azure Pipelines.
 
@@ -376,7 +377,8 @@ such as `docs: ["**/*.md"]` after `skill`, needs that kind to exclude it (`docs:
 ["**/*.md"], exclude: ["**/SKILL.md"]}`). `**/` matches any number of directories,
 `**` matches anything, and `*` matches within one path segment.
 A kind can also exclude paths: `{globs: [...], exclude: [...]}` in place of its list of globs. A
-file has the kind when its path, from the root or from a directory above it, matches one of
+file has the kind when its path, from the root or from a directory above it up to the Git root
+(as for `in-root` roots, under [Add a repository rule](#add-a-repository-rule)), matches one of
 `globs`, and none of those paths matches one of `exclude`. For example,
 `docs: {globs: ["**/*.md"], exclude: ["vendor/**"]}` gives every Markdown file outside `vendor`
 the kind `docs`. Other glob lists, such as the `roots` of an `in-root` check, have no
@@ -561,7 +563,7 @@ Check types:
 | `schema` | Frontmatter that fails an inline JSON Schema (draft 2020-12). |
 | `text-absent` | Lines that match a regular expression. With `redact: true`, a finding shows only `***` and the match length, plus the first 4 characters when the match has 12 or more, such as `'skc_***' (30 characters)`: use it when a match can hold a credential. Other checks mask the frontmatter text they quote this way ([Frontmatter text in findings](#frontmatter-text-in-findings)). |
 | `max-lines` | Files longer than `max` lines. |
-| `in-root` | Files whose path matches none of the `roots` globs. The globs are matched against the path from the root and from each directory above it, up to the nearest directory that holds `.git` (the root included), so linting `.agents/skills` or a single skill directory keeps the location, and a checkout inside another tree's folder does not count as inside it. An optional `plugin-roots` also accepts a file at one of those globs below a directory of the lint root that holds a Claude Code plugin manifest, `.claude-plugin/plugin.json`, as a regular file inside the root (of any size: it is not read). An optional `extension-contributes: chatSkills` also accepts a file that a VS Code extension lists (below). With `plugin-skills: true`, it also accepts a `SKILL.md` that such a plugin's manifest loads (see below). An optional `skip-dirs` lists folder names, as globs (`.*` for every hidden folder), that the host's scan skips: a file below such a folder between the start of a root, the folders before the glob's first wildcard, and the file is not loaded from that root. A glob with no folder before its first wildcard, such as `**/SKILL.md`, may match from several of these directories; inside a Git checkout it is then judged from the outermost, so linting a folder keeps the skipped folders above it. An optional `support-dirs` lists folders the scan skips only directly inside a folder that holds a `SKILL.md` (any entry of that name but a folder, also one above the lint root). Both apply to `host-roots` too. |
+| `in-root` | Files whose path matches none of the `roots` globs. The globs are matched against the path from the root and from each directory above it, up to the nearest directory that holds `.git` (the root included), so linting `.agents/skills` or a single skill directory keeps the location, and a checkout inside another tree's folder does not count as inside it. Outside a Git checkout (no `.git` at or above the root, nor above the folder a linked root leads to), only the path from the root counts, as a host outside a repository reads only its working directory, so a tree such as a `git archive` export is judged by its own folders wherever it sits. An optional `plugin-roots` also accepts a file at one of those globs below a directory of the lint root that holds a Claude Code plugin manifest, `.claude-plugin/plugin.json`, as a regular file inside the root (of any size: it is not read). An optional `extension-contributes: chatSkills` also accepts a file that a VS Code extension lists (below). With `plugin-skills: true`, it also accepts a `SKILL.md` that such a plugin's manifest loads (see below). An optional `skip-dirs` lists folder names, as globs (`.*` for every hidden folder), that the host's scan skips: a file below such a folder between the start of a root, the folders before the glob's first wildcard, and the file is not loaded from that root. A glob with no folder before its first wildcard, such as `**/SKILL.md`, may match from several of these directories; when the root's own path is inside a Git checkout, it is then judged from the outermost, so linting a folder keeps the skipped folders above it. An optional `support-dirs` lists folders the scan skips only directly inside a folder that holds a `SKILL.md` (any entry of that name but a folder, also one above the lint root). Both apply to `host-roots` too. |
 | `name-matches-dir` | A `field` (default `name`) not equal to the parent directory (the root's name for a file at the root). An empty value is skipped. |
 | `field-pattern` | A `field` that does not match `pattern` (a Python regular expression, searched). |
 | `field-max-length` | A `field` longer than `max` characters. |
@@ -895,8 +897,11 @@ keeps the old values.
 - Azure Pipelines output is tested for format only. Azure has no info issue type, so info
   findings print as plain log lines.
 - Each host profile covers one version of the host.
-- Outside a Git checkout (no `.git` at or above the lint root), kinds and location rules match
-  the directory names above the lint root up to the file system root.
+- A lint root reached through a link into a Git checkout, from a path with no `.git` above it,
+  is matched by the names of the link's path up to the file system root, not from the
+  checkout's Git root, where a host started in the link would work; a glob with no folder
+  before its first wildcard then counts from any of those folders, so a `skip-dirs` folder
+  above the root may not apply.
 - The `strictyaml` parser mode accepts a comment followed by a block scalar whose header ends at
   NEL, U+2028 or U+2029, such as `a: #c` then `  |` and U+2028. strictyaml 1.7.3 fails on it
   while it keeps the comment for round trips ("overlap in comment"). The mode also rejects a few
