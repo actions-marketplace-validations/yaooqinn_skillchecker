@@ -6,6 +6,24 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.12.0
+
+- **Files of a skill folder (#314):** with the default kinds, a file in or below a folder of
+  the lint root that holds a `SKILL.md` is a `skill-file`, wherever that folder is. The rules
+  for `skill-file` files (the `security` pack, repository rules) now also run on the files of
+  a folder of skills linted as the root outside a Git checkout, such as a copy of
+  `~/.copilot/skills`, as in 0.11.1, and of a skill folder outside any `skills/<name>/` folder,
+  such as a skill kept at the top of a checkout, which no release checked. A run can get new
+  findings there; the findings of other files do not change. A config with its own `kinds`
+  map keeps its globs: add `{skill-folder: files}` to its `skill-file` globs for the same.
+
+### Fixed
+
+- Linting a folder of skills that is not in a Git checkout, such as an installed personal
+  skills folder, checks the files next to each `SKILL.md` again. 0.12.0 gave them no kind, as
+  the `skill-file` glob `**/skills/*/**` no longer matched the names above the lint root, so
+  their findings were lost without notice (#314).
+
 ## [0.12.0] - 2026-12-13
 
 ### Upgrading from 0.11.1

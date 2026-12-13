@@ -367,7 +367,7 @@ share runs once. The order of the kinds does not matter (#32). The defaults:
 | `skill` | `**/SKILL.md` (any `SKILL.md`; each host's location rule says whether it loads from there) |
 | `agent` | `**/*.agent.md`, and any `*.md` under `.github/agents` or `.claude/agents` |
 | `agents-md` | `**/AGENTS.md` |
-| `skill-file` | `**/skills/*/**` (the other files in a skill directory), but not a `SKILL.md`, nor a `*.instructions.md` under `.github/instructions` |
+| `skill-file` | `**/skills/*/**`, and `{skill-folder: files}`: any file in or below a folder of the lint root that holds a `SKILL.md` (the other files of a skill), but not a `SKILL.md`, nor a `*.instructions.md` under `.github/instructions` |
 | `instructions` | `**/*.instructions.md` (VS Code and Copilot custom instructions files), but not under `.claude/rules` |
 | `plugin-agent` | `{claude-plugin: agents}`: any file a Claude Code plugin loads as a subagent |
 
@@ -396,9 +396,9 @@ other globs leave out only in part, such as `docs` for `docs/*`. Nor does it ent
 or report such a link unless a kind matches its name, when no kind could match a path below
 it, such as `.venv` when each kind's own `exclude` has `.venv/**`. A kind's globs could match
 below a folder unless the folders they start with lie elsewhere (`docs/**/*.md` cannot match
-below `.venv`); `**/SKILL.md` matches below any folder, and so may a plugin's subagents. So
-with the default kinds, only a top-level `exclude` keeps the walk out of `.venv` or
-`node_modules`.
+below `.venv`); `**/SKILL.md` matches below any folder, and so may a plugin's subagents and the
+files of a skill folder. So with the default kinds, only a top-level `exclude` keeps the walk
+out of `.venv` or `node_modules`.
 
 `{claude-plugin: agents}` in a kind's list is not a glob. It stands for the files that a Claude
 Code plugin inside the lint root loads as subagents. A plugin is a directory of the lint root that
@@ -410,6 +410,14 @@ whose link leaves the lint root; one the OS cannot resolve, such as a dangling l
 reported as not checked. Without the key, they are every `*.md` under its `agents/` folder. A
 manifest that Claude Code does not install loads no subagent: one that is not a JSON object, has
 no string `name`, or has an `agents` value that is not a path or a list of such paths.
+
+`{skill-folder: files}` in a kind's list is not a glob either. It stands for every file in or
+below a folder of the lint root, the root itself included, that holds a `SKILL.md`, as the
+[Agent Skills specification](https://agentskills.io/specification) counts every file beside
+`SKILL.md` as part of the skill ("Directory structure"). A folder holds a `SKILL.md` when a walk
+of it lists one among its files, a dangling link included. Folders above the lint root are not
+looked at, so a folder of skills linted as the root, such as a copy of `~/.copilot/skills`,
+gets the same `skill-file` files inside a Git checkout and outside one.
 
 A `.claude-plugin/marketplace.json` that is a regular file inside the lint root makes its folder
 a marketplace root, and is read up to 1 MiB, once per run. Each entry of its `plugins` list adds
@@ -1020,6 +1028,9 @@ keeps the old values.
   load instructions, as for one in any other folder. A kind's `exclude` cannot take it out of
   `instructions` without also taking out one in a `skills/<name>/` folder under
   `.github/instructions`, which both load.
+- A lint root below a skill folder, such as its `scripts` folder, does not see the `SKILL.md`
+  above it: its files are `skill-file` files only by the `**/skills/*/**` glob, which inside a
+  Git checkout also matches by the names of the folders above the root.
 - The `vscode` host checks `.claude/agents` files against VS Code's Claude agent format table,
   which gives no type to `skills`, `disallowedTools` or `mcpServers`, so their values are not
   checked. `model`, `permissionMode` and `memory` must be strings, but their values are not

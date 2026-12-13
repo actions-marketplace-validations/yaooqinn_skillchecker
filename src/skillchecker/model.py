@@ -49,6 +49,7 @@ class KindGlobs:
     globs: tuple[str, ...]  # a file has the kind when one of these matches it
     exclude: tuple[str, ...] = ()  # and none of these does
     plugin_agents: bool = False  # also the files a Claude Code plugin loads as subagents
+    skill_folders: bool = False  # also the files in or below a folder that holds a SKILL.md
 
 
 @dataclass(frozen=True)
