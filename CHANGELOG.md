@@ -27,7 +27,9 @@ changes. Outside one:
   started there reads only its working directory: Codex reads `AGENTS.md` from the working
   directory alone when it finds no project root marker, and Copilot CLI and Claude Code read
   project agents from the working directory up to the Git root (#298). The same tree now gets
-  the same findings wherever it sits.
+  the same findings wherever it sits. A lint root reached through a link, with no `.git` above
+  the link's path, is judged from the Git root above the folder the link leads to, where a host
+  started in the link works.
 
 ## [0.11.1] - 2026-12-13
 
