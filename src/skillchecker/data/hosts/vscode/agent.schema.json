@@ -188,6 +188,19 @@
     },
     "hooks": {
       "type": "object",
+      "propertyNames": {
+        "enum": [
+          "sessionStart", "sessionEnd", "userPromptSubmitted", "userPromptTransformed",
+          "preToolUse", "preMcpToolCall", "postToolUse", "postToolUseFailure", "errorOccurred",
+          "agentStop", "subagentStart", "subagentStop", "preCompact", "permissionRequest",
+          "notification",
+          "SessionStart", "SessionEnd", "UserPromptSubmit", "UserPromptTransformed",
+          "PreToolUse", "PreMcpToolCall", "PostToolUse", "PostToolUseFailure", "ErrorOccurred",
+          "Stop", "SubagentStart", "SubagentStop", "PreCompact", "PermissionRequest",
+          "Notification"
+        ],
+        "x-rule": "host.vscode.agent-hook-event"
+      },
       "additionalProperties": {
         "type": "array",
         "items": {
@@ -526,6 +539,15 @@
           "include-custom-instructions": {
             "not": {},
             "x-rule": "host.vscode.agent-target-unsupported"
+          },
+          "hooks": {
+            "propertyNames": {
+              "enum": [
+                "SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PreCompact",
+                "SubagentStart", "SubagentStop", "Stop"
+              ],
+              "x-rule": "host.vscode.agent-hook-event"
+            }
           }
         }
       }
