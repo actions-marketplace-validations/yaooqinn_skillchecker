@@ -11,42 +11,47 @@ All notable changes to this project are listed here. The format follows
 ### Upgrading from 0.11.1
 
 This minor release adds findings, so a run that 0.11.1 passed can fail, and some findings go
-away, so a baseline entry can be reported unused. No existing finding changes its 16 hex
-digits; one rare case moves a `-N`, below. The blocks below name each case:
+away, so a baseline entry can be reported unused. Inside a Git checkout no finding changes its
+16 hex digits and only a rare case moves a `-N`; outside one, matching changes (#298) and a
+finding can change in any way. The blocks below name each case:
 
 - **New findings:** `host.vscode.instructions-anchor-alias-tag` (#295),
   `host.vscode.agent-hook-event` (#299), `repo.settings-location-ignored`, and the other
   `vscode` findings and `repo.frontmatter-unchecked` on files in a location that VS Code
   workspace settings add (#300), the `copilot` rules for `SKILL.md` and `*.instructions.md`
-  files and `repo.frontmatter-unchecked` with the `copilot` host (#296), the `claude-code` skill
-  and plugin subagent findings, `repo.not-checked` and `repo.frontmatter-unchecked` in the
-  plugins that a Claude Code marketplace adds (#304), and, outside a Git checkout, location
-  findings on files that a host loads only through the names of folders above the lint root
-  (#298).
+  files, and `repo.frontmatter-unchecked` and `repo.not-checked` with the `copilot` host
+  (#296), and in the plugins that a Claude Code marketplace adds, the `claude-code` skill and
+  plugin subagent findings, the repository rules of the `plugin-agent` kind, and
+  `repo.not-checked` and `repo.frontmatter-unchecked` (#304).
 - **Findings that go away**, whose baseline entries are reported as `repo.baseline-unused`
   (info), which fails a run with `--fail-on info`: the location warnings in a VS Code settings
-  location (#300) and in a marketplace plugin, and the `host.claude-code.agent-*` findings in
-  its `agents/` folder (#304); outside a Git checkout, a host's other findings on a file that
-  now gets its location finding, and the findings on a file that only the names of folders
-  above the lint root gave a kind (#298).
-- **Same fingerprint, other message:** a `repo.frontmatter-unchecked` finding that now also
-  names `copilot` (#296), and outside a Git checkout, a location finding whose reason changes
-  (#298).
-- **A `-N` that moves:** where a host now reads a file (#296, #300, #304) with another parser
-  than the one whose `repo.frontmatter-unchecked` 0.11.1 reported there, and the two parse
-  errors are on one line, the new finding can take the old one's `-N`, which moves to the
-  next number. With a host profile of `host-dirs` whose `yaml` is `strictyaml` and the `vscode`
-  host, a `SKILL.md` in a settings location with `{!!foo a: x, [b]: c}` gave `-1` for the
-  strictyaml error; now `-1` is the `vscode` error and `-2` the strictyaml one. The baseline
-  entry for `-1` then accepts the new finding, and the old one is reported as `-2`: fix the
-  file or accept `-2` (`docs/multi-role-files.md`, Baselines).
+  location (#300) and in a marketplace plugin, and in its `agents/` folder the
+  `host.claude-code.agent-*` findings and a `repo.frontmatter-unchecked` that a plugin subagent
+  rule now reports as its own, such as `host.claude-code.plugin-agent-frontmatter-yaml` (#304).
+- **Outside a Git checkout (#298),** globs no longer match the names of folders above the lint
+  root: kinds and their `exclude`, location roots, the `paths` of a host profile entry, and the
+  folders the walk skips. Findings can come and go, a file can change kind or format, and a
+  finding whose message changes with them can change its fingerprint. Run `skillchecker lint
+  --format json` of this release on such a tree and compare.
+- **Same fingerprint, other message:** a `repo.frontmatter-unchecked` finding whose list of
+  hosts changes, as a host starts reading the file (#296, #300, #304) or stops (#298).
+- **A `-N` that moves:** the `repo.frontmatter-unchecked` findings of one file share their 16
+  hex digits and are numbered in the order of their errors. Where a host now reads a file
+  (#296, #300, #304) with another parser than one whose error 0.11.1 reported there, the new
+  finding can take an existing `-N`, and the later ones move to the next number; where a host
+  no longer reads it (#298), the later ones move back. With a host profile of `host-dirs` whose
+  `yaml` is `strictyaml` and the `vscode` host, a `SKILL.md` in a settings location with
+  `{!!foo a: x, [b]: c}` gave `-1` for the strictyaml error; now `-1` is the `vscode` error and
+  `-2` the strictyaml one, so the baseline entry for `-1` accepts the new finding and the old
+  one is reported: fix the file or accept `-2` (`docs/multi-role-files.md`, Baselines).
 - **New exit `2`:** a repository rule with the id `repo.settings-location-ignored`, now the id
   of a built-in finding (#300).
 
 **VS Code and matching outside a Git checkout (#295, #298, #299, #300).**
 
 - **New finding `host.vscode.instructions-anchor-alias-tag` (warning, #295):** at each YAML
-  anchor (`&a`), alias (`*a`) and tag (`!t`, `!!str`) in an instructions header. VS Code's YAML
+  anchor (`&a`), alias (`*a`) and tag (`!t`, `!!str`) in an instructions header that PyYAML's
+  scanner reads, up to an error of the scanner, such as at a control character. VS Code's YAML
   parser has none of them and reads them as text, part of a key or value, so
   `applyTo: &py '**/*.py'` is the glob `&py '**/*.py'` for VS Code. Write the value out, or
   put the finding in the baseline.
@@ -80,15 +85,22 @@ digits; one rare case moves a `-N`, below. The blocks below name each case:
   that host's other findings, such as `host.hermes.name-format`, and a file that only those
   names gave a kind, such as `bad.md` when `.github/agents/team` is linted, is no longer
   checked. A baseline entry for a finding that goes away is reported as `repo.baseline-unused`.
+  The same holds for every glob there: a kind's `exclude` that matched only through those names
+  no longer keeps a file out, so its findings can be new; the walk can enter a folder or report
+  a link that it skipped, or the reverse; and a host profile entry chosen by its `paths` can
+  change, so a file can change format, such as a `.github/agents/a.agent.md` in a tree linted
+  inside `.claude/agents`, which the `vscode` host now reads in the VS Code format, not the
+  Claude one. A finding whose message changes with them can change its fingerprint too.
   Linting a folder inside a host's folder, such as `.agents/skills` itself, no longer keeps that
   location: lint the top of the tree, or a Git checkout of it. The reason in the message of a
   location finding there can change too, such as a skipped folder above the lint root that is
   no longer named; its fingerprint stays the same.
 
 **New `copilot` findings (#296).** With the `copilot` host selected, these findings are new. A
-run that 0.11.1 passed can fail: on the new `repo.frontmatter-unchecked` errors below with the
-default `--fail-on error`, on the warnings with `--fail-on warning`, and on the info finding
-with `--fail-on info`. Fix each, or add its `fingerprint` to the baseline with a reason.
+run that 0.11.1 passed can fail: on the new `repo.frontmatter-unchecked` and `repo.not-checked`
+errors below with the default `--fail-on error`, on the warnings with `--fail-on warning`, and
+on the info finding with `--fail-on info`. Fix each, or add its `fingerprint` to the baseline
+with a reason.
 
 - On a `SKILL.md` that Copilot CLI loads (warnings): `host.copilot.required-field` (no `name`
   or `description`, or one that is not a string), `host.copilot.name-format` (a name that does
@@ -112,6 +124,8 @@ with `--fail-on info`. Fix each, or add its `fingerprint` to the baseline with a
   reported the file, its finding now also names `copilot` and keeps its fingerprint; otherwise,
   such as with `copilot` alone or with `spec`, whose own parse error is
   `spec.frontmatter-yaml`, the finding can be new.
+- `repo.not-checked` (error) on a `*.instructions.md` in any folder that cannot be read, such
+  as a broken link, as the `vscode` host reports it.
 
 **Claude Code marketplace plugins (#304).** Claude Code plugins that a
 `.claude-plugin/marketplace.json` inside the lint root adds are now plugins, as a plugin with its
@@ -122,23 +136,28 @@ with `plugin.json` now count with those of `plugin.json`:
   `host.claude-code.*` skill rules instead, as a host that loads a file does; a baseline entry
   that accepted a location finding is reported as `repo.baseline-unused` (info), which fails a
   run with `--fail-on info`: remove it;
-- the `*.md` files in their `agents/` folder, or the files their entry's `agents` lists, are now
-  of the `plugin-agent` kind and get the `host.claude-code.plugin-agent-*` findings, which a
+- the files their manifests' `agents` list, or without one the `*.md` files in their `agents/`
+  folder, are now of the `plugin-agent` kind and get the `host.claude-code.plugin-agent-*`
+  findings, and the repository rules of that kind whichever hosts are selected, which a
   baseline may need to accept; for the `agent` kind, a file in their `agents/` folder is left to
   those rules, as in a plugin with `plugin.json`, so a baseline entry that accepted a
   `host.claude-code.agent-*` finding there is reported as `repo.baseline-unused`;
-- as these skills and subagents are now read by the `claude-code` rules, one that cannot be
-  read gets `repo.not-checked`, and one whose frontmatter does not parse gets
-  `repo.frontmatter-unchecked` when no selected host reports the error;
+- as these subagents are now read by the `claude-code` rules, one that cannot be read gets
+  `repo.not-checked`, and a skill or subagent whose frontmatter does not parse gets
+  `repo.frontmatter-unchecked` when no selected host reports the error; a
+  `repo.frontmatter-unchecked` that 0.11.1 reported on a subagent there goes away when a plugin
+  subagent rule reports the error, such as `host.claude-code.plugin-agent-frontmatter-yaml` (a
+  warning), and its baseline entry is reported as `repo.baseline-unused`;
 - a plugin whose marketplace entry has the marketplace root as its source, no `plugin.json`,
   and its own `skills` list loads only those skills: a `SKILL.md` elsewhere in its `skills/`
   folder gets `host.claude-code.not-in-root`.
 
 ### Added
 
-- The `vscode` host reports each anchor, alias and tag in an instructions header (#295), with
-  the new check type `anchors-aliases-tags`. 0.11.1 gave no finding for them, only
-  `repo.frontmatter-unchecked` where one stopped the YAML load, such as an undefined alias.
+- The `vscode` host reports each anchor, alias and tag that the YAML scanner reads in an
+  instructions header (#295), with the new check type `anchors-aliases-tags`. 0.11.1 gave no
+  finding for them, only `repo.frontmatter-unchecked` where one stopped the YAML load, such as
+  an undefined alias.
 - The `copilot` host checks the `SKILL.md` fields of the Copilot CLI command reference, and the
   location, `applyTo` and `excludeAgent` of `*.instructions.md` files, as the Copilot custom
   instructions docs give them (#296). [docs/copilot-rules.md](docs/copilot-rules.md) quotes
@@ -155,11 +174,13 @@ with `plugin.json` now count with those of `plugin.json`:
   conflicts with `plugin.json` and adds nothing. A source adds a plugin when it is `.`, a path
   that starts with `./`, or a bare name (no `/`) under `metadata.pluginRoot`. One with a `..`
   name, a backslash or a link out of the marketplace adds none, as Claude Code refuses it, nor
-  does an entry with a field of the wrong type, or a marketplace without a name it can register
-  or an owner (#304).
+  does an entry whose `name`, `strict`, `skills` or `agents` has the wrong type, or whose
+  `skills` or `agents` path Claude Code refuses, such as one without `./`, nor a marketplace
+  without a name it can register or an owner (#304).
 - `scripts/check_sources.py` and a weekly workflow that runs it: every http(s) URL in the
-  source of a shipped rule is requested, and a dead one (an answer other than 2xx, 401, 403 or
-  429, such as 404 or a redirect that does not end, or no answer after retries) fails the job;
+  source of a shipped rule is requested until a deadline (default 1,200 s; a URL not tried by
+  then is reported as unchecked), and a dead one (an answer other than 2xx, 401, 403 or 429,
+  such as 404 or a redirect that does not end, or no answer after retries) fails the job;
   401, 403 and 429 are reported as unverified (#305). The script is not part of
   `skillchecker lint`, which still uses no network.
 
@@ -168,8 +189,8 @@ with `plugin.json` now count with those of `plugin.json`:
 - Outside a Git checkout, kinds and location rules match paths from the lint root only, as a host
   started there reads only its working directory: Codex reads `AGENTS.md` from the working
   directory alone when it finds no project root marker, and Copilot CLI and Claude Code read
-  project agents from the working directory up to the Git root (#298). The same tree now gets
-  the same findings wherever it sits.
+  project agents from the working directory up to the Git root (#298). The kinds and locations
+  of a tree's files no longer depend on the names of the folders it sits in.
 
 ### Fixed
 
