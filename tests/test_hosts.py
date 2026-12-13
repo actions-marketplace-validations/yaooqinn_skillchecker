@@ -1608,6 +1608,29 @@ def test_vscode_checks_the_hook_actions_of_an_explicit_copilot_target(tree):
     assert got == [("host.vscode.agent-hook", line) for line in range(9, 19)]
 
 
+@pytest.mark.parametrize("target, event, reported", [
+    ("vscode", "PreToolUse", False),
+    ("vscode", "Stop", False),
+    ("vscode", "SessionEnd", True),  # in the Copilot and default lists, not in target vscode's
+    ("vscode", "preToolUse", True),
+    ("vscode", "OnSave", True),  # in no list: one finding, not one for each list
+    ("github-copilot", "preToolUse", False),
+    ("github-copilot", "PermissionRequest", False),
+    ("github-copilot", "pretooluse", True),
+    ("github-copilot", "OnSave", True),
+    (None, "preToolUse", False),  # without target, any harness's list counts
+    (None, "ErrorOccurred", False),
+    (None, "OnSave", True),
+])
+def test_vscode_checks_hook_event_names_by_target(tree, target, event, reported):
+    header = ["description: Formats.", *([f"target: {target}"] if target else []), "hooks:",
+              f"  {event}:", "    - {type: command, command: ./format.sh}"]
+    root = tree({".github/agents/a.agent.md": vsc_agent(*header)})
+    got = [(f.id, f.line, f.severity.value) for f in run(root, ["vscode"])]
+    line = header.index(f"  {event}:") + 2
+    assert got == ([("host.vscode.agent-hook-event", line, "warning")] if reported else [])
+
+
 def test_vscode_checks_local_hook_commands_without_a_copilot_target(tree):
     # Local takes any numeric timeout, has no url field, and runs the commands of a matcher
     # group; a file without target gets the Local checks, as in the editor.
