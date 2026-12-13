@@ -8,7 +8,8 @@ All notable changes to this project are listed here. The format follows
 
 ### Upgrading from 0.11.1
 
-Outside a Git checkout (no `.git` at or above the lint root), such as on a `git archive` export,
+Outside a Git checkout (no `.git` at or above the lint root, nor above the folder a linked lint
+root leads to), such as on a `git archive` export,
 kinds and location rules now match paths from the lint root only (#298); 0.11.1 matched them
 from every directory above it, up to the file system root. Inside a Git checkout nothing
 changes. Outside one:
