@@ -20,7 +20,8 @@ changes its fingerprint.
 ### Added
 
 - The `vscode` host reports each anchor, alias and tag in an instructions header (#295), with
-  the new check type `anchors-aliases-tags`. 0.11.1 read them as YAML does and reported none.
+  the new check type `anchors-aliases-tags`. 0.11.1 gave no finding for them, only
+  `repo.frontmatter-unchecked` where one stopped the YAML load, such as an undefined alias.
 
 ## [0.11.1] - 2026-12-13
 

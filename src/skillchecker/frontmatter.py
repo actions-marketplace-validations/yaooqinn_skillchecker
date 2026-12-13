@@ -53,8 +53,6 @@ class Document:
     # The parser's own message when `error` shows another: it may quote the file, so it only
     # tells findings apart (see model.Unmasked) and is never shown.
     error_text: str | None = None
-    # Each anchor, alias and tag as written, in order: (line, "an anchor", "an alias" or "a tag").
-    anchors_aliases_tags: tuple[tuple[int, str], ...] = ()
 
     def line_of(self, path: tuple) -> int:
         """Line of the key at `path`, else of its nearest parent key, else line 1 (the '---')."""
@@ -150,20 +148,7 @@ def _built_key(loader: yaml.BaseLoader, node: yaml.Node) -> Hashable:
 class _Bounded:
     _depth = 0
 
-    def __init__(self, stream):
-        super().__init__(stream)
-        # (mark, what) of each anchor, alias and tag, as the composer meets them.
-        self.anchors_aliases_tags: list[tuple[yaml.Mark, str]] = []
-
     def compose_node(self, parent, index):
-        event = self.peek_event()
-        if isinstance(event, yaml.AliasEvent):
-            self.anchors_aliases_tags.append((event.start_mark, "an alias"))
-        else:
-            if getattr(event, "tag", None) is not None:
-                self.anchors_aliases_tags.append((event.start_mark, "a tag"))
-            if event.anchor is not None:
-                self.anchors_aliases_tags.append((event.start_mark, "an anchor"))
         # PyYAML composes nested nodes recursively; stop before Python's recursion limit.
         self._depth += 1
         try:
@@ -339,11 +324,9 @@ class _TextScalarLoader(_Bounded, yaml.BaseLoader):
 PARSERS = {"pyyaml": _PyYAMLLoader, "strictyaml": _StrictYAMLLoader, "text": _TextScalarLoader}
 
 
-def _load(block: str, parser: str, marks: list[tuple[int, str]] | None = None
-          ) -> tuple[object, dict[KeyPath, int], list[tuple[KeyPath, int]]]:
+def _load(block: str, parser: str) -> tuple[object, dict[KeyPath, int], list[tuple[KeyPath, int]]]:
     """(value, key lines, repeated keys). Repeats come from the nodes as written, lines from
-    the nodes as built, where each '<<' merge key is replaced with the pairs PyYAML keeps.
-    `marks` gets (line, what) of each anchor, alias and tag met, also those before an error."""
+    the nodes as built, where each '<<' merge key is replaced with the pairs PyYAML keeps."""
     loader = PARSERS[parser](block)
     line_in_block = line_numbers(block)  # counting from the start for each mark is quadratic
 
@@ -361,8 +344,6 @@ def _load(block: str, parser: str, marks: list[tuple[int, str]] | None = None
         value = loader.construct_document(node) if node is not None else loader.empty_value
         return value, key_lines(node, line_of, key_of=key_of), repeats
     finally:
-        if marks is not None:
-            marks.extend((line_of(mark), what) for mark, what in loader.anchors_aliases_tags)
         loader.dispose()
 
 
@@ -435,6 +416,32 @@ def _shown_error(exc: Exception, block: str) -> tuple[str, int, str]:
     return f"YAML error at {at}", line, problem
 
 
+_PROPERTIES = {yaml.AnchorToken: "an anchor", yaml.AliasToken: "an alias", yaml.TagToken: "a tag"}
+
+
+def anchors_aliases_tags(doc: Document) -> list[tuple[int, str]]:
+    """(file line, "an anchor", "an alias" or "a tag") of each anchor, alias and tag token in
+    the frontmatter, each at its own line. Only the YAML scanner runs, so it reads on where a
+    parse stops (an undefined alias or tag handle), up to an error of the scanner itself. A
+    directive line is read as blank, as VS Code skips it: after a directive with no '---', the
+    scanner reads no key."""
+    if not doc.present or doc.unclosed:
+        return []
+    block = "\n".join("" if line.startswith("%") else line
+                      for line in doc.lines[1:doc.body_line - 2])
+    scanner, found = _TextScalarLoader(block), []
+    try:
+        while not scanner.check_token(yaml.StreamEndToken):
+            token = scanner.get_token()
+            if type(token) in _PROPERTIES:
+                found.append((_file_line(block, token.start_mark.index), _PROPERTIES[type(token)]))
+    except yaml.YAMLError:
+        pass  # the scanner cannot read past its error
+    finally:
+        scanner.dispose()
+    return found
+
+
 def parse_bytes(data: bytes, parser: str = "pyyaml") -> Document:
     """A file's bytes as a Document. Bytes that are not UTF-8 text (a NUL byte, an invalid
     sequence) give no lines, so text rules skip the file, and an error at the bad byte's line,
@@ -462,17 +469,16 @@ def parse(text: str, parser: str = "pyyaml") -> Document:
         return Document(lines, {}, error=("frontmatter has no closing '---'", 1), present=True,
                         unclosed=True)
     block, body_line = "\n".join(lines[1:end]), end + 2
-    marks: list[tuple[int, str]] = []
     try:
-        data, lines_of_keys, repeats = _load(block, parser, marks)
+        data, lines_of_keys, repeats = _load(block, parser)
     except (yaml.YAMLError, Unwalkable) as exc:
         shown, line, problem = _shown_error(exc, block)
         return Document(lines, {}, error=(shown, line), error_text=problem, present=True,
-                        body_line=body_line, anchors_aliases_tags=tuple(marks))
+                        body_line=body_line)
     if data is None:
         data = {}
     if not isinstance(data, dict):
         return Document(lines, {}, error=("frontmatter is not a mapping", 2), present=True,
-                        body_line=body_line, anchors_aliases_tags=tuple(marks))
+                        body_line=body_line)
     return Document(lines, data, lines_of_keys, None, tuple(repeats), present=True,
-                    body_line=body_line, anchors_aliases_tags=tuple(marks))
+                    body_line=body_line)

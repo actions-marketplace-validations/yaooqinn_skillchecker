@@ -1615,16 +1615,36 @@ def test_vscode_reports_an_anchor_on_an_instructions_key_and_on_a_list(tree):
 
 def test_vscode_reports_an_alias_in_an_instructions_header_that_yaml_cannot_read(tree):
     # VS Code reads "*missing" as text; YAML stops at the undefined alias, which keeps the
-    # unchecked finding.
+    # unchecked finding. The anchor and tag after it are reported too.
     root = tree({".github/instructions/a.instructions.md": vsc_agent(
-        "applyTo: '**'", "description: *missing")})
+        "description: *missing", "applyTo: &py '**/*.py'", "name: !!str Python")})
     got = [(f.id, f.line) for f in run(root, ["vscode"])]
-    assert got == [("repo.frontmatter-unchecked", 3),
-                   ("host.vscode.instructions-anchor-alias-tag", 3)]
+    rule = "host.vscode.instructions-anchor-alias-tag"
+    assert got == [("repo.frontmatter-unchecked", 2), (rule, 2), (rule, 3), (rule, 4)]
+
+
+@pytest.mark.parametrize("header", [
+    ("%TAG !e! tag:example.com,2026:", "name: !e!kind Python"),  # VS Code skips the directive
+    ("name: !u!kind Python",),  # a handle no %TAG declares
+], ids=["declared-handle", "undeclared-handle"])
+def test_vscode_reports_a_tag_whose_handle_yaml_cannot_resolve(tree, header):
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(*header)})
+    got = [(f.id, f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["vscode"])
+           if f.id.startswith("host.")]
+    assert got == [("host.vscode.instructions-anchor-alias-tag", len(header) + 1, "a tag")]
+
+
+@pytest.mark.parametrize("first, second", [("&a", "!!str"), ("!!str", "&a")])
+def test_vscode_reports_each_property_of_a_node_at_its_own_line(tree, first, second):
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        "name:", f"  {first}", f"  {second}", "  Python")})
+    what = {"&a": "an anchor", "!!str": "a tag"}
+    got = [(f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["vscode"])]
+    assert got == [(3, what[first]), (4, what[second])]
 
 
 def test_only_the_vscode_instructions_rule_reports_an_anchor(tree):
-    # The other hosts read the same header as YAML, where an anchor is valid.
+    # No other host has a rule for anchors, aliases or tags.
     body = vsc_agent("applyTo: &py '**/*.py'", "description: *py")
     root = tree({".github/instructions/a.instructions.md": body})
     assert run(root, ["spec", "claude-code", "codex", "copilot", "hermes"]) == []

@@ -19,7 +19,7 @@ from jsonschema.protocols import Validator
 
 from .files import discover, exists_inside, file_state, inside, read, resolve_inside
 from .formats import FORMATS, SchemaValidator, strip_nfkc
-from .frontmatter import Document, parse_bytes
+from .frontmatter import Document, anchors_aliases_tags, parse_bytes
 from .model import (Finding, HostProfile, KindGlobs, RepoConfig, Rule, Severity, Unmasked)
 from .model import number as number_findings
 
@@ -1022,9 +1022,8 @@ def check_duplicate_keys(check: dict, ctx: Context) -> Iterator[Hit]:
 
 
 def check_anchors_aliases_tags(check: dict, ctx: Context) -> Iterator[Hit]:
-    # Also those before a parse error. One finding for each kind on a line: two anchors on one
-    # line are one finding.
-    for line, what in ctx.doc.anchors_aliases_tags:
+    # One finding for each kind on a line: two anchors on one line are one finding.
+    for line, what in anchors_aliases_tags(ctx.doc):
         yield line, what
 
 
