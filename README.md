@@ -968,7 +968,9 @@ keeps the old values.
   `metadata.pluginRoot`, `plugins` and each entry's `name`, `source`, `strict`, `skills` and
   `agents` are checked. The
   reserved official and community marketplace names, and names that imitate them, are not:
-  whether one is refused depends on where the marketplace is hosted.
+  whether one is refused depends on where the marketplace is hosted. Nor are two entries with
+  one `name`, which `claude plugin validate` reports and the docs give no load behaviour for:
+  each still adds its plugin.
 - `links-exist` skips fenced code, also in block quotes and list items, and code spans, but
   still reads indented code blocks as text (but reads no link reference definition in one, nor
   in a paragraph right after one), and HTML and autolinks too. It decodes no entity or numeric
