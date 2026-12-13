@@ -664,10 +664,10 @@ def check_in_root(check: dict, ctx: Context) -> Iterator[Hit]:
     roots = tuple(check["roots"])
     skipped = None  # why the first root that matches skips the file
     # A glob with no folder before its first wildcard scans from the directory it is matched
-    # from. When it matches from several, it is judged from the outermost, so linting a folder
-    # sees the skipped folders above it as linting the checkout does. A root linked into a
-    # checkout keeps the names of its path up to the file system root, whose folders are not
-    # the tree's: then any counts.
+    # from. When it matches from several inside a Git checkout, it is judged from the
+    # outermost, so linting a folder sees the skipped folders above it as linting the checkout
+    # does. A root linked into a checkout keeps the names of its path up to the file system
+    # root, whose folders are not the tree's: then any counts.
     from_git_root = len(ctx.above) > 1 and os.path.exists(
         _directory_of(ctx, ctx.above[-1]) / ".git")
     for i, prefix in enumerate(ctx.above):
