@@ -53,6 +53,8 @@ class Document:
     # The parser's own message when `error` shows another: it may quote the file, so it only
     # tells findings apart (see model.Unmasked) and is never shown.
     error_text: str | None = None
+    # Each anchor, alias and tag as written, in order: (line, "an anchor", "an alias" or "a tag").
+    anchors_aliases_tags: tuple[tuple[int, str], ...] = ()
 
     def line_of(self, path: tuple) -> int:
         """Line of the key at `path`, else of its nearest parent key, else line 1 (the '---')."""
@@ -148,7 +150,20 @@ def _built_key(loader: yaml.BaseLoader, node: yaml.Node) -> Hashable:
 class _Bounded:
     _depth = 0
 
+    def __init__(self, stream):
+        super().__init__(stream)
+        # (mark, what) of each anchor, alias and tag, as the composer meets them.
+        self.anchors_aliases_tags: list[tuple[yaml.Mark, str]] = []
+
     def compose_node(self, parent, index):
+        event = self.peek_event()
+        if isinstance(event, yaml.AliasEvent):
+            self.anchors_aliases_tags.append((event.start_mark, "an alias"))
+        else:
+            if getattr(event, "tag", None) is not None:
+                self.anchors_aliases_tags.append((event.start_mark, "a tag"))
+            if event.anchor is not None:
+                self.anchors_aliases_tags.append((event.start_mark, "an anchor"))
         # PyYAML composes nested nodes recursively; stop before Python's recursion limit.
         self._depth += 1
         try:
@@ -324,9 +339,11 @@ class _TextScalarLoader(_Bounded, yaml.BaseLoader):
 PARSERS = {"pyyaml": _PyYAMLLoader, "strictyaml": _StrictYAMLLoader, "text": _TextScalarLoader}
 
 
-def _load(block: str, parser: str) -> tuple[object, dict[KeyPath, int], list[tuple[KeyPath, int]]]:
-    """(value, key lines, repeated keys). Repeats come from the nodes as written, lines from
-    the nodes as built, where each '<<' merge key is replaced with the pairs PyYAML keeps."""
+def _load(block: str, parser: str) -> tuple[object, dict[KeyPath, int], list[tuple[KeyPath, int]],
+                                           tuple[tuple[int, str], ...]]:
+    """(value, key lines, repeats, anchors aliases and tags). Repeats come from the nodes as
+    written, lines from the nodes as built, where each '<<' merge key is replaced with the pairs
+    PyYAML keeps."""
     loader = PARSERS[parser](block)
     line_in_block = line_numbers(block)  # counting from the start for each mark is quadratic
 
@@ -342,7 +359,8 @@ def _load(block: str, parser: str) -> tuple[object, dict[KeyPath, int], list[tup
         # Raises before any value is built if the graph has a cycle or an alias bomb.
         key_lines(node, line_of, repeats, key_of)
         value = loader.construct_document(node) if node is not None else loader.empty_value
-        return value, key_lines(node, line_of, key_of=key_of), repeats
+        found = tuple((line_of(mark), what) for mark, what in loader.anchors_aliases_tags)
+        return value, key_lines(node, line_of, key_of=key_of), repeats, found
     finally:
         loader.dispose()
 
@@ -444,7 +462,7 @@ def parse(text: str, parser: str = "pyyaml") -> Document:
                         unclosed=True)
     block, body_line = "\n".join(lines[1:end]), end + 2
     try:
-        data, lines_of_keys, repeats = _load(block, parser)
+        data, lines_of_keys, repeats, found = _load(block, parser)
     except (yaml.YAMLError, Unwalkable) as exc:
         shown, line, problem = _shown_error(exc, block)
         return Document(lines, {}, error=(shown, line), error_text=problem, present=True,
@@ -455,4 +473,4 @@ def parse(text: str, parser: str = "pyyaml") -> Document:
         return Document(lines, {}, error=("frontmatter is not a mapping", 2), present=True,
                         body_line=body_line)
     return Document(lines, data, lines_of_keys, None, tuple(repeats), present=True,
-                    body_line=body_line)
+                    body_line=body_line, anchors_aliases_tags=found)

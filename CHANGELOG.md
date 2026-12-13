@@ -6,6 +6,22 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.11.1
+
+This minor release adds findings, so a run that 0.11.1 passed can fail. No existing finding
+changes its fingerprint.
+
+- **New finding `host.vscode.instructions-anchor-alias-tag` (warning, #295):** at each line of
+  an instructions header with a YAML anchor (`&a`), alias (`*a`) or tag (`!t`, `!!str`).
+  VS Code's YAML parser has none of them and reads each as text of the key or value it starts,
+  so `applyTo: &py '**/*.py'` is the glob `&py '**/*.py'` for VS Code. Write the value out, or
+  put the finding in the baseline.
+
+### Added
+
+- The `vscode` host reports each anchor, alias and tag in an instructions header (#295), with
+  the new check type `anchors-aliases-tags`. 0.11.1 read them as YAML does and reported none.
+
 ## [0.11.1] - 2026-12-13
 
 ### Upgrading from 0.11.0

@@ -1586,7 +1586,38 @@ def test_vscode_reads_every_instructions_scalar_as_its_text(tree):
 
 def test_vscode_does_not_quote_an_instructions_value_a_yaml_tag_cannot_build(tree):
     root = tree({".github/instructions/a.instructions.md": vsc_agent("name: !!int SECRET-VALUE")})
-    assert run(root, ["vscode"]) == []
+    [finding] = run(root, ["vscode"])
+    assert finding.id == "host.vscode.instructions-anchor-alias-tag"
+    assert "SECRET" not in finding.message
+
+
+def test_vscode_reports_each_anchor_alias_and_tag_in_an_instructions_header(tree):
+    # VS Code's YAML parser has none of them: it reads each as text of the value, so this
+    # applyTo is the glob "&py '**/*.py'" and the description is "*py".
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        "applyTo: &py '**/*.py'", "description: *py", "name: !!str Python",
+        "excludeAgent: !<tag:example.com,2026:agent> &agent code-review")})
+    got = [(f.id, f.line, f.severity.value, f.message.rsplit(": ", 1)[1])
+           for f in run(root, ["vscode"])]
+    rule = "host.vscode.instructions-anchor-alias-tag"
+    assert got == [(rule, 2, "warning", "an anchor"), (rule, 3, "warning", "an alias"),
+                   (rule, 4, "warning", "a tag"), (rule, 5, "warning", "a tag"),
+                   (rule, 5, "warning", "an anchor")]
+
+
+def test_vscode_reports_an_anchor_on_an_instructions_key_and_on_a_list(tree):
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        "&k name: Python", "applyTo: &list", "  - '**/*.py'")})
+    got = sorted((f.id, f.line) for f in run(root, ["vscode"]))
+    rule = "host.vscode.instructions-anchor-alias-tag"
+    assert got == [(rule, 2), (rule, 3), ("host.vscode.instructions-field-value", 3)]
+
+
+def test_only_the_vscode_instructions_rule_reports_an_anchor(tree):
+    # The other hosts read the same header as YAML, where an anchor is valid.
+    body = vsc_agent("applyTo: &py '**/*.py'", "description: *py")
+    root = tree({".github/instructions/a.instructions.md": body})
+    assert run(root, ["spec", "claude-code", "codex", "copilot", "hermes"]) == []
 
 
 def test_vscode_warns_on_a_documented_instructions_field_of_the_wrong_type(tree):

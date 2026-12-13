@@ -25,7 +25,7 @@ from .model import number as number_findings
 
 # Check types that read the parsed frontmatter mapping; they cannot run when it does not parse.
 MAPPING_CHECKS = frozenset({"schema", "name-matches-dir", "duplicate-keys", "field-pattern",
-                            "field-max-length", "field-true"})
+                            "field-max-length", "field-true", "anchors-aliases-tags"})
 
 FRONTMATTER_UNCHECKED = Rule(
     id="repo.frontmatter-unchecked", host="repo", severity=Severity.ERROR,
@@ -1021,6 +1021,12 @@ def check_duplicate_keys(check: dict, ctx: Context) -> Iterator[Hit]:
         yield line, f"{redact(key)} repeated", Unmasked(f"{_key_path(path)} repeated")
 
 
+def check_anchors_aliases_tags(check: dict, ctx: Context) -> Iterator[Hit]:
+    # One finding for each kind on a line: two anchors on one line are one finding.
+    for line, what in ctx.doc.anchors_aliases_tags:
+        yield line, what
+
+
 # Markdown as CommonMark 0.31.2 reads it, for links-exist; section numbers are the spec's.
 # A backslash escapes the ASCII punctuation character after it (2.4).
 _ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
@@ -1404,6 +1410,7 @@ CHECKS: dict[str, Callable[[dict, Context], Iterator[Hit]]] = {
     "name-matches-dir": check_name_matches_dir,
     "schema": check_schema,
     "duplicate-keys": check_duplicate_keys,
+    "anchors-aliases-tags": check_anchors_aliases_tags,
     "links-exist": check_links_exist,
     "frontmatter-closed": check_frontmatter_closed,
     "frontmatter-present": check_frontmatter_present,

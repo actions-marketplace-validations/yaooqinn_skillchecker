@@ -418,7 +418,7 @@ def _parse(block: str) -> tuple[object, bool, list[str]]:
     _check_nodes(node, loader.explicit_tags)
     try:
         repeated = _repeats(node, loader)
-        value, _, _ = _load(block, "pyyaml")
+        value, _, _, _ = _load(block, "pyyaml")
     except _PYYAML_FAILURES as exc:
         raise _Refused(Refusal.UNREADABLE_YAML, _problem(exc)) from None
     names = [v.value for k, v in (node.value if isinstance(node, yaml.MappingNode) else [])
