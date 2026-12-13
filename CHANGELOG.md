@@ -6,6 +6,19 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The walk no longer enters a folder, nor reports a link whose target leaves the lint root,
+  when no kind could match a path below it once each kind's own `exclude` applies, such as
+  `.venv` when each kind of a `kinds` map excludes `.venv/**` (#292). 0.11.0 skipped only a
+  folder that a top-level `exclude` leaves out whole, so `.venv/bin/python` and the other
+  interpreter links that `uv sync` makes gave `repo.not-checked`, `symlink to a path outside
+  the lint root`, and failed CI; 0.10.1 gave none. A folder there that cannot be read is no
+  longer reported either. A link that some kind could read, such as one named `SKILL.md` or a
+  folder link in a skills folder, is still reported, and no other finding changes. With the
+  default kinds, `**/SKILL.md` could match below any folder, so such links are still reported:
+  add a top-level `exclude: [".venv/**"]` (or `**/node_modules/**`) to skip them.
+
 ## [0.11.0] - 2026-12-12
 
 ### Upgrading from 0.10.1

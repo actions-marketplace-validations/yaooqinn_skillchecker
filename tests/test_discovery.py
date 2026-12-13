@@ -977,6 +977,54 @@ def test_the_walk_skips_a_folder_the_top_level_exclude_leaves_out_whole(tree):
     assert found(run(repo, ["spec"])) == [("repo.todo", "b.md", 1, "todo: 'TODO'")]
 
 
+@needs_symlinks
+def test_a_link_that_leaves_the_root_where_no_kind_could_read_gives_no_finding(tree):
+    # A checkout after `uv sync`: .venv/bin/python links to the host's interpreter, and each
+    # kind excludes .venv. No path there, nor below such a link were it a folder, gets a kind,
+    # so the link cannot hide a file to check. A link that some kind could read through stays
+    # reported: under docs, or in a skills folder.
+    venv = [".venv/**"]
+    base = tree({"outside/python": "", "outside/a/SKILL.md": skill("a"),
+                 "root/.agents/skills/b/SKILL.md": skill("b"), "root/docs/a.md": "",
+                 "per-kind.yaml": {"version": 1, "kinds": {
+                     "skill": {"globs": ["**/SKILL.md"], "exclude": venv},
+                     "skill-file": {"globs": ["**/skills/*/**"],
+                                    "exclude": [*venv, "**/SKILL.md"]},
+                     "docs": ["docs/**/*.md"]}},
+                 "default.yaml": {"version": 1}})
+    root = base / "root"
+    for link, target in {".venv/bin/python": "outside/python", ".venv/SKILL.md": "outside/python",
+                         ".venv/lib/a": "outside/a", "docs/python": "outside/python",
+                         ".agents/skills/a": "outside/a"}.items():
+        (root / link).parent.mkdir(parents=True, exist_ok=True)
+        os.symlink(base / target, root / link, target_is_directory=not target.endswith("python"))
+    leaves = "not checked: symlink to a path outside the lint root"
+    assert found(run(root, ["spec"], config=base / "per-kind.yaml")) == [
+        ("repo.not-checked", ".agents/skills/a", None, leaves),
+        ("repo.not-checked", "docs/python", None, leaves)]
+    # With the default kinds, a SKILL.md below any of them would be a skill: a top-level
+    # `exclude: [".venv/**"]` is what leaves .venv out.
+    assert [f.path for f in run(root, ["spec"], config=base / "default.yaml")] == [
+        ".agents/skills/a", ".venv/SKILL.md", ".venv/bin/python", ".venv/lib/a", "docs/python"]
+
+
+def test_the_walk_does_not_enter_a_folder_no_kind_could_read(tree, monkeypatch):
+    root = tree({".skillchecker.yaml": {"version": 1, "kinds": {
+                     "skill": {"globs": ["**/SKILL.md"], "exclude": [".venv/**"]}}},
+                 ".venv/lib/SKILL.md": skill("a"), "a/SKILL.md": skill("a")})
+    blocked = {str(root / ".venv"), str(root / "a")}
+    real_scandir = os.scandir
+
+    def scandir(path="."):
+        if os.fspath(path) in blocked:
+            raise PermissionError(13, "Permission denied", os.fspath(path))
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    assert found(run(root, ["spec"])) == [
+        ("repo.not-checked", "a", None, "not checked: directory not readable (Permission denied)")]
+
+
 def test_an_unreadable_directory_is_reported(tree, monkeypatch):
     root = tree({".agents/skills/a/SKILL.md": skill("a"), ".agents/skills/b/SKILL.md": skill("b")})
     blocked = str(root / ".agents/skills/b")

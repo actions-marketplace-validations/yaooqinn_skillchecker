@@ -143,11 +143,32 @@ def kinds_of(rel: str, above: tuple[str, ...], kinds: dict[str, KindGlobs],
 
 
 def whole_dirs(exclude: tuple[str, ...]) -> tuple[str, ...]:
-    """Globs of the directories the top-level `exclude` leaves out whole: for each `<g>/**`,
+    """Globs of the directories an `exclude` leaves out whole: for each `<g>/**`,
     `<g>` for a directory that `<g>` matches, since every path below it matches `<g>/**`, and
     `<g>/**` itself for a directory below one, such as a lint root two levels down. Other
     globs, such as `docs/*`, may leave out only some paths below a directory."""
     return tuple(d for g in exclude if g.endswith("/**") for d in (g[:-len("/**")], g))
+
+
+def none_below(rel: str, above: tuple[str, ...], kinds: dict[str, KindGlobs]) -> bool:
+    """Whether no path below the directory `rel` can get a kind (see kinds_of): for each kind,
+    it takes no plugin subagents and each of its globs starts with folders (_scanned_from)
+    that neither hold the directory nor lie in it, from the root and from each directory above
+    it, or a glob of its `exclude` leaves the directory out whole (see whole_dirs). It can be
+    False when no path below gets a kind, as for `*.md` below `a`, never True when one does.
+    The walk asks it of each directory, so a kind whose globs could match and that excludes no
+    directory whole answers without matching a path."""
+    dirs = _dir_paths(rel, above)
+    folders = [p + rel + "/" for p in above] if rel else list(above)
+
+    def none_of(spec: KindGlobs) -> bool:
+        if spec.plugin_agents or any(start.startswith(f) or f.startswith(start)
+                                     for start in map(_scanned_from, spec.globs)
+                                     for f in folders):
+            whole = whole_dirs(spec.exclude)
+            return bool(whole) and any(matches(d, whole) for d in dirs)
+        return True
+    return all(none_of(spec) for spec in kinds.values())
 
 
 def _dir_paths(rel: str, above: tuple[str, ...]) -> list[str]:
@@ -1481,10 +1502,9 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
               for r in rules if r.validator is not None}
     above, real_root = prefixes(root), os.path.realpath(root)
     plugins = Plugins(root)
-    pruned = whole_dirs(config.exclude)  # matched from the root and above it, as kinds_of does
     files, problems = discover(
         root, lambda rel: kinds_of(rel, above, config.kinds, plugins),
-        lambda rel: bool(pruned) and any(matches(d, pruned) for d in _dir_paths(rel, above)))
+        lambda rel: none_below(rel, above, config.kinds))
     findings = [Finding.make(NOT_CHECKED, rel, None, reason) for rel, reason in problems]
     reported: set[Finding] = set()
     contributions: dict[tuple[Path, str], frozenset[str]] = {}
