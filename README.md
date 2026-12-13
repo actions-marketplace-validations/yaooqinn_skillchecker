@@ -615,7 +615,7 @@ As the settings' descriptions in VS Code say (microsoft/vscode at a0a27bd, chat.
 
 - each setting maps a path to a boolean; a path set to `true` adds a location. As VS Code
   reads it ([config.ts](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/workbench/contrib/chat/common/promptSyntax/config/config.ts#L150-L166)),
-  the path is trimmed, and a later entry for the same path wins;
+  the path is trimmed, and a later boolean entry for the same path wins;
 - "Relative paths are resolved from the root folder(s) of your workspace": the path is joined
   to the folder that holds `.vscode`, and `..` may lead to another folder of the lint root;
 - a skills location holds skill folders, each with a `SKILL.md` ("add `my-skills` if you have
