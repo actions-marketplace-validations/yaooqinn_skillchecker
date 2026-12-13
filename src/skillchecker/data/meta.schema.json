@@ -54,6 +54,7 @@
         {"properties": {"type": {"const": "schema"}, "schema": {"type": "object"}},
          "required": ["schema"], "additionalProperties": false},
         {"properties": {"type": {"const": "duplicate-keys"}}, "additionalProperties": false},
+        {"properties": {"type": {"const": "anchors-aliases-tags"}}, "additionalProperties": false},
         {"properties": {"type": {"const": "links-exist"}}, "additionalProperties": false},
         {"properties": {"type": {"const": "frontmatter-closed"}}, "additionalProperties": false},
         {"properties": {"type": {"const": "frontmatter-present"}, "allow-bom": {"type": "boolean"}},

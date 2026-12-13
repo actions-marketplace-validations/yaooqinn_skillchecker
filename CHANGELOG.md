@@ -8,11 +8,19 @@ All notable changes to this project are listed here. The format follows
 
 ### Upgrading from 0.11.1
 
-**New `copilot` findings (#296).** With the `copilot` host selected, these findings are new; no
-existing finding changes or loses its fingerprint. A run that 0.11.1 passed can fail: on the
-new `repo.frontmatter-unchecked` errors below with the default `--fail-on error`, on the
-warnings with `--fail-on warning`, and on the info finding with `--fail-on info`. Fix each, or
-add its `fingerprint` to the baseline with a reason.
+This minor release adds findings, so a run that 0.11.1 passed can fail. No existing finding
+changes its fingerprint.
+
+- **New finding `host.vscode.instructions-anchor-alias-tag` (warning, #295):** at each YAML
+  anchor (`&a`), alias (`*a`) and tag (`!t`, `!!str`) in an instructions header. VS Code's YAML
+  parser has none of them and reads them as text, part of a key or value, so
+  `applyTo: &py '**/*.py'` is the glob `&py '**/*.py'` for VS Code. Write the value out, or
+  put the finding in the baseline.
+
+**New `copilot` findings (#296).** With the `copilot` host selected, these findings are new. A
+run that 0.11.1 passed can fail: on the new `repo.frontmatter-unchecked` errors below with the
+default `--fail-on error`, on the warnings with `--fail-on warning`, and on the info finding
+with `--fail-on info`. Fix each, or add its `fingerprint` to the baseline with a reason.
 
 - On a `SKILL.md` that Copilot CLI loads (warnings): `host.copilot.required-field` (no `name`
   or `description`, or one that is not a string), `host.copilot.name-format` (a name that does
@@ -39,6 +47,9 @@ add its `fingerprint` to the baseline with a reason.
 
 ### Added
 
+- The `vscode` host reports each anchor, alias and tag in an instructions header (#295), with
+  the new check type `anchors-aliases-tags`. 0.11.1 gave no finding for them, only
+  `repo.frontmatter-unchecked` where one stopped the YAML load, such as an undefined alias.
 - The `copilot` host checks the `SKILL.md` fields of the Copilot CLI command reference, and the
   location, `applyTo` and `excludeAgent` of `*.instructions.md` files, as the Copilot custom
   instructions docs give them (#296). [docs/copilot-rules.md](docs/copilot-rules.md) quotes

@@ -19,7 +19,7 @@ from jsonschema.protocols import Validator
 
 from .files import discover, exists_inside, file_state, inside, read, resolve_inside
 from .formats import FORMATS, SchemaValidator, strip_nfkc
-from .frontmatter import Document, parse_bytes
+from .frontmatter import Document, anchors_aliases_tags, parse_bytes
 from .model import (Finding, HostProfile, KindGlobs, RepoConfig, Rule, Severity, Unmasked)
 from .model import number as number_findings
 
@@ -1021,6 +1021,14 @@ def check_duplicate_keys(check: dict, ctx: Context) -> Iterator[Hit]:
         yield line, f"{redact(key)} repeated", Unmasked(f"{_key_path(path)} repeated")
 
 
+def check_anchors_aliases_tags(check: dict, ctx: Context) -> Iterator[Hit]:
+    seen: Counter[tuple[int, str]] = Counter()
+    for line, what in anchors_aliases_tags(ctx.doc):
+        seen[line, what] += 1
+        # Two of a kind on one line are two findings, numbered on that line.
+        yield line, what, Unmasked(f"{what} {seen[line, what]}")
+
+
 # Markdown as CommonMark 0.31.2 reads it, for links-exist; section numbers are the spec's.
 # A backslash escapes the ASCII punctuation character after it (2.4).
 _ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
@@ -1404,6 +1412,7 @@ CHECKS: dict[str, Callable[[dict, Context], Iterator[Hit]]] = {
     "name-matches-dir": check_name_matches_dir,
     "schema": check_schema,
     "duplicate-keys": check_duplicate_keys,
+    "anchors-aliases-tags": check_anchors_aliases_tags,
     "links-exist": check_links_exist,
     "frontmatter-closed": check_frontmatter_closed,
     "frontmatter-present": check_frontmatter_present,

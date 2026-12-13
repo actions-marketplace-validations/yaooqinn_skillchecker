@@ -1724,7 +1724,100 @@ def test_vscode_reads_every_instructions_scalar_as_its_text(tree):
 
 def test_vscode_does_not_quote_an_instructions_value_a_yaml_tag_cannot_build(tree):
     root = tree({".github/instructions/a.instructions.md": vsc_agent("name: !!int SECRET-VALUE")})
-    assert run(root, ["vscode"]) == []
+    [finding] = run(root, ["vscode"])
+    assert finding.id == "host.vscode.instructions-anchor-alias-tag"
+    assert "SECRET" not in finding.message
+
+
+def test_vscode_reports_each_anchor_alias_and_tag_in_an_instructions_header(tree):
+    # VS Code's YAML parser has none of them: it reads each as text of the value, so this
+    # applyTo is the glob "&py '**/*.py'" and the description is "*py".
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        "applyTo: &py '**/*.py'", "description: *py", "name: !!str Python",
+        "excludeAgent: !<tag:example.com,2026:agent> &agent code-review")})
+    got = [(f.id, f.line, f.severity.value, f.message.rsplit(": ", 1)[1])
+           for f in run(root, ["vscode"])]
+    rule = "host.vscode.instructions-anchor-alias-tag"
+    assert got == [(rule, 2, "warning", "an anchor"), (rule, 3, "warning", "an alias"),
+                   (rule, 4, "warning", "a tag"), (rule, 5, "warning", "a tag"),
+                   (rule, 5, "warning", "an anchor")]
+
+
+def test_vscode_reports_an_anchor_on_an_instructions_key_and_on_a_list(tree):
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        "&k name: Python", "applyTo: &list", "  - '**/*.py'")})
+    got = sorted((f.id, f.line) for f in run(root, ["vscode"]))
+    rule = "host.vscode.instructions-anchor-alias-tag"
+    assert got == [(rule, 2), (rule, 3), ("host.vscode.instructions-field-value", 3)]
+
+
+def test_vscode_reports_an_alias_in_an_instructions_header_that_yaml_cannot_read(tree):
+    # VS Code reads "*missing" as text; YAML stops at the undefined alias, which keeps the
+    # unchecked finding. The anchor and tag after it are reported too.
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        "description: *missing", "applyTo: &py '**/*.py'", "name: !!str Python")})
+    got = [(f.id, f.line) for f in run(root, ["vscode"])]
+    rule = "host.vscode.instructions-anchor-alias-tag"
+    assert got == [("repo.frontmatter-unchecked", 2), (rule, 2), (rule, 3), (rule, 4)]
+
+
+@pytest.mark.parametrize("header", [
+    ("%TAG !e! tag:example.com,2026:", "name: !e!kind Python"),  # VS Code skips the directive
+    ("name: !u!kind Python",),  # a handle no %TAG declares
+], ids=["declared-handle", "undeclared-handle"])
+def test_vscode_reports_a_tag_whose_handle_yaml_cannot_resolve(tree, header):
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(*header)})
+    got = [(f.id, f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["vscode"])
+           if f.id.startswith("host.")]
+    assert got == [("host.vscode.instructions-anchor-alias-tag", len(header) + 1, "a tag")]
+
+
+@pytest.mark.parametrize("first, second", [("&a", "!!str"), ("!!str", "&a")])
+def test_vscode_reports_each_property_of_a_node_at_its_own_line(tree, first, second):
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        "name:", f"  {first}", f"  {second}", "  Python")})
+    what = {"&a": "an anchor", "!!str": "a tag"}
+    got = [(f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["vscode"])]
+    assert got == [(3, what[first]), (4, what[second])]
+
+
+def test_vscode_reports_two_anchors_on_one_instructions_line_as_two_findings(tree):
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        "applyTo: [&a '**/*.py', &b '**/*.ts']")})
+    got = [(f.id, f.line, f.fingerprint[16:]) for f in run(root, ["vscode"])
+           if f.id.startswith("host.vscode.instructions-anchor")]
+    assert got == [("host.vscode.instructions-anchor-alias-tag", 2, "-1"),
+                   ("host.vscode.instructions-anchor-alias-tag", 2, "-2")]
+
+
+def test_vscode_reports_no_anchor_alias_or_tag_in_text_or_a_comment(tree):
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        "name: 'A &b *c !d'", "description: a &b *c !d  # &e *f !g", "applyTo: |",
+        "  &h *i !j", "<<: x", "excludeAgent: \"%k\"", "x: >-", "  first")})
+    assert [f for f in run(root, ["vscode"]) if "anchor" in f.id] == []
+
+
+def test_vscode_reads_a_percent_line_inside_a_quoted_instructions_value_as_text(tree):
+    # Only the directives that open the header are skipped; a no-break space before a '%' is
+    # not one VS Code skips.
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        "\u00a0%key: &a hi", "description: \"first", "%end\"", "name: &b hi")})
+    got = [(f.id, f.line) for f in run(root, ["vscode"]) if "anchor" in f.id]
+    assert got == [("host.vscode.instructions-anchor-alias-tag", 2),
+                   ("host.vscode.instructions-anchor-alias-tag", 5)]
+
+
+def test_vscode_keeps_the_unchecked_finding_for_a_control_character_in_instructions(tree):
+    # The YAML reader rejects the character before any token, which keeps the unchecked
+    # finding and gives no other.
+    root = tree({".github/instructions/a.instructions.md": vsc_agent("name: &a x\x01")})
+    assert [f.id for f in run(root, ["vscode"])] == ["repo.frontmatter-unchecked"]
+
+
+def test_only_the_vscode_instructions_rule_reports_an_anchor(tree):
+    body = vsc_agent("applyTo: &py '**/*.py'", "description: *py")
+    root = tree({".github/instructions/a.instructions.md": body})
+    assert run(root, ["spec", "claude-code", "codex", "copilot", "hermes"]) == []
 
 
 def test_vscode_warns_on_a_documented_instructions_field_of_the_wrong_type(tree):
