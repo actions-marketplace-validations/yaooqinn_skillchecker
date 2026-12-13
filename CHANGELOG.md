@@ -12,10 +12,11 @@ All notable changes to this project are listed here. The format follows
 
 This patch release can add findings, so a run that 0.12.0 passed can fail: with the default
 kinds, a file in or below a folder of the lint root that holds a `SKILL.md` is a `skill-file`,
-wherever that folder is (#314), so the rules for `skill-file` files (the `security` pack,
-repository rules, and those of a host profile from `host-dirs`) now also run on these files,
-and one of them that such a rule cannot read, such as a broken link or a file over 1 MiB, gets
-`repo.not-checked`:
+wherever that folder is (#314), unless the kind's `exclude` leaves it out (a `SKILL.md`, or a
+`*.instructions.md` under `.github/instructions`), so the rules for `skill-file` files (the
+`security` pack, repository rules, and those of a host profile from `host-dirs`) now also run
+on these files, and one of them that such a rule cannot read, such as a broken link or a file
+over 1 MiB, gets `repo.not-checked`:
 
 - the files of a folder of skills, or of one skill folder, linted as the root outside a Git
   checkout, such as a copy of `~/.copilot/skills` or of one skill in it, as in 0.11.1;
@@ -26,8 +27,10 @@ The findings of other files do not change, but for the baseline's (below), and a
 stays keeps its fingerprint, except where a rule for `skill-file` files reads the frontmatter
 of a file that already had another kind, such as an `*.agent.md` beside a `SKILL.md`: a new
 `repo.frontmatter-unchecked` there can take the `-N` of an existing one, and a rule that
-reports the parse error itself, such as a `frontmatter-parses` check, takes the place of
-`repo.frontmatter-unchecked`, whose baseline entry is then reported as `repo.baseline-unused`.
+reports the parse error itself, such as a `frontmatter-parses` check, takes the place of the
+`repo.frontmatter-unchecked` for the error of the YAML parser it uses, whose baseline entry is
+then reported as `repo.baseline-unused`; one for a host's other parser, such as the text
+parser of VS Code's instructions files, stays.
 A baseline entry that accepted a finding these files get, which 0.12.0 reported as
 `repo.baseline-unused`, accepts it again, so that `repo.baseline-unused` goes away; for a
 size-limit finding, such as one of `max-lines`, an entry without `size` then gets
