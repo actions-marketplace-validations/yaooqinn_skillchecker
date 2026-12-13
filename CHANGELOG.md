@@ -6,6 +6,24 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-13
+
+### Upgrading from 0.11.0
+
+This patch release changes no fingerprint and adds no finding, so a baseline needs an update
+only where it accepted a finding that goes away. Some `repo.not-checked` findings go away
+(#292), in a folder below which no kind could match a path once each kind's own `exclude`
+applies, such as `.venv` when each kind of a `kinds` map excludes `.venv/**`:
+
+- `symlink to a path outside the lint root` at a link there whose name no kind matches, such
+  as the interpreter links that `uv sync` makes in `.venv/bin`, so a run that 0.11.0 failed
+  for them can pass;
+- `directory not readable` at a folder there.
+
+A baseline entry that accepted one of them is reported as `repo.baseline-unused` (info), which
+fails a run with `--fail-on info`; remove it. With the default kinds these links are still
+reported: add a top-level `exclude`, such as `exclude: [".venv/**"]`.
+
 ### Fixed
 
 - The walk no longer enters a folder, nor reports a link whose target leaves the lint root,
@@ -1539,7 +1557,8 @@ First preview release.
 - A GitHub Action that prints findings as annotations and sets an `exit-code` output.
 - Runs on Linux and macOS with Python 3.10 or later. Windows is not supported.
 
-[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/yaooqinn/skillchecker/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/yaooqinn/skillchecker/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/yaooqinn/skillchecker/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/yaooqinn/skillchecker/compare/v0.9.2...v0.10.0
