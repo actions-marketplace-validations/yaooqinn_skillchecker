@@ -119,6 +119,11 @@ with `plugin.json` now count with those of `plugin.json`:
   out of the marketplace adds none, as Claude Code refuses it, nor does an entry with a field
   of the wrong type or a path without `./`, or a marketplace without a name it can register or
   an owner (#304).
+- `scripts/check_sources.py` and a weekly workflow that runs it: every http(s) URL in the
+  source of a shipped rule is requested, and a dead one (an answer other than 2xx, 401, 403 or
+  429, such as 404 or a redirect that does not end, or no answer after retries) fails the job;
+  401, 403 and 429 are reported as unverified (#305). The script is not part of
+  `skillchecker lint`, which still uses no network.
 
 ### Changed
 

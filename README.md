@@ -995,7 +995,10 @@ keeps the old values.
 - Hermes keeps a legacy description over 60 characters when an edit leaves it unchanged. The
   linter cannot tell a legacy description from a new one, so it reports both; put a legacy
   one in the baseline.
-- A rule's source URL is not fetched, so a dead link is not found.
+- `lint` does not fetch a rule's source URL. A weekly workflow runs
+  `scripts/check_sources.py`, which requests the source URLs of the shipped rules and fails on a
+  dead one; a page behind a bot wall or a rate limit (401, 403 or 429) is reported as unverified,
+  and whether a cited anchor or line still says what the rule claims is not checked.
 - When a SARIF file is uploaded with GitHub's `upload-sarif` action, the action adds its own
   `primaryLocationLineHash` to each result: a hash of the first 100 characters of the file
   from the start of the finding's line, not counting spaces and tabs, which can run into the
