@@ -9,7 +9,8 @@ All rules are data. Every rule has an id, a severity, a message and a `source` t
 the document or code line it comes from. `lint` does not read your home directory or any
 environment variable, so the same tree gives the same findings on every machine. (File kinds
 and location rules also look at the names of the directories above the lint root, up to the
-nearest one that holds `.git`, and whether one holds a `SKILL.md`, but read no file there.)
+nearest one that holds `.git`, and whether one holds a `SKILL.md`, but read no file there.
+Outside a Git checkout they look at none.)
 
 It runs on your machine, as a GitHub Action, and in Azure Pipelines.
 
@@ -70,7 +71,7 @@ directory the host does not load.
 `text`, `github` and `azure` output end with one summary line, also when there is no finding:
 
 ```text
-skillchecker: 19 files checked (14 skill, 1 skill-file, 2 agents-md, 2 agent); hosts: spec, claude-code, copilot, hermes; rule packs: none; 36 findings, 0 accepted by the baseline
+skillchecker: 19 files checked (14 skill, 1 skill-file, 2 agents-md, 2 agent); hosts: spec, claude-code, copilot, hermes; rule packs: none; 38 findings, 0 accepted by the baseline
 ```
 
 It counts, over every `PATH`, the files that a selected rule or schema checked and, in
@@ -87,7 +88,7 @@ of the config; `sarif` has them in the run's `properties`. For the line above:
  "files": {"skill": 14, "skill-file": 1, "agents-md": 2, "agent": 2},
  "hosts": ["spec", "claude-code", "copilot", "hermes"],
  "packs": [],
- "findings": 36,
+ "findings": 38,
  "accepted": 0
 }
 ```
@@ -338,8 +339,8 @@ each finding as a code scanning alert on its line, with the file path resolved f
 |---|---|
 | `spec` | The [Agent Skills specification](https://agentskills.io/specification) at agentskills/agentskills@83021e2: required fields, field types and lengths, name format, name equal to the directory, known fields only, under 500 lines. Like the reference parser (strictyaml), it reads every YAML scalar as a string and rejects flow style, anchors, aliases, tags, sibling mappings indented differently and a BOM before the frontmatter. |
 | `claude-code` | The [Claude Code skills docs](https://code.claude.com/docs/en/skills): the `.claude/skills` root, plugin skills and the frontmatter reference. The [subagents docs](https://code.claude.com/docs/en/sub-agents): the `.claude/agents` root and its subfolders, the subagent files Claude Code skips (no name or description, a bad name, frontmatter that is not closed or does not parse), and the frontmatter fields and values. The [plugin components docs](https://code.claude.com/docs/en/plugins/components#agents): the subagents a plugin loads (its `agents/` folder, or the files its manifest's `agents` key lists), with the fields a plugin subagent ignores, unknown fields, a name over 256 characters or with `:`, and frontmatter that is not closed or does not parse. |
-| `copilot` | [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills) 1.0.121: skill roots, and custom agent roots and fields. |
-| `vscode` | GitHub Copilot in VS Code: the [Agent Skills reference](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference) (skill roots and skills an extension lists in `chatSkills`, required non-empty string `name` and `description`, name format and length, name equal to the directory, description length) and the [custom agent file reference](https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference) (agent roots, field types and values, the `github` toolsets array and permissions map, the server definitions in `mcp-servers` for `target: github-copilot`, the action arrays in `hooks` by target, `description` for `target: github-copilot` (info without a `target`), the deprecated `infer`, fields an explicit `target` does not accept; in `.claude/agents`, the Claude agent format: its required `name` and `description` and its own fields) and the [custom instructions reference](https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference) (`*.instructions.md` locations and fields, and the anchors, aliases and tags that VS Code's YAML parser reads as text). |
+| `copilot` | [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills) 1.0.121: skill roots, and custom agent roots and fields. The [CLI command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-frontmatter-fields): required string `name` and `description`, name format and length, description length, the types of the other skill fields. The [custom instructions docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions): `*.instructions.md` locations, a required `applyTo` and the `excludeAgent` values ([sources](docs/copilot-rules.md)). |
+| `vscode` | GitHub Copilot in VS Code: the [Agent Skills reference](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference) (skill roots and skills an extension lists in `chatSkills`, required non-empty string `name` and `description`, name format and length, name equal to the directory, description length) and the [custom agent file reference](https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference) (agent roots, field types and values, the `github` toolsets array and permissions map, the server definitions in `mcp-servers` for `target: github-copilot`, the event names and action arrays in `hooks` by target, `description` for `target: github-copilot` (info without a `target`), the deprecated `infer`, fields an explicit `target` does not accept; in `.claude/agents`, the Claude agent format: its required `name` and `description` and its own fields) and the [custom instructions reference](https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference) (`*.instructions.md` locations and fields, and the anchors, aliases and tags that VS Code's YAML parser reads as text). |
 | `codex` | OpenAI Codex CLI 0.166.0, as recorded in the [NVIDIA SkillEvaluator](https://github.com/NVIDIA/SkillEvaluator) v1.3.1 Codex profile: roots, BOM, repeated keys, description rules, ignored fields. For `AGENTS.md`, the Codex 0.174.0 source and the [AGENTS.md guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md): the 32 KiB default size budget, empty files, and an `AGENTS.override.md` in the same folder. |
 | `hermes` | [Hermes Agent](https://github.com/NousResearch/hermes-agent) at caafe5389a: roots, the write-path validator and the advisory linter. |
 
@@ -367,7 +368,7 @@ share runs once. The order of the kinds does not matter (#32). The defaults:
 | `agent` | `**/*.agent.md`, and any `*.md` under `.github/agents` or `.claude/agents` |
 | `agents-md` | `**/AGENTS.md` |
 | `skill-file` | `**/skills/*/**` (the other files in a skill directory), but not a `SKILL.md`, nor a `*.instructions.md` under `.github/instructions` |
-| `instructions` | `**/*.instructions.md` (VS Code custom instructions files), but not under `.claude/rules` |
+| `instructions` | `**/*.instructions.md` (VS Code and Copilot custom instructions files), but not under `.claude/rules` |
 | `plugin-agent` | `{claude-plugin: agents}`: any file a Claude Code plugin loads as a subagent |
 
 A non-empty `kinds` map in the config replaces this list, and its files get every kind of it
@@ -376,7 +377,8 @@ such as `docs: ["**/*.md"]` after `skill`, needs that kind to exclude it (`docs:
 ["**/*.md"], exclude: ["**/SKILL.md"]}`). `**/` matches any number of directories,
 `**` matches anything, and `*` matches within one path segment.
 A kind can also exclude paths: `{globs: [...], exclude: [...]}` in place of its list of globs. A
-file has the kind when its path, from the root or from a directory above it, matches one of
+file has the kind when its path, from the root or from a directory above it up to the Git root
+(as for `in-root` roots, under [Add a repository rule](#add-a-repository-rule)), matches one of
 `globs`, and none of those paths matches one of `exclude`. For example,
 `docs: {globs: ["**/*.md"], exclude: ["vendor/**"]}` gives every Markdown file outside `vendor`
 the kind `docs`. Other glob lists, such as the `roots` of an `in-root` check, have no
@@ -561,7 +563,7 @@ Check types:
 | `schema` | Frontmatter that fails an inline JSON Schema (draft 2020-12). |
 | `text-absent` | Lines that match a regular expression. With `redact: true`, a finding shows only `***` and the match length, plus the first 4 characters when the match has 12 or more, such as `'skc_***' (30 characters)`: use it when a match can hold a credential. Other checks mask the frontmatter text they quote this way ([Frontmatter text in findings](#frontmatter-text-in-findings)). |
 | `max-lines` | Files longer than `max` lines. |
-| `in-root` | Files whose path matches none of the `roots` globs. The globs are matched against the path from the root and from each directory above it, up to the nearest directory that holds `.git` (the root included), so linting `.agents/skills` or a single skill directory keeps the location, and a checkout inside another tree's folder does not count as inside it. An optional `plugin-roots` also accepts a file at one of those globs below a directory of the lint root that holds a Claude Code plugin manifest, `.claude-plugin/plugin.json`, as a regular file inside the root (of any size: it is not read). An optional `extension-contributes: chatSkills` also accepts a file that a VS Code extension lists (below). With `plugin-skills: true`, it also accepts a `SKILL.md` that such a plugin's manifest loads (see below). An optional `skip-dirs` lists folder names, as globs (`.*` for every hidden folder), that the host's scan skips: a file below such a folder between the start of a root, the folders before the glob's first wildcard, and the file is not loaded from that root. A glob with no folder before its first wildcard, such as `**/SKILL.md`, may match from several of these directories; inside a Git checkout it is then judged from the outermost, so linting a folder keeps the skipped folders above it. An optional `support-dirs` lists folders the scan skips only directly inside a folder that holds a `SKILL.md` (any entry of that name but a folder, also one above the lint root). Both apply to `host-roots` too. |
+| `in-root` | Files whose path matches none of the `roots` globs. The globs are matched against the path from the root and from each directory above it, up to the nearest directory that holds `.git` (the root included), so linting `.agents/skills` or a single skill directory keeps the location, and a checkout inside another tree's folder does not count as inside it. Outside a Git checkout (no `.git` at or above the root, nor above the folder a linked root leads to), only the path from the root counts, as a host outside a repository reads only its working directory, so a tree such as a `git archive` export is judged by its own folders wherever it sits. An optional `plugin-roots` also accepts a file at one of those globs below a directory of the lint root that holds a Claude Code plugin manifest, `.claude-plugin/plugin.json`, as a regular file inside the root (of any size: it is not read). An optional `extension-contributes: chatSkills` also accepts a file that a VS Code extension lists (below). With `plugin-skills: true`, it also accepts a `SKILL.md` that such a plugin's manifest loads (see below). An optional `skip-dirs` lists folder names, as globs (`.*` for every hidden folder), that the host's scan skips: a file below such a folder between the start of a root, the folders before the glob's first wildcard, and the file is not loaded from that root. A glob with no folder before its first wildcard, such as `**/SKILL.md`, may match from several of these directories; when the root's own path is inside a Git checkout, it is then judged from the outermost, so linting a folder keeps the skipped folders above it. An optional `support-dirs` lists folders the scan skips only directly inside a folder that holds a `SKILL.md` (any entry of that name but a folder, also one above the lint root). Both apply to `host-roots` too. |
 | `name-matches-dir` | A `field` (default `name`) not equal to the parent directory (the root's name for a file at the root). An empty value is skipped. |
 | `field-pattern` | A `field` that does not match `pattern` (a Python regular expression, searched). |
 | `field-max-length` | A `field` longer than `max` characters. |
@@ -895,8 +897,11 @@ keeps the old values.
 - Azure Pipelines output is tested for format only. Azure has no info issue type, so info
   findings print as plain log lines.
 - Each host profile covers one version of the host.
-- Outside a Git checkout (no `.git` at or above the lint root), kinds and location rules match
-  the directory names above the lint root up to the file system root.
+- A lint root reached through a link into a Git checkout, from a path with no `.git` above it,
+  is matched by the names of the link's path up to the file system root, not from the
+  checkout's Git root, where a host started in the link would work; a glob with no folder
+  before its first wildcard then counts from any of those folders, so a `skip-dirs` folder
+  above the root may not apply.
 - The `strictyaml` parser mode accepts a comment followed by a block scalar whose header ends at
   NEL, U+2028 or U+2029, such as `a: #c` then `  |` and U+2028. strictyaml 1.7.3 fails on it
   while it keeps the comment for round trips ("overlap in comment"). The mode also rejects a few
@@ -947,10 +952,10 @@ keeps the old values.
   assumes a trusted project and Codex's defaults: `.git` as the only project root marker, no
   `project_doc_fallback_filenames`, and one selected environment.
 - A `*.instructions.md` in a skill folder outside `.github/instructions` is a `skill-file` and
-  an `instructions` file, so the `vscode` host warns that it is not where VS Code loads
-  instructions, as for one in any other folder. A kind's `exclude` cannot take it out of
+  an `instructions` file, so the `vscode` and `copilot` hosts warn that it is not where they
+  load instructions, as for one in any other folder. A kind's `exclude` cannot take it out of
   `instructions` without also taking out one in a `skills/<name>/` folder under
-  `.github/instructions`, which VS Code loads.
+  `.github/instructions`, which both load.
 - The `vscode` host checks `.claude/agents` files against VS Code's Claude agent format table,
   which gives no type to `skills`, `disallowedTools` or `mcpServers`, so their values are not
   checked. `model`, `permissionMode` and `memory` must be strings, but their values are not
@@ -969,8 +974,12 @@ keeps the old values.
   an action's `timeout` and `timeoutSec` are numbers above 0, and an `http` action needs an
   HTTP or HTTPS `url` with a host (HTTPS when it sets `allowedEnvVars`). Otherwise, as in
   Local, a timeout is a finite number or a string, and the commands in a matcher group
-  (`{matcher, hooks: [...]}`) are checked one group deep. Event names, matcher patterns, the
-  actions each event allows, and whether a Local timeout string holds a number are not checked.
+  (`{matcher, hooks: [...]}`) are checked one group deep. An event name must be one VS Code's
+  validator takes for the `target`; without one, any harness's name counts, so a name only
+  the Copilot harness takes, such as `preToolUse`, passes. Matcher patterns, the actions each
+  event allows, and whether a Local timeout string holds a number are not checked, nor the
+  event names of `.claude/agents` files, since the Claude harness takes more than VS Code's
+  list.
 - The `vscode` host does not model skill, agent or instructions locations added by settings
   (`chat.agentSkillsLocations`, `chat.agentFilesLocations`, `chat.instructionsFilesLocations`),
   by agent plugins or by extensions (`chatInstructions`); files there get a location warning
@@ -984,8 +993,17 @@ keeps the old values.
 - In an instructions header, the `vscode` host reports each anchor, alias and tag, but checks
   the values as YAML builds them, not as the text VS Code reads: `applyTo: &a` then an
   indented list is a list for the checks, and the string `&a - ...` for VS Code.
-- Not covered yet: Copilot in the cloud agent, Copilot rules for `SKILL.md` fields,
-  `AGENTS.md` and `*.instructions.md` files, and skills in user home directories.
+- Not covered yet: Copilot in the cloud agent and in code review, and the skills and
+  instructions Copilot CLI reads from user home directories (`~/.copilot/skills`,
+  `~/.agents/skills`, `~/.copilot/instructions`), from the folders `COPILOT_SKILLS_DIRS` and
+  `COPILOT_CUSTOM_INSTRUCTIONS_DIRS` list, and from folders added with `--add-dir`.
+- The `copilot` host checks only what GitHub's docs state ([sources](docs/copilot-rules.md)).
+  It has no rule for `AGENTS.md`, whose `@` imports are not checked, nor for
+  `.github/copilot-instructions.md`, `CLAUDE.md`, `GEMINI.md` or `.claude/rules`. It does not
+  report a skill or instructions field outside the documented ones, or the type of `applyTo`.
+  An `excludeAgent` list such as `code-review, cloud-agent` gets the value warning, though the
+  CLI changelog says the CLI reads one. It reads an instructions header with the parser the
+  `vscode` host uses; which YAML parser Copilot uses is not documented.
 
 ## Development
 

@@ -116,7 +116,7 @@ def test_a_skill_md_is_checked_wherever_it_lives(tree):
 
 
 def test_a_lint_root_inside_a_skills_folder_keeps_the_skills_location(tree):
-    root = tree({".agents/skills/a/SKILL.md": skill("a")})
+    root = tree({".git/HEAD": "ref: refs/heads/main\n", ".agents/skills/a/SKILL.md": skill("a")})
     for sub in (".agents/skills", ".agents/skills/a"):
         assert run(root / sub, ["spec", "codex", "copilot", "hermes"]) == [], sub
 
@@ -162,7 +162,8 @@ def test_hermes_skips_a_skill_md_in_a_support_folder_of_another_skill(tree):
     nested = {f".hermes/skills/a/{folder}/n/SKILL.md": skill("n")
               for folder in ("references", "templates", "scripts", "assets")}
     direct, agents = ".hermes/skills/a/scripts/SKILL.md", ".agents/skills/x/assets/deep/y/SKILL.md"
-    root = tree({".hermes/skills/a/SKILL.md": skill("a"), **nested, direct: skill("scripts"),
+    root = tree({".git/HEAD": "ref: refs/heads/main\n", ".hermes/skills/a/SKILL.md": skill("a"),
+                 **nested, direct: skill("scripts"),
                  ".agents/skills/x/SKILL.md": skill("x"), agents: skill("y"),
                  # A support folder name counts only directly inside a folder with a SKILL.md.
                  ".hermes/skills/tools/scripts/c/SKILL.md": skill("c"),
@@ -257,9 +258,46 @@ def test_location_matching_stops_at_the_nearest_directory_holding_git(tree):
         ("host.hermes.not-in-root", "a/SKILL.md", None)]
 
 
+def test_kinds_and_locations_outside_a_git_checkout_start_at_the_lint_root(tree):
+    # A tree without .git, such as a `git archive` export, inside another tree's host folders:
+    # as for a checkout there, the folders above the lint root are not the tree's own.
+    base = tree({".agents/skills/proj/notes/a/SKILL.md": skill("a"),
+                 ".github/agents/team/bad.md": "---\nname: x\n---\nBody\n"})
+    if any(os.path.exists(folder / ".git") for folder in base.parents):
+        pytest.skip("the test folder is inside a Git checkout")
+    expected = [("host.codex.not-in-root", "notes/a/SKILL.md", None)]
+    assert found(run(base / ".agents/skills/proj", ["codex"])) == expected
+    assert run(base / ".github/agents/team", ["copilot"]) == []
+    (base / ".agents/skills/proj/.git").mkdir()
+    assert found(run(base / ".agents/skills/proj", ["codex"])) == expected
+    # From the top of the tree, both files are where the hosts load them.
+    assert run(base, ["codex"]) == []
+    assert ("host.copilot.agent-required-field", ".github/agents/team/bad.md", 1) in found(
+        run(base, ["copilot"]))
+
+
+@needs_symlinks
+def test_a_lint_root_linked_into_a_git_checkout_keeps_the_names_of_its_path(tree):
+    # Only a root outside a checkout by its path and by the path its link leads to is matched
+    # from itself alone; a root linked into a checkout is matched as before.
+    base = tree({"repo/.git/HEAD": "ref: refs/heads/main\n",
+                 "repo/.agents/skills/a/SKILL.md": skill("a"), "outside/.agents/skills/x": ""})
+    os.symlink(base / "repo/.agents/skills/a", base / "outside/.agents/skills/a",
+               target_is_directory=True)
+    if any(os.path.exists(folder / ".git") for folder in base.parents):
+        pytest.skip("the test folder is inside a Git checkout")
+    assert run(base / "outside/.agents/skills/a", ["codex", "copilot", "hermes"]) == []
+    # The link's own names count, not those of the folder it leads to.
+    os.symlink(base / "repo/.agents/skills/a", base / "outside/a", target_is_directory=True)
+    assert found(run(base / "outside/a", ["codex", "copilot", "hermes"])) == [
+        (f"host.{host}.not-in-root", "SKILL.md", None)
+        for host in ("codex", "copilot", "hermes")]
+
+
 @needs_symlinks
 def test_a_dangling_git_link_does_not_stop_location_matching(tree):
-    root = tree({".github/agents/team/bad.md": "---\nname: x\n---\nBody\n"}) / ".github/agents/team"
+    root = tree({".git/HEAD": "ref: refs/heads/main\n",
+                 ".github/agents/team/bad.md": "---\nname: x\n---\nBody\n"}) / ".github/agents/team"
     os.symlink(root / "nowhere", root / ".git")
     assert found(run(root, ["copilot"])) == [("host.copilot.agent-required-field", "bad.md", 1)]
 
@@ -275,7 +313,8 @@ def test_codex_and_hermes_load_a_skill_md_directly_in_their_root(tree):
     # Both scans walk the root itself, so its own SKILL.md is a skill too.
     agents, codex, hermes = (".agents/skills/SKILL.md", ".codex/skills/SKILL.md",
                              ".hermes/skills/SKILL.md")
-    root = tree({agents: skill("skills"), codex: skill("skills"), hermes: skill("skills")})
+    root = tree({".git/HEAD": "ref: refs/heads/main\n", agents: skill("skills"),
+                 codex: skill("skills"), hermes: skill("skills")})
     assert found(run(root, ["codex", "hermes"])) == [("host.codex.not-in-root", hermes, None),
                                                      ("host.hermes.not-in-root", codex, None)]
     # Linting the root itself keeps its place.
@@ -292,8 +331,9 @@ def test_codex_skips_a_skill_in_a_hidden_folder_below_its_root(tree):
     # The roots themselves are hidden folders; only a folder below a root counts.
     hidden, grouped, codex = (".agents/skills/.drafts/a/SKILL.md", ".agents/skills/group/.b/SKILL.md",
                               ".codex/skills/.c/SKILL.md")
-    root = tree({hidden: skill("a"), grouped: skill("b"), codex: skill("c"),
-                 ".agents/skills/d/SKILL.md": skill("d"), ".codex/skills/e.x/SKILL.md": skill("e.x")})
+    root = tree({".git/HEAD": "ref: refs/heads/main\n", hidden: skill("a"), grouped: skill("b"),
+                 codex: skill("c"), ".agents/skills/d/SKILL.md": skill("d"),
+                 ".codex/skills/e.x/SKILL.md": skill("e.x")})
     findings = run(root, ["codex"])
     assert found(findings) == [("host.codex.not-in-root", hidden, None),
                                ("host.codex.not-in-root", grouped, None),
@@ -302,8 +342,9 @@ def test_codex_skips_a_skill_in_a_hidden_folder_below_its_root(tree):
         "Codex does not load a project skill outside .agents/skills or .codex/skills, or in a "
         "hidden folder there: it skips the folder .agents/skills/.drafts"]
     # Linting the hidden folder itself keeps its place below the root.
-    assert found(run(root / ".agents/skills/.drafts", ["codex"])) == [
-        ("host.codex.not-in-root", "a/SKILL.md", None)]
+    assert [(f.path, f.message.rpartition(": ")[2])
+            for f in run(root / ".agents/skills/.drafts", ["codex"])] == [
+        ("a/SKILL.md", "it skips the folder .agents/skills/.drafts")]
 
 
 def test_skip_dirs_apply_below_where_a_host_root_starts(tree):
@@ -350,7 +391,8 @@ def test_a_root_glob_that_matches_from_any_folder_ignores_folders_above_a_tree_w
 @needs_symlinks
 def test_hermes_finds_the_skill_md_of_a_support_folder_above_the_lint_root(tree):
     # os.walk lists a dangling link among the files, so Hermes prunes scripts/ below it.
-    root = tree({".hermes/skills/a/scripts/n/SKILL.md": skill("n")})
+    root = tree({".git/HEAD": "ref: refs/heads/main\n",
+                 ".hermes/skills/a/scripts/n/SKILL.md": skill("n")})
     below = root / ".hermes/skills/a/scripts/n"
     assert found(run(below, ["hermes"])) == []
     os.symlink("missing.md", root / ".hermes/skills/a/SKILL.md")
@@ -541,8 +583,8 @@ def test_copilot_loads_package_skills_and_plain_md_agents(tree):
 
 def test_copilot_finds_plain_md_agents_when_the_lint_root_is_an_agents_folder(tree):
     bad = "---\nname: bad\n---\nBody\n"
-    root = tree({".github/agents/team/bad.md": bad, ".claude/agents/bad.md": bad,
-                 "docs/bad.md": bad})
+    root = tree({".git/HEAD": "ref: refs/heads/main\n", ".github/agents/team/bad.md": bad,
+                 ".claude/agents/bad.md": bad, "docs/bad.md": bad})
     for sub, rel in ((".github/agents", "team/bad.md"), (".github/agents/team", "bad.md"),
                      (".claude/agents", "bad.md")):
         assert found(run(root / sub, ["copilot"])) == [
@@ -563,6 +605,144 @@ def test_copilot_reports_a_typed_key_at_its_line(tree):
     rel = ".github/agents/a.agent.md"
     root = tree({rel: "---\ndescription: Reviews.\non: yes\n---\nBody\n"})  # YAML 1.1: on is true
     assert found(run(root, ["copilot"])) == [("host.copilot.agent-unknown-key", rel, 3)]
+
+
+# --- copilot skill fields --------------------------------------------------------------------
+
+def test_copilot_accepts_every_skill_field_the_cli_reference_documents(tree):
+    # Uppercase, '_', '.', ':' and spaces are allowed; the name need not match the folder, and
+    # a field outside the table (license, metadata) is no finding.
+    root = tree({".github/skills/a/SKILL.md": skill(
+        "'My_Skill.v2:search tool'", "argument-hint: '[target] [mode]'",
+        "allowed-tools: [shell, 'write']", "user-invocable: false",
+        "disable-model-invocation: true", "license: MIT", "metadata: {owner: x}"),
+        ".github/skills/b/SKILL.md": skill("b", "allowed-tools: shell, write"),
+        ".github/skills/c/SKILL.md": skill("c" * 64).replace(
+            "Use when testing. Short.", "d" * 1024)})
+    assert run(root, ["copilot"]) == []
+
+
+def test_copilot_requires_a_string_name_and_description(tree):
+    root = tree({".github/skills/a/SKILL.md": "---\nname: a\n---\nBody\n",
+                 ".github/skills/b/SKILL.md": "---\ndescription: Use when testing.\n---\nBody\n",
+                 ".github/skills/c/SKILL.md": skill("[c]"),
+                 ".github/skills/d/SKILL.md": "---\nname: d\ndescription: 12\n---\nBody\n"})
+    got = sorted((f.id, f.path, f.line, f.severity) for f in run(root, ["copilot"]))
+    assert got == [("host.copilot.required-field", ".github/skills/a/SKILL.md", 1, "warning"),
+                   ("host.copilot.required-field", ".github/skills/b/SKILL.md", 1, "warning"),
+                   ("host.copilot.required-field", ".github/skills/c/SKILL.md", 2, "warning"),
+                   ("host.copilot.required-field", ".github/skills/d/SKILL.md", 3, "warning")]
+
+
+@pytest.mark.parametrize("name", ["-a", "_a", "a/b", "caf\u00e9", "a\tb", "''"])
+def test_copilot_name_starts_with_a_letter_or_digit_and_holds_only_the_listed_characters(
+        tree, name):
+    rel = ".github/skills/a/SKILL.md"
+    root = tree({rel: skill(f'"{name}"' if name != "''" else name)})
+    assert found(run(root, ["copilot"])) == [("host.copilot.name-format", rel, 2)]
+
+
+def test_copilot_name_and_description_lengths_follow_the_cli_reference(tree):
+    name, desc = ".github/skills/n/SKILL.md", ".github/skills/d/SKILL.md"
+    root = tree({name: skill("n" * 65),
+                 desc: skill("d").replace("Use when testing. Short.", "d" * 1025)})
+    assert found(run(root, ["copilot"])) == [("host.copilot.description-max-length", desc, 3),
+                                             ("host.copilot.name-max-length", name, 2)]
+
+
+def test_copilot_warns_on_a_documented_skill_field_of_the_wrong_type(tree):
+    rel = ".github/skills/a/SKILL.md"
+    root = tree({rel: skill("a", "argument-hint: 3", "allowed-tools: [shell, 1]",
+                            "user-invocable: 'no'", "disable-model-invocation: 'true'")})
+    got = sorted((f.id, f.line, f.severity) for f in run(root, ["copilot"]))
+    assert got == [("host.copilot.field-value", line, "warning") for line in (4, 5, 6, 7)]
+
+
+# --- copilot instructions files --------------------------------------------------------------
+
+def test_copilot_loads_instructions_from_the_github_instructions_folder_and_its_subfolders(tree):
+    bad = "---\napplyTo: '**'\nexcludeAgent: reviewer\n---\nUse type hints.\n"
+    root = tree({".github/instructions/a.instructions.md": bad,
+                 ".github/instructions/python/b.instructions.md": bad,
+                 "pkg/.github/instructions/c.instructions.md": bad,
+                 "misc/d.instructions.md": "Reuse the test fixtures.\n"})
+    got = sorted((f.id, f.path, f.line, f.severity) for f in run(root, ["copilot"]))
+    assert got == [
+        ("host.copilot.instructions-exclude-agent", ".github/instructions/a.instructions.md", 3,
+         "warning"),
+        ("host.copilot.instructions-exclude-agent", ".github/instructions/python/b.instructions.md",
+         3, "warning"),
+        ("host.copilot.instructions-exclude-agent", "pkg/.github/instructions/c.instructions.md", 3,
+         "warning"),
+        ("host.copilot.instructions-not-in-root", "misc/d.instructions.md", None, "warning")]
+
+
+def test_copilot_instructions_location_finding_names_the_other_locations(tree):
+    root = tree({"misc/d.instructions.md": "Reuse the test fixtures.\n"})
+    [finding] = run(root, ["copilot"])
+    assert "~/.copilot/instructions" in finding.message
+    assert "COPILOT_CUSTOM_INSTRUCTIONS_DIRS" in finding.message
+
+
+def test_copilot_accepts_the_documented_instructions_fields(tree):
+    root = tree({".github/instructions/a.instructions.md":
+                 "---\napplyTo: '**/*.ts,**/*.tsx'\nexcludeAgent: code-review\n---\nUse strict.\n",
+                 ".github/instructions/b.instructions.md":
+                 "---\napplyTo: ['**/*.py']\ndescription: Python\n---\nUse type hints.\n"})
+    assert run(root, ["copilot"]) == []
+
+
+def test_copilot_warns_on_instructions_without_applyto(tree):
+    no_header, no_key = (".github/instructions/a.instructions.md",
+                         ".github/instructions/b.instructions.md")
+    root = tree({no_header: "Reuse the test fixtures.\n",
+                 no_key: "---\nexcludeAgent: code-review\n---\nUse strict.\n"})
+    got = sorted((f.id, f.path, f.line, f.severity) for f in run(root, ["copilot"]))
+    assert got == [("host.copilot.instructions-apply-to", no_header, 1, "warning"),
+                   ("host.copilot.instructions-apply-to", no_key, 1, "warning")]
+
+
+def test_copilot_excludeagent_takes_one_of_the_two_documented_values(tree):
+    rel = ".github/instructions/a.instructions.md"
+    for value in ("[code-review]", "code-review, cloud-agent", "Code-Review", "''", "42", "null"):
+        root = tree({rel: f"---\napplyTo: '**'\nexcludeAgent: {value}\n---\nUse strict.\n"})
+        assert found(run(root, ["copilot"])) == [
+            ("host.copilot.instructions-exclude-agent", rel, 3)], value
+
+
+def test_copilot_cli_ignores_instructions_that_exclude_the_cloud_agent(tree):
+    rel = ".github/instructions/a.instructions.md"
+    root = tree({rel: "---\napplyTo: '**'\nexcludeAgent: cloud-agent\n---\nReview only.\n"})
+    got = [(f.id, f.line, f.severity) for f in run(root, ["copilot"])]
+    assert got == [("host.copilot.instructions-cli-excluded", 3, "info")]
+
+
+def test_copilot_reports_instructions_whose_frontmatter_it_could_not_check(tree):
+    rel = ".github/instructions/a.instructions.md"
+    root = tree({rel: "---\napplyTo: [unclosed\n---\nUse strict.\n"})
+    [finding] = run(root, ["copilot"])
+    assert (finding.id, finding.path, finding.severity) == (
+        "repo.frontmatter-unchecked", rel, "error")
+    assert finding.message.endswith("(copilot)")
+
+
+def test_copilot_and_vscode_read_an_instructions_header_alike(tree):
+    # Both read each scalar as its text: a value YAML 1.1 cannot build (no 31 February) parses,
+    # and a header that does not parse gives one finding that names both hosts.
+    parses, fails = (".github/instructions/a.instructions.md",
+                     ".github/instructions/b.instructions.md")
+    root = tree({parses: "---\napplyTo: 2024-02-31\n---\nUse strict.\n",
+                 fails: "---\napplyTo: '**'\n[a]: 2\n---\nUse strict.\n"})
+    got = [(f.id, f.path, f.message.rsplit("(", 1)[-1])
+           for f in run(root, ["copilot", "vscode"])]
+    assert got == [("repo.frontmatter-unchecked", fails, "copilot, vscode)")]
+
+
+def test_copilot_has_no_rule_for_agents_md(tree):
+    # The Copilot docs state where AGENTS.md is read but no frontmatter, size or other limit.
+    root = tree({"AGENTS.md": "---\nx: 1\n---\n" + "Run the tests.\n" * 5000,
+                 "pkg/AGENTS.md": ""})
+    assert run(root, ["copilot"]) == []
 
 
 # --- claude-code subagents ------------------------------------------------------------------
@@ -1468,6 +1648,29 @@ def test_vscode_checks_the_hook_actions_of_an_explicit_copilot_target(tree):
         "  sessionStart: {type: command, command: ./start.sh}")})
     got = sorted((f.id, f.line) for f in run(root, ["vscode"]))
     assert got == [("host.vscode.agent-hook", line) for line in range(9, 19)]
+
+
+@pytest.mark.parametrize("target, event, reported", [
+    ("vscode", "PreToolUse", False),
+    ("vscode", "Stop", False),
+    ("vscode", "SessionEnd", True),  # in the Copilot and default lists, not in target vscode's
+    ("vscode", "preToolUse", True),
+    ("vscode", "OnSave", True),  # in no list: one finding, not one for each list
+    ("github-copilot", "preToolUse", False),
+    ("github-copilot", "PermissionRequest", False),
+    ("github-copilot", "pretooluse", True),
+    ("github-copilot", "OnSave", True),
+    (None, "preToolUse", False),  # without target, any harness's list counts
+    (None, "ErrorOccurred", False),
+    (None, "OnSave", True),
+])
+def test_vscode_checks_hook_event_names_by_target(tree, target, event, reported):
+    header = ["description: Formats.", *([f"target: {target}"] if target else []), "hooks:",
+              f"  {event}:", "    - {type: command, command: ./format.sh}"]
+    root = tree({".github/agents/a.agent.md": vsc_agent(*header)})
+    got = [(f.id, f.line, f.severity.value) for f in run(root, ["vscode"])]
+    line = header.index(f"  {event}:") + 2
+    assert got == ([("host.vscode.agent-hook-event", line, "warning")] if reported else [])
 
 
 def test_vscode_checks_local_hook_commands_without_a_copilot_target(tree):

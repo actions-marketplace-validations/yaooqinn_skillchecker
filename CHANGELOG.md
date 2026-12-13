@@ -16,12 +16,75 @@ changes its fingerprint.
   parser has none of them and reads them as text, part of a key or value, so
   `applyTo: &py '**/*.py'` is the glob `&py '**/*.py'` for VS Code. Write the value out, or
   put the finding in the baseline.
+- **New finding `host.vscode.agent-hook-event` (warning, #299):** at each key of the `hooks` of
+  an agent in the VS Code format (not one in `.claude/agents`) that VS Code's validator does
+  not take as an event name for the file's `target`:
+  with `target: vscode`, other than `SessionStart`, `UserPromptSubmit`, `PreToolUse`,
+  `PostToolUse`, `PreCompact`, `SubagentStart`, `SubagentStop` and `Stop`; with
+  `target: github-copilot`, other than the Copilot names (`preToolUse`, `agentStop`, ...) and
+  their PascalCase aliases. Without `target`, only a name no harness takes. VS Code shows the
+  same key as an unknown hook event type. Rename the event, or put the finding in the baseline.
+- **Matching outside a Git checkout (#298):** with no `.git` at or above the lint root, nor
+  above the folder a linked lint root leads to, such as on a `git archive` export, kinds and
+  location rules now match paths from the lint root only; 0.11.1 matched them from every
+  directory above it, up to the file system root. Inside a Git checkout nothing changes.
+  Outside one, a file that a host loads only through the names of folders above the lint root,
+  such as a skill in `.agents/skills/proj/notes/a/SKILL.md` when the tree `proj` is linted,
+  now gets the host's location finding (`host.<host>.not-in-root` and the like), and a file
+  that only those names gave a kind, such as `bad.md` when `.github/agents/team` is linted, is
+  no longer checked. Linting a folder inside a host's folder, such as `.agents/skills` itself,
+  no longer keeps that location: lint the top of the tree, or a Git checkout of it. The reason
+  in the message of a location finding there can change too, such as a skipped folder above
+  the lint root that is no longer named; its fingerprint stays the same.
+
+**New `copilot` findings (#296).** With the `copilot` host selected, these findings are new. A
+run that 0.11.1 passed can fail: on the new `repo.frontmatter-unchecked` errors below with the
+default `--fail-on error`, on the warnings with `--fail-on warning`, and on the info finding
+with `--fail-on info`. Fix each, or add its `fingerprint` to the baseline with a reason.
+
+- On a `SKILL.md` that Copilot CLI loads (warnings): `host.copilot.required-field` (no `name`
+  or `description`, or one that is not a string), `host.copilot.name-format` (a name that does
+  not start with an ASCII letter or digit, or holds a character other than ASCII letters,
+  digits, `-`, `_`, `.`, `:` and space, an empty name too), `host.copilot.name-max-length`
+  (over 64 characters), `host.copilot.description-max-length` (over 1,024 characters) and
+  `host.copilot.field-value` (`argument-hint` not a string, `allowed-tools` not a string or a
+  list of strings, `user-invocable` or `disable-model-invocation` not a boolean).
+- On a `*.instructions.md` (the `instructions` kind, which the `copilot` host now checks too,
+  so the summary can count more files as checked): `host.copilot.instructions-not-in-root`
+  (warning) outside a `.github/instructions` folder, `host.copilot.instructions-apply-to`
+  (warning) without `applyTo`, a file without frontmatter included,
+  `host.copilot.instructions-exclude-agent` (warning) for an `excludeAgent` that is not
+  `code-review` or `cloud-agent`, a list or a comma-separated value included, and
+  `host.copilot.instructions-cli-excluded` (info) for `excludeAgent: cloud-agent`, which
+  Copilot CLI ignores.
+- `repo.frontmatter-unchecked` (error) on a file of either kind that Copilot loads and whose
+  frontmatter does not parse, now that the `copilot` host checks fields there. A `SKILL.md` is
+  read with PyYAML, as the `claude-code`, `codex` and `vscode` hosts read it, and a
+  `*.instructions.md` as text, as the `vscode` host reads it. When one of those hosts already
+  reported the file, its finding now also names `copilot` and keeps its fingerprint; otherwise,
+  such as with `copilot` alone or with `spec`, whose own parse error is
+  `spec.frontmatter-yaml`, the finding can be new.
 
 ### Added
 
 - The `vscode` host reports each anchor, alias and tag in an instructions header (#295), with
   the new check type `anchors-aliases-tags`. 0.11.1 gave no finding for them, only
   `repo.frontmatter-unchecked` where one stopped the YAML load, such as an undefined alias.
+- The `copilot` host checks the `SKILL.md` fields of the Copilot CLI command reference, and the
+  location, `applyTo` and `excludeAgent` of `*.instructions.md` files, as the Copilot custom
+  instructions docs give them (#296). [docs/copilot-rules.md](docs/copilot-rules.md) quotes
+  each source and lists what is left out: the docs give no constraint on `AGENTS.md`, so it
+  gets no `copilot` rule.
+- The `vscode` host checks the event names of the `hooks` of an agent in the VS Code format by
+  `target` (#299).
+
+### Changed
+
+- Outside a Git checkout, kinds and location rules match paths from the lint root only, as a host
+  started there reads only its working directory: Codex reads `AGENTS.md` from the working
+  directory alone when it finds no project root marker, and Copilot CLI and Claude Code read
+  project agents from the working directory up to the Git root (#298). The same tree now gets
+  the same findings wherever it sits.
 
 ## [0.11.1] - 2026-12-13
 

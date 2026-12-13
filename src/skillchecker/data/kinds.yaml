@@ -10,13 +10,14 @@ agent: ["**/*.agent.md", "**/.github/agents/**/*.md", "**/.claude/agents/**/*.md
 # Codex reads an AGENTS.md in any folder from the project root down to where it runs, so one
 # among subagents or in a skill folder is also an agents-md.
 agents-md: ["**/AGENTS.md"]
-# The other files of a skill: its SKILL.md is a skill. VS Code reads the instructions files in
-# .github/instructions and its subfolders, a skills/<name>/ subfolder too.
+# The other files of a skill: its SKILL.md is a skill. VS Code and Copilot read the instructions
+# files in .github/instructions and its subfolders, a skills/<name>/ subfolder too.
 skill-file:
   globs: ["**/skills/*/**"]
   exclude: ["**/SKILL.md", "**/.github/instructions/**/*.instructions.md"]
-# VS Code custom instructions files. One in a skill folder elsewhere is also a skill-file, which
-# VS Code does not load as instructions: its in-root rule says so, as for any other folder.
+# Custom instructions files of VS Code and Copilot. One in a skill folder elsewhere is also a
+# skill-file, which neither loads as instructions: their in-root rules say so, as for any other
+# folder.
 # VS Code reads every .md file under .claude/rules in the Claude rules format instead, whatever
 # its name.
 instructions: {globs: ["**/*.instructions.md"], exclude: ["**/.claude/rules/**"]}
