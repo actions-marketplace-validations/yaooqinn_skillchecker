@@ -116,7 +116,7 @@ def test_a_skill_md_is_checked_wherever_it_lives(tree):
 
 
 def test_a_lint_root_inside_a_skills_folder_keeps_the_skills_location(tree):
-    root = tree({".agents/skills/a/SKILL.md": skill("a")})
+    root = tree({".git/HEAD": "ref: refs/heads/main\n", ".agents/skills/a/SKILL.md": skill("a")})
     for sub in (".agents/skills", ".agents/skills/a"):
         assert run(root / sub, ["spec", "codex", "copilot", "hermes"]) == [], sub
 
@@ -162,7 +162,8 @@ def test_hermes_skips_a_skill_md_in_a_support_folder_of_another_skill(tree):
     nested = {f".hermes/skills/a/{folder}/n/SKILL.md": skill("n")
               for folder in ("references", "templates", "scripts", "assets")}
     direct, agents = ".hermes/skills/a/scripts/SKILL.md", ".agents/skills/x/assets/deep/y/SKILL.md"
-    root = tree({".hermes/skills/a/SKILL.md": skill("a"), **nested, direct: skill("scripts"),
+    root = tree({".git/HEAD": "ref: refs/heads/main\n", ".hermes/skills/a/SKILL.md": skill("a"),
+                 **nested, direct: skill("scripts"),
                  ".agents/skills/x/SKILL.md": skill("x"), agents: skill("y"),
                  # A support folder name counts only directly inside a folder with a SKILL.md.
                  ".hermes/skills/tools/scripts/c/SKILL.md": skill("c"),
@@ -257,9 +258,28 @@ def test_location_matching_stops_at_the_nearest_directory_holding_git(tree):
         ("host.hermes.not-in-root", "a/SKILL.md", None)]
 
 
+def test_kinds_and_locations_outside_a_git_checkout_start_at_the_lint_root(tree):
+    # A tree without .git, such as a `git archive` export, inside another tree's host folders:
+    # as for a checkout there, the folders above the lint root are not the tree's own.
+    base = tree({".agents/skills/proj/notes/a/SKILL.md": skill("a"),
+                 ".github/agents/team/bad.md": "---\nname: x\n---\nBody\n"})
+    if any(os.path.exists(folder / ".git") for folder in base.parents):
+        pytest.skip("the test folder is inside a Git checkout")
+    expected = [("host.codex.not-in-root", "notes/a/SKILL.md", None)]
+    assert found(run(base / ".agents/skills/proj", ["codex"])) == expected
+    assert run(base / ".github/agents/team", ["copilot"]) == []
+    (base / ".agents/skills/proj/.git").mkdir()
+    assert found(run(base / ".agents/skills/proj", ["codex"])) == expected
+    # From the top of the tree, both files are where the hosts load them.
+    assert run(base, ["codex"]) == []
+    assert ("host.copilot.agent-required-field", ".github/agents/team/bad.md", 1) in found(
+        run(base, ["copilot"]))
+
+
 @needs_symlinks
 def test_a_dangling_git_link_does_not_stop_location_matching(tree):
-    root = tree({".github/agents/team/bad.md": "---\nname: x\n---\nBody\n"}) / ".github/agents/team"
+    root = tree({".git/HEAD": "ref: refs/heads/main\n",
+                 ".github/agents/team/bad.md": "---\nname: x\n---\nBody\n"}) / ".github/agents/team"
     os.symlink(root / "nowhere", root / ".git")
     assert found(run(root, ["copilot"])) == [("host.copilot.agent-required-field", "bad.md", 1)]
 
@@ -275,7 +295,8 @@ def test_codex_and_hermes_load_a_skill_md_directly_in_their_root(tree):
     # Both scans walk the root itself, so its own SKILL.md is a skill too.
     agents, codex, hermes = (".agents/skills/SKILL.md", ".codex/skills/SKILL.md",
                              ".hermes/skills/SKILL.md")
-    root = tree({agents: skill("skills"), codex: skill("skills"), hermes: skill("skills")})
+    root = tree({".git/HEAD": "ref: refs/heads/main\n", agents: skill("skills"),
+                 codex: skill("skills"), hermes: skill("skills")})
     assert found(run(root, ["codex", "hermes"])) == [("host.codex.not-in-root", hermes, None),
                                                      ("host.hermes.not-in-root", codex, None)]
     # Linting the root itself keeps its place.
@@ -350,7 +371,8 @@ def test_a_root_glob_that_matches_from_any_folder_ignores_folders_above_a_tree_w
 @needs_symlinks
 def test_hermes_finds_the_skill_md_of_a_support_folder_above_the_lint_root(tree):
     # os.walk lists a dangling link among the files, so Hermes prunes scripts/ below it.
-    root = tree({".hermes/skills/a/scripts/n/SKILL.md": skill("n")})
+    root = tree({".git/HEAD": "ref: refs/heads/main\n",
+                 ".hermes/skills/a/scripts/n/SKILL.md": skill("n")})
     below = root / ".hermes/skills/a/scripts/n"
     assert found(run(below, ["hermes"])) == []
     os.symlink("missing.md", root / ".hermes/skills/a/SKILL.md")
@@ -541,8 +563,8 @@ def test_copilot_loads_package_skills_and_plain_md_agents(tree):
 
 def test_copilot_finds_plain_md_agents_when_the_lint_root_is_an_agents_folder(tree):
     bad = "---\nname: bad\n---\nBody\n"
-    root = tree({".github/agents/team/bad.md": bad, ".claude/agents/bad.md": bad,
-                 "docs/bad.md": bad})
+    root = tree({".git/HEAD": "ref: refs/heads/main\n", ".github/agents/team/bad.md": bad,
+                 ".claude/agents/bad.md": bad, "docs/bad.md": bad})
     for sub, rel in ((".github/agents", "team/bad.md"), (".github/agents/team", "bad.md"),
                      (".claude/agents", "bad.md")):
         assert found(run(root / sub, ["copilot"])) == [
