@@ -6,16 +6,22 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-13
+
 ### Upgrading from 0.12.0
 
-- **Files of a skill folder (#314):** with the default kinds, a file in or below a folder of
-  the lint root that holds a `SKILL.md` is a `skill-file`, wherever that folder is. The rules
-  for `skill-file` files (the `security` pack, repository rules) now also run on the files of
-  a folder of skills linted as the root outside a Git checkout, such as a copy of
-  `~/.copilot/skills`, as in 0.11.1, and of a skill folder outside any `skills/<name>/` folder,
-  such as a skill kept at the top of a checkout, which no release checked. A run can get new
-  findings there; the findings of other files do not change. A config with its own `kinds`
-  map keeps its globs: add `{skill-folder: files}` to its `skill-file` globs for the same.
+This patch release changes no fingerprint and removes no finding. It can add findings, so a
+run that 0.12.0 passed can fail: with the default kinds, a file in or below a folder of the
+lint root that holds a `SKILL.md` is a `skill-file`, wherever that folder is (#314), so the
+rules for `skill-file` files (the `security` pack, repository rules) now also run on:
+
+- the files of a folder of skills linted as the root outside a Git checkout, such as a copy of
+  `~/.copilot/skills`, as in 0.11.1;
+- the files of a skill folder outside any `skills/<name>/` folder, such as a skill kept at the
+  top of a checkout, which no release checked.
+
+The findings of other files do not change. A config with its own `kinds` map keeps its globs:
+add `{skill-folder: files}` to its `skill-file` globs for the same.
 
 ### Fixed
 
@@ -1796,7 +1802,8 @@ First preview release.
 - A GitHub Action that prints findings as annotations and sets an `exit-code` output.
 - Runs on Linux and macOS with Python 3.10 or later. Windows is not supported.
 
-[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/yaooqinn/skillchecker/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/yaooqinn/skillchecker/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/yaooqinn/skillchecker/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/yaooqinn/skillchecker/compare/v0.10.1...v0.11.0
