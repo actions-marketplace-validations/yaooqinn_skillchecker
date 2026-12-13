@@ -10,25 +10,28 @@ All notable changes to this project are listed here. The format follows
 
 ### Upgrading from 0.12.0
 
-This patch release changes no fingerprint and removes no finding. It can add findings, so a
-run that 0.12.0 passed can fail: with the default kinds, a file in or below a folder of the
-lint root that holds a `SKILL.md` is a `skill-file`, wherever that folder is (#314), so the
-rules for `skill-file` files (the `security` pack, repository rules) now also run on:
+This patch release changes no fingerprint. It can add findings, so a run that 0.12.0 passed
+can fail: with the default kinds, a file in or below a folder of the lint root that holds a
+`SKILL.md` is a `skill-file`, wherever that folder is (#314), so the rules for `skill-file`
+files (the `security` pack, repository rules, and those of a host profile from `host-dirs`)
+now also run on:
 
-- the files of a folder of skills linted as the root outside a Git checkout, such as a copy of
-  `~/.copilot/skills`, as in 0.11.1;
+- the files of a folder of skills, or of one skill folder, linted as the root outside a Git
+  checkout, such as a copy of `~/.copilot/skills` or of one skill in it, as in 0.11.1;
 - the files of a skill folder outside any `skills/<name>/` folder, such as a skill kept at the
   top of a checkout, which no release checked.
 
-The findings of other files do not change. A config with its own `kinds` map keeps its globs:
-add `{skill-folder: files}` to its `skill-file` globs for the same.
+The findings of other files do not change. A baseline entry that accepted such a finding, which
+0.12.0 reported as `repo.baseline-unused`, accepts it again, so that `repo.baseline-unused` goes
+away. A config with its own `kinds` map keeps its globs: add `{skill-folder: files}` to its
+`skill-file` globs for the same.
 
 ### Fixed
 
-- Linting a folder of skills that is not in a Git checkout, such as an installed personal
-  skills folder, checks the files next to each `SKILL.md` again. 0.12.0 gave them no kind, as
-  the `skill-file` glob `**/skills/*/**` no longer matched the names above the lint root, so
-  their findings were lost without notice (#314).
+- Linting a folder of skills, or one skill folder, that is not in a Git checkout, such as an
+  installed personal skills folder, checks the files next to each `SKILL.md` again. 0.12.0
+  gave them no kind, as the `skill-file` glob `**/skills/*/**` no longer matched the names
+  above the lint root, so their findings were lost without notice (#314).
 
 ## [0.12.0] - 2026-12-13
 
