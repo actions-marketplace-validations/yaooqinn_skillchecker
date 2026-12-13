@@ -11,8 +11,8 @@ All notable changes to this project are listed here. The format follows
 ### Upgrading from 0.11.1
 
 This minor release adds findings, so a run that 0.11.1 passed can fail, and some findings go
-away, so a baseline entry can be reported unused. No existing finding changes its fingerprint.
-The blocks below name each case:
+away, so a baseline entry can be reported unused. No existing finding changes its 16 hex
+digits; one rare case moves a `-N`, below. The blocks below name each case:
 
 - **New findings:** `host.vscode.instructions-anchor-alias-tag` (#295),
   `host.vscode.agent-hook-event` (#299), `repo.settings-location-ignored`, and the other
@@ -32,6 +32,14 @@ The blocks below name each case:
 - **Same fingerprint, other message:** a `repo.frontmatter-unchecked` finding that now also
   names `copilot` (#296), and outside a Git checkout, a location finding whose reason changes
   (#298).
+- **A `-N` that moves:** where a host now reads a file (#296, #300, #304) with another parser
+  than the one whose `repo.frontmatter-unchecked` 0.11.1 reported there, and the two parse
+  errors are on one line, the new finding can take the old one's `-N`, which moves to the
+  next number. With a host profile of `host-dirs` whose `yaml` is `strictyaml` and the `vscode`
+  host, a `SKILL.md` in a settings location with `{!!foo a: x, [b]: c}` gave `-1` for the
+  strictyaml error; now `-1` is the `vscode` error and `-2` the strictyaml one. The baseline
+  entry for `-1` then accepts the new finding, and the old one is reported as `-2`: fix the
+  file or accept `-2` (`docs/multi-role-files.md`, Baselines).
 - **New exit `2`:** a repository rule with the id `repo.settings-location-ignored`, now the id
   of a built-in finding (#300).
 
@@ -144,10 +152,11 @@ with `plugin.json` now count with those of `plugin.json`:
   lint root with a relative-path `source` adds a plugin, whose manifest is the entry, or, when the
   plugin has its own `plugin.json`, `plugin.json` with the entry's `skills` and `agents`
   appended (strict mode). An entry with `"strict": false` and a component field of its own
-  conflicts with `plugin.json` and adds nothing. A source with a `..` name, a backslash or a link
-  out of the marketplace adds none, as Claude Code refuses it, nor does an entry with a field
-  of the wrong type or a path without `./`, or a marketplace without a name it can register or
-  an owner (#304).
+  conflicts with `plugin.json` and adds nothing. A source adds a plugin when it is `.`, a path
+  that starts with `./`, or a bare name (no `/`) under `metadata.pluginRoot`. One with a `..`
+  name, a backslash or a link out of the marketplace adds none, as Claude Code refuses it, nor
+  does an entry with a field of the wrong type, or a marketplace without a name it can register
+  or an owner (#304).
 - `scripts/check_sources.py` and a weekly workflow that runs it: every http(s) URL in the
   source of a shipped rule is requested, and a dead one (an answer other than 2xx, 401, 403 or
   429, such as 404 or a redirect that does not end, or no answer after retries) fails the job;
