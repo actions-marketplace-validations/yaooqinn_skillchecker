@@ -31,8 +31,9 @@ from urllib.parse import urlsplit, urlunsplit
 
 UNVERIFIED_STATUSES = frozenset({401, 403, 429})
 USER_AGENT = "skillchecker-source-check (+https://github.com/yaooqinn/skillchecker)"
-# A URL ends at a space, a quote, a bracket or backtick, or a ';' that ends the citation.
-URL = re.compile(r"https?://[^\s;<>\"'`\[\]{}]+")
+# A URL ends at a space, a quote, a bracket or backtick; a ';' or other punctuation that ends a
+# citation is trimmed off its end (see _trimmed).
+URL = re.compile(r"https?://[^\s<>\"'`\[\]{}]+", re.IGNORECASE)
 
 
 def shipped_sources() -> list[str]:
@@ -52,10 +53,10 @@ def shipped_sources() -> list[str]:
 
 
 def _trimmed(url: str) -> str:
-    """`url` without the punctuation of the text around it: a trailing '.', ',' or ':', and a
-    trailing ')' that opens nowhere in the URL, as in '(see https://a.test/x)'."""
+    """`url` without the punctuation of the text around it: a trailing '.', ',', ':' or ';',
+    and a trailing ')' that opens nowhere in the URL, as in '(see https://a.test/x)'."""
     while True:
-        if url[-1] in ".,:":
+        if url[-1] in ".,:;":
             url = url[:-1]
         elif url.endswith(")") and url.count(")") > url.count("("):
             url = url[:-1]

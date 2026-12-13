@@ -1,6 +1,7 @@
 import importlib.util
 import socket
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -72,10 +73,12 @@ def test_every_shipped_rule_source_cites_a_url(check_sources):
 def test_urls_end_where_the_citation_does(check_sources):
     sources = ["https://a.test/x#L3-L4 (note); https://b.test/y.md, then https://a.test/x#L9.",
                "see (https://c.test/z) and `https://d.test/w` or [https://e.test/v]",
-               "https://f.test/wiki/a_(b) (note)", "(url must use https://)"]
+               "https://f.test/wiki/a_(b) (note)", "(url must use https://)",
+               "HTTPS://g.test/u;v; https://h.test/t;"]
     assert check_sources.urls_in(sources) == [
         "https://a.test/x", "https://b.test/y.md", "https://c.test/z", "https://d.test/w",
-        "https://e.test/v", "https://f.test/wiki/a_(b)"]
+        "https://e.test/v", "https://f.test/wiki/a_(b)", "https://g.test/u;v",
+        "https://h.test/t"]
 
 
 def test_a_dead_url_fails_and_a_bot_wall_is_unverified(check_sources, site, capsys,
@@ -111,6 +114,12 @@ def test_no_answer_is_dead_and_a_url_past_the_deadline_is_unchecked(check_source
     assert check_sources.check([f"{site}/ok"], pause=0, retries=0, timeout=5, deadline=0) == {
         f"{site}/ok": ("unchecked", None)}
     assert Site.tries == {}
+    # A host's next request is not started when its pause would end past the deadline.
+    started = time.monotonic()
+    assert check_sources.check([f"{site}/ok", f"{site}/gone"], pause=30, retries=0,
+                               timeout=5, deadline=5) == {
+        f"{site}/ok": ("live", 200), f"{site}/gone": ("unchecked", None)}
+    assert time.monotonic() - started < 5 and "/gone" not in Site.tries
 
 
 def test_options_that_are_not_counts_or_seconds_are_refused(check_sources):
