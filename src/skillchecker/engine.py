@@ -204,6 +204,8 @@ class Context:
     # root), filled as files need them: the files above a folder are counted once per lint run,
     # not once per file below them.
     chains: dict[tuple[int, str], "Chain"]
+    # The locations the VS Code workspace settings inside the root add, read once per run.
+    settings: "SettingsLocations"
 
     @property
     def size(self) -> int:
@@ -373,16 +375,23 @@ def check_frontmatter_present(check: dict, ctx: Context) -> Iterator[Hit]:
 
 
 PLUGIN_MANIFEST = ".claude-plugin/plugin.json"
+MARKETPLACE = ".claude-plugin/marketplace.json"
+# A marketplace or plugin name Claude Code can install from: letters, digits, '.', '_' and '-',
+# starting with a letter or digit.
+_INSTALLABLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
+# The component fields of a marketplace entry that conflict with plugin.json under strict: false.
+_COMPONENTS = ("commands", "agents", "skills", "hooks", "outputStyles", "themes")
 
 
-def _in_plugin(roots: tuple[str, ...], rel: str, root: Path) -> bool:
+def _in_plugin(roots: tuple[str, ...], rel: str, plugins: "Plugins",
+               scanning_skills: bool = False) -> bool:
     """The file `rel` sits where a plugin loads it: at a path that matches `roots` below a
-    directory of the lint root that holds PLUGIN_MANIFEST, a regular file inside the root. Only
-    its presence counts, so it is not read."""
-    parts = rel.split("/")
-    return any(matches("/".join(parts[i:]), roots)
-               and file_state(root.joinpath(*parts[:i], PLUGIN_MANIFEST), root) is True
-               for i in range(len(parts)))
+    plugin of the lint root (see Plugins.roots), with `scanning_skills` one whose default
+    skills/ folder Claude Code scans. Only the plugin's presence counts, so its plugin.json is
+    not read."""
+    return bool(roots) and any(matches(rel[len(plugin) + 1:] if plugin else rel, roots)
+                               for plugin in plugins.roots(posixpath.dirname(rel))
+                               if not scanning_skills or plugins.scans_skills(plugin))
 
 
 EXTENSION_MANIFEST = "package.json"
@@ -413,6 +422,150 @@ def _contributed_paths(manifest: Path, root: Path, point: str) -> frozenset[str]
                if isinstance(e, dict) and isinstance(e.get("path"), str)]
     return frozenset(posixpath.normpath(f"{folder}/{e['path']}") for e in entries
                      if not (isinstance(e.get("when"), str) and e["when"].strip() == "false"))
+
+
+VSCODE_SETTINGS = ".vscode/settings.json"
+# What a location that a VS Code workspace setting adds holds, as a test of the names below it
+# and of whether the location is the workspace folder itself (the settings' descriptions, and
+# promptFilesLocator.ts#L641-L676: instruction folders are searched 5 levels deep, but not
+# below a location that is the workspace folder).
+SETTING_FILES: dict[str, Callable[[list[str], bool], bool]] = {
+    "chat.agentSkillsLocations": lambda names, _: len(names) == 2 and names[1] == "SKILL.md",
+    "chat.agentFilesLocations":
+        lambda names, _: len(names) == 1 and names[0].endswith(".agent.md"),
+    "chat.instructionsFilesLocations": lambda names, workspace: (
+        len(names) <= (1 if workspace else 6) and names[-1].endswith(".instructions.md")),
+}
+
+SETTINGS_LOCATION_IGNORED = Rule(
+    id="repo.settings-location-ignored", host="repo", severity=Severity.INFO,
+    source="https://github.com/yaooqinn/skillchecker#add-a-repository-rule (in-root with "
+           "settings: only a relative location inside the lint root is read)",
+    message="a location in this VS Code workspace settings file is not read", check=None)
+
+
+_STRING = r'"(?:[^"\\]|\\.)*"?'
+# A string, a comment (an unclosed one as '/*' alone), or a run of other text.
+_JSONC_COMMENTS = re.compile(_STRING + r'|//[^\r\n]*|/\*.*?\*/|/\*|[^"/]+|/', re.S)
+_JSONC_COMMAS = re.compile(_STRING + r'|,|[^",]+', re.S)
+_CLOSES = re.compile(r"[ \t\r\n]*[}\]]")
+# What JavaScript's String.prototype.trim removes, which VS Code uses on a location's path.
+_JS_SPACE = ("\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008"
+             "\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff")
+
+
+def _jsonc(text: str) -> str:
+    """JSON with comments as JSON: each comment, '//' to the line end or '/* */', and then each
+    comma after a value and before a closing '}' or ']', which VS Code accepts in settings,
+    replaced with a space. Raises ValueError on an unclosed block comment."""
+    out: list[str] = []
+    for token in _JSONC_COMMENTS.finditer(text):
+        part = token.group()
+        if part == "/*":
+            raise ValueError("unclosed comment")
+        out.append(" " if part.startswith("/*") else "" if part.startswith("//") else part)
+    text, out, last = "".join(out), [], ""
+    for token in _JSONC_COMMAS.finditer(text):
+        part = token.group()
+        if part == "," and last not in ("", "[", "{", ",") and _CLOSES.match(text, token.end()):
+            part = " "
+        out.append(part)
+        last = part.rstrip(" \t\r\n")[-1:] or last
+    return "".join(out)
+
+
+def _unread_reason(key: str) -> str | None:
+    """Why a location is not read, for the forms VS Code's setting description names."""
+    if key.startswith("~/"):
+        return "in the home folder"
+    if "\\" in key:
+        return "a '\\' separator"
+    if key.startswith("/") or re.match(r"[A-Za-z]:", key):
+        return "an absolute path"
+    if re.search(r"[*?\[\]{}]", key):
+        return "a glob pattern"
+    return None
+
+
+@dataclass(frozen=True)
+class SettingsLocations:
+    """The folders that the VS Code workspace settings inside the lint root add, by setting, as
+    (names of the location from the root; names of the folder that holds `.vscode`), and
+    (settings file, detail) of each note on what is not read."""
+    locations: dict[str, tuple[tuple[tuple[str, ...], tuple[str, ...]], ...]]
+    notes: tuple[tuple[str, str], ...]
+
+
+def _settings_value(root: Path, rel: str) -> dict | str | None:
+    """The settings in `rel`, None when there is no such file, or why it is not read."""
+    data = read(root / rel, root)
+    if data == "file not found":
+        return None
+    if not isinstance(data, bytes):
+        return ("not read (over 1 MiB, or not a regular file inside the root), so no location "
+                "in it is read")
+    try:
+        text = _jsonc(data.decode("utf-8-sig"))
+        # VS Code reads an empty settings file as no settings. No setting here is a number, so
+        # one is not built: a very long one would raise.
+        value = (json.loads(text, parse_constant=_not_json, parse_int=lambda _: 0)
+                 if text.strip(" \t\r\n") else {})
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        value = None
+    if isinstance(value, dict):
+        return value
+    return "not JSON with comments, so no location in it is read"
+
+
+def workspace_settings(root: Path, files: Iterable[str]) -> SettingsLocations:
+    """The locations that the VS Code workspace settings in each folder of the lint root at or
+    above one of `files` add. As VS Code reads a setting (config.ts), a path is trimmed and an
+    entry whose value is not a boolean is dropped; a later one of the same path wins, and only
+    `true` adds it. A relative path is joined to the folder that holds `.vscode`, as VS Code
+    resolves it from the workspace folder; one that leaves the lint root by name is not read."""
+    top = PurePosixPath(Path(os.path.abspath(root)).as_posix())
+    folders = sorted({"/".join(parts[:i]) for parts in (f.split("/") for f in files)
+                      for i in range(len(parts))})
+    locations: dict[str, list[tuple[tuple[str, ...], tuple[str, ...]]]] = {
+        setting: [] for setting in SETTING_FILES}
+    notes: list[tuple[str, str]] = []
+    for folder in folders:
+        rel = f"{folder}/{VSCODE_SETTINGS}" if folder else VSCODE_SETTINGS
+        value = _settings_value(root, rel)
+        if isinstance(value, str):
+            notes.append((rel, value))
+        if not isinstance(value, dict):
+            continue
+        for setting in SETTING_FILES:
+            entries = value.get(setting)
+            paths = {k.strip(_JS_SPACE): v for k, v in entries.items() if isinstance(v, bool)
+                     } if isinstance(entries, dict) else {}
+            for key in (k for k, v in paths.items() if k and v):
+                reason = _unread_reason(key)
+                if reason is None:
+                    try:
+                        names = PurePosixPath(posixpath.normpath(
+                            posixpath.join(top.as_posix(), folder, key))).relative_to(top).parts
+                    except ValueError:
+                        reason = "outside the lint root"
+                if reason is None:
+                    locations[setting].append((names, tuple(folder.split("/")) if folder else ()))
+                else:
+                    notes.append((rel, f"{setting}, {reason}"))
+    return SettingsLocations({k: tuple(v) for k, v in locations.items()}, tuple(notes))
+
+
+def _in_settings_location(setting: str, ctx: Context) -> bool:
+    """The file is one that a location the workspace settings add for `setting` holds. Like
+    VS Code, the check compares names and does not follow links; on Windows, without case."""
+    names = ctx.path.split("/")
+    same = [os.path.normcase(name) for name in names]
+    for location, workspace in ctx.settings.locations.get(setting, ()):
+        folded = [os.path.normcase(name) for name in location]
+        if same[:len(folded)] == folded and len(names) > len(folded) and SETTING_FILES[setting](
+                names[len(folded):], folded == [os.path.normcase(name) for name in workspace]):
+            return True
+    return False
 
 
 def _contributed(point: str, ctx: Context) -> bool:
@@ -456,14 +609,12 @@ def _plugin_manifest(plugin: Path, root: Path) -> dict | None:
     return manifest if isinstance(name, str) and name else None
 
 
-def _plugin_skills(plugin: Path, manifest: dict | None, root: Path) -> PluginSkills:
-    """The skills that `manifest`, the manifest of `plugin`, loads: the folders its `skills`
+def _plugin_skills(plugin: Path, manifest: dict, root: Path) -> PluginSkills:
+    """The skills that `manifest`, a manifest of `plugin`, loads: the folders its `skills`
     key lists (paths that start with './', or '.') and that resolve inside the plugin, each
     holding one SKILL.md or <name>/SKILL.md folders; or, with no `skills` key and no skills/
-    folder, the SKILL.md at the plugin root. A manifest Claude Code does not install (None), or
-    a `skills` value that is not a list of such paths, loads none."""
-    if manifest is None:
-        return PluginSkills()
+    folder, the SKILL.md at the plugin root. A `skills` value that is not a list of such paths
+    loads none."""
     if "skills" not in manifest:
         # A skills link whose target leaves the root is taken as the folder its name says.
         has_folder = _is_dir(plugin / "skills", root) is not False
@@ -505,20 +656,12 @@ def _resolves_inside(path: Path, folder: Path, root: Path) -> bool:
 
 
 def _plugin_skill(ctx: Context) -> bool:
-    """A SKILL.md that the manifest of a plugin above it, inside the lint root, loads."""
-    parts = ctx.path.split("/")
-    if parts[-1] != "SKILL.md":
+    """A SKILL.md that a manifest of a plugin above it, inside the lint root, loads."""
+    if posixpath.basename(ctx.path) != "SKILL.md":
         return False
-    for i in range(len(parts)):
-        plugin = "/".join(parts[:i])
-        if plugin not in ctx.plugins.skills:
-            path = ctx.root.joinpath(*parts[:i])
-            ctx.plugins.skills[plugin] = (_plugin_skills(path, ctx.plugins.manifest(plugin),
-                                                         ctx.root)
-                                          if file_state(path / PLUGIN_MANIFEST, ctx.root) is True
-                                          else PluginSkills())
-        skills = ctx.plugins.skills[plugin]
-        folder = posixpath.dirname("/".join(parts[i:])) or "."
+    for plugin in ctx.plugins.roots(posixpath.dirname(ctx.path)):
+        skills = ctx.plugins.skills(plugin)
+        folder = posixpath.dirname(ctx.path[len(plugin) + 1:] if plugin else ctx.path) or "."
         if folder in skills.direct or (posixpath.dirname(folder) or ".") in skills.parents:
             return True
     return False
@@ -532,9 +675,7 @@ class PluginAgents:
     listed: frozenset[str] = frozenset()
 
 
-def _plugin_agents(plugin: Path, manifest: dict | None, root: Path) -> PluginAgents:
-    if manifest is None:
-        return PluginAgents(False)
+def _plugin_agents(plugin: Path, manifest: dict, root: Path) -> PluginAgents:
     if "agents" not in manifest:
         return PluginAgents(True)
     listed = manifest["agents"]
@@ -548,17 +689,123 @@ def _plugin_agents(plugin: Path, manifest: dict | None, root: Path) -> PluginAge
         if _resolves_inside(plugin / path, plugin, root)))
 
 
+def _entry_path(source: object, base: object) -> str | None:
+    """The normalized path from the marketplace root that a relative-path `source` of a
+    marketplace entry names: '.' or a path that starts with './', or a bare name (no '/') under
+    `base`, the marketplace's metadata.pluginRoot. None for any other source, or for a path with
+    a '..' name, a backslash, or a leading '/', which Claude Code refuses."""
+    if not isinstance(source, str):
+        return None
+    if source == "." or source.startswith("./"):
+        path = source
+    elif source and "/" not in source and isinstance(base, str):
+        path = f"{base}/{source}"
+    else:
+        return None
+    if "\\" in path or path.startswith("/") or ".." in path.split("/"):
+        return None
+    return posixpath.normpath(path)
+
+
+def _installable(name: object) -> bool:
+    return isinstance(name, str) and _INSTALLABLE.match(name) is not None
+
+
+# Names Claude Code refuses for any marketplace: the members every JavaScript object has, and
+# the names it gives plugins that come from no marketplace.
+_RESERVED = frozenset({"constructor", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable",
+                       "toLocaleString", "toString", "valueOf",
+                       "inline", "builtin", "skills-dir", "synced", "claude-plugin-test"})
+
+
+def _marketplace_named(value: dict) -> bool:
+    """The marketplace file's object has a `name` Claude Code can register (letters, digits,
+    '.', '_' and '-', no '..', not reserved (see _RESERVED), not starting with 'claudeai-'),
+    an `owner` with a non-empty string `name`, and a `plugins` list."""
+    name, owner = value.get("name"), value.get("owner")
+    return (isinstance(name, str) and _installable(name) and ".." not in name
+            and name not in _RESERVED
+            and not name.startswith("claudeai-") and isinstance(owner, dict)
+            and isinstance(owner.get("name"), str) and owner["name"] != ""
+            and isinstance(value.get("plugins"), list))
+
+
+def _component_path(key: str, path: object) -> bool:
+    """A component path that passes the manifest path rules: it starts with './', or, for
+    `skills`, is '.', and has no '..' name."""
+    return (isinstance(path, str) and (path.startswith("./") or key == "skills" and path == ".")
+            and ".." not in path.split("/"))
+
+
+def _valid_entry(entry: object) -> bool:
+    """A plugin entry that passes the entry schema on the fields read here: a `name` Claude Code
+    can install, a boolean `strict` if any, and `skills` and `agents`, if any, each a component
+    path or a list of them."""
+    return (isinstance(entry, dict) and _installable(entry.get("name"))
+            and isinstance(entry.get("strict", True), bool)
+            and all(_component_path(key, entry[key]) or isinstance(entry[key], list)
+                    and all(_component_path(key, p) for p in entry[key])
+                    for key in ("skills", "agents") if key in entry))
+
+
+def _marketplace_plugins(market: Path, root: Path) -> dict[str, tuple[dict, ...]]:
+    """The plugins that the marketplace file of the folder `market` adds from inside it, by
+    their normalized path from it ('.' for the folder itself), each with the entries that add
+    it. An entry adds one when it is valid (see _valid_entry), each entry on its own, and its
+    relative-path `source` (see _entry_path) resolves inside the folder. Nothing when Claude
+    Code installs nothing from the file: it cannot be read, is not JSON, or is not an object
+    that _marketplace_named accepts."""
+    data = read(market / MARKETPLACE, root)
+    try:
+        value = (json.loads(data.decode("utf-8"), parse_constant=_no_constant)
+                 if isinstance(data, bytes) else None)
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        return {}
+    if not (isinstance(value, dict) and _marketplace_named(value)):
+        return {}
+    metadata = value.get("metadata")
+    base = metadata.get("pluginRoot") if isinstance(metadata, dict) else None
+    found: dict[str, list[dict]] = {}
+    for entry in value["plugins"]:
+        path = _entry_path(entry.get("source"), base) if _valid_entry(entry) else None
+        # A path through a link that leaves the folder is refused, as Claude Code refuses it.
+        if path is not None and _resolves_inside(market / path, market, root):
+            found.setdefault(path, []).append(entry)
+    return {path: tuple(entries) for path, entries in found.items()}
+
+
+def _paths(value: object) -> list:
+    if isinstance(value, str):
+        return [value]
+    return list(value) if isinstance(value, list) else [None]
+
+
+def _with_entry(manifest: dict, entry: dict) -> dict:
+    """plugin.json `manifest` with the skills and subagents of a marketplace `entry` appended,
+    as strict mode appends them. A value that is not a path or a list spoils the list, as it
+    would in either file alone."""
+    combined = dict(manifest)
+    for key in ("skills", "agents"):
+        if key in entry:
+            combined[key] = _paths(manifest.get(key, [])) + _paths(entry[key])
+    return combined
+
+
 class Plugins:
     """The Claude Code plugins inside the lint root, found as the files ask: each directory is
-    looked at once, and each manifest is read once, for its skills and its subagents alike."""
+    looked at once, and each manifest or marketplace file is read once, for its skills and its
+    subagents alike. A plugin is a directory that holds PLUGIN_MANIFEST as a regular file
+    inside the root, or that an entry of a MARKETPLACE file at or above it adds."""
 
     def __init__(self, root: Path):
         self.root = root
         self._above: dict[str, tuple[str, ...]] = {}  # directory -> plugin roots at or above it
+        self._markets: dict[str, tuple[str, ...]] = {}  # directory -> marketplaces at or above
+        self._added: dict[str, dict[str, tuple[dict, ...]]] = {}  # see _marketplace_plugins
+        self._own: dict[str, bool] = {}  # plugin -> whether it holds PLUGIN_MANIFEST
         self._manifests: dict[str, dict | None] = {}
         self._agents: dict[str, PluginAgents] = {}
-        # The skill folders of each plugin by its path from the root, filled as files need them.
-        self.skills: dict[str, PluginSkills] = {}
+        self._skills: dict[str, PluginSkills] = {}
 
     def manifest(self, plugin: str) -> dict | None:
         """The manifest of the plugin at `plugin` from the root (see _plugin_manifest)."""
@@ -566,6 +813,46 @@ class Plugins:
             self._manifests[plugin] = _plugin_manifest(self.root.joinpath(*plugin.split("/")),
                                                        self.root)
         return self._manifests[plugin]
+
+    def _added_by(self, directory: str) -> list[tuple[str, dict]]:
+        """(marketplace, entry) for each marketplace entry that adds the directory as a plugin."""
+        return [(market, entry) for market in self._markets[directory]
+                for entry in self._added[market].get(
+                    (directory[len(market) + 1:] if market else directory) or ".", ())]
+
+    def _entries(self, directory: str) -> list[dict]:
+        """The marketplace entries that add the directory as a plugin."""
+        return [entry for _, entry in self._added_by(directory)]
+
+    def scans_skills(self, plugin: str) -> bool:
+        """Whether Claude Code scans the plugin's default skills/ folder: unless it has no
+        plugin.json and each entry that adds it has the marketplace root as its source and
+        lists skills of its own, whose folders then load instead."""
+        return self._own[plugin] or any(market != plugin or "skills" not in entry
+                                        for market, entry in self._added_by(plugin))
+
+    def manifests(self, plugin: str) -> list[dict]:
+        """The manifests Claude Code may install the plugin by: its own plugin.json, and each
+        marketplace entry that adds it, which is the manifest when the plugin has no
+        plugin.json, else appends its skills and subagents to plugin.json, or with strict:
+        false and a component field of its own conflicts with it and installs nothing."""
+        own = self.manifest(plugin) if self._own[plugin] else None
+        found = [own] if own is not None else []
+        for entry in self._entries(plugin):
+            if not self._own[plugin]:
+                found.append(entry)
+            elif own is not None and not (entry.get("strict", True) is False
+                                          and any(key in entry for key in _COMPONENTS)):
+                found.append(_with_entry(own, entry))
+        return found
+
+    def skills(self, plugin: str) -> PluginSkills:
+        if plugin not in self._skills:
+            path = self.root.joinpath(*plugin.split("/"))
+            each = [_plugin_skills(path, m, self.root) for m in self.manifests(plugin)]
+            self._skills[plugin] = PluginSkills(frozenset().union(*(s.direct for s in each)),
+                                                frozenset().union(*(s.parents for s in each)))
+        return self._skills[plugin]
 
     def roots(self, directory: str) -> tuple[str, ...]:
         missing = []
@@ -575,9 +862,16 @@ class Plugins:
                 break
             directory = posixpath.dirname(directory)
         for directory in reversed(missing):
-            above = self._above.get(posixpath.dirname(directory), ()) if directory else ()
-            manifest = self.root.joinpath(*directory.split("/"), PLUGIN_MANIFEST)
-            here = (directory,) if file_state(manifest, self.root) is True else ()
+            parent = posixpath.dirname(directory)
+            above = self._above.get(parent, ()) if directory else ()
+            markets = self._markets.get(parent, ()) if directory else ()
+            path = self.root.joinpath(*directory.split("/"))
+            if file_state(path / MARKETPLACE, self.root) is True:
+                self._added[directory] = _marketplace_plugins(path, self.root)
+                markets += (directory,)
+            self._markets[directory] = markets
+            own = self._own[directory] = file_state(path / PLUGIN_MANIFEST, self.root) is True
+            here = (directory,) if own or self._entries(directory) else ()
             self._above[directory] = above + here
         return self._above[missing[0] if missing else directory]
 
@@ -586,8 +880,10 @@ class Plugins:
             return False
         for plugin in self.roots(posixpath.dirname(rel)):
             if plugin not in self._agents:
-                self._agents[plugin] = _plugin_agents(self.root.joinpath(*plugin.split("/")),
-                                                      self.manifest(plugin), self.root)
+                path = self.root.joinpath(*plugin.split("/"))
+                each = [_plugin_agents(path, m, self.root) for m in self.manifests(plugin)]
+                self._agents[plugin] = PluginAgents(any(a.scan for a in each),
+                                                    frozenset().union(*(a.listed for a in each)))
             agents, path = self._agents[plugin], rel[len(plugin) + 1:] if plugin else rel
             if path in agents.listed or agents.scan and path.startswith("agents/"):
                 return True
@@ -680,9 +976,12 @@ def check_in_root(check: dict, ctx: Context) -> Iterator[Hit]:
                 if why is None:
                     return
                 skipped = skipped or why
-    if "plugin-roots" in check and _in_plugin(tuple(check["plugin-roots"]), ctx.path, ctx.root):
+    if "plugin-roots" in check and _in_plugin(tuple(check["plugin-roots"]), ctx.path,
+                                              ctx.plugins, scanning_skills=True):
         return
     if "extension-contributes" in check and _contributed(check["extension-contributes"], ctx):
+        return
+    if "settings" in check and _in_settings_location(check["settings"], ctx):
         return
     if check.get("plugin-skills", False) and _plugin_skill(ctx):
         return
@@ -1522,6 +1821,17 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
         root, lambda rel: kinds_of(rel, above, config.kinds, plugins),
         lambda rel: none_below(rel, above, config.kinds))
     findings = [Finding.make(NOT_CHECKED, rel, None, reason) for rel, reason in problems]
+    # Read only when a selected in-root rule takes the locations VS Code settings add, and only
+    # above the files of a kind such a rule checks.
+    settings_kinds = {kind for kind, rules in [
+        *((kind, kp.rules) for p in selected for kind, kp in p.kinds.items()),
+        *config.rules.items()]
+        for r in rules if r.check and r.check["type"] == "in-root" and "settings" in r.check}
+    settings = (workspace_settings(root, [rel for rel, kinds, _ in files
+                                          if settings_kinds.intersection(kinds)])
+                if settings_kinds else SettingsLocations({}, ()))
+    findings += [Finding.make(SETTINGS_LOCATION_IGNORED, rel, None, detail)
+                 for rel, detail in settings.notes]
     reported: set[Finding] = set()
     contributions: dict[tuple[Path, str], frozenset[str]] = {}
     chains: dict[tuple[int, str], Chain] = {}
@@ -1536,7 +1846,8 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
             by_kind[kind] = [
                 (p.host, p.kinds[name].rules, validators.get((p.host, name)),
                  p.kinds[name].parser or p.parser, config.host_roots.get(p.host, ()))
-                for p, name in entries if not _in_plugin(p.kinds[name].skip_in_plugin, rel, root)]
+                for p, name in entries
+                if not _in_plugin(p.kinds[name].skip_in_plugin, rel, plugins)]
         by_host = [owner for owners in by_kind.values() for owner in owners]
         # A repository rule that two of the kinds name runs once.
         shared = tuple({id(r): r for kind in kinds for r in config.rules.get(kind, ())}.values())
@@ -1556,7 +1867,7 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
 
         def context(owner: Owner) -> Context:
             return Context(rel, docs[owner[3]], root, real_root, above, data, checks,
-                           contributions, plugins, owner[4], chains)
+                           contributions, plugins, owner[4], chains, settings)
 
         owners: list[Owner] = []
         for owner in by_host:

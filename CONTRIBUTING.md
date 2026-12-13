@@ -29,7 +29,8 @@ A new check type is code: one function in `CHECKS` in
 
 Every rule needs a `source`: a public URL to the document or code line the rule comes from.
 Pin it to a version or a commit where you can. A rule without a public source is not
-accepted.
+accepted. `python scripts/check_sources.py` requests the source URL of every shipped rule and
+reports a dead one; a weekly workflow runs it.
 
 Add a test for each rule you add or change. If the sample tree in `tests/fixtures/repo`
 gives a different set of findings, update `tests/fixtures/repo.expected.json`, and each

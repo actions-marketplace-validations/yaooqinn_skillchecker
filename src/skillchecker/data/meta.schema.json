@@ -24,6 +24,7 @@
         {"properties": {"type": {"const": "in-root"}, "roots": {"$ref": "#/$defs/globs"},
                         "plugin-roots": {"$ref": "#/$defs/globs"}, "plugin-skills": {"type": "boolean"},
                         "extension-contributes": {"enum": ["chatSkills"]},
+                        "settings": {"enum": ["chat.agentSkillsLocations", "chat.agentFilesLocations", "chat.instructionsFilesLocations"]},
                         "skip-dirs": {"type": "array", "items": {"$ref": "#/$defs/file-name"}, "minItems": 1},
                         "support-dirs": {"type": "array", "items": {"$ref": "#/$defs/file-name"}, "minItems": 1}},
          "required": ["roots"], "additionalProperties": false},
