@@ -375,16 +375,23 @@ def check_frontmatter_present(check: dict, ctx: Context) -> Iterator[Hit]:
 
 
 PLUGIN_MANIFEST = ".claude-plugin/plugin.json"
+MARKETPLACE = ".claude-plugin/marketplace.json"
+# A marketplace or plugin name Claude Code can install from: letters, digits, '.', '_' and '-',
+# starting with a letter or digit.
+_INSTALLABLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*\Z")
+# The component fields of a marketplace entry that conflict with plugin.json under strict: false.
+_COMPONENTS = ("commands", "agents", "skills", "hooks", "outputStyles", "themes")
 
 
-def _in_plugin(roots: tuple[str, ...], rel: str, root: Path) -> bool:
+def _in_plugin(roots: tuple[str, ...], rel: str, plugins: "Plugins",
+               scanning_skills: bool = False) -> bool:
     """The file `rel` sits where a plugin loads it: at a path that matches `roots` below a
-    directory of the lint root that holds PLUGIN_MANIFEST, a regular file inside the root. Only
-    its presence counts, so it is not read."""
-    parts = rel.split("/")
-    return any(matches("/".join(parts[i:]), roots)
-               and file_state(root.joinpath(*parts[:i], PLUGIN_MANIFEST), root) is True
-               for i in range(len(parts)))
+    plugin of the lint root (see Plugins.roots), with `scanning_skills` one whose default
+    skills/ folder Claude Code scans. Only the plugin's presence counts, so its plugin.json is
+    not read."""
+    return bool(roots) and any(matches(rel[len(plugin) + 1:] if plugin else rel, roots)
+                               for plugin in plugins.roots(posixpath.dirname(rel))
+                               if not scanning_skills or plugins.scans_skills(plugin))
 
 
 EXTENSION_MANIFEST = "package.json"
@@ -602,14 +609,12 @@ def _plugin_manifest(plugin: Path, root: Path) -> dict | None:
     return manifest if isinstance(name, str) and name else None
 
 
-def _plugin_skills(plugin: Path, manifest: dict | None, root: Path) -> PluginSkills:
-    """The skills that `manifest`, the manifest of `plugin`, loads: the folders its `skills`
+def _plugin_skills(plugin: Path, manifest: dict, root: Path) -> PluginSkills:
+    """The skills that `manifest`, a manifest of `plugin`, loads: the folders its `skills`
     key lists (paths that start with './', or '.') and that resolve inside the plugin, each
     holding one SKILL.md or <name>/SKILL.md folders; or, with no `skills` key and no skills/
-    folder, the SKILL.md at the plugin root. A manifest Claude Code does not install (None), or
-    a `skills` value that is not a list of such paths, loads none."""
-    if manifest is None:
-        return PluginSkills()
+    folder, the SKILL.md at the plugin root. A `skills` value that is not a list of such paths
+    loads none."""
     if "skills" not in manifest:
         # A skills link whose target leaves the root is taken as the folder its name says.
         has_folder = _is_dir(plugin / "skills", root) is not False
@@ -651,20 +656,12 @@ def _resolves_inside(path: Path, folder: Path, root: Path) -> bool:
 
 
 def _plugin_skill(ctx: Context) -> bool:
-    """A SKILL.md that the manifest of a plugin above it, inside the lint root, loads."""
-    parts = ctx.path.split("/")
-    if parts[-1] != "SKILL.md":
+    """A SKILL.md that a manifest of a plugin above it, inside the lint root, loads."""
+    if posixpath.basename(ctx.path) != "SKILL.md":
         return False
-    for i in range(len(parts)):
-        plugin = "/".join(parts[:i])
-        if plugin not in ctx.plugins.skills:
-            path = ctx.root.joinpath(*parts[:i])
-            ctx.plugins.skills[plugin] = (_plugin_skills(path, ctx.plugins.manifest(plugin),
-                                                         ctx.root)
-                                          if file_state(path / PLUGIN_MANIFEST, ctx.root) is True
-                                          else PluginSkills())
-        skills = ctx.plugins.skills[plugin]
-        folder = posixpath.dirname("/".join(parts[i:])) or "."
+    for plugin in ctx.plugins.roots(posixpath.dirname(ctx.path)):
+        skills = ctx.plugins.skills(plugin)
+        folder = posixpath.dirname(ctx.path[len(plugin) + 1:] if plugin else ctx.path) or "."
         if folder in skills.direct or (posixpath.dirname(folder) or ".") in skills.parents:
             return True
     return False
@@ -678,9 +675,7 @@ class PluginAgents:
     listed: frozenset[str] = frozenset()
 
 
-def _plugin_agents(plugin: Path, manifest: dict | None, root: Path) -> PluginAgents:
-    if manifest is None:
-        return PluginAgents(False)
+def _plugin_agents(plugin: Path, manifest: dict, root: Path) -> PluginAgents:
     if "agents" not in manifest:
         return PluginAgents(True)
     listed = manifest["agents"]
@@ -694,17 +689,113 @@ def _plugin_agents(plugin: Path, manifest: dict | None, root: Path) -> PluginAge
         if _resolves_inside(plugin / path, plugin, root)))
 
 
+def _entry_path(source: object, base: object) -> str | None:
+    """The normalized path from the marketplace root that a relative-path `source` of a
+    marketplace entry names: '.' or a path that starts with './', or a bare name (no '/') under
+    `base`, the marketplace's metadata.pluginRoot. None for any other source, or for a path with
+    a '..' name, a backslash, or a leading '/', which Claude Code refuses."""
+    if not isinstance(source, str):
+        return None
+    if source == "." or source.startswith("./"):
+        path = source
+    elif source and "/" not in source and isinstance(base, str):
+        path = f"{base}/{source}"
+    else:
+        return None
+    if "\\" in path or path.startswith("/") or ".." in path.split("/"):
+        return None
+    return posixpath.normpath(path)
+
+
+def _installable(name: object) -> bool:
+    return isinstance(name, str) and _INSTALLABLE.match(name) is not None
+
+
+# Names Claude Code refuses for any marketplace: the members every JavaScript object has.
+_JS_MEMBERS = frozenset({"constructor", "hasOwnProperty", "isPrototypeOf",
+                         "propertyIsEnumerable", "toLocaleString", "toString", "valueOf"})
+
+
+def _marketplace_named(value: dict) -> bool:
+    """The marketplace file's object has a `name` Claude Code can register (letters, digits,
+    '.', '_' and '-', no '..', not a JavaScript object member, not starting with 'claudeai-'),
+    an `owner` with a non-empty string `name`, and a `plugins` list."""
+    name, owner = value.get("name"), value.get("owner")
+    return (_installable(name) and ".." not in name and name not in _JS_MEMBERS
+            and not name.startswith("claudeai-") and isinstance(owner, dict)
+            and isinstance(owner.get("name"), str) and owner["name"] != ""
+            and isinstance(value.get("plugins"), list))
+
+
+def _valid_entry(entry: object) -> bool:
+    """A plugin entry that passes the entry schema on the fields read here: a `name` Claude Code
+    can install, a boolean `strict` if any, and `skills` and `agents`, if any, each a path or
+    a list of paths."""
+    return (isinstance(entry, dict) and _installable(entry.get("name"))
+            and isinstance(entry.get("strict", True), bool)
+            and all(isinstance(entry[key], str) or isinstance(entry[key], list)
+                    and all(isinstance(p, str) for p in entry[key])
+                    for key in ("skills", "agents") if key in entry))
+
+
+def _marketplace_plugins(market: Path, root: Path) -> dict[str, tuple[dict, ...]]:
+    """The plugins that the marketplace file of the folder `market` adds from inside it, by
+    their normalized path from it ('.' for the folder itself), each with the entries that add
+    it. An entry adds one when it is valid (see _valid_entry), each entry on its own, and its
+    relative-path `source` (see _entry_path) resolves inside the folder. Nothing when Claude
+    Code installs nothing from the file: it cannot be read, is not JSON, or is not an object
+    that _marketplace_named accepts."""
+    data = read(market / MARKETPLACE, root)
+    try:
+        value = (json.loads(data.decode("utf-8"), parse_constant=_no_constant)
+                 if isinstance(data, bytes) else None)
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        return {}
+    if not (isinstance(value, dict) and _marketplace_named(value)):
+        return {}
+    metadata = value.get("metadata")
+    base = metadata.get("pluginRoot") if isinstance(metadata, dict) else None
+    found: dict[str, list[dict]] = {}
+    for entry in value["plugins"]:
+        path = _entry_path(entry.get("source"), base) if _valid_entry(entry) else None
+        # A path through a link that leaves the folder is refused, as Claude Code refuses it.
+        if path is not None and _resolves_inside(market / path, market, root):
+            found.setdefault(path, []).append(entry)
+    return {path: tuple(entries) for path, entries in found.items()}
+
+
+def _paths(value: object) -> list:
+    if isinstance(value, str):
+        return [value]
+    return list(value) if isinstance(value, list) else [None]
+
+
+def _with_entry(manifest: dict, entry: dict) -> dict:
+    """plugin.json `manifest` with the skills and subagents of a marketplace `entry` appended,
+    as strict mode appends them. A value that is not a path or a list spoils the list, as it
+    would in either file alone."""
+    combined = dict(manifest)
+    for key in ("skills", "agents"):
+        if key in entry:
+            combined[key] = _paths(manifest.get(key, [])) + _paths(entry[key])
+    return combined
+
+
 class Plugins:
     """The Claude Code plugins inside the lint root, found as the files ask: each directory is
-    looked at once, and each manifest is read once, for its skills and its subagents alike."""
+    looked at once, and each manifest or marketplace file is read once, for its skills and its
+    subagents alike. A plugin is a directory that holds PLUGIN_MANIFEST as a regular file
+    inside the root, or that an entry of a MARKETPLACE file at or above it adds."""
 
     def __init__(self, root: Path):
         self.root = root
         self._above: dict[str, tuple[str, ...]] = {}  # directory -> plugin roots at or above it
+        self._markets: dict[str, tuple[str, ...]] = {}  # directory -> marketplaces at or above
+        self._added: dict[str, dict[str, tuple[dict, ...]]] = {}  # see _marketplace_plugins
+        self._own: dict[str, bool] = {}  # plugin -> whether it holds PLUGIN_MANIFEST
         self._manifests: dict[str, dict | None] = {}
         self._agents: dict[str, PluginAgents] = {}
-        # The skill folders of each plugin by its path from the root, filled as files need them.
-        self.skills: dict[str, PluginSkills] = {}
+        self._skills: dict[str, PluginSkills] = {}
 
     def manifest(self, plugin: str) -> dict | None:
         """The manifest of the plugin at `plugin` from the root (see _plugin_manifest)."""
@@ -712,6 +803,46 @@ class Plugins:
             self._manifests[plugin] = _plugin_manifest(self.root.joinpath(*plugin.split("/")),
                                                        self.root)
         return self._manifests[plugin]
+
+    def _added_by(self, directory: str) -> list[tuple[str, dict]]:
+        """(marketplace, entry) for each marketplace entry that adds the directory as a plugin."""
+        return [(market, entry) for market in self._markets[directory]
+                for entry in self._added[market].get(
+                    (directory[len(market) + 1:] if market else directory) or ".", ())]
+
+    def _entries(self, directory: str) -> list[dict]:
+        """The marketplace entries that add the directory as a plugin."""
+        return [entry for _, entry in self._added_by(directory)]
+
+    def scans_skills(self, plugin: str) -> bool:
+        """Whether Claude Code scans the plugin's default skills/ folder: unless it has no
+        plugin.json and each entry that adds it has the marketplace root as its source and
+        lists skills of its own, whose folders then load instead."""
+        return self._own[plugin] or any(market != plugin or "skills" not in entry
+                                        for market, entry in self._added_by(plugin))
+
+    def manifests(self, plugin: str) -> list[dict]:
+        """The manifests Claude Code may install the plugin by: its own plugin.json, and each
+        marketplace entry that adds it, which is the manifest when the plugin has no
+        plugin.json, else appends its skills and subagents to plugin.json, or with strict:
+        false and a component field of its own conflicts with it and installs nothing."""
+        own = self.manifest(plugin) if self._own[plugin] else None
+        found = [own] if own is not None else []
+        for entry in self._entries(plugin):
+            if not self._own[plugin]:
+                found.append(entry)
+            elif own is not None and not (entry.get("strict", True) is False
+                                          and any(key in entry for key in _COMPONENTS)):
+                found.append(_with_entry(own, entry))
+        return found
+
+    def skills(self, plugin: str) -> PluginSkills:
+        if plugin not in self._skills:
+            path = self.root.joinpath(*plugin.split("/"))
+            each = [_plugin_skills(path, m, self.root) for m in self.manifests(plugin)]
+            self._skills[plugin] = PluginSkills(frozenset().union(*(s.direct for s in each)),
+                                                frozenset().union(*(s.parents for s in each)))
+        return self._skills[plugin]
 
     def roots(self, directory: str) -> tuple[str, ...]:
         missing = []
@@ -721,9 +852,16 @@ class Plugins:
                 break
             directory = posixpath.dirname(directory)
         for directory in reversed(missing):
-            above = self._above.get(posixpath.dirname(directory), ()) if directory else ()
-            manifest = self.root.joinpath(*directory.split("/"), PLUGIN_MANIFEST)
-            here = (directory,) if file_state(manifest, self.root) is True else ()
+            parent = posixpath.dirname(directory)
+            above = self._above.get(parent, ()) if directory else ()
+            markets = self._markets.get(parent, ()) if directory else ()
+            path = self.root.joinpath(*directory.split("/"))
+            if file_state(path / MARKETPLACE, self.root) is True:
+                self._added[directory] = _marketplace_plugins(path, self.root)
+                markets += (directory,)
+            self._markets[directory] = markets
+            own = self._own[directory] = file_state(path / PLUGIN_MANIFEST, self.root) is True
+            here = (directory,) if own or self._entries(directory) else ()
             self._above[directory] = above + here
         return self._above[missing[0] if missing else directory]
 
@@ -732,8 +870,10 @@ class Plugins:
             return False
         for plugin in self.roots(posixpath.dirname(rel)):
             if plugin not in self._agents:
-                self._agents[plugin] = _plugin_agents(self.root.joinpath(*plugin.split("/")),
-                                                      self.manifest(plugin), self.root)
+                path = self.root.joinpath(*plugin.split("/"))
+                each = [_plugin_agents(path, m, self.root) for m in self.manifests(plugin)]
+                self._agents[plugin] = PluginAgents(any(a.scan for a in each),
+                                                    frozenset().union(*(a.listed for a in each)))
             agents, path = self._agents[plugin], rel[len(plugin) + 1:] if plugin else rel
             if path in agents.listed or agents.scan and path.startswith("agents/"):
                 return True
@@ -826,7 +966,8 @@ def check_in_root(check: dict, ctx: Context) -> Iterator[Hit]:
                 if why is None:
                     return
                 skipped = skipped or why
-    if "plugin-roots" in check and _in_plugin(tuple(check["plugin-roots"]), ctx.path, ctx.root):
+    if "plugin-roots" in check and _in_plugin(tuple(check["plugin-roots"]), ctx.path,
+                                              ctx.plugins, scanning_skills=True):
         return
     if "extension-contributes" in check and _contributed(check["extension-contributes"], ctx):
         return
@@ -1695,7 +1836,8 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
             by_kind[kind] = [
                 (p.host, p.kinds[name].rules, validators.get((p.host, name)),
                  p.kinds[name].parser or p.parser, config.host_roots.get(p.host, ()))
-                for p, name in entries if not _in_plugin(p.kinds[name].skip_in_plugin, rel, root)]
+                for p, name in entries
+                if not _in_plugin(p.kinds[name].skip_in_plugin, rel, plugins)]
         by_host = [owner for owners in by_kind.values() for owner in owners]
         # A repository rule that two of the kinds name runs once.
         shared = tuple({id(r): r for kind in kinds for r in config.rules.get(kind, ())}.values())

@@ -534,6 +534,115 @@ def test_claude_code_finds_a_plugin_by_a_manifest_it_does_not_read(tree, monkeyp
     assert root / "plugins/p/.claude-plugin/plugin.json" not in reads
 
 
+def marketplace(*entries: dict, **top) -> str:
+    return json.dumps({"name": "market", "owner": {"name": "Team"}, **top,
+                       "plugins": list(entries)}) + "\n"
+
+
+def test_claude_code_loads_the_skills_of_a_plugin_a_marketplace_entry_adds(tree):
+    # Without its own plugin.json, the entry is the plugin's manifest.
+    market = marketplace({"name": "p", "source": "./plugins/p"},
+                         {"name": "q", "source": "q"},
+                         {"name": "r", "source": "./plugins/r", "skills": ["./extra"]},
+                         {"name": "self", "source": "./"}, metadata={"pluginRoot": "./plugins"})
+    root = tree({".claude-plugin/marketplace.json": market,
+                 "plugins/p/skills/a/SKILL.md": skill("a"),
+                 "plugins/q/skills/b/SKILL.md": skill("b"),
+                 "plugins/r/extra/c/SKILL.md": skill("c"),
+                 "plugins/r/skills/d/SKILL.md": skill("d"),
+                 "skills/e/SKILL.md": skill("e"),
+                 "plugins/unlisted/skills/f/SKILL.md": skill("f")})
+    assert found(run(root, ["claude-code"])) == [
+        ("host.claude-code.not-in-root", "plugins/unlisted/skills/f/SKILL.md", None)]
+
+
+def test_claude_code_adds_the_skills_of_a_marketplace_entry_to_its_plugin_manifest(tree):
+    # With plugin.json, an entry adds its component paths, unless it sets strict: false: then
+    # the two conflict and the marketplace installs nothing, while plugin.json alone still loads.
+    market = marketplace({"name": "p", "source": "./p", "skills": "./extra"},
+                         {"name": "s", "source": "./s", "strict": False, "skills": "./extra"},
+                         {"name": "t", "source": "./t", "strict": False})
+    root = tree({".claude-plugin/marketplace.json": market,
+                 **{f"{p}/.claude-plugin/plugin.json": json.dumps({"name": p}) + "\n"
+                    for p in "pst"},
+                 **{f"{p}/{folder}/{p}{folder}/SKILL.md": skill(f"{p}{folder}")
+                    for p in "pst" for folder in ("skills", "extra")}})
+    assert found(run(root, ["claude-code"])) == [
+        ("host.claude-code.not-in-root", "s/extra/sextra/SKILL.md", None),
+        ("host.claude-code.not-in-root", "t/extra/textra/SKILL.md", None)]
+
+
+def test_claude_code_loads_only_the_listed_skills_of_a_marketplace_root_entry(tree):
+    # An entry whose source is the marketplace root and that lists skills replaces the
+    # default skills/ scan of its plugin; one with plugin.json or without skills does not.
+    files = {"m/.claude-plugin/marketplace.json": marketplace(
+                 {"name": "m", "source": "./", "skills": ["./skills/a"]}),
+             "n/.claude-plugin/marketplace.json": marketplace({"name": "n", "source": "."}),
+             "o/.claude-plugin/marketplace.json": marketplace(
+                 {"name": "o", "source": "./", "skills": "./extra"}),
+             "o/.claude-plugin/plugin.json": '{"name": "o"}\n', "o/extra/e/SKILL.md": skill("e")}
+    files.update({f"{d}/skills/{s}/SKILL.md": skill(s) for d in "mno" for s in ("a", "b")})
+    assert found(run(tree(files), ["claude-code"])) == [
+        ("host.claude-code.not-in-root", "m/skills/b/SKILL.md", None)]
+
+
+def test_claude_code_loads_no_plugin_from_a_marketplace_entry_it_refuses(tree):
+    entries = [{"name": "dots", "source": "./a/../b"}, {"name": "bare", "source": "c"},
+               {"name": "slash", "source": "d/e"}, {"name": "back", "source": "./f\\g"},
+               {"name": "-bad", "source": "./h"}, {"name": "obj", "source": {"source": "./i"}},
+               {"source": "./j"},
+               # Each entry is validated on its own: a field of the wrong type fails it.
+               {"name": "s", "source": "./s", "strict": "false"},
+               {"name": "t", "source": "./t", "skills": {}},
+               {"name": "u", "source": "./u", "agents": 42},
+               # A valid entry next to them still adds its plugin.
+               {"name": "ok", "source": "./ok"}]
+    files = {f"{d}/skills/{d.replace('/', '')}/SKILL.md": skill(d.replace("/", ""))
+             for d in ("b", "c", "d/e", "f/g", "h", "i", "j", "s", "t", "u")}
+    # A marketplace Claude Code cannot register loads no plugin.
+    refused = {"m": {"name": "a b", "owner": {"name": "T"}},
+               "js": {"name": "constructor", "owner": {"name": "T"}},
+               "ai": {"name": "claudeai-x", "owner": {"name": "T"}},
+               "no-owner": {"name": "no-owner"},
+               "blank-owner": {"name": "blank-owner", "owner": {"name": ""}}}
+    for folder, top in refused.items():
+        files[f"{folder}/.claude-plugin/marketplace.json"] = json.dumps(
+            {**top, "plugins": [{"name": "k", "source": "./k"}]}) + "\n"
+        files[f"{folder}/k/skills/k/SKILL.md"] = skill("k")
+    root = tree({".claude-plugin/marketplace.json": marketplace(*entries), **files,
+                 "ok/skills/ok/SKILL.md": skill("ok"),
+                 "n/.claude-plugin/marketplace.json": '{"name": "n", "plugins": [NaN]}\n',
+                 "n/l/skills/l/SKILL.md": skill("l")})
+    assert sorted(f.path for f in run(root, ["claude-code"])) == sorted(
+        [rel for rel in files if rel.endswith("SKILL.md")] + ["n/l/skills/l/SKILL.md"])
+
+
+def test_claude_code_checks_the_subagents_of_a_plugin_a_marketplace_entry_adds(tree):
+    root = tree({".claude-plugin/marketplace.json": marketplace(
+                     {"name": "p", "source": "./p"},
+                     {"name": "q", "source": "./q", "agents": ["./custom/b.md"]}),
+                 "p/agents/a.md": agent("a", "modle: x"),
+                 "q/agents/skipped.md": agent("s", "modle: x"),
+                 "q/custom/b.md": agent("b", "modle: x")})
+    assert found(run(root, ["claude-code"])) == [
+        ("host.claude-code.plugin-agent-unknown-key", "p/agents/a.md", 4),
+        ("host.claude-code.plugin-agent-unknown-key", "q/custom/b.md", 4)]
+
+
+@needs_symlinks
+def test_claude_code_loads_no_marketplace_plugin_whose_source_leaves_the_marketplace(tree):
+    base = tree({"elsewhere/skills/a/SKILL.md": skill("a"),
+                 "m/.claude-plugin/marketplace.json": marketplace(
+                     {"name": "out", "source": "./out"}, {"name": "in", "source": "./in"}),
+                 "m/real/skills/b/SKILL.md": skill("b")})
+    os.symlink(os.path.normpath("../elsewhere"), base / "m/out", target_is_directory=True)
+    os.symlink("real", base / "m/in", target_is_directory=True)
+    assert found(run(base, ["claude-code"])) == [
+        ("host.claude-code.not-in-root", "elsewhere/skills/a/SKILL.md", None),
+        ("host.claude-code.not-in-root", "m/out/skills/a/SKILL.md", None),
+        ("host.claude-code.not-in-root", "m/real/skills/b/SKILL.md", None)]
+
+
 @needs_symlinks
 def test_claude_code_reads_a_plugin_manifest_only_inside_the_root(tree):
     base = tree({"outside/plugin.json": '{"name": "p"}\n',
@@ -1005,8 +1114,9 @@ def test_kind_discovery_looks_for_a_plugin_manifest_once_per_directory(tree, mon
                         lambda path, at: looked.append(path) or real(path, at))
     root = tree({f"a/b/c/note{i}.md": "x\n" for i in range(10)})
     run(root, ["spec"])
-    assert sorted(looked) == [root.joinpath(*d, ".claude-plugin/plugin.json")
-                              for d in ([], ["a"], ["a", "b"], ["a", "b", "c"])]
+    assert sorted(looked) == sorted(root.joinpath(*d, ".claude-plugin", name)
+                                    for d in ([], ["a"], ["a", "b"], ["a", "b", "c"])
+                                    for name in ("plugin.json", "marketplace.json"))
 
 
 def test_claude_code_reads_a_plugin_manifest_once_for_all_its_subagents(tree, monkeypatch):
