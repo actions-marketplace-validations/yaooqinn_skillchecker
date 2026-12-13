@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "The skill frontmatter fields of the Copilot CLI command reference. A field outside its table is not reported: the reference does not say what the CLI does with one.",
+  "required": [
+    "name",
+    "description"
+  ],
+  "x-rule": {
+    "required": "host.copilot.required-field"
+  },
+  "properties": {
+    "name": {
+      "type": "string",
+      "x-rule": "host.copilot.required-field"
+    },
+    "description": {
+      "type": "string",
+      "x-rule": "host.copilot.required-field"
+    },
+    "argument-hint": {
+      "type": "string",
+      "x-rule": "host.copilot.field-value"
+    },
+    "allowed-tools": {
+      "type": [
+        "string",
+        "array"
+      ],
+      "items": {
+        "type": "string",
+        "x-rule": "host.copilot.field-value"
+      },
+      "x-rule": "host.copilot.field-value"
+    },
+    "user-invocable": {
+      "type": "boolean",
+      "x-rule": "host.copilot.field-value"
+    },
+    "disable-model-invocation": {
+      "type": "boolean",
+      "x-rule": "host.copilot.field-value"
+    }
+  }
+}

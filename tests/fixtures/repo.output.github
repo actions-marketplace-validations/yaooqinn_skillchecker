@@ -14,6 +14,7 @@
 ::warning file=repo/.agents/skills/long-body/SKILL.md,line=500,title=spec.skill-md-max-lines::[spec] SKILL.md is not under 500 lines: 620 lines, limit 499
 ::warning file=repo/.agents/skills/long-description/SKILL.md,title=host.claude-code.not-in-root::[claude-code] Claude Code does not load a skill outside .claude/skills or a plugin's skills: roots **/.claude/skills/*/SKILL.md
 ::warning file=repo/.agents/skills/long-description/SKILL.md,line=3,title=host.codex.description-cut::[codex] Codex cuts a description over 1,024 code points in the skill list: description (maxLength)
+::warning file=repo/.agents/skills/long-description/SKILL.md,line=3,title=host.copilot.description-max-length::[copilot] description over 1,024 characters, the Copilot CLI skill reference's limit: 1,110 characters, limit 1,024
 ::error file=repo/.agents/skills/long-description/SKILL.md,line=3,title=host.hermes.description-max-length::[hermes] description over 1,024 characters; rejected on write: 1,110 characters, limit 1,024
 ::error file=repo/.agents/skills/long-description/SKILL.md,line=3,title=host.hermes.description-over-60::[hermes] description over 60 characters; rejected on write when new or changed, and the skill index clips it: 1,110 characters, limit 60
 ::error file=repo/.agents/skills/long-description/SKILL.md,line=3,title=spec.description-max-length::[spec] description over 1,024 characters: description (maxLength)
@@ -27,6 +28,7 @@
 ::warning file=repo/.agents/skills/platforms-flow/SKILL.md,title=host.claude-code.not-in-root::[claude-code] Claude Code does not load a skill outside .claude/skills or a plugin's skills: roots **/.claude/skills/*/SKILL.md
 ::error file=repo/.agents/skills/platforms-flow/SKILL.md,line=4,title=spec.frontmatter-yaml::[spec] frontmatter is not a closed YAML mapping: strictyaml does not allow flow style ({...} or [...])
 ::warning file=repo/.agents/skills/type-error/SKILL.md,title=host.claude-code.not-in-root::[claude-code] Claude Code does not load a skill outside .claude/skills or a plugin's skills: roots **/.claude/skills/*/SKILL.md
+::warning file=repo/.agents/skills/type-error/SKILL.md,line=2,title=host.copilot.required-field::[copilot] name and description are required by the Copilot CLI skill reference, each a string: name (type)
 ::warning file=repo/.agents/skills/type-error/SKILL.md,line=2,title=host.hermes.name-format::[hermes] name must be lowercase letters, digits, hyphens and underscores: "['ty***" (14 characters)
 ::warning file=repo/.agents/skills/type-error/SKILL.md,line=2,title=host.hermes.name-matches-dir::[hermes] str(name) differs from the skill directory: "['ty***" (14 characters) vs directory 'type-error'
 ::error file=repo/.agents/skills/type-error/SKILL.md,line=2,title=spec.name-type::[spec] name must be a string: name (type)
@@ -43,4 +45,4 @@
 ::warning file=repo/misc/agents/foo.agent.md,title=host.claude-code.agent-not-in-root::[claude-code] Claude Code does not load a subagent outside .claude/agents: roots **/.claude/agents/**
 ::warning file=repo/misc/agents/foo.agent.md,title=host.copilot.agent-not-in-root::[copilot] Copilot CLI does not load an agent outside .github/agents or .claude/agents: roots **/.github/agents/**, **/.claude/agents/**
 ::warning file=repo/misc/agents/foo.agent.md,title=host.vscode.agent-not-in-root::[vscode] not in a default agent location (.github/agents, .claude/agents); VS Code loads it from elsewhere only if chat.agentFilesLocations lists its folder or a plugin provides it: roots **/.github/agents/**
-skillchecker: 19 files checked (14 skill, 1 skill-file, 2 agents-md, 2 agent); hosts: spec, claude-code, codex, copilot, hermes, vscode; rule packs: none; 45 findings, 0 accepted by the baseline
+skillchecker: 19 files checked (14 skill, 1 skill-file, 2 agents-md, 2 agent); hosts: spec, claude-code, codex, copilot, hermes, vscode; rule packs: none; 47 findings, 0 accepted by the baseline

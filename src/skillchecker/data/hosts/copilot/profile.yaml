@@ -1,16 +1,46 @@
 # GitHub Copilot CLI 1.0.121 ('copilot help skills', 'copilot help agents') and the Copilot docs.
-# Neither says what happens to an unknown SKILL.md field, so the skill kind has no key schema;
-# per the agents help, the CLI warns about any other agent field and does not use it.
+# The rules for skill fields and instructions files cite the Copilot docs, and the CLI changelog
+# where it qualifies them; docs/copilot-rules.md lists what each source says and which
+# constraints are left out. A skill or instructions field outside the documented ones is not
+# reported: the docs do not say what Copilot does with one, and the CLI changelog says the CLI
+# no longer warns about one in a skill. Per the agents help, the CLI warns about any other agent
+# field and does not use it. The docs give no constraint on an AGENTS.md, so it has no rule.
 host: copilot
 title: GitHub Copilot CLI 1.0.121
 kinds:
   skill:
+    schema: skill.schema.json
     rules:
       - id: host.copilot.not-in-root
         severity: warning
         message: Copilot CLI does not load a skill outside .github/skills, .agents/skills or .claude/skills
         source: "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills (project skills: .github/skills, .claude/skills or .agents/skills); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-locations (parent .github/skills: monorepo parent directory support); Copilot CLI 1.0.121 'copilot help skills' (project roots are read from the current folder up to the repository root); https://github.com/NVIDIA/SkillEvaluator/blob/v1.3.1/src/skillevaluator/harness/profiles/copilot-cli.yaml#L9 (CP-ROOT)"
         check: {type: in-root, roots: ["**/.github/skills/*/SKILL.md", "**/.agents/skills/*/SKILL.md", "**/.claude/skills/*/SKILL.md"]}
+      # The docs give no consequence for the skill field rules, and the changelog says the CLI
+      # falls back when name or description is missing, so they are warnings, not errors.
+      - id: host.copilot.required-field
+        severity: warning
+        message: name and description are required by the Copilot CLI skill reference, each a string
+        source: "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-frontmatter-fields (name: string, Required Yes; description: string, Required Yes); https://github.com/github/copilot-cli/blob/ec33a3025ed18084949a1efb16dd63517bec88be/changelog.md#L5776 (0.0.410: name and description became optional, with fallbacks)"
+      - id: host.copilot.name-format
+        severity: warning
+        message: name does not start with a letter or digit, or holds a character other than letters, digits, hyphens, underscores, dots, colons and spaces
+        source: "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-frontmatter-fields (name: Must start with a letter or number and contain only letters, numbers, hyphens, underscores, dots, colons, and spaces); https://github.com/github/copilot-cli/blob/ec33a3025ed18084949a1efb16dd63517bec88be/changelog.md#L3947 (1.0.70: validation errors for empty or non-ASCII skill names)"
+        check: {type: field-pattern, field: name, pattern: "\\A[A-Za-z0-9][A-Za-z0-9 _.:-]*\\Z"}
+      - id: host.copilot.name-max-length
+        severity: warning
+        message: name over 64 characters, the Copilot CLI skill reference's limit
+        source: "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-frontmatter-fields (name: Max 64 characters)"
+        check: {type: field-max-length, field: name, max: 64}
+      - id: host.copilot.description-max-length
+        severity: warning
+        message: description over 1,024 characters, the Copilot CLI skill reference's limit
+        source: "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-frontmatter-fields (description: Max 1024 characters)"
+        check: {type: field-max-length, field: description, max: 1024}
+      - id: host.copilot.field-value
+        severity: warning
+        message: value not of the type the Copilot CLI skill reference documents
+        source: "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-frontmatter-fields (argument-hint: string; allowed-tools: string or string[]; user-invocable, disable-model-invocation: boolean)"
   agent:
     schema: agent.schema.json
     rules:
@@ -31,3 +61,28 @@ kinds:
         severity: warning
         message: key not in the Copilot CLI agent fields; the CLI warns and does not use it
         source: "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#custom-agent-frontmatter-fields (field table); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#sidekick-agents (sidekick, on any agent); Copilot CLI 1.0.121 'copilot help agents' (the kebab-case spellings; the CLI warns about any other field and does not use it)"
+  instructions:
+    schema: instructions.schema.json
+    # Which YAML Copilot reads is not documented. The text of each scalar is what the docs
+    # describe, and the vscode host reads these files the same way, so a header both hosts
+    # check fails or parses for both alike.
+    yaml: text
+    rules:
+      - id: host.copilot.instructions-not-in-root
+        severity: warning
+        message: Copilot does not load a repository's instructions file outside .github/instructions; the CLI also reads ~/.copilot/instructions and the folders COPILOT_CUSTOM_INSTRUCTIONS_DIRS lists
+        source: "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions#types-of-custom-instructions (.github/instructions/**/*.instructions.md: modular repository instructions, discovered in the standard locations but not intermediate directories; the standard locations: the repository root, the current working directory, and directories nested in the path of a file it is working on; $HOME/.copilot/instructions/**/*.instructions.md: modular user-level instructions; COPILOT_CUSTOM_INSTRUCTIONS_DIRS: additional AGENTS.md and *.instructions.md files); https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/add-custom-instructions/add-repository-instructions (path-specific instructions: NAME.instructions.md files within or below the .github/instructions directory)"
+        check: {type: in-root, roots: ["**/.github/instructions/**/*.instructions.md"]}
+      - id: host.copilot.instructions-apply-to
+        severity: warning
+        message: no applyTo; Copilot CLI includes a path-specific instructions file only when its applyTo matches a file it works with
+        source: "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions#creating-path-specific-custom-instructions (At the start of the file, create a frontmatter block containing the applyTo keyword); https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions#how-multiple-instruction-files-interact (Path-specific instructions are included only when their applyTo value matches a file that Copilot CLI is working with); https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/add-custom-instructions/add-repository-instructions (the same frontmatter block)"
+      - id: host.copilot.instructions-exclude-agent
+        severity: warning
+        message: excludeAgent is neither "code-review" nor "cloud-agent", the two values the Copilot docs name
+        source: "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions#creating-path-specific-custom-instructions (excludeAgent: Use either \"code-review\" or \"cloud-agent\"); https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/add-custom-instructions/add-repository-instructions (the same two values)"
+      - id: host.copilot.instructions-cli-excluded
+        severity: info
+        message: Copilot CLI ignores an instructions file with excludeAgent "cloud-agent"
+        source: "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions#creating-path-specific-custom-instructions (Path-specific instruction files with excludeAgent: \"cloud-agent\" are also ignored by Copilot CLI)"
+        check: {type: field-pattern, field: excludeAgent, pattern: "\\A(?!cloud-agent\\Z)"}
