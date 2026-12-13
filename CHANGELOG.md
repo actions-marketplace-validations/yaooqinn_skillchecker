@@ -88,8 +88,9 @@ text gets it too, even with a valid header. The blocks below name each case:
 - **New finding `repo.settings-location-ignored` (info, #300):** on a `.vscode/settings.json`
   with such a location that is not read: in the home folder (`~/`), absolute, with a `\` or a
   glob, or outside the lint root; or a settings file that is not JSON with comments or not
-  read. Only the settings at or above a file that a location rule with settings checks are
-  read. A repository rule of that id now clashes with the built-in one: rename it.
+  read. With the `vscode` host, the settings at or above each file of the `skill`, `agent` or
+  `instructions` kind are read, whatever profile entry checks the file. A repository rule of
+  that id now clashes with the built-in one: rename it.
 - **Matching outside a Git checkout (#298):** with no `.git` at or above the lint root, nor
   above the folder a linked lint root leads to, such as on a `git archive` export, kinds and
   location rules now match paths from the lint root only; 0.11.1 matched them from every
@@ -109,7 +110,7 @@ text gets it too, even with a valid header. The blocks below name each case:
   Linting a folder inside a host's folder, such as `.agents/skills` itself, no longer keeps that
   location: lint the top of the tree, or a Git checkout of it. The reason in the message of a
   location finding there can change too, such as a skipped folder above the lint root that is
-  no longer named; its fingerprint stays the same.
+  no longer named; its 16 hex digits stay the same.
 
 **New `copilot` findings (#296).** With the `copilot` host selected, these findings are new. A
 run that 0.11.1 passed can fail: on the new `repo.frontmatter-unchecked` and `repo.not-checked`
@@ -126,8 +127,9 @@ with a reason.
   list of strings, `user-invocable` or `disable-model-invocation` not a boolean).
 - On a `*.instructions.md` (the `instructions` kind, which the `copilot` host now checks too,
   so the summary can count more files as checked): `host.copilot.instructions-not-in-root`
-  (warning) outside a `.github/instructions` folder, `host.copilot.instructions-apply-to`
-  (warning) without `applyTo`, a file without frontmatter included,
+  (warning) outside a `.github/instructions` folder and the `copilot` roots of `host-roots`,
+  `host.copilot.instructions-apply-to` (warning) without `applyTo`, a file without frontmatter
+  included,
   `host.copilot.instructions-exclude-agent` (warning) for an `excludeAgent` that is not
   `code-review` or `cloud-agent`, a list or a comma-separated value included, and
   `host.copilot.instructions-cli-excluded` (info) for `excludeAgent: cloud-agent`, which
@@ -159,10 +161,11 @@ with `plugin.json` now count with those of `plugin.json`:
 - the `claude-code` agent rules skip their `agents/` folder, as in a plugin with
   `plugin.json`, so a baseline entry that accepted a `host.claude-code.agent-*` finding there
   is reported as `repo.baseline-unused`. A file there that no manifest of the plugin loads as a
-  subagent gets neither those rules nor the plugin subagent rules: a finding there that only
-  those rules caused, such as a `repo.not-checked` that no other rule or host's role reads the
-  file for, goes away, and a parse error that `host.claude-code.agent-frontmatter-yaml` reported
-  can come back as `repo.frontmatter-unchecked` from another selected host;
+  subagent, and that no other plugin or kind glob makes a plugin subagent, gets neither those
+  rules nor the plugin subagent rules: a finding there that only those rules caused, such as a
+  `repo.not-checked` that no other rule or host's role reads the file for, goes away, and a
+  parse error that `host.claude-code.agent-frontmatter-yaml` reported can come back as
+  `repo.frontmatter-unchecked` from another selected host;
 - as these subagents are now read by the `claude-code` rules, one that cannot be read gets
   `repo.not-checked`, and a skill or subagent whose frontmatter does not parse gets
   `repo.frontmatter-unchecked` when no selected rule reports the error; a
