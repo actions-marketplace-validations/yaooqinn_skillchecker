@@ -76,6 +76,27 @@ with `--fail-on info`. Fix each, or add its `fingerprint` to the baseline with a
   such as with `copilot` alone or with `spec`, whose own parse error is
   `spec.frontmatter-yaml`, the finding can be new.
 
+**Claude Code marketplace plugins (#304).** Claude Code plugins that a
+`.claude-plugin/marketplace.json` inside the lint root adds are now plugins, as a plugin with its
+own `.claude-plugin/plugin.json` is, and the `skills` and `agents` of an entry that adds a plugin
+with `plugin.json` now count with those of `plugin.json`:
+
+- their skills no longer get `host.claude-code.not-in-root`, and get the other
+  `host.claude-code.*` skill rules instead, as a host that loads a file does; a baseline entry
+  that accepted a location finding is reported as `repo.baseline-unused` (info), which fails a
+  run with `--fail-on info`: remove it;
+- the `*.md` files in their `agents/` folder, or the files their entry's `agents` lists, are now
+  of the `plugin-agent` kind and get the `host.claude-code.plugin-agent-*` findings, which a
+  baseline may need to accept; for the `agent` kind, a file in their `agents/` folder is left to
+  those rules, as in a plugin with `plugin.json`, so a baseline entry that accepted a
+  `host.claude-code.agent-*` finding there is reported as `repo.baseline-unused`;
+- as these skills and subagents are now read by the `claude-code` rules, one that cannot be
+  read gets `repo.not-checked`, and one whose frontmatter does not parse gets
+  `repo.frontmatter-unchecked` when no selected host reports the error;
+- a plugin whose marketplace entry has the marketplace root as its source, no `plugin.json`,
+  and its own `skills` list loads only those skills: a `SKILL.md` elsewhere in its `skills/`
+  folder gets `host.claude-code.not-in-root`.
+
 ### Added
 
 - The `vscode` host reports each anchor, alias and tag in an instructions header (#295), with
@@ -90,6 +111,14 @@ with `--fail-on info`. Fix each, or add its `fingerprint` to the baseline with a
   `target` (#299).
 - The `vscode` host reads the locations that VS Code workspace settings add for skills, agents
   and instructions (#300), with the new `settings` option of the `in-root` check.
+- Claude Code plugin marketplaces: each entry of a `.claude-plugin/marketplace.json` inside the
+  lint root with a relative-path `source` adds a plugin, whose manifest is the entry, or, when the
+  plugin has its own `plugin.json`, `plugin.json` with the entry's `skills` and `agents`
+  appended (strict mode). An entry with `"strict": false` and a component field of its own
+  conflicts with `plugin.json` and adds nothing. A source with a `..` name, a backslash or a link
+  out of the marketplace adds none, as Claude Code refuses it, nor does an entry with a field
+  of the wrong type or a path without `./`, or a marketplace without a name it can register or
+  an owner (#304).
 
 ### Changed
 
