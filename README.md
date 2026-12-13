@@ -902,8 +902,8 @@ keeps the old values.
   blocks with a tab that strictyaml accepts, most of them next to NEL, U+2028 or U+2029.
 - A Claude Code plugin is recognised by its `.claude-plugin/plugin.json`, at or below the lint
   root. Skills of a plugin without one get a location warning, and so do skills that a
-  marketplace entry adds. Of the manifest schema, only `name` and `skills` are checked, so a
-  manifest that fails it on another field still loads its skills.
+  marketplace entry adds. Of the manifest schema, only `name`, `skills` and `agents` are
+  checked, so a manifest that fails it on another field still loads its skills and subagents.
 - `links-exist` skips fenced code, also in block quotes and list items, and code spans, but
   still reads indented code blocks as text (but reads no link reference definition in one, nor
   in a paragraph right after one), and HTML and autolinks too. It decodes no entity or numeric
@@ -945,7 +945,6 @@ keeps the old values.
   can be reported that fits once one of them leaves the next file only blank text to keep. It
   assumes a trusted project and Codex's defaults: `.git` as the only project root marker, no
   `project_doc_fallback_filenames`, and one selected environment.
-- Of a Claude Code plugin manifest's schema, only `name` and `agents` are checked.
 - A `*.instructions.md` in a skill folder outside `.github/instructions` is a `skill-file` and
   an `instructions` file, so the `vscode` host warns that it is not where VS Code loads
   instructions, as for one in any other folder. A kind's `exclude` cannot take it out of
