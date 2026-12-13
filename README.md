@@ -390,8 +390,13 @@ The walk does not enter a folder that a glob ending in `/**` leaves out whole, s
 for `.venv/**` or `a/node_modules` for `**/node_modules/**`, so a link there whose target
 leaves the root is not reported, unless a kind matches its name, nor one it cannot read; a lint
 root inside such a folder, at any depth, is not walked either. It still enters a folder that
-other globs leave out only in part, such as `docs` for `docs/*`. A kind's own `exclude` never
-stops the walk, since a file it leaves out can still get another kind.
+other globs leave out only in part, such as `docs` for `docs/*`. Nor does it enter a folder,
+or report such a link unless a kind matches its name, when no kind could match a path below
+it, such as `.venv` when each kind's own `exclude` has `.venv/**`. A kind's globs could match
+below a folder unless the folders they start with lie elsewhere (`docs/**/*.md` cannot match
+below `.venv`); `**/SKILL.md` matches below any folder, and so may a plugin's subagents. So
+with the default kinds, only a top-level `exclude` keeps the walk out of `.venv` or
+`node_modules`.
 
 `{claude-plugin: agents}` in a kind's list is not a glob. It stands for the files that a Claude
 Code plugin inside the lint root loads as subagents. A plugin is a directory of the lint root that
