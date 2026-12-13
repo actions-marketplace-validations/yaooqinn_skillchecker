@@ -324,8 +324,9 @@ def test_codex_skips_a_skill_in_a_hidden_folder_below_its_root(tree):
     # The roots themselves are hidden folders; only a folder below a root counts.
     hidden, grouped, codex = (".agents/skills/.drafts/a/SKILL.md", ".agents/skills/group/.b/SKILL.md",
                               ".codex/skills/.c/SKILL.md")
-    root = tree({hidden: skill("a"), grouped: skill("b"), codex: skill("c"),
-                 ".agents/skills/d/SKILL.md": skill("d"), ".codex/skills/e.x/SKILL.md": skill("e.x")})
+    root = tree({".git/HEAD": "ref: refs/heads/main\n", hidden: skill("a"), grouped: skill("b"),
+                 codex: skill("c"), ".agents/skills/d/SKILL.md": skill("d"),
+                 ".codex/skills/e.x/SKILL.md": skill("e.x")})
     findings = run(root, ["codex"])
     assert found(findings) == [("host.codex.not-in-root", hidden, None),
                                ("host.codex.not-in-root", grouped, None),
@@ -334,8 +335,9 @@ def test_codex_skips_a_skill_in_a_hidden_folder_below_its_root(tree):
         "Codex does not load a project skill outside .agents/skills or .codex/skills, or in a "
         "hidden folder there: it skips the folder .agents/skills/.drafts"]
     # Linting the hidden folder itself keeps its place below the root.
-    assert found(run(root / ".agents/skills/.drafts", ["codex"])) == [
-        ("host.codex.not-in-root", "a/SKILL.md", None)]
+    assert [(f.path, f.message.rpartition(": ")[2])
+            for f in run(root / ".agents/skills/.drafts", ["codex"])] == [
+        ("a/SKILL.md", "it skips the folder .agents/skills/.drafts")]
 
 
 def test_skip_dirs_apply_below_where_a_host_root_starts(tree):
