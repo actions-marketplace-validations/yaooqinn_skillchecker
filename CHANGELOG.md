@@ -6,7 +6,73 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.11.1
+
+This minor release adds findings, so a run that 0.11.1 passed can fail. No existing finding
+changes its fingerprint.
+
+- **New finding `host.vscode.instructions-anchor-alias-tag` (warning, #295):** at each YAML
+  anchor (`&a`), alias (`*a`) and tag (`!t`, `!!str`) in an instructions header. VS Code's YAML
+  parser has none of them and reads them as text, part of a key or value, so
+  `applyTo: &py '**/*.py'` is the glob `&py '**/*.py'` for VS Code. Write the value out, or
+  put the finding in the baseline.
+
+### Added
+
+- The `vscode` host reports each anchor, alias and tag in an instructions header (#295), with
+  the new check type `anchors-aliases-tags`. 0.11.1 gave no finding for them, only
+  `repo.frontmatter-unchecked` where one stopped the YAML load, such as an undefined alias.
+
+## [0.11.1] - 2026-12-13
+
+### Upgrading from 0.11.0
+
+This patch release changes no fingerprint and adds no finding, so a baseline needs an update
+only where it accepted a finding that goes away. Some `repo.not-checked` findings go away
+(#292), in a folder below which no kind could match a path once each kind's own `exclude`
+applies, such as `.venv` when each kind of a `kinds` map excludes `.venv/**`:
+
+- `symlink to a path outside the lint root` at a link there whose name no kind matches, such
+  as the interpreter links that `uv sync` makes in `.venv/bin`, so a run that 0.11.0 failed
+  for them can pass;
+- `directory not readable` at a folder there.
+
+A baseline entry that accepted one of them is reported as `repo.baseline-unused` (info), which
+fails a run with `--fail-on info`; remove it. With the default kinds these links are still
+reported: add a top-level `exclude`, such as `exclude: [".venv/**"]`.
+
+### Fixed
+
+- The walk no longer enters a folder, nor reports a link whose target leaves the lint root,
+  when no kind could match a path below it once each kind's own `exclude` applies, such as
+  `.venv` when each kind of a `kinds` map excludes `.venv/**` (#292). 0.11.0 skipped only a
+  folder that a top-level `exclude` leaves out whole, so `.venv/bin/python` and the other
+  interpreter links that `uv sync` makes gave `repo.not-checked`, `symlink to a path outside
+  the lint root`, and failed CI; 0.10.1 gave none. A folder there that cannot be read is no
+  longer reported either. A link that some kind could read, such as one named `SKILL.md` or a
+  folder link in a skills folder, is still reported, and no other finding changes. With the
+  default kinds, `**/SKILL.md` could match below any folder, so such links are still reported:
+  add a top-level `exclude: [".venv/**"]` (or `**/node_modules/**`) to skip them.
+
+## [0.11.0] - 2026-12-12
+
 ### Upgrading from 0.10.1
+
+This minor release adds findings and changes the fingerprints of some, so a run that 0.10.1
+passed can fail and a baseline entry can be reported unused. The blocks below name each case:
+
+- **Findings that come or go:** on files read in more than one role (#32), at links whose
+  target leaves the lint root (#251) and at the lookups through links (#274), where findings on
+  one line were one (#168, #189, #283), and where two findings for a path that cannot be looked
+  up become one (#275).
+- **New fingerprints:** of `repo.not-checked` at a link whose target leaves the root (#251) or
+  at a file that cannot be looked up (#275), and of a schema finding through a YAML null key
+  (#283). A numbered finding's `-N` can move (#32, #168, #189, #283).
+- **New exit `2`:** two rules that share an id and check different kinds (#32), and paths
+  below the top of a Windows share (#265).
+- **Other messages, same outcome:** `eval trigger` errors that 0.10.1 also stopped on (#265,
+  #266, #270, #271, #286), and `lint` stopping on a file of the checkout that it cannot look up
+  (#275).
 
 **Files read in more than one role (#32).** Giving a file every kind changes no fingerprint of
 a finding that 0.10.1 reports, and, but for the two rare cases at the end of step 1, no `-N` of
@@ -54,7 +120,7 @@ role, so a run that 0.10.1 passed can fail. Before you upgrade a project:
 
 **Links whose target leaves the lint root (#251).** `lint` and `baseline write` now look up no
 name outside the lint root as they walk it, and as
-they look for a file next to the one checked or for a Claude Code plugin manifest (#251).
+they look for a file next to the one checked or for a Claude Code plugin manifest.
 Whether a link whose target leaves the root leads to a folder, to a file or to nothing cannot
 be told without such a lookup, so each such link now gives one `repo.not-checked` finding,
 `symlink to a path outside the lint root`, whatever it leads to. A link is a symlink or, on
@@ -113,11 +179,10 @@ OS. These findings change; none other does:
      gave `symlink to a file outside the lint root`, and listed one that Windows marks a file
      as a file, which gave that finding when a selected rule reads its kind.
 
-**One reason for a file that cannot be looked up (#275).** A file that a check looks for next
-to the checked one (see step 2 above), and that the walk also lists, got two
-`repo.not-checked` findings with different reasons when it could not be looked up: one from
-`read` and one from the check. Both now give `read`'s reason for a link and the lookup's for
-another file, so these messages change, and with them the fingerprints:
+**One reason for a file that cannot be looked up (#275).** `read`, which reports a file that
+the walk lists, and the lookup of a file that a check looks for next to the checked one (see
+step 2 above) now give one reason for a path that cannot be looked up: `read`'s for a link and
+the lookup's for another file. These `repo.not-checked` messages change:
 
 - a file that a check looks for next to the checked one and that is a link that cannot be
   followed for a reason other than a missing target, such as one through more than 40 links:
@@ -128,6 +193,10 @@ another file, so these messages change, and with them the fingerprints:
   other than that it is missing, such as one in a folder that can be listed but not searched:
   `file not found` is now `not resolvable (<reason>)`, such as `not resolvable (Permission
   denied)`, as the check reports it.
+
+Where `read` and a check both reported one path, 0.10.1 gave two findings, one with each
+reason; the one with the shared reason remains, so the other's baseline entry is left unused.
+Where only one of them reported it, the finding gets a new fingerprint.
 
 The same reason shows when `lint` or `baseline write` stops, with exit `2`, on a file of the
 checkout that it reads, such as the `baseline` file named by a `.skillchecker.yaml` found in
@@ -164,20 +233,33 @@ or fingerprint changes. These findings can come or go:
 
 To update a baseline, run `skillchecker lint --format json` with the roots, `--config` and
 `--hosts` CI uses. Replace the `fingerprint` of each entry that step 1 of #251 or the changes of
-#275 left unused with the one the report prints for its finding; fix each new finding, such as
-those of #274, or add an entry for it, and remove an entry left unused because its finding went
-away. Or accept every current finding again with `skillchecker baseline write ... --force`, as
-the 0.10.0 notes describe.
+#275 left unused with the one the report prints for its finding, or remove the entry when
+another entry already accepts that finding, as where #275 leaves one of two findings. Fix each
+new finding, such as those of #274, or add an entry for it, and remove an entry left unused
+because its finding went away. Or accept every current finding again with `skillchecker
+baseline write ... --force`, as the 0.10.0 notes describe.
 
-**`eval trigger --host copilot`: an entry the walk cannot look up (#270).** An entry of a skill
-root that the OS cannot look up for a reason other than a missing target, such as a path too
-long for the OS, a folder without the right to search it, or a link into a loop of links, now
-exits `2` with `a path that cannot be looked up (<the OS's reason>): <path>`. 0.10.1 exited `2`
-too, with `a link that leads to nothing`.
+**`eval trigger`: other messages (#266, #270, #271, #286).** Each case that Fixed lists for
+these issues exits `2` with a new message, the reason before the path, where 0.10.1 exited `2`
+with another message or, on Windows, ended with a traceback. For `--host copilot`, an entry of
+a skill root that the OS cannot look up for a reason other than a missing target, such as a
+path too long for the OS, a folder without the right to search it, or a link into a loop of
+links, gives `a path that cannot be looked up (<the OS's reason>): <path>`, not `a link that
+leads to nothing`.
 
-**`eval trigger --host copilot` with a trusted root at the top of a Windows share (#265).**
-Such a run, which 0.10.1 refused as outside the trusted root, now exits `2` with `the cache path
-is inside <root>` when `XDG_CACHE_HOME` is below the share's top, as for any other trusted root.
+**The top of a Windows share (#265).** Such a top, as `\\host\share`, now holds the paths below
+it, which 0.10.1 took for outside it. So a run that 0.10.1 passed can exit `2`:
+
+- `security --judge` whose `PATH` is a trusted root at the top of a share, with `--out` or
+  `--log` below it (`<option> <path> must be outside the trusted root <root>`), or with a `PATH`
+  that reaches it through a link below it (`PATH <path>: <link> is a symlink; ...`);
+- `security --judge` or `eval trigger` with `--log` below an `--out` at the top of a share
+  (`--log <log> must be outside --out <out>`).
+
+`eval trigger` with the trusted root at the top of a share exited `2` before as well, since
+0.10.1 refused its arms. `eval trigger --host copilot`, which exits `2` on Windows (the capture
+runs on Linux only), now stops earlier with `the cache path is inside <folder>` when the cache
+is below an `--out` or `--log` at the top of a share.
 
 **Findings at two key paths on one line (#168, #189).** No finding's 16 hex digits change, and
 no finding goes away. Findings on one line that 0.10.1 reported as one, because their key
@@ -195,6 +277,23 @@ reported, so either can take the other's `-N`, and so can a lookalike later in t
 rule, path, host and shown detail). Run `skillchecker lint --format json` with the roots,
 `--config` and `--hosts` CI uses, and check that each baseline entry for such a finding still
 hides the finding it was written for.
+
+**Schema findings through a null key (#283).** A schema finding, of a host's rules or of a
+repository rule, whose key path passes through a YAML null key now holds that key in its path:
+0.10.1 left it out. No finding whose path holds no null key changes its 16 hex digits. A finding
+through a null key changes, as its shown path does: `owners: {null: 2}` under a schema whose
+`owners` takes string values only gave `'***' (6 characters) (type)`, for `owners`, on the
+`owners` line, and now gives `'***' (11 characters) (type)`, for `owners.None`, on the line of
+the null key. Two findings that 0.10.1 reported as one, because their paths differed only by a
+null key, are now two: `owners: {null: {x: 0}, x: 0}`, where each value must be a mapping of
+strings, gives `owners` > null > `x` and `owners` > `x` a finding each.
+
+A run that 0.10.1 passed can fail, and a baseline entry for a finding through a null key is
+reported unused, since the finding's fingerprint changed. A finding through no null key keeps
+its 16 hex digits, but its `-N` can change: one through a null key that showed like it in
+0.10.1 and came before it no longer takes a number from it, and one that now shows like it can.
+Run `skillchecker lint --format json` with the roots, `--config` and `--hosts` CI uses, and fix
+each new finding or replace its entry in the baseline.
 
 ### Changed
 
@@ -243,12 +342,39 @@ hides the finding it was written for.
   (The data present in the reparse point buffer is invalid): <path below the arm>`, where it
   gave Windows' error with the full path, and `--host copilot` says `a path that cannot be
   looked up` (#270).
+- The Hermes index of `eval trigger --host hermes` stops with exit `2` and `cannot look up
+  (<reason>): <path>` at an entry of a skill's folder or a folder it walks that the OS cannot
+  look up for another reason than a missing target, such as a link into a loop of links or a
+  name in a folder without the right to search it (#286), as the Copilot index does since #270.
+  Before, such a link was refused as `the link leads to nothing`, and such a file as one that
+  `cannot be read`; on Windows, a file whose path is too long says `cannot look up (lstat: path
+  too long for Windows): <path>`, where 0.10.1 said `cannot copy (...)` (#259). A folder it
+  cannot list now says `cannot list (<reason>): <path below the root>`, where it gave the full
+  path before the reason, and a link of the snapshot's copy that cannot be made says
+  `cannot copy (<reason>): <path>`.
 - Findings on one line whose key paths differ but read alike are no longer reported as one: a
   key that fails `propertyNames`, or that `required` misses, under two parents (#168), paths
   such as `a` > `b.c` and `a.b` > `c`, and keys `1` and `'1'` next to or below a null key
   (#189). The comparison names each key by its type and text, as the file wrote it. The README
   (Frontmatter text in findings) and `docs/fingerprints.md` now say that whether two findings
   on one line are one can show whether their hidden texts are equal (#188).
+- A schema finding whose key path passes through a YAML null key holds that key in its path, so
+  it is shown, compared and placed on its line with it (#283). jsonschema adds no step to an
+  error's path for a key of `None`, so such a finding named its path without the null key, and
+  two findings whose paths differed only by it were one. `docs/fingerprints.md` no longer names
+  it as an exception.
+- The Hermes snapshot of `eval trigger --host hermes` stops with exit `2` and
+  `cannot copy (<reason>): <path>`, the reason before the path, at a folder or file of its copy
+  that it cannot make, and at a link of its copy too long for Windows, such as one whose path is
+  too long where the source's path fits, because the temporary folder's path is longer than the
+  skills directory's (#271). Before, such a folder or link ended with a traceback on Windows;
+  elsewhere a folder gave the OS's error with the copy's full path, and a file `cannot be read`.
+- `tests/copilot_golden.py` reads each SKILL.md of a case through the case's links, as the OS
+  resolves them, one name at a time (#269). A skill without a name reached through a directory
+  link is allowed under the link's name, which the CLI lists, so the capture no longer stops at
+  it; a SKILL.md that is a file link through a directory link is read; and one through a
+  missing folder and `..`, which the CLI cannot open, is not read. No committed case had any.
+  A file or folder outside the case's tree is not read, as before.
 
 ## [0.10.1] - 2026-12-12
 
@@ -1448,7 +1574,9 @@ First preview release.
 - A GitHub Action that prints findings as annotations and sets an `exit-code` output.
 - Runs on Linux and macOS with Python 3.10 or later. Windows is not supported.
 
-[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.10.1...HEAD
+[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/yaooqinn/skillchecker/compare/v0.11.0...v0.11.1
+[0.11.0]: https://github.com/yaooqinn/skillchecker/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/yaooqinn/skillchecker/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/yaooqinn/skillchecker/compare/v0.9.2...v0.10.0
 [0.9.2]: https://github.com/yaooqinn/skillchecker/compare/v0.9.1...v0.9.2

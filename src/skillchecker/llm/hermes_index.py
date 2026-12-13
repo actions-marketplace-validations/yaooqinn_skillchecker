@@ -23,7 +23,8 @@ frontmatter is not a YAML mapping (Hermes then falls back to its own error handl
 PyYAML cannot read; a listed skill that sets `platforms`, `environments`, `requires_apps` or a
 Hermes condition key, which make the index depend on the machine or the session; a name another
 listed skill also answers to; a link that leads out of the tree, into a cycle or to nothing; a
-directory the walk cannot list, the root included; and a file in a skill's folder that is not a
+directory the walk cannot list, the root included; an entry it cannot look up, such as a link
+into a loop of links; and a file in a skill's folder that is not a
 regular file, directory or link.
 """
 import datetime
@@ -97,18 +98,28 @@ class _Survey:
         self.dirs.add(_rel(real_root, here))
         for name in [*dirs, *files]:
             path = os.path.join(current, name)
-            if os.path.islink(path):
-                # Asked of the OS: realpath reads absent/../x as x even where absent does not
-                # exist, and the copy would then make a link Hermes cannot read readable.
-                if not os.path.exists(path):
-                    raise HermesIndexError(f"{_rel(real_root, os.path.join(here, name))}: cannot be read: "
-                                           "the link leads to nothing")
+            rel = _rel(real_root, os.path.join(here, name))
+            to_file = False  # a link to a regular file
+            try:
+                is_link = stat.S_ISLNK(os.lstat(path).st_mode)
+                if is_link:
+                    # Asked of the OS: realpath reads absent/../x as x even where absent does not
+                    # exist, and the copy would then make a link Hermes cannot read readable.
+                    try:
+                        to_file = stat.S_ISREG(os.stat(path).st_mode)
+                    except (FileNotFoundError, NotADirectoryError):
+                        raise HermesIndexError(f"{rel}: cannot be read: the link leads to nothing") from None
+            except OSError as exc:  # such as a loop of links, or a folder without the right to search
+                raise _unpassable("cannot look up", exc.strerror, rel) from None
+            except ValueError as exc:  # a path too long for Windows
+                raise _unpassable("cannot look up", exc, rel) from None
+            if is_link:
                 target = os.path.realpath(path)
-                self.links[_rel(real_root, os.path.join(here, name))] = _rel(real_root, target)
-                if name not in dirs and os.path.isfile(target):
+                self.links[rel] = _rel(real_root, target)
+                if name not in dirs and to_file:
                     self.files.add(_rel(real_root, target))
             elif name not in dirs:
-                self.files.add(_rel(real_root, os.path.join(here, name)))
+                self.files.add(rel)
 
 
 def _survey(real_root: str) -> _Survey:
@@ -135,7 +146,10 @@ def _walk(real_root: str, top: str, prune: bool) -> Iterator[tuple[str, list[str
     refuses a directory outside `real_root`, and one whose real path is already on the path
     walked down to it, which would repeat forever; two links to one directory are fine."""
     above = {top: frozenset([os.path.realpath(top)])}
-    for current, dirs, files in os.walk(top, onerror=_unlisted, followlinks=True):
+    def unlisted(exc: OSError) -> None:
+        raise _unpassable("cannot list", exc.strerror, _rel(real_root, exc.filename))
+
+    for current, dirs, files in os.walk(top, onerror=unlisted, followlinks=True):
         if prune:
             has_skill_md = "SKILL.md" in files
             dirs[:] = [d for d in dirs if d not in EXCLUDED_SKILL_DIRS
@@ -148,7 +162,7 @@ def _walk(real_root: str, top: str, prune: bool) -> Iterator[tuple[str, list[str
                 # path too long for Windows would end the walk with a traceback when it lists
                 # this folder, so the path is passed to the OS here first.
                 os.lstat(path)
-            except OSError:  # reported by os.walk, if it lists the folder
+            except OSError:  # refused with the reason where the survey looks up current's entries
                 pass
             except ValueError as exc:
                 raise _unpassable("cannot list", exc, _rel(real_root, path)) from None
@@ -164,13 +178,9 @@ def _walk(real_root: str, top: str, prune: bool) -> Iterator[tuple[str, list[str
         yield current, dirs, files
 
 
-def _unlisted(exc: OSError) -> None:
-    raise HermesIndexError(f"cannot list {exc.filename}: {exc.strerror}")
-
-
-def _unpassable(failed: str, exc: ValueError, rel: str) -> HermesIndexError:
+def _unpassable(failed: str, reason: ValueError | str | None, rel: str) -> HermesIndexError:
     # The reason before the path, which can be too long to show: a message is cut short.
-    return HermesIndexError(f"{failed} ({exc}): {rel}")
+    return HermesIndexError(f"{failed} ({reason}): {rel}")
 
 
 def _check_file(real_root: str, path: str) -> None:
@@ -191,15 +201,20 @@ def snapshot(root: Path) -> Iterator[Snapshot]:
     walk visits, each SKILL.md it finds, and every file and link in those skills' folders.
     Files keep their bytes and permission bits, which the scanner checks; each link is made
     again at its place in the copy, to the same place in the copy. A file that is not a
-    regular file, directory or link raises HermesIndexError, as do the walk's refusals and a
-    directory that changes while it is copied."""
+    regular file, directory or link raises HermesIndexError, as do the walk's refusals, a
+    directory that changes while it is copied, and a folder, file or link of the copy that
+    cannot be made, such as one whose path is too long where its source's is not."""
     real_root = os.path.realpath(root)
     survey = _survey(real_root)
     with tempfile.TemporaryDirectory(prefix="skillchecker-skills-") as tmp:
         top = os.path.join(tmp, os.path.basename(real_root))
-        os.mkdir(top)
-        for d in survey.dirs:
-            os.makedirs(os.path.join(top, d), exist_ok=True)
+        for d in survey.dirs:  # "." among them: the copy's top too
+            try:
+                os.makedirs(os.path.join(top, d), exist_ok=True)
+            except OSError as exc:
+                raise _unpassable("cannot copy", exc.strerror, d) from None
+            except ValueError as exc:  # a copy's path too long for Windows, where its source's fits
+                raise _unpassable("cannot copy", exc, d) from None
         for f in survey.files:
             _copy(real_root, f, os.path.join(top, f))
         for at, target in survey.links.items():
@@ -208,7 +223,9 @@ def snapshot(root: Path) -> Iterator[Snapshot]:
                 os.symlink(os.path.relpath(target, os.path.dirname(link)), link,
                            target_is_directory=os.path.isdir(target))
             except OSError as exc:
-                raise HermesIndexError(f"{at}: cannot copy the link: {exc.strerror}") from None
+                raise _unpassable("cannot copy", exc.strerror, at) from None
+            except ValueError as exc:
+                raise _unpassable("cannot copy", exc, at) from None
         files = skill_files(Path(top))
         if files != survey.found:
             raise HermesIndexError("the skills directory changed while it was copied")
@@ -246,13 +263,19 @@ def _copy(real_root: str, rel: str, to: str) -> None:
             if not stat.S_ISREG(mode):
                 raise HermesIndexError(f"{rel}: not a regular file, directory or link")
             data = source.read()
+    except OSError as exc:
+        raise HermesIndexError(f"{rel}: cannot be read: {exc.strerror}") from None
+    except ValueError as exc:  # a path too long for Windows
+        raise _unpassable("cannot copy", exc, rel) from None
+    # The copy's path is longer than the source's: it can be too long where the source's is not.
+    try:
         os.makedirs(os.path.dirname(to), exist_ok=True)
         with open(to, "xb") as copy:
             copy.write(data)
         os.chmod(to, stat.S_IMODE(mode))
     except OSError as exc:
-        raise HermesIndexError(f"{rel}: cannot be read: {exc.strerror}") from None
-    except ValueError as exc:  # a path too long for Windows, to read or to write
+        raise _unpassable("cannot copy", exc.strerror, rel) from None
+    except ValueError as exc:
         raise _unpassable("cannot copy", exc, rel) from None
 
 

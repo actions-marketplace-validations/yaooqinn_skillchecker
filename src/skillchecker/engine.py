@@ -10,6 +10,7 @@ from collections.abc import Callable, Hashable, Iterable, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import Any
 from urllib.parse import unquote
 
 import yaml
@@ -18,7 +19,7 @@ from jsonschema.protocols import Validator
 
 from .files import discover, exists_inside, file_state, inside, read, resolve_inside
 from .formats import FORMATS, SchemaValidator, strip_nfkc
-from .frontmatter import Document, parse_bytes
+from .frontmatter import Document, anchors_aliases_tags, parse_bytes
 from .model import (Finding, HostProfile, KindGlobs, RepoConfig, Rule, Severity, Unmasked)
 from .model import number as number_findings
 
@@ -142,11 +143,32 @@ def kinds_of(rel: str, above: tuple[str, ...], kinds: dict[str, KindGlobs],
 
 
 def whole_dirs(exclude: tuple[str, ...]) -> tuple[str, ...]:
-    """Globs of the directories the top-level `exclude` leaves out whole: for each `<g>/**`,
+    """Globs of the directories an `exclude` leaves out whole: for each `<g>/**`,
     `<g>` for a directory that `<g>` matches, since every path below it matches `<g>/**`, and
     `<g>/**` itself for a directory below one, such as a lint root two levels down. Other
     globs, such as `docs/*`, may leave out only some paths below a directory."""
     return tuple(d for g in exclude if g.endswith("/**") for d in (g[:-len("/**")], g))
+
+
+def none_below(rel: str, above: tuple[str, ...], kinds: dict[str, KindGlobs]) -> bool:
+    """Whether no path below the directory `rel` can get a kind (see kinds_of): for each kind,
+    it takes no plugin subagents and each of its globs starts with folders (_scanned_from)
+    that neither hold the directory nor lie in it, from the root and from each directory above
+    it, or a glob of its `exclude` leaves the directory out whole (see whole_dirs). It can be
+    False when no path below gets a kind, as for `*.md` below `a`, never True when one does.
+    The walk asks it of each directory, so a kind whose globs could match and that excludes no
+    directory whole answers without matching a path."""
+    dirs = _dir_paths(rel, above)
+    folders = [p + rel + "/" for p in above] if rel else list(above)
+
+    def none_of(spec: KindGlobs) -> bool:
+        if spec.plugin_agents or any(start.startswith(f) or f.startswith(start)
+                                     for start in map(_scanned_from, spec.globs)
+                                     for f in folders):
+            whole = whole_dirs(spec.exclude)
+            return bool(whole) and any(matches(d, whole) for d in dirs)
+        return True
+    return all(none_of(spec) for spec in kinds.values())
 
 
 def _dir_paths(rel: str, above: tuple[str, ...]) -> list[str]:
@@ -269,22 +291,18 @@ def _key_path(path: Iterable[Hashable]) -> str:
 
 def _document_path(frontmatter: object, path: tuple, mappings: dict[int, dict]) -> tuple:
     """`path` with each key the document's: `properties` puts the schema's key in the path,
-    which in a YAML schema may be an equal key of another type, as true is to 1. From a key the
-    document does not hold on, such as one below a null key, which the validator leaves out of
-    paths, the path's own keys. `mappings` holds each mapping's keys, by id."""
-    node, keys = frontmatter, []
+    which in a YAML schema may be an equal key of another type, as true is to 1. `mappings`
+    holds each mapping's keys, by id."""
+    node: Any = frontmatter  # the path's keys are the document's, so node[key] is found
+    keys = []
     for key in path:
         if isinstance(node, dict):
             if id(node) not in mappings:
                 mappings[id(node)] = {k: k for k in node}
-            if key not in mappings[id(node)]:
-                break
             key = mappings[id(node)][key]
-        elif not (isinstance(node, list) and isinstance(key, int) and 0 <= key < len(node)):
-            break
         keys.append(key)
         node = node[key]
-    return (*keys, *path[len(keys):])
+    return tuple(keys)
 
 
 def _schema_errors(validator: Validator, doc: Document, allowed: frozenset[str],
@@ -1003,6 +1021,14 @@ def check_duplicate_keys(check: dict, ctx: Context) -> Iterator[Hit]:
         yield line, f"{redact(key)} repeated", Unmasked(f"{_key_path(path)} repeated")
 
 
+def check_anchors_aliases_tags(check: dict, ctx: Context) -> Iterator[Hit]:
+    seen: Counter[tuple[int, str]] = Counter()
+    for line, what in anchors_aliases_tags(ctx.doc):
+        seen[line, what] += 1
+        # Two of a kind on one line are two findings, numbered on that line.
+        yield line, what, Unmasked(f"{what} {seen[line, what]}")
+
+
 # Markdown as CommonMark 0.31.2 reads it, for links-exist; section numbers are the spec's.
 # A backslash escapes the ASCII punctuation character after it (2.4).
 _ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
@@ -1386,6 +1412,7 @@ CHECKS: dict[str, Callable[[dict, Context], Iterator[Hit]]] = {
     "name-matches-dir": check_name_matches_dir,
     "schema": check_schema,
     "duplicate-keys": check_duplicate_keys,
+    "anchors-aliases-tags": check_anchors_aliases_tags,
     "links-exist": check_links_exist,
     "frontmatter-closed": check_frontmatter_closed,
     "frontmatter-present": check_frontmatter_present,
@@ -1484,10 +1511,9 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
               for r in rules if r.validator is not None}
     above, real_root = prefixes(root), os.path.realpath(root)
     plugins = Plugins(root)
-    pruned = whole_dirs(config.exclude)  # matched from the root and above it, as kinds_of does
     files, problems = discover(
         root, lambda rel: kinds_of(rel, above, config.kinds, plugins),
-        lambda rel: bool(pruned) and any(matches(d, pruned) for d in _dir_paths(rel, above)))
+        lambda rel: none_below(rel, above, config.kinds))
     findings = [Finding.make(NOT_CHECKED, rel, None, reason) for rel, reason in problems]
     reported: set[Finding] = set()
     contributions: dict[tuple[Path, str], frozenset[str]] = {}
