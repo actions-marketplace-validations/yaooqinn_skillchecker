@@ -98,6 +98,13 @@
   "severity": "warning"
  },
  {
+  "id": "host.copilot.description-max-length",
+  "path": ".agents/skills/long-description/SKILL.md",
+  "line": 3,
+  "host": "copilot",
+  "severity": "warning"
+ },
+ {
   "id": "host.hermes.description-max-length",
   "path": ".agents/skills/long-description/SKILL.md",
   "line": 3,
@@ -172,6 +179,13 @@
   "path": ".agents/skills/type-error/SKILL.md",
   "line": null,
   "host": "claude-code",
+  "severity": "warning"
+ },
+ {
+  "id": "host.copilot.required-field",
+  "path": ".agents/skills/type-error/SKILL.md",
+  "line": 2,
+  "host": "copilot",
   "severity": "warning"
  },
  {
