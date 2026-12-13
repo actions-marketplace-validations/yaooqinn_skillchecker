@@ -14,23 +14,25 @@ This patch release can add findings, so a run that 0.12.0 passed can fail: with 
 kinds, a file in or below a folder of the lint root that holds a `SKILL.md` is a `skill-file`,
 wherever that folder is (#314), so the rules for `skill-file` files (the `security` pack,
 repository rules, and those of a host profile from `host-dirs`) now also run on these files,
-and one of them that cannot be checked, such as a link whose target leaves the lint root, can
-get `repo.not-checked`:
+and one of them that such a rule cannot read, such as a broken link or a file over 1 MiB, gets
+`repo.not-checked`:
 
 - the files of a folder of skills, or of one skill folder, linted as the root outside a Git
   checkout, such as a copy of `~/.copilot/skills` or of one skill in it, as in 0.11.1;
 - the files of a skill folder outside any `skills/<name>/` folder, such as a skill kept at the
   top of a checkout, which no release checked.
 
-The findings of other files do not change, and a finding that stays keeps its fingerprint,
-except where a rule for `skill-file` files reads the frontmatter of a file that already had
-another kind, such as an `*.agent.md` beside a `SKILL.md`: a new `repo.frontmatter-unchecked`
-there can take the `-N` of an existing one, and a rule that reports the parse error itself,
-such as a `frontmatter-parses` check, takes the place of `repo.frontmatter-unchecked`, whose
-baseline entry is then reported as `repo.baseline-unused`. A baseline entry that accepted a
-finding these files get, which 0.12.0 reported as `repo.baseline-unused`, accepts it again, so
-that `repo.baseline-unused` goes away. A config with its own `kinds` map keeps its globs: add
-`{skill-folder: files}` to its `skill-file` globs for the same.
+The findings of other files do not change, but for the baseline's (below), and a finding that
+stays keeps its fingerprint, except where a rule for `skill-file` files reads the frontmatter
+of a file that already had another kind, such as an `*.agent.md` beside a `SKILL.md`: a new
+`repo.frontmatter-unchecked` there can take the `-N` of an existing one, and a rule that
+reports the parse error itself, such as a `frontmatter-parses` check, takes the place of
+`repo.frontmatter-unchecked`, whose baseline entry is then reported as `repo.baseline-unused`.
+A baseline entry that accepted a finding these files get, which 0.12.0 reported as
+`repo.baseline-unused`, accepts it again, so that `repo.baseline-unused` goes away; for a
+size-limit finding, such as one of `max-lines`, an entry without `size` then gets
+`repo.baseline-size`, as any such entry does. A config with its own `kinds` map keeps its
+globs: add `{skill-folder: files}` to its `skill-file` globs for the same.
 
 ### Fixed
 
