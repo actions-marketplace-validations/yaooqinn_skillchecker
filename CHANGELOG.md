@@ -12,33 +12,35 @@ All notable changes to this project are listed here. The format follows
 
 This patch release changes which files are `skill-file` files (#314). With the default kinds,
 a file in or below a folder of the lint root that holds a `SKILL.md` is one too, wherever that
-folder is, unless the kind's `exclude` matches its path. The rules for `skill-file` files (the
+folder is, unless the kind's `exclude` leaves it out. The rules for `skill-file` files (the
 `security` pack, repository rules, and those of a host profile from `host-dirs`) therefore run
 on more files, with the effects a rule has on any file it checks, such as its findings and
 `repo.not-checked` on a file it cannot read (a broken link, a file over 1 MiB). A run that
 0.12.0 passed can fail, and a baseline can need an update. The files that gain the kind:
 
 - in a folder of skills linted as the root outside a Git checkout, such as a copy of
-  `~/.copilot/skills`, or in one skill folder of it linted as the root: those 0.11.1 checked
-  and 0.12.0 did not;
-- in a skill folder that no `skills/<name>/` folder holds, such as a skill kept at the top of a
-  checkout: no release checked them.
+  `~/.copilot/skills`, or in one skill folder of it linted as the root: 0.11.1 gave them the
+  kind and 0.12.0 did not;
+- in any other skill folder that the glob `**/skills/*/**` does not match, such as a skill kept
+  at the top of a checkout: no release gave them the kind.
 
 On such a file that already had another kind, such as an `*.agent.md` beside a `SKILL.md`, a
 rule for `skill-file` files that reads the frontmatter can change the file's
 `repo.frontmatter-unchecked` findings, their `-N` included. A baseline entry for a finding
-these files get, which 0.12.0 reported as `repo.baseline-unused`, accepts it again; for a
-size-limit finding, such as one of `max-lines`, an entry without `size` then gets
-`repo.baseline-size`, as any such entry does. A config with its own `kinds` map keeps its
-globs: add `{skill-folder: files}` to its `skill-file` globs for the same.
+these files get, which 0.12.0 reported as `repo.baseline-unused`, is matched again and works as
+any entry does: for a size-limit finding, such as one of `max-lines`, an entry without `size`
+gets `repo.baseline-size`, and one with a `size` below the file's does not accept it. A config
+with its own `kinds` map keeps its globs: add `{skill-folder: files}` to its `skill-file` globs
+for the same.
 
 ### Fixed
 
 - Linting a folder of skills that is not in a Git checkout, such as an installed personal
   skills folder, or one skill folder of it, gives the files next to each `SKILL.md` the
-  `skill-file` kind again, as 0.11.1 did. 0.12.0 gave them no kind, as the `skill-file` glob
-  `**/skills/*/**` no longer matched the names above the lint root, so their findings were lost
-  without notice (#314).
+  `skill-file` kind again, as 0.11.1 did. 0.12.0 did not, as the `skill-file` glob
+  `**/skills/*/**` no longer matched the names above the lint root, so the rules for
+  `skill-file` files, such as the `security` pack, did not run on them, and a file of no other
+  kind was not checked at all: their findings were lost without notice (#314).
 
 ## [0.12.0] - 2026-12-13
 
