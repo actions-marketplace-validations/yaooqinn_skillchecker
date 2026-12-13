@@ -277,17 +277,6 @@ def test_kinds_and_locations_outside_a_git_checkout_start_at_the_lint_root(tree)
 
 
 @needs_symlinks
-def test_a_lint_root_linked_into_a_git_checkout_is_judged_from_its_git_root(tree):
-    # A host started in the link works in the folder it leads to, inside the checkout.
-    base = tree({"repo/.git/HEAD": "ref: refs/heads/main\n",
-                 "repo/.agents/skills/a/SKILL.md": skill("a"), "outside/x": ""})
-    os.symlink(base / "repo/.agents/skills/a", base / "outside/a", target_is_directory=True)
-    if any(os.path.exists(folder / ".git") for folder in base.parents):
-        pytest.skip("the test folder is inside a Git checkout")
-    assert run(base / "outside/a", ["codex", "copilot", "hermes"]) == []
-
-
-@needs_symlinks
 def test_a_dangling_git_link_does_not_stop_location_matching(tree):
     root = tree({".git/HEAD": "ref: refs/heads/main\n",
                  ".github/agents/team/bad.md": "---\nname: x\n---\nBody\n"}) / ".github/agents/team"

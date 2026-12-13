@@ -101,33 +101,26 @@ def matches(path: str, globs: tuple[str, ...]) -> bool:
     return any(glob_match(g, path) for g in globs)
 
 
-def prefixes(root: Path) -> tuple[tuple[str, ...], Path]:
+def prefixes(root: Path) -> tuple[str, ...]:
     """Prefixes that turn a path from the lint root into the path from the root itself (''),
     then from each directory above it, so a root that is itself inside a host's folder
-    (linting .agents/skills or .github/agents) keeps that location; and the root's path whose
-    parents they name. The walk stops at the nearest directory, the root included, that holds
-    .git, as the Copilot CLI search stops at the Git root: a checkout inside another tree's
-    folder is not in it. When the root's path
-    has none above it, the walk goes up from the root's real path instead, as a host started in
-    a linked folder works in the folder the link leads to. With no .git up to the file system
-    root on either path, only the root's own path counts, as a host outside a repository reads
+    (linting .agents/skills or .github/agents) keeps that location. The walk stops at the
+    nearest directory, the root included, that holds .git, as the Copilot CLI search stops at
+    the Git root: a checkout inside another tree's folder is not in it. With no .git up to the
+    file system root, only the root's own path counts, as a host outside a repository reads
     only its working directory. Above the root, only the names and whether .git exists are
     used (and, for an in-root check's `support-dirs`, whether a folder holds a SKILL.md)."""
-    lexical, real = os.path.abspath(root), os.path.realpath(root)
+    out, prefix, directory = [""], "", Path(os.path.abspath(root))
     # exists(), not lexists(): a dangling .git link is neither a Git directory nor a .git file,
     # but one whose target leaves the root counts (see _present). The root's own .git is looked
     # up inside it, those above it by their path.
-    if _present(real, [".git"]):
-        return ("",), Path(lexical)
-    for start in dict.fromkeys([lexical, real]):
-        out, prefix, directory = [""], "", Path(start)
-        while directory.parent != directory:
-            prefix = f"{directory.name}/{prefix}"
-            out.append(prefix)
-            directory = directory.parent
-            if os.path.exists(directory / ".git"):
-                return tuple(out), Path(start)
-    return ("",), Path(lexical)
+    found = _present(os.path.realpath(root), [".git"])
+    while not found and directory.parent != directory:
+        prefix = f"{directory.name}/{prefix}"
+        out.append(prefix)
+        directory = directory.parent
+        found = os.path.exists(directory / ".git")
+    return tuple(out) if found else ("",)
 
 
 def _present(real_root: str, names: list[str]) -> bool:
@@ -192,7 +185,6 @@ class Context:
     root: Path
     real_root: str  # os.path.realpath(root), found once per lint run
     above: tuple[str, ...]  # prefixes(root)
-    base: Path  # the root's path whose parents `above` names (see prefixes)
     data: bytes  # the file as read
     # The validator of each `schema` check, by id() of the check, while the rules that hold
     # the checks and their validators are alive.
@@ -629,8 +621,8 @@ def _holds_skill_md(folder: Path, root: Path | None) -> bool:
 
 def _directory_of(ctx: Context, prefix: str) -> Path:
     """The directory that `prefix` turns a path from: the root, or the one that many levels
-    above it on the path the prefixes name."""
-    directory = ctx.base
+    above it."""
+    directory = Path(os.path.abspath(ctx.root))
     for _ in range(prefix.count("/")):
         directory = directory.parent
     return directory
@@ -1507,7 +1499,7 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
               for rules in [*(kp.rules for p in selected for kp in p.kinds.values()),
                             *config.rules.values()]
               for r in rules if r.validator is not None}
-    (above, base), real_root = prefixes(root), os.path.realpath(root)
+    above, real_root = prefixes(root), os.path.realpath(root)
     plugins = Plugins(root)
     files, problems = discover(
         root, lambda rel: kinds_of(rel, above, config.kinds, plugins),
@@ -1546,7 +1538,7 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
         docs = {parser: parse_bytes(data, parser) for parser in {o[3] for o in by_host + repo}}
 
         def context(owner: Owner) -> Context:
-            return Context(rel, docs[owner[3]], root, real_root, above, base, data, checks,
+            return Context(rel, docs[owner[3]], root, real_root, above, data, checks,
                            contributions, plugins, owner[4], chains)
 
         owners: list[Owner] = []
