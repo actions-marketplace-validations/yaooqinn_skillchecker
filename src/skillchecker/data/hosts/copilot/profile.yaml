@@ -63,12 +63,20 @@ kinds:
         source: "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#custom-agent-frontmatter-fields (field table); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#sidekick-agents (sidekick, on any agent); Copilot CLI 1.0.121 'copilot help agents' (the kebab-case spellings; the CLI warns about any other field and does not use it)"
   instructions:
     schema: instructions.schema.json
+    # Which YAML Copilot reads is not documented. The text of each scalar is what the docs
+    # describe, and the vscode host reads these files the same way, so a header both hosts
+    # check fails or parses for both alike.
+    yaml: text
     rules:
       - id: host.copilot.instructions-not-in-root
         severity: warning
         message: Copilot does not load a repository's instructions file outside .github/instructions; the CLI also reads ~/.copilot/instructions and the folders COPILOT_CUSTOM_INSTRUCTIONS_DIRS lists
         source: "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions#types-of-custom-instructions (.github/instructions/**/*.instructions.md: modular repository instructions, discovered in the standard locations but not intermediate directories; the standard locations: the repository root, the current working directory, and directories nested in the path of a file it is working on; $HOME/.copilot/instructions/**/*.instructions.md: modular user-level instructions; COPILOT_CUSTOM_INSTRUCTIONS_DIRS: additional AGENTS.md and *.instructions.md files); https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/add-custom-instructions/add-repository-instructions (path-specific instructions: NAME.instructions.md files within or below the .github/instructions directory)"
         check: {type: in-root, roots: ["**/.github/instructions/**/*.instructions.md"]}
+      - id: host.copilot.instructions-apply-to
+        severity: warning
+        message: no applyTo; Copilot CLI includes a path-specific instructions file only when its applyTo matches a file it works with
+        source: "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions#creating-path-specific-custom-instructions (At the start of the file, create a frontmatter block containing the applyTo keyword); https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions#how-multiple-instruction-files-interact (Path-specific instructions are included only when their applyTo value matches a file that Copilot CLI is working with); https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/add-custom-instructions/add-repository-instructions (the same frontmatter block)"
       - id: host.copilot.instructions-exclude-agent
         severity: warning
         message: excludeAgent is neither "code-review" nor "cloud-agent", the two values the Copilot docs name

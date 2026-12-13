@@ -642,18 +642,27 @@ def test_copilot_instructions_location_finding_names_the_other_locations(tree):
     assert "COPILOT_CUSTOM_INSTRUCTIONS_DIRS" in finding.message
 
 
-def test_copilot_accepts_the_documented_instructions_fields_and_no_header(tree):
+def test_copilot_accepts_the_documented_instructions_fields(tree):
     root = tree({".github/instructions/a.instructions.md":
                  "---\napplyTo: '**/*.ts,**/*.tsx'\nexcludeAgent: code-review\n---\nUse strict.\n",
                  ".github/instructions/b.instructions.md":
-                 "---\napplyTo: ['**/*.py']\ndescription: Python\n---\nUse type hints.\n",
-                 ".github/instructions/c.instructions.md": "Reuse the test fixtures.\n"})
+                 "---\napplyTo: ['**/*.py']\ndescription: Python\n---\nUse type hints.\n"})
     assert run(root, ["copilot"]) == []
+
+
+def test_copilot_warns_on_instructions_without_applyto(tree):
+    no_header, no_key = (".github/instructions/a.instructions.md",
+                         ".github/instructions/b.instructions.md")
+    root = tree({no_header: "Reuse the test fixtures.\n",
+                 no_key: "---\nexcludeAgent: code-review\n---\nUse strict.\n"})
+    got = sorted((f.id, f.path, f.line, f.severity) for f in run(root, ["copilot"]))
+    assert got == [("host.copilot.instructions-apply-to", no_header, 1, "warning"),
+                   ("host.copilot.instructions-apply-to", no_key, 1, "warning")]
 
 
 def test_copilot_excludeagent_takes_one_of_the_two_documented_values(tree):
     rel = ".github/instructions/a.instructions.md"
-    for value in ("[code-review]", "code-review, cloud-agent", "Code-Review", "''"):
+    for value in ("[code-review]", "code-review, cloud-agent", "Code-Review", "''", "42", "null"):
         root = tree({rel: f"---\napplyTo: '**'\nexcludeAgent: {value}\n---\nUse strict.\n"})
         assert found(run(root, ["copilot"])) == [
             ("host.copilot.instructions-exclude-agent", rel, 3)], value
@@ -673,6 +682,18 @@ def test_copilot_reports_instructions_whose_frontmatter_it_could_not_check(tree)
     assert (finding.id, finding.path, finding.severity) == (
         "repo.frontmatter-unchecked", rel, "error")
     assert finding.message.endswith("(copilot)")
+
+
+def test_copilot_and_vscode_read_an_instructions_header_alike(tree):
+    # Both read each scalar as its text: a value YAML 1.1 cannot build (no 31 February) parses,
+    # and a header that does not parse gives one finding that names both hosts.
+    parses, fails = (".github/instructions/a.instructions.md",
+                     ".github/instructions/b.instructions.md")
+    root = tree({parses: "---\napplyTo: 2024-02-31\n---\nUse strict.\n",
+                 fails: "---\napplyTo: '**'\n[a]: 2\n---\nUse strict.\n"})
+    got = [(f.id, f.path, f.message.rsplit("(", 1)[-1])
+           for f in run(root, ["copilot", "vscode"])]
+    assert got == [("repo.frontmatter-unchecked", fails, "copilot, vscode)")]
 
 
 def test_copilot_has_no_rule_for_agents_md(tree):

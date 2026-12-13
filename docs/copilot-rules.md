@@ -103,7 +103,9 @@ Fields, from both how-tos:
 
 - `applyTo`: "create a frontmatter block containing the `applyTo` keyword. Use glob syntax to
   specify what files or directories the instructions apply to", and "You can specify multiple
-  patterns by separating them with commas."
+  patterns by separating them with commas." The CLI how-to, "How multiple instruction files
+  interact": "Path-specific instructions are included only when their `applyTo` value matches
+  a file that Copilot CLI is working with."
 - `excludeAgent`: "Optionally, to prevent the file from being used by either Copilot cloud
   agent or Copilot code review, add the `excludeAgent` keyword to the frontmatter block. Use
   either `"code-review"` or `"cloud-agent"`." The CLI how-to adds: "Path-specific instruction
@@ -114,15 +116,20 @@ Rules:
 | Rule | Severity | Checks |
 |---|---|---|
 | `host.copilot.instructions-not-in-root` | warning | The file is in a `.github/instructions` folder, at any depth below it, in any folder of the checkout (the CLI's working directory can be any folder). |
+| `host.copilot.instructions-apply-to` | warning | The frontmatter has `applyTo`; a file without frontmatter gets the warning too. |
 | `host.copilot.instructions-exclude-agent` | warning | `excludeAgent`, when present, is `code-review` or `cloud-agent`. |
 | `host.copilot.instructions-cli-excluded` | info | `excludeAgent` is `cloud-agent`, so the CLI does not read the file. |
+
+Which YAML Copilot reads is not documented. The host reads an instructions header as text, each
+scalar as written, as the `vscode` host does: the docs describe the values as text, and a header
+that both hosts check then parses, or fails, alike for both.
 
 Left out:
 
 - **The type of `applyTo`.** The docs show only a string. The changelog says the CLI also takes
   a list since 1.0.6 (line 5400), so a list is not reported, and a string is not either.
-- **A file without `applyTo`.** The docs ask for one but do not say what Copilot does without it
-  (not documented).
+- **An empty `applyTo`, or one whose globs match no file.** What Copilot does with one is not
+  documented.
 - **A list in `excludeAgent`.** The docs name one value at a time; a comma-separated list such as
   `code-review, cloud-agent` gets the `instructions-exclude-agent` warning. The changelog says
   the CLI reads a value with commas or spaces around it (1.0.120, line 364); how it reads it,
@@ -154,11 +161,16 @@ of about 1,000 lines covers it too ("Copilot code review supports several types 
 files", `AGENTS.md` among them), and is left out for the reason above.
 
 `@` imports are not checked. The CLI instructions how-to says: "In `.github/copilot-instructions.md`,
-`AGENTS.md`, or `CLAUDE.md`, use `@` followed by a relative path to include another file", and
-"Absolute paths and paths beginning with `~/` are not loaded." The reference says: "Paths can
-be relative to the instruction file's directory or absolute. Imports are resolved recursively,
-up to a depth limit, with cycle and size guards." The two pages disagree on absolute paths,
-and neither gives the depth or size limit, so a check could not say which imports load.
+`AGENTS.md`, or `CLAUDE.md`, use `@` followed by a relative path to include another file",
+"Referenced files must remain within the repository, or within the custom instructions
+directory for local instructions. Absolute paths and paths beginning with `~/` are not
+loaded.", and "File references are not expanded in `GEMINI.md` or `*.instructions.md` files."
+The reference says imports are supported "in `AGENTS.md`, `CLAUDE.md`, and
+`.github/copilot-instructions.md`", and: "Paths can be relative to the instruction file's
+directory or absolute. Imports are resolved recursively, up to a depth limit, with cycle and
+size guards." The two pages disagree on absolute paths, the how-to does not say what a
+relative path is relative to, and neither gives the depth or size limit, so a check could not
+say which imports load.
 
 ## Not covered
 

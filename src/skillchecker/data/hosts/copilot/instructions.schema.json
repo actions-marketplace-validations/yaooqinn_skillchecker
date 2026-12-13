@@ -1,6 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "The Copilot docs name two instructions file fields: applyTo, glob patterns separated by commas, and excludeAgent. The docs show applyTo only as a string, and the CLI also takes a list, so only excludeAgent is checked. A field outside these two is not reported: the docs do not say what Copilot does with one.",
+  "$comment": "The Copilot docs name two instructions file fields: applyTo, glob patterns separated by commas, which the docs ask for, and excludeAgent. The docs show applyTo only as a string, and the CLI also takes a list, so its type is not checked. A field outside these two is not reported: the docs do not say what Copilot does with one.",
+  "required": [
+    "applyTo"
+  ],
+  "x-rule": {
+    "required": "host.copilot.instructions-apply-to"
+  },
   "properties": {
     "excludeAgent": {
       "enum": [

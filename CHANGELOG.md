@@ -9,7 +9,8 @@ All notable changes to this project are listed here. The format follows
 ### Upgrading from 0.11.1
 
 **New `copilot` findings (#296).** With the `copilot` host selected, these findings are new; no
-existing finding changes or loses its fingerprint. A run that 0.11.1 passed can fail on the
+existing finding changes or loses its fingerprint. A run that 0.11.1 passed can fail: on the
+new `repo.frontmatter-unchecked` errors below with the default `--fail-on error`, on the
 warnings with `--fail-on warning`, and on the info finding with `--fail-on info`. Fix each, or
 add its `fingerprint` to the baseline with a reason.
 
@@ -22,21 +23,27 @@ add its `fingerprint` to the baseline with a reason.
   list of strings, `user-invocable` or `disable-model-invocation` not a boolean).
 - On a `*.instructions.md` (the `instructions` kind, which the `copilot` host now checks too,
   so the summary can count more files as checked): `host.copilot.instructions-not-in-root`
-  (warning) outside a `.github/instructions` folder, `host.copilot.instructions-exclude-agent`
-  (warning) for an `excludeAgent` that is not `code-review` or `cloud-agent`, a list or a
-  comma-separated value included, and `host.copilot.instructions-cli-excluded` (info) for
-  `excludeAgent: cloud-agent`, which Copilot CLI ignores. With the `copilot` host and without
-  `vscode`, such a file whose frontmatter does not parse now gets `repo.frontmatter-unchecked`
-  (error), as it did with `vscode`; with both, that finding keeps its fingerprint and names
-  both hosts.
+  (warning) outside a `.github/instructions` folder, `host.copilot.instructions-apply-to`
+  (warning) without `applyTo`, a file without frontmatter included,
+  `host.copilot.instructions-exclude-agent` (warning) for an `excludeAgent` that is not
+  `code-review` or `cloud-agent`, a list or a comma-separated value included, and
+  `host.copilot.instructions-cli-excluded` (info) for `excludeAgent: cloud-agent`, which
+  Copilot CLI ignores.
+- `repo.frontmatter-unchecked` (error) on a file of either kind that Copilot loads and whose
+  frontmatter does not parse, now that the `copilot` host checks fields there. A `SKILL.md` is
+  read with PyYAML, as the `claude-code`, `codex` and `vscode` hosts read it, and a
+  `*.instructions.md` as text, as the `vscode` host reads it. When one of those hosts already
+  reported the file, its finding now also names `copilot` and keeps its fingerprint; otherwise,
+  such as with `copilot` alone or with `spec`, whose own parse error is
+  `spec.frontmatter-yaml`, the finding can be new.
 
 ### Added
 
-- The `copilot` host checks the `SKILL.md` fields of the Copilot CLI command reference and the
-  location and `excludeAgent` of `*.instructions.md` files, as the Copilot custom instructions
-  docs give them (#296). [docs/copilot-rules.md](docs/copilot-rules.md) quotes each source and
-  lists what is left out: the docs give no constraint on `AGENTS.md`, so it gets no `copilot`
-  rule.
+- The `copilot` host checks the `SKILL.md` fields of the Copilot CLI command reference, and the
+  location, `applyTo` and `excludeAgent` of `*.instructions.md` files, as the Copilot custom
+  instructions docs give them (#296). [docs/copilot-rules.md](docs/copilot-rules.md) quotes
+  each source and lists what is left out: the docs give no constraint on `AGENTS.md`, so it
+  gets no `copilot` rule.
 
 ## [0.11.1] - 2026-12-13
 
