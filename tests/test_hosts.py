@@ -1584,6 +1584,73 @@ def test_vscode_loads_instructions_from_the_github_instructions_folder_and_its_s
          "warning")]
 
 
+VSCODE_SETTINGS = """{
+  // Folders this repository keeps its customizations in.
+  "x.text": "https://example.com/* not a comment, ]",
+  "chat.agentSkillsLocations": {"my-skills": true, "off-skills": false},
+  "chat.agentFilesLocations": {"my-agents": true,},
+  /* searched recursively */
+  "chat.instructionsFilesLocations": {"docs/rules": true},
+}
+"""
+
+
+def test_vscode_loads_files_from_the_locations_workspace_settings_add(tree):
+    # Each file has one finding of a vscode check that runs only on a file VS Code loads.
+    root = tree({".vscode/settings.json": VSCODE_SETTINGS,
+                 "my-skills/review/SKILL.md": skill("other"),
+                 "my-agents/review.agent.md": vsc_agent("description: Reviews.", "infer: true"),
+                 "docs/rules/py/python.instructions.md": vsc_agent("applyTo: [x]"),
+                 # Not where the settings say VS Code looks: a SKILL.md in the location itself
+                 # or two folders down, an agent in a subfolder, a location set to false.
+                 "my-skills/SKILL.md": skill("my-skills"),
+                 "my-skills/a/b/SKILL.md": skill("b"),
+                 "my-agents/sub/x.agent.md": vsc_agent("description: Reviews."),
+                 "off-skills/a/SKILL.md": skill("a")})
+    got = [(f.id, f.path) for f in run(root, ["vscode"])]
+    assert got == [
+        ("host.vscode.instructions-field-value", "docs/rules/py/python.instructions.md"),
+        ("host.vscode.agent-infer-deprecated", "my-agents/review.agent.md"),
+        ("host.vscode.agent-not-in-root", "my-agents/sub/x.agent.md"),
+        ("host.vscode.not-in-root", "my-skills/SKILL.md"),
+        ("host.vscode.not-in-root", "my-skills/a/b/SKILL.md"),
+        ("host.vscode.name-matches-dir", "my-skills/review/SKILL.md"),
+        ("host.vscode.not-in-root", "off-skills/a/SKILL.md")]
+
+
+def test_vscode_resolves_a_settings_location_from_the_folder_that_holds_vscode(tree):
+    root = tree({"pkg/.vscode/settings.json":
+                 '{"chat.agentSkillsLocations": {"skills": true, "../shared": true}}',
+                 "pkg/skills/a/SKILL.md": skill("a"), "shared/b/SKILL.md": skill("b"),
+                 "skills/c/SKILL.md": skill("c")})
+    assert [(f.id, f.path) for f in run(root, ["vscode"])] == [
+        ("host.vscode.not-in-root", "skills/c/SKILL.md")]
+
+
+def test_vscode_notes_a_settings_location_it_does_not_read(tree):
+    entries = ['"~/skills": true', '"/abs/skills": true', '"a\\\\b": true', '"glob/*": true',
+               '"../outside": true', '"../../outside2": true']
+    root = tree({"pkg/.vscode/settings.json":
+                 '{"chat.agentSkillsLocations": {' + ", ".join(entries) + "}}",
+                 "pkg/.github/skills/a/SKILL.md": skill("a")})
+    got = [(f.id, f.path, f.severity.value, f.message.split(": ", 1)[1])
+           for f in run(root / "pkg", ["vscode"])]
+    note = ("repo.settings-location-ignored", ".vscode/settings.json", "info")
+    assert got == [(*note, f"chat.agentSkillsLocations, {reason}") for reason in (
+        "a '\\' separator", "a glob pattern", "an absolute path", "in the home folder",
+        "outside the lint root")]
+
+
+def test_vscode_notes_workspace_settings_that_do_not_parse(tree):
+    root = tree({".vscode/settings.json": '{"chat.agentSkillsLocations": {"my-skills": true}',
+                 "my-skills/a/SKILL.md": skill("a")})
+    assert [(f.id, f.path, f.message.split(": ", 1)[1]) for f in run(root, ["vscode"])] == [
+        ("repo.settings-location-ignored", ".vscode/settings.json",
+         "not JSON with comments, so no location in it is read"),
+        ("host.vscode.not-in-root", "my-skills/a/SKILL.md", "roots **/.github/skills/*/SKILL.md, "
+         "**/.claude/skills/*/SKILL.md, **/.agents/skills/*/SKILL.md")]
+
+
 def test_vscode_instructions_location_finding_names_the_ways_to_add_a_location(tree):
     root = tree({"misc/d.instructions.md": "Reuse the test fixtures.\n"})
     [finding] = run(root, ["vscode"])
