@@ -25,7 +25,9 @@ changes its fingerprint.
   now gets the host's location finding (`host.<host>.not-in-root` and the like), and a file
   that only those names gave a kind, such as `bad.md` when `.github/agents/team` is linted, is
   no longer checked. Linting a folder inside a host's folder, such as `.agents/skills` itself,
-  no longer keeps that location: lint the top of the tree, or a Git checkout of it.
+  no longer keeps that location: lint the top of the tree, or a Git checkout of it. The reason
+  in the message of a location finding there can change too, such as a skipped folder above
+  the lint root that is no longer named; its fingerprint stays the same.
 
 ### Added
 
