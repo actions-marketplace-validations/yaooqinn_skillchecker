@@ -422,19 +422,27 @@ _PROPERTIES = {yaml.AnchorToken: "an anchor", yaml.AliasToken: "an alias", yaml.
 def anchors_aliases_tags(doc: Document) -> list[tuple[int, str]]:
     """(file line, "an anchor", "an alias" or "a tag") of each anchor, alias and tag token in
     the frontmatter, each at its own line. Only the YAML scanner runs, so it reads on where a
-    parse stops (an undefined alias or tag handle), up to an error of the scanner itself. A
-    directive line is read as blank, as VS Code skips it: after a directive with no '---', the
-    scanner reads no key."""
+    parse stops (an undefined alias or tag handle), up to an error of the scanner itself. The
+    directive lines that open the frontmatter are read as blank, as VS Code skips them: after
+    a directive with no '---', the scanner reads no key."""
     if not doc.present or doc.unclosed:
         return []
-    block = "\n".join("" if line.startswith("%") else line
-                      for line in doc.lines[1:doc.body_line - 2])
-    scanner, found = _TextScalarLoader(block), []
+    lines = doc.lines[1:doc.body_line - 2]
+    opening = next((i for i, line in enumerate(lines)
+                    if not line.lstrip().startswith(("%", "#")) and line.strip()), len(lines))
+    block = "\n".join(["" if line.lstrip().startswith("%") else line for line in lines[:opening]]
+                      + lines[opening:])
+    line_in_block, found = line_numbers(block), []
+    try:
+        scanner = _TextScalarLoader(block)  # its reader rejects a control character at once
+    except yaml.YAMLError:
+        return found
     try:
         while not scanner.check_token(yaml.StreamEndToken):
             token = scanner.get_token()
             if type(token) in _PROPERTIES:
-                found.append((_file_line(block, token.start_mark.index), _PROPERTIES[type(token)]))
+                # The block starts on file line 2.
+                found.append((line_in_block(token.start_mark.index) + 1, _PROPERTIES[type(token)]))
     except yaml.YAMLError:
         pass  # the scanner cannot read past its error
     finally:

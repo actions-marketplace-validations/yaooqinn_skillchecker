@@ -1643,8 +1643,38 @@ def test_vscode_reports_each_property_of_a_node_at_its_own_line(tree, first, sec
     assert got == [(3, what[first]), (4, what[second])]
 
 
+def test_vscode_reports_two_anchors_on_one_instructions_line_as_two_findings(tree):
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        "applyTo: [&a '**/*.py', &b '**/*.ts']")})
+    got = [(f.id, f.line, f.fingerprint[16:]) for f in run(root, ["vscode"])
+           if f.id.startswith("host.vscode.instructions-anchor")]
+    assert got == [("host.vscode.instructions-anchor-alias-tag", 2, "-1"),
+                   ("host.vscode.instructions-anchor-alias-tag", 2, "-2")]
+
+
+def test_vscode_reports_no_anchor_alias_or_tag_in_text_or_a_comment(tree):
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        "name: 'A &b *c !d'", "description: a &b *c !d  # &e *f !g", "applyTo: |",
+        "  &h *i !j", "<<: x", "excludeAgent: \"%k\"", "x: >-", "  first")})
+    assert [f for f in run(root, ["vscode"]) if "anchor" in f.id] == []
+
+
+def test_vscode_reads_a_percent_line_inside_a_quoted_instructions_value_as_text(tree):
+    # Only the directives that open the header are skipped.
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        "description: \"first", "%end\"", "name: &a hi")})
+    got = [(f.id, f.line) for f in run(root, ["vscode"]) if "anchor" in f.id]
+    assert got == [("host.vscode.instructions-anchor-alias-tag", 4)]
+
+
+def test_vscode_reads_on_after_a_control_character_in_an_instructions_header(tree):
+    # The YAML reader rejects the character before any token, which keeps the unchecked
+    # finding and gives no other.
+    root = tree({".github/instructions/a.instructions.md": vsc_agent("name: &a x\x01")})
+    assert [f.id for f in run(root, ["vscode"])] == ["repo.frontmatter-unchecked"]
+
+
 def test_only_the_vscode_instructions_rule_reports_an_anchor(tree):
-    # No other host has a rule for anchors, aliases or tags.
     body = vsc_agent("applyTo: &py '**/*.py'", "description: *py")
     root = tree({".github/instructions/a.instructions.md": body})
     assert run(root, ["spec", "claude-code", "codex", "copilot", "hermes"]) == []

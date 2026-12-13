@@ -1022,9 +1022,11 @@ def check_duplicate_keys(check: dict, ctx: Context) -> Iterator[Hit]:
 
 
 def check_anchors_aliases_tags(check: dict, ctx: Context) -> Iterator[Hit]:
-    # One finding for each kind on a line: two anchors on one line are one finding.
+    seen: Counter[tuple[int, str]] = Counter()
     for line, what in anchors_aliases_tags(ctx.doc):
-        yield line, what
+        seen[line, what] += 1
+        # Two of a kind on one line are two findings, numbered on that line.
+        yield line, what, Unmasked(f"{what} {seen[line, what]}")
 
 
 # Markdown as CommonMark 0.31.2 reads it, for links-exist; section numbers are the spec's.

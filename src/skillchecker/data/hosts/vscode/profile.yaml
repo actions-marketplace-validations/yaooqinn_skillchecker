@@ -115,7 +115,7 @@ kinds:
         check: {type: in-root, roots: ["**/.github/instructions/**/*.instructions.md"]}
       - id: host.vscode.instructions-anchor-alias-tag
         severity: warning
-        message: VS Code's YAML parser has no anchors, aliases or tags; it reads each as text of the key or value it starts
+        message: VS Code's YAML parser has no anchors, aliases or tags; it reads them as text, part of a key or value
         source: "https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/workbench/contrib/chat/common/promptSyntax/promptFileParser.ts#L115-L117 (the header is parsed with parse from src/vs/base/common/yaml.ts); https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/base/common/yaml.ts#L8-L16 (Limitations: No anchors or references); https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/base/common/yaml.ts#L321-L376 (the scanner has no case for &, * or !, so each starts an unquoted scalar); https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/base/common/yaml.ts#L570-L599 (an unquoted scalar runs to the end of the line or a comment)"
         check: {type: anchors-aliases-tags}
       - id: host.vscode.instructions-field-value
