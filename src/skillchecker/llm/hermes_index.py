@@ -360,7 +360,7 @@ def _frontmatter(text: str) -> dict:
         # Before PyYAML builds a value: some explicit tags make its constructors crash.
         _check_flow_colons(block)
         _check_scalars(yaml.parse(block, Loader=yaml.SafeLoader))
-        value, _, repeats, _ = _load(block, "pyyaml")
+        value, _, repeats = _load(block, "pyyaml")
         loader = yaml.SafeLoader(block)
         try:
             node, directive = loader.get_single_node(), loader.yaml_version

@@ -25,7 +25,7 @@ from .model import number as number_findings
 
 # Check types that read the parsed frontmatter mapping; they cannot run when it does not parse.
 MAPPING_CHECKS = frozenset({"schema", "name-matches-dir", "duplicate-keys", "field-pattern",
-                            "field-max-length", "field-true", "anchors-aliases-tags"})
+                            "field-max-length", "field-true"})
 
 FRONTMATTER_UNCHECKED = Rule(
     id="repo.frontmatter-unchecked", host="repo", severity=Severity.ERROR,
@@ -1022,7 +1022,8 @@ def check_duplicate_keys(check: dict, ctx: Context) -> Iterator[Hit]:
 
 
 def check_anchors_aliases_tags(check: dict, ctx: Context) -> Iterator[Hit]:
-    # One finding for each kind on a line: two anchors on one line are one finding.
+    # Also those before a parse error. One finding for each kind on a line: two anchors on one
+    # line are one finding.
     for line, what in ctx.doc.anchors_aliases_tags:
         yield line, what
 

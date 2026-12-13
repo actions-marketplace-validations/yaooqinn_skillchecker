@@ -1613,6 +1613,16 @@ def test_vscode_reports_an_anchor_on_an_instructions_key_and_on_a_list(tree):
     assert got == [(rule, 2), (rule, 3), ("host.vscode.instructions-field-value", 3)]
 
 
+def test_vscode_reports_an_alias_in_an_instructions_header_that_yaml_cannot_read(tree):
+    # VS Code reads "*missing" as text; YAML stops at the undefined alias, which keeps the
+    # unchecked finding.
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        "applyTo: '**'", "description: *missing")})
+    got = [(f.id, f.line) for f in run(root, ["vscode"])]
+    assert got == [("repo.frontmatter-unchecked", 3),
+                   ("host.vscode.instructions-anchor-alias-tag", 3)]
+
+
 def test_only_the_vscode_instructions_rule_reports_an_anchor(tree):
     # The other hosts read the same header as YAML, where an anchor is valid.
     body = vsc_agent("applyTo: &py '**/*.py'", "description: *py")
