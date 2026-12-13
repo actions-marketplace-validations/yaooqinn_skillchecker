@@ -422,7 +422,8 @@ _PROPERTIES = {yaml.AnchorToken: "an anchor", yaml.AliasToken: "an alias", yaml.
 def anchors_aliases_tags(doc: Document) -> list[tuple[int, str]]:
     """(file line, "an anchor", "an alias" or "a tag") of each anchor, alias and tag token in
     the frontmatter, each at its own line. Only the YAML scanner runs, so it reads on where a
-    parse stops (an undefined alias or tag handle), up to an error of the scanner itself. The
+    parse stops (an undefined alias or tag handle), up to an error of the scanner itself or
+    nesting deeper than MAX_DEPTH. The
     directive lines that open the frontmatter are read as blank, as VS Code skips them: after
     a directive with no '---', the scanner reads no key."""
     if not doc.present or doc.unclosed:
@@ -441,8 +442,9 @@ def anchors_aliases_tags(doc: Document) -> list[tuple[int, str]]:
         return found
     try:
         while not scanner.check_token(yaml.StreamEndToken):
-            # Deeper nesting fails the load (MAX_DEPTH), and the scanner would end each level
-            # with a token it takes from the front of a list: stop before that grows.
+            # A bound on the scan: on a dedent the scanner queues one token per block level it
+            # ends and takes each from the front of a list. Past MAX_DEPTH open collections the
+            # load fails too (it counts at least one node for each).
             if len(scanner.indents) + scanner.flow_level > MAX_DEPTH:
                 break
             token = scanner.get_token()
