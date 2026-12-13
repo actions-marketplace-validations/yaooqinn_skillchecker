@@ -38,9 +38,8 @@ for the same.
 - Linting a folder of skills that is not in a Git checkout, such as an installed personal
   skills folder, or one skill folder of it, gives the files next to each `SKILL.md` the
   `skill-file` kind again, as 0.11.1 did. 0.12.0 did not, as the `skill-file` glob
-  `**/skills/*/**` no longer matched the names above the lint root, so the rules for
-  `skill-file` files, such as the `security` pack, did not run on them, and a file of no other
-  kind was not checked at all: their findings were lost without notice (#314).
+  `**/skills/*/**` no longer matched the names above the lint root, so a file of no other kind,
+  such as a script, was not checked at all: its findings were lost without notice (#314).
 
 ## [0.12.0] - 2026-12-13
 
