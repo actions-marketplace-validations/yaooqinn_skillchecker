@@ -13,7 +13,10 @@ All notable changes to this project are listed here. The format follows
 This minor release adds findings, so a run that 0.11.1 passed can fail, and some findings go
 away, so a baseline entry can be reported unused. Inside a Git checkout a finding that stays
 keeps its 16 hex digits, but its `-N` can move where others come or go; outside one, matching
-changes (#298) and a finding can change in any way. The blocks below name each case:
+changes (#298) and a finding can change in any way. Where this section says a baseline entry is
+reported as `repo.baseline-unused`, that holds unless another lint root that shares the
+baseline still has the finding, or another finding takes its `-N`. The blocks below name each
+case:
 
 - **New findings:** `host.vscode.instructions-anchor-alias-tag` (#295),
   `host.vscode.agent-hook-event` (#299), `repo.settings-location-ignored`, and the other
@@ -40,8 +43,9 @@ changes (#298) and a finding can change in any way. The blocks below name each c
   finding whose message changes with them can change its fingerprint. Run `skillchecker lint
   --format json` of this release on such a tree and compare.
 - **Same 16 hex digits, other message:** a `repo.frontmatter-unchecked` finding whose list of
-  hosts changes, as a host starts or stops reading the file (#296, #298, #300, #304); its `-N`
-  can still move (below).
+  hosts changes, as a host starts or stops reading the file (#296, #298, #300, #304), and a
+  `repo.baseline-size` whose largest size across lint roots changes as rules start or stop
+  checking a file (#304); its `-N` can still move (below).
 - **A `-N` that moves:** findings with one id, path and detail share their 16 hex digits and
   are numbered in order; all the `repo.frontmatter-unchecked` findings of a file do. Where one
   comes or goes as above, a later one can move to another `-N`, and the baseline entry for its
@@ -127,9 +131,10 @@ with a reason.
   `host.copilot.instructions-cli-excluded` (info) for `excludeAgent: cloud-agent`, which
   Copilot CLI ignores.
 - `repo.frontmatter-unchecked` (error) on a file of either kind that Copilot loads and whose
-  frontmatter does not parse, when no selected rule reports that error, now that the `copilot`
-  host checks fields there. A `SKILL.md` is read with PyYAML, as the `claude-code`, `codex` and
-  `vscode` hosts read it, and a `*.instructions.md` as text, as the `vscode` host reads it.
+  frontmatter does not parse, or that is not UTF-8 text (a byte after the header included),
+  when no selected rule reports that error, now that the `copilot` host checks fields there. A
+  `SKILL.md` is read with PyYAML, as the `claude-code`, `codex` and `vscode` hosts read it, and
+  a `*.instructions.md` as text, as the `vscode` host reads it.
   When one of those hosts already reported the file, its finding now also names `copilot` and
   keeps its 16 hex digits; otherwise, such as with `copilot` alone or with `spec`, whose own
   parse error is `spec.frontmatter-yaml`, the finding can be new.
@@ -166,7 +171,8 @@ with `plugin.json` now count with those of `plugin.json`:
   finding takes its `-N` (see above);
 - a plugin whose marketplace entry has the marketplace root as its source, no `plugin.json`,
   and its own `skills` list loads only those skills: a `SKILL.md` elsewhere in its `skills/`
-  folder gets `host.claude-code.not-in-root` unless another location loads it.
+  folder gets `host.claude-code.not-in-root` unless another location loads it, and no
+  `plugin-roots` glob of any rule matches through that plugin.
 
 ### Added
 
