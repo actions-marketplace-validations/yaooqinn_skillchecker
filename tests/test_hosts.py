@@ -287,6 +287,11 @@ def test_a_lint_root_linked_into_a_git_checkout_keeps_the_names_of_its_path(tree
     if any(os.path.exists(folder / ".git") for folder in base.parents):
         pytest.skip("the test folder is inside a Git checkout")
     assert run(base / "outside/.agents/skills/a", ["codex", "copilot", "hermes"]) == []
+    # The link's own names count, not those of the folder it leads to.
+    os.symlink(base / "repo/.agents/skills/a", base / "outside/a", target_is_directory=True)
+    assert found(run(base / "outside/a", ["codex", "copilot", "hermes"])) == [
+        (f"host.{host}.not-in-root", "SKILL.md", None)
+        for host in ("codex", "copilot", "hermes")]
 
 
 @needs_symlinks
