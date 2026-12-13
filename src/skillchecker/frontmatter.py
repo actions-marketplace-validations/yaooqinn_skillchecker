@@ -416,6 +416,48 @@ def _shown_error(exc: Exception, block: str) -> tuple[str, int, str]:
     return f"YAML error at {at}", line, problem
 
 
+_PROPERTIES = {yaml.AnchorToken: "an anchor", yaml.AliasToken: "an alias", yaml.TagToken: "a tag"}
+
+
+def anchors_aliases_tags(doc: Document) -> list[tuple[int, str]]:
+    """(file line, "an anchor", "an alias" or "a tag") of each anchor, alias and tag token in
+    the frontmatter, each at its own line. Only the YAML scanner runs, so it reads on where a
+    parse stops (an undefined alias or tag handle), up to an error of the scanner itself or
+    nesting deeper than MAX_DEPTH. The
+    directive lines that open the frontmatter are read as blank, as VS Code skips them: after
+    a directive with no '---', the scanner reads no key."""
+    if not doc.present or doc.unclosed:
+        return []
+    lines = doc.lines[1:doc.body_line - 2]
+    # VS Code skips only spaces and tabs before a '%' (yaml.ts, scanLine).
+    opening = next((i for i, line in enumerate(lines)
+                    if not line.lstrip(" \t").startswith(("%", "#")) and line.strip(" \t")),
+                   len(lines))
+    block = "\n".join(["" if line.lstrip(" \t").startswith("%") else line
+                       for line in lines[:opening]] + lines[opening:])
+    line_in_block, found = line_numbers(block), []
+    try:
+        scanner = _TextScalarLoader(block)  # its reader rejects a control character at once
+    except yaml.YAMLError:
+        return found
+    try:
+        while not scanner.check_token(yaml.StreamEndToken):
+            # A bound on the scan: on a dedent the scanner queues one token per block level it
+            # ends and takes each from the front of a list. Past MAX_DEPTH open collections the
+            # load fails too (it counts at least one node for each).
+            if len(scanner.indents) + scanner.flow_level > MAX_DEPTH:
+                break
+            token = scanner.get_token()
+            if type(token) in _PROPERTIES:
+                # The block starts on file line 2.
+                found.append((line_in_block(token.start_mark.index) + 1, _PROPERTIES[type(token)]))
+    except yaml.YAMLError:
+        pass  # the scanner cannot read past its error
+    finally:
+        scanner.dispose()
+    return found
+
+
 def parse_bytes(data: bytes, parser: str = "pyyaml") -> Document:
     """A file's bytes as a Document. Bytes that are not UTF-8 text (a NUL byte, an invalid
     sequence) give no lines, so text rules skip the file, and an error at the bad byte's line,
