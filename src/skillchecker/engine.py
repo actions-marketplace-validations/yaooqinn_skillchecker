@@ -711,30 +711,39 @@ def _installable(name: object) -> bool:
     return isinstance(name, str) and _INSTALLABLE.match(name) is not None
 
 
-# Names Claude Code refuses for any marketplace: the members every JavaScript object has.
-_JS_MEMBERS = frozenset({"constructor", "hasOwnProperty", "isPrototypeOf",
-                         "propertyIsEnumerable", "toLocaleString", "toString", "valueOf"})
+# Names Claude Code refuses for any marketplace: the members every JavaScript object has, and
+# the names it gives plugins that come from no marketplace.
+_RESERVED = frozenset({"constructor", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable",
+                       "toLocaleString", "toString", "valueOf",
+                       "inline", "builtin", "skills-dir", "synced", "claude-plugin-test"})
 
 
 def _marketplace_named(value: dict) -> bool:
     """The marketplace file's object has a `name` Claude Code can register (letters, digits,
-    '.', '_' and '-', no '..', not a JavaScript object member, not starting with 'claudeai-'),
+    '.', '_' and '-', no '..', not reserved (see _RESERVED), not starting with 'claudeai-'),
     an `owner` with a non-empty string `name`, and a `plugins` list."""
     name, owner = value.get("name"), value.get("owner")
-    return (_installable(name) and ".." not in name and name not in _JS_MEMBERS
+    return (isinstance(name, str) and _installable(name) and ".." not in name
+            and name not in _RESERVED
             and not name.startswith("claudeai-") and isinstance(owner, dict)
             and isinstance(owner.get("name"), str) and owner["name"] != ""
             and isinstance(value.get("plugins"), list))
 
 
+def _component_path(key: str, path: object) -> bool:
+    """A component path that passes the manifest path rules: it starts with './', or, for
+    `skills`, is '.'."""
+    return isinstance(path, str) and (path.startswith("./") or key == "skills" and path == ".")
+
+
 def _valid_entry(entry: object) -> bool:
     """A plugin entry that passes the entry schema on the fields read here: a `name` Claude Code
-    can install, a boolean `strict` if any, and `skills` and `agents`, if any, each a path or
-    a list of paths."""
+    can install, a boolean `strict` if any, and `skills` and `agents`, if any, each a component
+    path or a list of them."""
     return (isinstance(entry, dict) and _installable(entry.get("name"))
             and isinstance(entry.get("strict", True), bool)
-            and all(isinstance(entry[key], str) or isinstance(entry[key], list)
-                    and all(isinstance(p, str) for p in entry[key])
+            and all(_component_path(key, entry[key]) or isinstance(entry[key], list)
+                    and all(_component_path(key, p) for p in entry[key])
                     for key in ("skills", "agents") if key in entry))
 
 

@@ -419,9 +419,11 @@ source with a `..` name, a backslash, or a link that leaves the marketplace root
 does an object source (`github`, `url`, `npm` and the like), whose files are not in the tree.
 Names must be ones Claude Code can install: letters, digits, `.`, `_` and `-`, starting with a
 letter or digit. A file that is not JSON, or not an object with such a `name` (without `..`, not
-a JavaScript object member such as `constructor`, and not starting with `claudeai-`), an
-`owner` with a non-empty `name`, and a `plugins` list, adds no plugin; nor does an entry whose
-`strict` is not a boolean or whose `skills` or `agents` is not a path or a list of paths. Without
+a JavaScript object member such as `constructor`, not a name Claude Code keeps for plugins from
+no marketplace (`inline`, `builtin`, `skills-dir`, `synced`) or `claude-plugin-test`, and not
+starting with `claudeai-`), an `owner` with a non-empty `name`, and a `plugins` list, adds no
+plugin; nor does an entry whose `strict` is not a boolean or whose `skills` or `agents` is not a
+`./` path (or `.` for `skills`) or a list of them. Without
 its own `plugin.json`, the plugin's manifest is the entry.
 With one, the entry's `skills` and `agents` are added to those of `plugin.json`, unless the entry
 sets `"strict": false`: then an entry that also sets `commands`, `agents`, `skills`, `hooks`,

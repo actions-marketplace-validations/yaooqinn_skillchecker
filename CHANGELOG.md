@@ -117,7 +117,8 @@ with `plugin.json` now count with those of `plugin.json`:
   appended (strict mode). An entry with `"strict": false` and a component field of its own
   conflicts with `plugin.json` and adds nothing. A source with a `..` name, a backslash or a link
   out of the marketplace adds none, as Claude Code refuses it, nor does an entry with a field
-  of the wrong type or a marketplace without a name it can register or an owner (#304).
+  of the wrong type or a path without `./`, or a marketplace without a name it can register or
+  an owner (#304).
 
 ### Changed
 
