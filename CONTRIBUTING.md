@@ -44,29 +44,42 @@ and show that it passes.
 
 ## Release trials
 
-Before a release, compare it with the last one on real trees:
+Before a release, lint the same trees with the last release and with `HEAD`, and read each
+difference:
 
 ```bash
-python scripts/release_trials.py --old 0.12.1 --target ../my-repo \
+python scripts/release_trials.py --old 0.12.1
+```
+
+It installs the last release from PyPI (or a wheel) and a wheel it builds from `HEAD` (or the
+one `--new` names) into a virtual environment each. In each tree it runs `skillchecker lint .`
+with the tree's own config and with all six hosts, with `--format json` and `--format text`,
+and compares the exit code, stdout, stderr, the JSON summary, and the findings by id,
+fingerprint, path, line and message. It prints a table of the trees, then the differences.
+
+Its own trees:
+
+- each directory under `tests/fixtures`;
+- a `git archive` copy of `HEAD`;
+- a checkout of `HEAD` with a virtual environment in `.venv`, whose links lead out of the
+  tree, and a config that leaves `.venv` out of each kind (#292);
+- a folder of skills outside any Git checkout, linted as the root (#314).
+
+Add each repository you can lint that uses skillchecker, with `--target NAME=PATH`. When a
+release misses a regression that no tree shows, add a tree that shows it to the script.
+
+A difference fails the run unless `--expect` lists it. For each difference the changelog
+explains, add an entry `{target: NAME, rule: ID}` to a YAML list, where `ID` is the rule id the
+difference names, or `exit`, `summary`, `stdout` or `stderr`; fix the others. An entry that
+matches no difference fails the run too. Run it again with the list:
+
+```bash
+python scripts/release_trials.py --old 0.12.1 --target NAME=PATH \
   --expect scripts/release_trials.expected.yaml
 ```
 
-It installs `--old` (a version on PyPI, or a wheel) and `--new` (a wheel, or by default one
-built from `HEAD`) into a virtual environment each, and in each tree runs `skillchecker lint .`
-with the tree's own config and with all six hosts, with `--format json` and `--format text`.
-It compares the exit code, stdout and stderr, the JSON summary, and the findings by id,
-fingerprint, path, line and message, then prints a table of the trees and a list of the
-differences. Its trees are each directory under `tests/fixtures`; a `git archive` copy of
-`HEAD`; a checkout of `HEAD` with a virtual environment in `.venv`, whose links lead out of the
-tree (#292); and a folder of skills outside any Git checkout, linted as the root (#314). Add
-each repository you know of that uses skillchecker with `--target`, and add a tree to the
-script when a release misses a regression that none of them shows.
-
-The run fails on a difference that `--expect` does not list. That file is a YAML list of
-`{target: NAME, rule: ID}`, where `ID` is a rule id, or `exit`, `summary`, `stdout` or
-`stderr`. Read each difference; for each one the changelog explains, add an entry, and fix the
-rest. An entry that matches no difference fails the run too. The release pull request commits
-the file as `scripts/release_trials.expected.yaml` and quotes the output under Tests.
+The release pull request commits the list as `scripts/release_trials.expected.yaml` and quotes
+the output under Tests.
 
 ## Commit messages
 
