@@ -115,8 +115,10 @@ def _decode(data: bytes) -> str:
 
 
 def _shown(text: str) -> str:
-    """`text` printable: a byte that is not UTF-8 as a backslash escape."""
-    return text.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
+    """`text` printable: a byte that is not UTF-8 (a surrogate escape) as \\xNN, any other lone
+    surrogate, which json can hold, as \\uNNNN."""
+    return "".join(f"\\x{ord(c) - 0xdc00:02x}" if "\udc80" <= c <= "\udcff"
+                   else f"\\u{ord(c):04x}" if "\ud800" <= c <= "\udfff" else c for c in text)
 
 
 def _newline(text: str) -> str:
@@ -220,12 +222,18 @@ def _value(obj: dict, key: str) -> str | None:
     return json.dumps(obj[key]) if key in obj else None
 
 
+def _stream_change(old: str, new: str) -> str:
+    if _lines(old) == _lines(new):
+        return f"line endings {_newline(old)!r} -> {_newline(new)!r}"
+    return _changed_lines(_lines(old), _lines(new))
+
+
 def _common_differences(old: Run, new: Run) -> list[tuple[str, str]]:
     out = []
     if old.exit != new.exit:
         out.append(("exit", f"{old.exit} -> {new.exit}"))
     if old.stderr != new.stderr:
-        out.append(("stderr", _changed_lines(_lines(old.stderr), _lines(new.stderr))))
+        out.append(("stderr", _stream_change(old.stderr, new.stderr)))
     if _newline(old.stdout) != _newline(new.stdout):
         out.append(("stdout", f"line endings {_newline(old.stdout)!r} -> {_newline(new.stdout)!r}"))
     return out
@@ -256,7 +264,7 @@ def compare_json(old: Run, new: Run) -> tuple[list[tuple[str, str]], JsonChange 
     out = _common_differences(old, new)
     old_doc, new_doc = _document(old.stdout), _document(new.stdout)
     if old_doc is None or new_doc is None:
-        if old.stdout != new.stdout:
+        if _lines(old.stdout) != _lines(new.stdout):  # a change of line endings alone is above
             out.append(("stdout", _changed_lines(_lines(old.stdout), _lines(new.stdout))))
         return out, None
     old_records = Counter(map(_record, old_doc["findings"]))
@@ -308,7 +316,7 @@ def _count(n: int, noun: str) -> str:
     return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
 
 
-CHECKED = re.compile(re.escape(SUMMARY_PREFIX) + r"(\d+) file(s?) checked")
+CHECKED = re.compile(re.escape(SUMMARY_PREFIX) + r"(0|[1-9][0-9]*) file(s?) checked")
 
 
 def _is_summary_line(line: str, summary: dict) -> bool:

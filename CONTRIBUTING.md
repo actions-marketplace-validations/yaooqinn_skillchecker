@@ -73,8 +73,9 @@ release misses a regression that no tree shows, add a tree that shows it to the 
 A difference fails the run unless `--expect` lists it. For each difference the changelog
 explains, add an entry `{target: NAME, rule: ID}` to a YAML list, where `ID` is the rule id the
 difference names, or `exit`, `summary`, `stdout` or `stderr`; fix the others. An entry for a
-rule accepts every change of that rule's findings in that tree, where they are printed
-included. An entry that matches no difference fails the run too. Run it again with the list:
+rule accepts every change of that rule's findings in that tree, with either config, a change of
+their order included. An entry that matches no difference fails the run too. Run it again with
+the list:
 
 ```bash
 .venv/bin/python scripts/release_trials.py --old 0.12.1 --target NAME=PATH \

@@ -239,6 +239,8 @@ def test_a_text_line_that_stays_where_the_json_says_it_goes_is_a_stdout_differen
                                      "rule packs: none; 0 findings, 0 accepted by the baseline",
                                      "skillchecker: 1 files checked (1 skill); hosts: spec; "
                                      "rule packs: none; 0 findings, 0 accepted by the baseline",
+                                     "skillchecker: 01 file checked (1 skill); hosts: spec; "
+                                     "rule packs: none; 0 findings, 0 accepted by the baseline",
                                      None])
 def test_a_text_summary_that_is_not_the_json_summary_is_a_stdout_difference(trials, summary):
     runs = case(trials, [finding()], [])
@@ -317,13 +319,29 @@ def test_a_missing_last_newline_is_a_stdout_difference(trials):
     assert [(f, r) for f, r, _ in found(trials, runs)] == [("text", "stdout")]
 
 
+def test_a_change_of_line_endings_alone_is_one_difference_per_stream(trials):
+    old = trials.Run(2, "error\n", "skillchecker: bad config\n")
+    new = trials.Run(2, "error\r\n", "skillchecker: bad config\r\n")
+    runs = {("old", "json"): old, ("new", "json"): new, ("old", "text"): old, ("new", "text"): new}
+    endings = "line endings '\\n' -> '\\r\\n'"
+    assert found(trials, runs) == [("json", "stderr", endings), ("json", "stdout", endings),
+                                   ("text", "stderr", endings), ("text", "stdout", endings)]
+
+
+def test_a_lone_surrogate_in_a_json_message_is_shown_escaped(trials):
+    runs = case(trials, [], [finding(message="\ud800")])
+    text, code = trials.report([("t", "own", runs)], trials.compare("t", "own", runs), [])
+    assert code == 1
+    assert "\\ud800" in text
+
+
 def test_the_summary_line_is_explained_only_by_one_changed_json_summary(trials):
     runs = case(trials, [finding()], [finding()])
     runs["new", "text"] = replace(runs["new", "text"], "rule packs: none", "rule packs: -", trials)
     assert [(f, r) for f, r, _ in found(trials, runs)] == [("text", "stdout")]
     runs = case(trials, [finding()], [], new_code=1)
     lines = runs["new", "text"].stdout
-    runs["new", "text"] = trials.Run(1, lines + lines, "")  # a second summary line
+    runs["new", "text"] = trials.Run(1, lines + lines, "")
     assert ("text", "stdout") in [(f, r) for f, r, _ in found(trials, runs)]
 
 
@@ -415,14 +433,20 @@ def test_bad_arguments_are_refused_before_any_setup(trials, monkeypatch, argv):
 def test_a_setup_error_exits_2_and_runs_no_trial(trials, monkeypatch, tmp_path, capsys):
     wheel = tmp_path / "skillchecker-9.9.9-py3-none-any.whl"
     wheel.write_bytes(b"")
+    installs = []
 
     def missing(venv, spec):
+        installs.append(spec)
         raise FileNotFoundError(2, "No such file or directory", str(venv / "bin" / "python"))
 
+    # Neither the checkout this test runs in nor the temporary directory matters here.
+    monkeypatch.setattr(trials, "_outside_git", lambda path: True)
+    monkeypatch.setattr(trials, "_run", lambda cmd: "0" * 40 + "\n")
     monkeypatch.setattr(trials, "install", missing)
     monkeypatch.setattr(trials, "builtin_trees", lambda *a: pytest.fail("trees made"))
     monkeypatch.setattr(trials, "lint", lambda *a: pytest.fail("linted"))
     assert trials.main(["--old", "0.12.0", "--new", str(wheel)]) == 2
+    assert installs == ["skillchecker==0.12.0"]
     assert "release_trials: [Errno 2] No such file or directory" in capsys.readouterr().err
 
 
