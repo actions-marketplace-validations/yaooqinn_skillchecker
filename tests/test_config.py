@@ -235,6 +235,26 @@ def test_a_host_root_must_be_a_known_host_and_a_glob_inside_the_lint_root(tree, 
     assert error in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("user_dirs, error", [
+    # Claude Code's personal folder: no copilot rule names it, so no host knows it.
+    ({"~/.claude/skills": ["."]}, "user-dirs: '~/.claude/skills' is no location a host knows"),
+    # A folder inside a location, such as one skill: not a location of its own.
+    ({"~/.copilot/skills/a": ["."]}, "user-dirs: '~/.copilot/skills/a' is no location"),
+    ({"$COPILOT_HOME": ["."]}, "user-dirs: '$COPILOT_HOME' is no location"),
+    ({"~": ["../home"]}, "user-dirs: ~: '../home' has a '..' name"),
+    ({"~": ["/home/u"]}, "user-dirs: ~: '/home/u' is absolute or names a drive"),
+    ({"~": ["./home"]}, "user-dirs: ~: './home' has a '.' name"),
+    ({".copilot/skills": ["."]}, "$.user-dirs"),
+    ({"~/../x": ["."]}, "$.user-dirs"),
+    ({"~": []}, "$.user-dirs"),
+])
+def test_a_user_dir_must_be_a_known_location_and_a_folder_inside_the_lint_root(tree, capsys,
+                                                                             user_dirs, error):
+    root = tree({".skillchecker.yaml": {"version": 1, "user-dirs": user_dirs}})
+    assert main(["lint", str(root), "--hosts", "spec"]) == 2
+    assert error in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("exclude, error", [
     (["../x/**"], "exclude: '../x/**' has a '..' name"),
     (["/home/u/x/**"], "exclude: '/home/u/x/**' is absolute or names a drive"),

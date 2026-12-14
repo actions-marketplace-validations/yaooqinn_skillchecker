@@ -1250,6 +1250,87 @@ def test_host_roots_for_a_copilot_plugin_keep_working(tree):
     assert found(run(root, ["copilot"])) == expected
 
 
+# A skill, an agent and an instructions file that each break one copilot rule other than the
+# location rule, so a test sees whether the copilot host loads them.
+BAD_SKILL = skill("a", "user-invocable: maybe")  # host.copilot.field-value, line 4
+BAD_AGENT = "---\nname: r\n---\nBody\n"  # host.copilot.agent-required-field, line 1
+BAD_INSTRUCTIONS = "# Team rules\n"  # host.copilot.instructions-apply-to, line 1
+
+
+@pytest.mark.parametrize("user_dirs, files, loaded", [
+    # A copy of a home folder.
+    ({"~": ["."]},
+     {".copilot/skills/a/SKILL.md": BAD_SKILL, ".agents/skills/a/SKILL.md": BAD_SKILL,
+      ".copilot/agents/r.agent.md": BAD_AGENT, ".copilot/agents/team/r.agent.md": BAD_AGENT,
+      ".copilot/instructions/x.instructions.md": BAD_INSTRUCTIONS,
+      ".copilot/instructions/team/x.instructions.md": BAD_INSTRUCTIONS,
+      # Not where the docs put a personal file: a skill one folder deeper and an instructions
+      # file beside the instructions folder.
+      ".copilot/skills/group/a/SKILL.md": BAD_SKILL,
+      ".copilot/x.instructions.md": BAD_INSTRUCTIONS},
+     {".copilot/skills/a/SKILL.md", ".agents/skills/a/SKILL.md", ".copilot/agents/r.agent.md",
+      ".copilot/agents/team/r.agent.md", ".copilot/instructions/x.instructions.md",
+      ".copilot/instructions/team/x.instructions.md"}),
+    # A folder of installed skills linted as the root.
+    ({"~/.copilot/skills": ["."]},
+     {"a/SKILL.md": BAD_SKILL, "b/SKILL.md": BAD_SKILL, "SKILL.md": BAD_SKILL,
+      "group/a/SKILL.md": BAD_SKILL},
+     {"a/SKILL.md", "b/SKILL.md"}),
+    # The folder COPILOT_HOME names, which takes the place of ~/.copilot.
+    ({"~/.copilot": ["."]},
+     {"skills/a/SKILL.md": BAD_SKILL, "agents/r.agent.md": BAD_AGENT,
+      "instructions/x.instructions.md": BAD_INSTRUCTIONS, "x.instructions.md": BAD_INSTRUCTIONS},
+     {"skills/a/SKILL.md", "agents/r.agent.md", "instructions/x.instructions.md"}),
+    # Two entries of COPILOT_SKILLS_DIRS, one of COPILOT_CUSTOM_INSTRUCTIONS_DIRS.
+    ({"$COPILOT_SKILLS_DIRS": ["team", "vendor/*"],
+      "$COPILOT_CUSTOM_INSTRUCTIONS_DIRS": ["rules"]},
+     {"team/a/SKILL.md": BAD_SKILL, "vendor/kit/a/SKILL.md": BAD_SKILL,
+      "other/a/SKILL.md": BAD_SKILL, "rules/x.instructions.md": BAD_INSTRUCTIONS,
+      "rules/go/x.instructions.md": BAD_INSTRUCTIONS, "team/x.instructions.md": BAD_INSTRUCTIONS},
+     {"team/a/SKILL.md", "vendor/kit/a/SKILL.md", "rules/x.instructions.md",
+      "rules/go/x.instructions.md"}),
+])
+def test_a_folder_the_config_names_a_copilot_user_location_is_loaded_as_one(tree, user_dirs, files,
+                                                                           loaded):
+    root = tree(files)
+    location = {"host.copilot.not-in-root", "host.copilot.agent-not-in-root",
+                "host.copilot.instructions-not-in-root"}
+    before = run(root, ["copilot", "claude-code"])
+    # .agents/skills is a project location too, so the host loads it without the config.
+    assert {f.path for f in before if f.id in location} == {
+        path for path in files if not path.startswith(".agents/skills/")}
+    tree({".skillchecker.yaml": {"version": 1, "user-dirs": user_dirs}})
+    after = run(root, ["copilot", "claude-code"])
+    # The files in the location lose their location finding and get the other copilot rules;
+    # every other finding, of copilot or another host, stays as it was, fingerprint included.
+    assert {f.path for f in after if f.id in location} == set(files) - loaded
+    assert {f for f in after if f.path not in loaded or f.host != "copilot"} == {
+        f for f in before if f.path not in loaded or f.host != "copilot"}
+    assert {f.path for f in after if f.host == "copilot" and f.id not in location} == loaded
+
+
+def test_a_user_location_replaces_the_host_roots_its_layout_needed(tree):
+    root = tree({"a/SKILL.md": BAD_SKILL, "b/SKILL.md": skill("b"), "SKILL.md": BAD_SKILL,
+                 "a/notes/SKILL.md": BAD_SKILL})
+    tree({".skillchecker.yaml": {"version": 1, "host-roots": {"copilot": ["*/SKILL.md"]}}})
+    by_hand = run(root, ["spec", "copilot"])
+    tree({".skillchecker.yaml": {"version": 1, "user-dirs": {"~/.copilot/skills": ["."]}}})
+    assert run(root, ["spec", "copilot"]) == by_hand
+    assert ("host.copilot.field-value", "a/SKILL.md", 4) in found(by_hand)
+
+
+def test_a_user_location_is_matched_from_the_lint_root_only(tree):
+    # Inside a checkout, host-roots also match from the folders above the root; a user
+    # location is a folder of the lint root, so a SKILL.md at the top of the skills folder is
+    # no skill there even though it is one folder below the checkout's root.
+    root = tree({".git/HEAD": "ref: refs/heads/main\n", "skills/SKILL.md": BAD_SKILL,
+                 "skills/a/SKILL.md": BAD_SKILL,
+                 "lint.yaml": {"version": 1, "user-dirs": {"~/.copilot/skills": ["."]}}})
+    assert found(run(root / "skills", ["copilot"], root / "lint.yaml")) == [
+        ("host.copilot.field-value", "a/SKILL.md", 4),
+        ("host.copilot.not-in-root", "SKILL.md", None)]
+
+
 # --- claude-code subagents ------------------------------------------------------------------
 
 def agent(name: str = "a", *extra: str) -> str:

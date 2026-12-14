@@ -203,6 +203,7 @@ class Context:
     # files it loads.
     plugins: dict[str, "Plugins"]
     host_roots: tuple[str, ...]  # the config's more roots for the in-root rules being run
+    user_dirs: dict[str, tuple[str, ...]]  # the config's user locations -> their folders
     # The budget left after each folder by (id() of a chain-max-bytes check, folder from the
     # root), filled as files need them: the files above a folder are counted once per lint run,
     # not once per file below them.
@@ -1184,6 +1185,14 @@ def check_in_root(check: dict, ctx: Context) -> Iterator[Hit]:
                 if why is None:
                     return
                 skipped = skipped or why
+    # A user location is a folder of the lint root, so its globs match the path from the root
+    # only: from a folder above, `*/SKILL.md` would take a SKILL.md at its top for a skill.
+    for glob in user_roots(check.get("user-roots", {}), ctx.user_dirs):
+        if glob_match(glob, ctx.path):
+            why = _skipped_folder(check, ctx, "", glob)
+            if why is None:
+                return
+            skipped = skipped or why
     if "plugin-roots" in check and _in_plugin(tuple(check["plugin-roots"]), ctx.path,
                                               ctx.plugins["claude-code"], scanning_skills=True):
         return
@@ -1205,6 +1214,34 @@ def check_in_root(check: dict, ctx: Context) -> Iterator[Hit]:
 
 def _roots_detail(roots: Iterable[str]) -> str:
     return f"roots {', '.join(roots)}"
+
+
+def user_location_below(stated: str, location: str) -> str | None:
+    """The path from the user location `stated` down to `location`, '' when they are one, or
+    None when `location` is not at or below it: '~' is above '~/.copilot/skills'."""
+    if location == stated:
+        return ""
+    return location[len(stated) + 1:] if location.startswith(stated + "/") else None
+
+
+def user_locations(rules: Iterable[Rule]) -> set[str]:
+    """The user locations that the in-root checks of `rules` hold roots in."""
+    return {location for r in rules if r.check and r.check["type"] == "in-root"
+            for location in r.check.get("user-roots", ())}
+
+
+def user_roots(roots: dict[str, list[str]],
+               user_dirs: dict[str, tuple[str, ...]]) -> tuple[str, ...]:
+    """The globs from the lint root of an in-root check's `user-roots` (user location -> globs
+    from it), in the folders the config's `user-dirs` names that location or one above it."""
+    out = []
+    for stated, folders in user_dirs.items():
+        for location, globs in roots.items():
+            between = user_location_below(stated, location)
+            if between is not None:
+                out += ["/".join(part for part in (folder, between, glob) if part not in ("", "."))
+                        for folder in folders for glob in globs]
+    return tuple(out)
 
 
 # What an in-root finding's v2 fingerprint hashes for its detail (see check_in_root).
@@ -2081,7 +2118,7 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
 
         def context(owner: Owner) -> Context:
             return Context(rel, docs[owner[3]], root, real_root, above, data, checks,
-                           contributions, plugins, owner[4], chains, settings)
+                           contributions, plugins, owner[4], config.user_dirs, chains, settings)
 
         owners: list[Owner] = []
         for owner in by_host:

@@ -17,7 +17,7 @@ from pathlib import Path
 from . import baseline
 from .config import CONFIG_NAME, ConfigError, load_config, load_profiles
 from .emit import EMITTERS, azure_error, github_error, plain
-from .engine import lint
+from .engine import lint, user_location_below, user_locations
 from .model import Finding, RepoConfig, Severity, Summary
 
 # --fail-on LEVEL: the severities that make the exit code 1.
@@ -69,6 +69,13 @@ def _lint(root: Path, hosts: list[str] | None,
     if unknown:
         raise ConfigError(f"{config or root / CONFIG_NAME}: host-roots: unknown host "
                           f"{unknown[0]!r}; known: {sorted(profiles)}")
+    rules = [r for p in profiles.values() for kp in p.kinds.values() for r in kp.rules]
+    known = user_locations(rules + [r for kind in cfg.rules.values() for r in kind])
+    for location in cfg.user_dirs:
+        if not any(user_location_below(location, k) is not None for k in known):
+            raise ConfigError(f"{config or root / CONFIG_NAME}: user-dirs: {location!r} is no "
+                              f"location a host knows, nor a folder above one; known: "
+                              f"{sorted(known)}")
     findings, checked, files = lint(root, cfg, profiles)
     return findings, cfg, checked, files
 
