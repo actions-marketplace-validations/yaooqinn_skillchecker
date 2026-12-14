@@ -57,7 +57,7 @@ FORMATS = ("json", "text")
 FINDING_KEY = ("id", "fingerprint", "path", "line", "message")
 SUMMARY_PREFIX = "skillchecker: "
 RUNNER_COMMAND = re.compile(r"##(?=\[|vso\[)")  # as emit._RUNNER_COMMAND
-VERSION = re.compile(r"\d+(\.\d+)*([a-z]+\d+)?")
+VERSION = re.compile(r"[0-9]+(\.[0-9]+)*((a|b|rc)[0-9]+)?(\.post[0-9]+)?(\.dev[0-9]+)?")
 SKILLS_FOLDER_SOURCE = Path("tests/fixtures/repo/.agents/skills")
 BUILTIN_TREES = ("archive", "checkout", "skills-folder")  # and fixtures/NAME
 # As in #292: a checkout whose config replaces the kinds and leaves its virtual environment out
@@ -332,7 +332,11 @@ def _is_summary_line(line: str, summary: dict) -> bool:
     match = CHECKED.match(line)
     if match is None or line[match.end():] != rest:
         return False
-    checked, counts = int(match[1]), [n for n in summary["files"].values() if n]
+    try:
+        checked = int(match[1])
+    except ValueError:  # more digits than int() reads
+        return False
+    counts = [n for n in summary["files"].values() if n]
     return (match[2] == "s") == (checked != 1) and max(counts, default=0) <= checked <= sum(counts)
 
 
@@ -448,13 +452,13 @@ def report(cases: list[tuple[str, str, dict[tuple[str, str], Run]]], differences
         lines += ["", "Differences:"]
         for d in differences:
             mark = "NOT EXPECTED" if d in unexpected else "expected"
-            detail = _shown(d.detail).replace("\n", "\n    ")
+            detail = d.detail.replace("\n", "\n    ")
             lines.append(f"{d.target} [{d.config}, {d.format}] {d.rule} ({mark}):\n    {detail}")
     for e in unused:
         lines.append(f"expected but not seen: target {e.target}, rule {e.rule}")
     lines += ["", f"{len(cases)} cases, {len(differences)} differences, {len(unexpected)} not "
                   f"expected, {len(unused)} expected entries unused"]
-    return "\n".join(lines), 1 if unexpected or unused else 0
+    return _shown("\n".join(lines)), 1 if unexpected or unused else 0
 
 
 def _env() -> dict[str, str]:

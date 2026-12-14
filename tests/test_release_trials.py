@@ -241,6 +241,9 @@ def test_a_text_line_that_stays_where_the_json_says_it_goes_is_a_stdout_differen
                                      "rule packs: none; 0 findings, 0 accepted by the baseline",
                                      "skillchecker: 01 file checked (1 skill); hosts: spec; "
                                      "rule packs: none; 0 findings, 0 accepted by the baseline",
+                                     f"skillchecker: {'1' * 5000} files checked (1 skill); hosts: "
+                                     "spec; rule packs: none; 0 findings, 0 accepted by the "
+                                     "baseline",
                                      None])
 def test_a_text_summary_that_is_not_the_json_summary_is_a_stdout_difference(trials, summary):
     runs = case(trials, [finding()], [])
@@ -330,9 +333,14 @@ def test_a_change_of_line_endings_alone_is_one_difference_per_stream(trials):
 
 def test_a_lone_surrogate_in_a_json_message_is_shown_escaped(trials):
     runs = case(trials, [], [finding(message="\ud800")])
-    text, code = trials.report([("t", "own", runs)], trials.compare("t", "own", runs), [])
+    runs["new", "text"] = replace(runs["new", "text"], "\ud800", "\\ud800", trials)  # as plain()
+    differences = trials.compare("t", "own", runs)
+    assert [(d.format, d.rule) for d in differences] == [("json", "spec.unknown-key"),
+                                                         ("json", "summary")]
+    text, code = trials.report([("t", "own", runs)], differences, [])
     assert code == 1
-    assert "\\ud800" in text
+    assert "+ a/SKILL.md:4 0123456789abcdef-1 \\ud800" in text
+    text.encode("utf-8")
 
 
 def test_the_summary_line_is_explained_only_by_one_changed_json_summary(trials):
@@ -451,7 +459,9 @@ def test_a_setup_error_exits_2_and_runs_no_trial(trials, monkeypatch, tmp_path, 
 
 
 @pytest.mark.parametrize("value,spec", [("0.12.0", "skillchecker==0.12.0"),
-                                        ("1.0rc1", "skillchecker==1.0rc1")])
+                                        ("1.0rc1", "skillchecker==1.0rc1"),
+                                        ("1.2.3.post1", "skillchecker==1.2.3.post1"),
+                                        ("1.2.3.dev1", "skillchecker==1.2.3.dev1")])
 def test_old_is_a_version_on_pypi(trials, value, spec):
     assert trials._spec(value) == spec
 
