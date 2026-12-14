@@ -22,20 +22,23 @@ that 0.12.1 passed can fail. A finding that stays keeps its 16 hex digits:
   keeps working; for the documented layouts it is no longer needed.
 - **Findings that come:** the `copilot` findings for the file's kind, such as
   `host.copilot.required-field` on a skill without a `description`, and, on a frontmatter that
-  does not parse, `repo.frontmatter-unchecked` for the `copilot` host.
-- **`repo.frontmatter-unchecked`:** where another host already reports the error, the finding
-  now names `copilot` too, so its message changes, such as from `(codex)` to
-  `(codex, copilot)`. Where the `copilot` parser reports another error on the same line, the
-  new finding can take the `-N` of the old one, and the baseline entry for that `-N` then
+  does not parse, `repo.frontmatter-unchecked` for the `copilot` host, unless a selected rule
+  reports the error, such as `spec.unclosed-frontmatter`.
+- **`repo.frontmatter-unchecked`:** where such a finding already reports the error for another
+  host, it now names `copilot` too, so its message changes, such as from `(codex)` to
+  `(codex, copilot)`. All the `repo.frontmatter-unchecked` findings of a file share their 16 hex
+  digits and are numbered in order, so where the `copilot` parser reports another error, the new
+  finding can take the `-N` of an existing one, and the baseline entry for that `-N` then
   accepts the new finding. Check the entries of each file whose findings change
   (`docs/multi-role-files.md`, Baselines).
 - **Messages:** `host.copilot.not-in-root` now reads "Copilot CLI does not load a skill outside
   .github/skills, .agents/skills, .claude/skills or a plugin's skills", and
   `host.copilot.agent-not-in-root` "Copilot CLI does not load an agent outside .github/agents,
   .claude/agents or a plugin's agents". The fingerprint of an `in-root` finding hashes neither.
-- A host profile from `host-dirs` may name a plugin format in an `in-root` check:
-  `plugin-skills: claude-code` or `copilot`, and `plugin-agents: claude-code` or `copilot`.
-  `plugin-skills: true` keeps meaning `claude-code`.
+- A host profile from `host-dirs`, and a repository rule, may name a plugin format in an
+  `in-root` check: `plugin-skills: claude-code` or `copilot`, and `plugin-agents: claude-code`
+  or `copilot`. 0.12.1 rejects such a config (exit `2`). `plugin-skills: true` keeps meaning
+  `claude-code`.
 
 ### Added
 
