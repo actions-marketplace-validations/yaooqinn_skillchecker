@@ -8,6 +8,12 @@ All notable changes to this project are listed here. The format follows
 
 ### Upgrading from 0.13.0
 
+- **Findings that come:** `spec.second-frontmatter`, a warning, on a skill whose body opens
+  with a second frontmatter block (#325). A run with `--fail-on warning` that 0.13.0 passed can
+  fail.
+- **Messages:** `repo.frontmatter-unchecked` names each host once (#324). Its fingerprint
+  stays.
+
 The `copilot` host now checks the `plugin.json` that Copilot CLI reads as a plugin's manifest
 (#320), a file of the new default `plugin-manifest` kind. So a run may add findings, and one
 that 0.13.0 passed can fail. Which skills and agents a plugin loads does not change:
@@ -54,6 +60,13 @@ that 0.13.0 passed can fail. Which skills and agents a plugin loads does not cha
   `host-roots` entry written for such a folder keeps working, and for the documented layouts is
   no longer needed. [docs/copilot-rules.md](docs/copilot-rules.md#user-level-locations) quotes
   the sources and lists what is left out.
+- `spec.second-frontmatter` (warning): after the frontmatter and any blank lines, the body
+  opens with `---`, lines that read as a YAML mapping with a key, and `---`. The specification
+  reads what follows the frontmatter as the Markdown body, so that block's keys are body text,
+  not fields; this happens when a setup step writes a short header and appends an upstream
+  `SKILL.md` with its own frontmatter. A thematic break followed by plain prose is not
+  reported; prose with a colon, such as `Note: x`, reads as a mapping and is. A new check type,
+  `second-frontmatter`, raises it, and a repository rule may use it (#325).
 
 ### Changed
 

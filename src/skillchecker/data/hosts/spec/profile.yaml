@@ -25,6 +25,11 @@ kinds:
         message: frontmatter has no closing '---'
         source: "https://github.com/agentskills/agentskills/blob/83021e2be457a9b6679148719c1f6074f0ad975e/docs/specification.mdx#L20 (SKILL.md must contain YAML frontmatter)"
         check: {type: frontmatter-closed}
+      - id: spec.second-frontmatter
+        severity: warning
+        message: body starts with what looks like a second frontmatter block
+        source: "https://github.com/agentskills/agentskills/blob/83021e2be457a9b6679148719c1f6074f0ad975e/docs/specification.mdx#L21 (YAML frontmatter followed by Markdown content), #L178 (the Markdown body after the frontmatter contains the skill instructions); https://github.com/agentskills/agentskills/blob/83021e2be457a9b6679148719c1f6074f0ad975e/skills-ref/src/skills_ref/parser.py#L45-L50 (the reference parser loads the text before the second '---' and keeps the rest as the body)"
+        check: {type: second-frontmatter}
       - id: spec.duplicate-key
         severity: error
         message: frontmatter repeats a key
