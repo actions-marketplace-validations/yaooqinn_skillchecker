@@ -6,6 +6,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-14
+
 ### Upgrading from 0.12.1
 
 This minor release removes findings, so a baseline entry can be reported unused, and changes two
@@ -1841,7 +1843,8 @@ First preview release.
 - A GitHub Action that prints findings as annotations and sets an `exit-code` output.
 - Runs on Linux and macOS with Python 3.10 or later. Windows is not supported.
 
-[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/yaooqinn/skillchecker/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/yaooqinn/skillchecker/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/yaooqinn/skillchecker/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/yaooqinn/skillchecker/compare/v0.11.0...v0.11.1
