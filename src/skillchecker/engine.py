@@ -212,6 +212,7 @@ class Context:
     # files it loads.
     plugins: dict[str, "Plugins"]
     host_roots: tuple[str, ...]  # the config's more roots for the in-root rules being run
+    user_dirs: dict[str, tuple[str, ...]]  # the config's user locations -> their folders
     # The budget left after each folder by (id() of a chain-max-bytes check, folder from the
     # root), filled as files need them: the files above a folder are counted once per lint run,
     # not once per file below them.
@@ -1166,12 +1167,11 @@ def _directory_of(ctx: Context, prefix: str) -> Path:
     return directory
 
 
-def _skipped_folder(check: dict, ctx: Context, prefix: str, glob: str) -> str | None:
-    """Why the host does not load the file at `prefix` + its path, which the root `glob`
-    matches: a folder between the scan's start and the file that the scan skips, by its name
-    (`skip-dirs`), or as a support folder (`support-dirs`) directly in a folder that holds a
-    SKILL.md; or None."""
-    start = _scanned_from(glob)
+def _skipped_folder(check: dict, ctx: Context, prefix: str, start: str) -> str | None:
+    """Why the host does not load the file at `prefix` + its path, which a root matches whose
+    scan starts at the folders `start` ('' or ending in '/'): a folder between that start and
+    the file that the scan skips, by its name (`skip-dirs`), or as a support folder
+    (`support-dirs`) directly in a folder that holds a SKILL.md; or None."""
     names = (prefix + ctx.path)[len(start):].split("/")[:-1]
     folder = start.rstrip("/")
     for name in names:
@@ -1209,10 +1209,21 @@ def check_in_root(check: dict, ctx: Context) -> Iterator[Hit]:
                 if from_git_root and not _scanned_from(glob) and any(
                         glob_match(glob, above + ctx.path) for above in ctx.above[i + 1:]):
                     continue
-                why = _skipped_folder(check, ctx, prefix, glob)
+                why = _skipped_folder(check, ctx, prefix, _scanned_from(glob))
                 if why is None:
                     return
                 skipped = skipped or why
+    # A user location is a folder of the lint root, so its globs match the path from the root
+    # only: from a folder above, `*/SKILL.md` would take a SKILL.md at its top for a skill.
+    if ctx.user_dirs and "user-roots" in check:
+        for location, glob in _user_locations_of(ctx.path, check["user-roots"], ctx.user_dirs):
+            # The host scans from the location, a folder name and no glob, so a skipped folder
+            # counts only inside it.
+            start = f"{location}/{_scanned_from(glob)}" if location else _scanned_from(glob)
+            why = _skipped_folder(check, ctx, "", start)
+            if why is None:
+                return
+            skipped = skipped or why
     if "plugin-roots" in check and _in_plugin(tuple(check["plugin-roots"]), ctx.path,
                                               ctx.plugins["claude-code"], scanning_skills=True):
         return
@@ -1234,6 +1245,45 @@ def check_in_root(check: dict, ctx: Context) -> Iterator[Hit]:
 
 def _roots_detail(roots: Iterable[str]) -> str:
     return f"roots {', '.join(roots)}"
+
+
+def user_location_below(stated: str, location: str) -> str | None:
+    """The path from the user location `stated` down to `location`, '' when they are one, or
+    None when `location` is not at or below it: '~' is above '~/.copilot/skills'."""
+    if location == stated:
+        return ""
+    return location[len(stated) + 1:] if location.startswith(stated + "/") else None
+
+
+def user_locations(rules: Iterable[Rule]) -> set[str]:
+    """The user locations that the in-root checks of `rules` hold roots in."""
+    return {location for r in rules if r.check and r.check["type"] == "in-root"
+            for location in r.check.get("user-roots", ())}
+
+
+def _user_locations_of(path: str, roots: dict[str, list[str]],
+                       user_dirs: dict[str, tuple[str, ...]]) -> Iterator[tuple[str, str]]:
+    """(location, glob) for each user location of an in-root check's `user-roots` (location ->
+    globs from it) that holds `path` at one of its globs: the folder of the lint root, '' for
+    the root, that a `user-dirs` folder glob matches whole, followed by the path between the
+    stated location and the check's one, such as `.copilot/skills` below `~`, by name."""
+    names = path.split("/")[:-1]
+    for stated, folders in user_dirs.items():
+        for location, globs in roots.items():
+            between = user_location_below(stated, location)
+            if between is None:
+                continue
+            for i in range(len(names) + 1):
+                top = "/".join(names[:i])
+                # `.` is the root; a folder glob names a folder below it, as `*` names `team`.
+                if not any(f == "." if i == 0 else f != "." and glob_match(f, top)
+                           for f in folders):
+                    continue
+                at = "/".join(part for part in (top, between) if part)
+                if at and not path.startswith(at + "/"):
+                    continue
+                below = path[len(at) + 1:] if at else path
+                yield from ((at, glob) for glob in globs if glob_match(glob, below))
 
 
 # What an in-root finding's v2 fingerprint hashes for its detail (see check_in_root).
@@ -2114,7 +2164,7 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
 
         def context(owner: Owner) -> Context:
             return Context(rel, docs[owner[3]], root, real_root, above, data, checks,
-                           contributions, plugins, owner[4], chains, settings)
+                           contributions, plugins, owner[4], config.user_dirs, chains, settings)
 
         owners: list[Owner] = []
         for owner in by_host:

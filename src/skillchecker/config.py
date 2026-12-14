@@ -522,6 +522,22 @@ def _host_roots(raw: dict, where: Path) -> dict[str, tuple[str, ...]]:
             for host, globs in raw.get("host-roots", {}).items()}
 
 
+def _user_dirs(raw: dict, where: Path) -> dict[str, tuple[str, ...]]:
+    """`user-dirs`: each user location -> its folders, globs from the lint root that end at a
+    folder. '.' is the root itself; a '.' or empty name elsewhere would never match a path."""
+    out = {}
+    for location, folders in raw.get("user-dirs", {}).items():
+        at = f"{where}: user-dirs: {location}"
+        out[location] = _from_root(folders, at)
+        for folder in out[location]:
+            names = re.split(r"[/\\]", folder)
+            if folder != "." and "." in names:
+                raise ConfigError(f"{at}: {folder!r} has a '.' name")
+            if "" in names:
+                raise ConfigError(f"{at}: {folder!r} has an empty name")
+    return out
+
+
 def _built_in_ids() -> frozenset[str]:
     """The ids of the findings that skillchecker raises in code, not from a rule in a file."""
     from . import baseline, engine  # baseline imports this module
@@ -575,6 +591,7 @@ def load_config(root: Path, path: Path | None = None) -> RepoConfig:
         kinds={k: _kind_globs(v, exclude) for k, v in kinds.items()},
         allowed_keys={k: frozenset(v) for k, v in raw.get("allowed-keys", {}).items()},
         host_roots=_host_roots(raw, path),
+        user_dirs=_user_dirs(raw, path),
         rules={k: tuple(v) for k, v in rules.items()},
         baseline=_baseline(raw["baseline"], path, within) if "baseline" in raw else None,
         data_root=within,
