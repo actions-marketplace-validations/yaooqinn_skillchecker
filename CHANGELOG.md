@@ -20,8 +20,9 @@ All notable changes to this project are listed here. The format follows
     definition on it cannot interrupt the paragraph's text.
   - A tab counts to the next multiple of 4 columns where it decides a block quote, a list item
     or indented code.
-  - Only spaces and tabs make a line blank, may follow a closing code fence, and separate the
-    parts of an inline link: not a no-break space, which in a bare destination is part of it.
+  - Only spaces and tabs make a line blank and may follow a closing code fence. Only they and
+    one line ending separate the parts of an inline link. A no-break space does not: in a bare
+    destination it is part of it, and before the closing `)` it makes the text no link.
   - It decodes entity and numeric character references in a target before the lookup: `&amp;`
     is `&`, and `&#35;` is `#`.
 
@@ -36,11 +37,12 @@ All notable changes to this project are listed here. The format follows
     root or an address on another machine (`&sol;&sol;host/x`) gets `repo.link-outside-root`
     (info) in place of a `links-exist` finding. Where another definition of a label now comes
     first, its reference links take that one's target.
-  - **Fingerprints:** a link finding hashes what it shows: the target up to `?` or `#` as
-    written, or `link N on its line` when it hides the target, as it does for every target with
-    a reference. So a finding keeps its 16 hex digits unless it hides its target and a link
-    before it on its line comes or goes. Its `-N` changes when a finding with the same digits
-    earlier in the file comes or goes.
+  - **Fingerprints:** a link finding hashes its rule and what it shows: the target up to `?` or
+    `#` as written, or `link N on its line` when it hides the target, as it does when that part
+    holds a reference or a no-break space. So a finding keeps its 16 hex digits while it keeps
+    its rule and what it shows. It shows another text where a link before it on its line comes
+    or goes and it hides its target, or where a no-break space now starts its destination. Its
+    `-N` changes when a finding with the same digits earlier in the file comes or goes.
 
 ## [0.13.0] - 2026-12-14
 

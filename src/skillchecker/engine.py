@@ -1691,7 +1691,7 @@ def _paragraphs(doc: Document) -> Iterator[list[tuple[int, str]]]:
         fence = ""  # if open, it ends with the block quote or list item that holds it (4.5)
         if count < len(containers):
             if run and _lazy(text, column):
-                run.append((number, text))  # a lazy continuation line (5.1, 5.2)
+                run.append((number, text))
                 continue
             yield from paragraph()
             del containers[count:]

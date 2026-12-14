@@ -969,6 +969,8 @@ def test_links_exist_reads_reference_links_as_commonmark_does(tree, body, expect
                  id="2.2, example 6: '>' takes one column of the tab after it"),
     pytest.param(">\t  [x](missing.md)\n", [],
                  id="2.2, example 6: after '>' and a tab, two spaces make indented code"),
+    pytest.param(">\t [x](missing.md)\n", [(5, "missing.md")],
+                 id="2.2, example 6: after '>' and a tab, one space does not"),
     pytest.param(" - foo\n   - bar\n\t - ```\n\t   [x](missing.md)\n", [],
                  id="2.2, example 9: a tab continues nested list items"),
     pytest.param(" - foo\n   - bar\n\n\t   [x](missing.md)\n", [(8, "missing.md")],
