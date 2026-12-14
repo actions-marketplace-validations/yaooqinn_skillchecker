@@ -6,23 +6,40 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-13
+
 ### Upgrading from 0.12.0
 
-- **Files of a skill folder (#314):** with the default kinds, a file in or below a folder of
-  the lint root that holds a `SKILL.md` is a `skill-file`, wherever that folder is. The rules
-  for `skill-file` files (the `security` pack, repository rules) now also run on the files of
-  a folder of skills linted as the root outside a Git checkout, such as a copy of
-  `~/.copilot/skills`, as in 0.11.1, and of a skill folder outside any `skills/<name>/` folder,
-  such as a skill kept at the top of a checkout, which no release checked. A run can get new
-  findings there; the findings of other files do not change. A config with its own `kinds`
-  map keeps its globs: add `{skill-folder: files}` to its `skill-file` globs for the same.
+This patch release changes which files are `skill-file` files (#314). With the default kinds,
+a file in or below a folder of the lint root that holds a `SKILL.md` is one too, wherever that
+folder is, unless the kind's `exclude` leaves it out. The rules for `skill-file` files (the
+`security` pack, repository rules, and those of a host profile from `host-dirs`) therefore run
+on more files, with the effects a rule has on any file it checks, such as its findings and
+`repo.not-checked` on a file it cannot read (a broken link, a file over 1 MiB). A run that
+0.12.0 passed can fail, and a baseline can need an update. The files that gain the kind:
+
+- in a folder of skills linted as the root outside a Git checkout, such as a copy of
+  `~/.copilot/skills`, or in one skill folder of it linted as the root: 0.11.1 gave them the
+  kind and 0.12.0 did not;
+- in any other skill folder that the glob `**/skills/*/**` does not match, such as a skill kept
+  at the top of a checkout: no release gave them the kind.
+
+On such a file that already had another kind, such as an `*.agent.md` beside a `SKILL.md`, a
+rule for `skill-file` files that reads the frontmatter can change the file's
+`repo.frontmatter-unchecked` findings, their `-N` included. A baseline entry for a finding
+these files get, which 0.12.0 reported as `repo.baseline-unused`, is matched again and works as
+any entry does: for a size-limit finding, such as one of `max-lines`, an entry without `size`
+gets `repo.baseline-size`, and one with a `size` below the file's does not accept it. A config
+with its own `kinds` map keeps its globs: add `{skill-folder: files}` to its `skill-file` globs
+for the same.
 
 ### Fixed
 
 - Linting a folder of skills that is not in a Git checkout, such as an installed personal
-  skills folder, checks the files next to each `SKILL.md` again. 0.12.0 gave them no kind, as
-  the `skill-file` glob `**/skills/*/**` no longer matched the names above the lint root, so
-  their findings were lost without notice (#314).
+  skills folder, or one skill folder of it, gives the files next to each `SKILL.md` the
+  `skill-file` kind again, as 0.11.1 did. 0.12.0 did not, as the `skill-file` glob
+  `**/skills/*/**` no longer matched the names above the lint root, so a file of no other kind,
+  such as a script, was not checked at all: its findings were lost without notice (#314).
 
 ## [0.12.0] - 2026-12-13
 
@@ -1796,7 +1813,8 @@ First preview release.
 - A GitHub Action that prints findings as annotations and sets an `exit-code` output.
 - Runs on Linux and macOS with Python 3.10 or later. Windows is not supported.
 
-[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/yaooqinn/skillchecker/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/yaooqinn/skillchecker/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/yaooqinn/skillchecker/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/yaooqinn/skillchecker/compare/v0.10.1...v0.11.0
