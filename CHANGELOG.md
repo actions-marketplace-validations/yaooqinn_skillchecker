@@ -31,12 +31,13 @@ that it failed can pass, and a baseline entry can be reported unused. In short:
   to an empty path (`&quest;x`); those that reading a `.json` file as YAML gave, or that a rule
   which skips a file whose parse fails, such as `text-present`, gave on an empty `.json` file;
   and the findings of a repository rule on a malformed `.json` file whose parse error another
-  rule reports (below). A baseline entry for one, with a reason, is reported as
-  `repo.baseline-unused`, unless another lint root that shares the baseline still has the
-  finding, or a later finding of the file with the same 16 hex digits takes its `-N`: the entry
-  then accepts that finding. A finding that hides its target can also keep its digits while
-  the target it looks up changes (#327, "Fingerprints"). Check the entries of each file whose
-  findings change.
+  rule reports, and those that a host's plugin checks replace on the files of a plugin that a
+  very long integer hid from 0.13.0 (both below). A baseline entry for one, with a reason, is
+  reported as `repo.baseline-unused`, unless another lint root that shares the baseline still
+  has the finding, or a later finding of the file with the same 16 hex digits takes its `-N`:
+  the entry then accepts that finding. A finding that hides its target can also keep its digits
+  while the target it looks up changes (#327, "Fingerprints"). Check the entries of each file
+  whose findings change.
 - **Findings that change rule:** a `links-exist` finding on a target that decodes to a rooted
   path, a path that leaves the root or an address on another machine is now
   `repo.link-outside-root` (info), and a `repo.link-outside-root` on a bare destination that
@@ -48,9 +49,9 @@ that it failed can pass, and a baseline entry can be reported unused. In short:
 - **Messages:** `repo.frontmatter-unchecked` names each host once (#324); its fingerprint
   stays. A `links-exist` finding can show another text, and then has other 16 hex digits
   (#327, under Changed, "Fingerprints"). A parse error on a `.json` file shows the JSON error,
-  which can be at another line; a host rule's finding that shows the parser's error then has
-  other 16 hex digits, while one that hides it, and `repo.frontmatter-unchecked`, keep theirs
-  (#320).
+  which can be at another line; the finding of a host or repository rule that shows the
+  parser's error then has other 16 hex digits, while one that hides it, and
+  `repo.frontmatter-unchecked`, keep theirs (#320).
 - **Sources:** the `source` of `host.copilot.not-in-root`, `host.copilot.agent-not-in-root` and
   `host.copilot.instructions-not-in-root` cites the user-level locations and `COPILOT_HOME`
   (#326), and that of `spec.frontmatter-yaml`, `spec.missing-frontmatter`,
@@ -70,7 +71,9 @@ that 0.13.0 passed can fail. Which skills and agents a plugin loads does not cha
 case: a JSON file that skillchecker reads to find plugins (a Copilot CLI or Claude Code plugin
 manifest, or a Claude Code marketplace file) that holds an integer with more digits than
 Python converts (4,300 by default). 0.13.0 could not read such a file; now the plugins it names
-load their skills and agents, so their location findings go and the hosts' other findings come:
+load their skills and agents, so a host's location findings on those files can go, and its
+plugin checks can come, beside or in place of the checks it ran on them before, which can make
+a failing run pass:
 
 - **Findings that come:** one for each field or value that breaks a rule, by format:
   - Agent Plugins: `host.copilot.plugin-manifest-rejected` (error) where it breaks the
