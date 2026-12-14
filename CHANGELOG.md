@@ -48,10 +48,11 @@ that it failed can pass, and a baseline entry can be reported unused. In short:
   warning) on a manifest (#320).
 - **Messages:** `repo.frontmatter-unchecked` names each host once (#324); its fingerprint
   stays. A `links-exist` finding can show another text, and then has other 16 hex digits
-  (#327, under Changed, "Fingerprints"). A parse error on a `.json` file shows the JSON error,
-  which can be at another line; the finding of a host or repository rule that shows the
-  parser's error then has other 16 hex digits, while one that hides it, and
-  `repo.frontmatter-unchecked`, keep theirs (#320).
+  (#327, under Changed, "Fingerprints"). Where a `.json` file is text that does not parse as
+  JSON, its parse error is now the JSON error, which can be at another line; the finding of a
+  host or repository rule that shows the parser's error then has other 16 hex digits, while
+  one that hides it, and `repo.frontmatter-unchecked`, keep theirs (#320). An error that comes
+  before either parser, such as a NUL byte, does not change.
 - **Sources:** the `source` of `host.copilot.not-in-root`, `host.copilot.agent-not-in-root` and
   `host.copilot.instructions-not-in-root` cites the user-level locations and `COPILOT_HOME`
   (#326), and that of `spec.frontmatter-yaml`, `spec.missing-frontmatter`,
@@ -105,13 +106,14 @@ a failing run pass:
   repository `schema` rule on a kind that matches such files, now checks its object rather
   than what 0.13.0 read as frontmatter (nothing, for a file that does not start with `---`),
   so its findings can come or go. Where the file is not a JSON object, such a rule reports
-  nothing: a host's parse error shows the JSON error, and `repo.frontmatter-unchecked` (error)
-  comes unless a selected rule reports that error, as `host.copilot.plugin-manifest-json`, a
-  warning, does on a manifest. So a run that 0.13.0 failed on a repository rule's error can
-  pass. A rule that skips a file whose parse fails, such as `text-present`, reports nothing on
-  an empty or blank `.json` file. A rule that reads the body, such as `links-exist`, reads the
-  whole file. An integer with more digits than Python converts reads as a float, `inf` when it
-  is too large for one, so a `schema` rule that wants an integer there reports it.
+  nothing: a host's parse error shows the JSON error on a text file, and
+  `repo.frontmatter-unchecked` (error) comes unless a selected rule reports that error, as
+  `host.copilot.plugin-manifest-json`, a warning, does on a manifest. So a run that 0.13.0
+  failed on a repository rule's error can pass. A rule that skips a file whose parse fails,
+  such as `text-present`, reports nothing on an empty or blank `.json` file. A rule that reads
+  the body, such as `links-exist`, reads the whole file. An integer with more digits than
+  Python converts reads as a float, `inf` when it is too large for one, so a `schema` rule that
+  wants an integer there reports it.
 
 ### Added
 
