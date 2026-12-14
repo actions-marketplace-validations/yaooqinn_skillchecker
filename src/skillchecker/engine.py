@@ -9,6 +9,7 @@ from collections import Counter
 from collections.abc import Callable, Hashable, Iterable, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
+from html.entities import html5
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, cast
 from urllib.parse import unquote
@@ -1629,24 +1630,28 @@ def check_anchors_aliases_tags(check: dict, ctx: Context) -> Iterator[Hit]:
 # Markdown as CommonMark 0.31.2 reads it, for links-exist; section numbers are the spec's.
 # A backslash escapes the ASCII punctuation character after it (2.4).
 _ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
+# What may separate the parts of an inline link and of a link reference definition: spaces,
+# tabs and at most one line ending (6.3, 4.7), not other white space such as U+00A0.
+_SEPARATOR = r"[ \t]*(?:\n[ \t]*)?"
 # An inline link after its text (6.3): '(', a destination, which may be in '<...>', an
 # optional title and ')'. A title in parentheses holds a parenthesis only escaped, so each
 # pattern stops at the next unescaped delimiter of its kind.
-_OPEN = re.compile(r"\(\s*")
+_OPEN = re.compile(r"\(" + _SEPARATOR)
 _ANGLE = re.compile(r"<((?:[^<>\\\n]|\\.)*)>")
 _BARE = re.compile(r"[^\x00-\x20\x7f()\\]+")  # a run of a bare destination's other characters
 _TITLE_TEXT = (r"""(?:"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'"""
                r"""|\((?:[^()\\]|\\[\s\S])*\))""")
-_TITLE = re.compile(r"(?:\s+" + _TITLE_TEXT + r")?\s*\)")
+_TITLE = re.compile(r"(?:(?:[ \t]+(?:\n[ \t]*)?|\n[ \t]*)" + _TITLE_TEXT + ")?" + _SEPARATOR
+                    + r"\)")
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]+:")
 # A link label (6.3): '[', text with no unescaped bracket, ']'. It holds at most 999
 # characters, at least one of them not a space, tab or line ending; callers check both. The
 # bound keeps the match from holding a longer run, which is no label.
 _LABEL = re.compile(r"\[((?:[^\\\[\]]|\\[\s\S]){0,999})\]")
 _MAX_LABEL = 999
-# A link reference definition (4.7): spaces, tabs and at most one line ending between its
-# parts, and nothing but spaces or tabs after it on its last line.
-_SPACES_AND_LINE = re.compile(r"[ \t]*(?:\n[ \t]*)?")
+# A link reference definition (4.7): its parts are separated as an inline link's are, and
+# nothing but spaces or tabs follows it on its last line.
+_SPACES_AND_LINE = re.compile(_SEPARATOR)
 _REF_TITLE = re.compile(_TITLE_TEXT)
 _LINE_END = re.compile(r"[ \t]*(?:\n|\Z)")
 # What the inline scan acts on, left to right as CommonMark parses (6): an escape, a backtick
@@ -1661,50 +1666,90 @@ _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _BREAK = re.compile(r" {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$")
 _ATX = re.compile(r" {0,3}#{1,6}(?:[ \t]|$)")
 _SETEXT = re.compile(r" {0,3}(?:=+|-+)[ \t]*$")
-# A block quote marker (5.1), and a list item marker with the spaces after it (5.2). Tabs are
-# not expanded.
-_QUOTE = re.compile(r" {0,3}> ?")
-_ITEM = re.compile(r"( {0,3}(?:[-+*]|([0-9]{1,9})[.)]))( +|$)")
+# A block quote marker (5.1), and a list item marker (5.2), which a space, a tab or the end of
+# the line follows.
+_QUOTE = re.compile(r" {0,3}>")
+_ITEM = re.compile(r" {0,3}(?:[-+*]|([0-9]{1,9})[.)])(?=[ \t]|$)")
 # How deep parentheses nest in a destination, as markdown-it and cmark limit it (6.3 allows a
 # limit), and block quotes and list items, which a blank line continues: so a line takes time
 # in proportion to its length.
 _MAX_NESTING = 32
 
 
-def _item(text: str, interrupts: bool) -> int | None:
-    """The width of the list item that `text` starts, which its other lines are indented by,
-    or None (5.2). Past a blank start or more than 4 spaces, the marker and one space. An item
+def _expand(text: str, column: int) -> str:
+    """`text`, which starts at `column`, with each tab in the spaces and tabs it starts with
+    replaced by the spaces up to the next multiple of 4 columns, as block structure reads a tab
+    (2.2). The block scan keeps a line's text so, which makes a column one character."""
+    indent = len(text) - len(text.lstrip(" \t"))
+    if "\t" not in text[:indent]:
+        return text
+    pad = column % 4
+    return (" " * pad + text[:indent]).expandtabs(4)[pad:] + text[indent:]
+
+
+def _quote(text: str, column: int) -> tuple[str, int] | None:
+    """(the text after the block quote marker `text` starts with, its column), or None (5.1).
+    The marker takes one space after the '>', or one column of a tab."""
+    match = _QUOTE.match(text)
+    if not match:
+        return None
+    column += match.end()
+    text = _expand(text[match.end():], column)
+    return (text[1:], column + 1) if text.startswith(" ") else (text, column)
+
+
+def _item(text: str, column: int, interrupts: bool) -> tuple[str, int] | None:
+    """(`text`, which starts at `column`, with the spaces and tabs after the list item marker
+    it starts with expanded, the width of the item, which its other lines are indented by), or
+    None (5.2). Past a blank start or more than 4 columns, the marker and one column. An item
     that `interrupts` a paragraph starts with text, and an ordered one at 1."""
     match = _ITEM.match(text)
     if not match:
         return None
-    blank = not text[match.end():].strip()
-    if interrupts and (blank or int(match.group(2) or 1) != 1):
+    rest = _expand(text[match.end():], column + match.end())
+    blank = not rest.strip(" \t")  # spaces and tabs only (2.1)
+    if interrupts and (blank or int(match.group(1) or 1) != 1):
         return None
-    spaces = len(match.group(3))
-    return match.end(1) + (1 if blank or spaces > 4 else spaces)
+    spaces = len(rest) - len(rest.lstrip(" "))
+    return text[:match.end()] + rest, match.end() + (1 if blank or spaces > 4 else spaces)
 
 
-def _continued(text: str, containers: list[str | int]) -> tuple[int, str]:
-    """(how many of the open `containers` the line continues, the text after their markers): a
-    block quote ('>') needs its marker, a list item (its width) that many spaces or a blank
-    line. A lazy continuation line is not modeled: it ends them."""
+def _fence(text: str) -> re.Match | None:
+    """The opening code fence `text` starts with, or None (4.5)."""
+    match = _FENCE.match(text)
+    return None if not match or match.group(1)[0] == "`" and "`" in match.group(2) else match
+
+
+def _continued(line: str, containers: list[str | int]) -> tuple[int, str, int]:
+    """(how many of the open `containers` the line continues, the text after their markers,
+    the column it starts at): a block quote ('>') needs its marker, a list item (its width)
+    that many columns of indentation or a blank line."""
+    text, column = _expand(line, 0), 0
     for count, container in enumerate(containers):
         if container == ">":
-            match = _QUOTE.match(text)
-            if not match:
-                return count, text
-            text = text[match.end():]
-        elif text.strip():
+            if not (quoted := _quote(text, column)):
+                return count, text, column
+            text, column = quoted
+        elif text.strip(" \t"):
             if text[:container].strip(" "):
-                return count, text
-            text = text[container:]
-    return len(containers), text
+                return count, text, column
+            text, column = text[container:], column + container
+    return len(containers), text, column
+
+
+def _lazy(text: str, column: int) -> bool:
+    """Whether `text`, the rest of a line after the containers it continues, which ends the
+    others, is paragraph continuation text: it starts no block (5.1, 5.2). There an indented
+    code block cannot start, a setext heading underline is text (example 93), and a list item
+    starts with no condition, as the reference implementation commonmark.js reads it."""
+    return bool(text.strip(" \t")) and not (
+        _QUOTE.match(text) or _BREAK.match(text) or _ATX.match(text) or _fence(text)
+        or _item(text, column, interrupts=False))
 
 
 def _paragraphs(doc: Document) -> Iterator[list[tuple[int, str]]]:
     """The (line number, text) lines of each paragraph or heading in the body, which hold the
-    inline content, outside fenced code and without block quote and list item markers."""
+    inline content, outside code and without block quote and list item markers."""
     containers: list[str | int] = []
     fence, depth = "", 0  # an open fence, and how many containers hold it
     run: list[tuple[int, str]] = []  # the open paragraph
@@ -1715,33 +1760,38 @@ def _paragraphs(doc: Document) -> Iterator[list[tuple[int, str]]]:
             run.clear()
 
     for number in range(doc.body_line, len(doc.lines) + 1):
-        count, text = _continued(doc.lines[number - 1], containers)
+        count, text, column = _continued(doc.lines[number - 1], containers)
         if fence and count >= depth:
             match = _FENCE.match(text)
             if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence) \
-                    and not match.group(2).strip():
+                    and not match.group(2).strip(" \t"):  # spaces and tabs only after it (4.5)
                 fence = ""
             continue
         fence = ""  # if open, it ends with the block quote or list item that holds it (4.5)
         if count < len(containers):
+            if run and _lazy(text, column):
+                run.append((number, text))
+                continue
             yield from paragraph()
             del containers[count:]
         while len(containers) < _MAX_NESTING and not _BREAK.match(text):
-            if match := _QUOTE.match(text):
+            if quoted := _quote(text, column):
                 containers.append(">")
-                text = text[match.end():]
-            elif (width := _item(text, interrupts=bool(run))) is not None:
+                text, column = quoted
+            elif item := _item(text, column, interrupts=bool(run)):
+                text, width = item
                 containers.append(width)
-                text = text[width:]
+                text, column = text[width:], column + width
             else:
                 break
             yield from paragraph()
-        match = _FENCE.match(text)
-        if match and not (match.group(1)[0] == "`" and "`" in match.group(2)):
+        if not text.strip(" \t") or _BREAK.match(text):  # blank: spaces and tabs only (2.1)
+            yield from paragraph()
+        elif not run and text.startswith("    "):
+            continue  # indented code, which cannot interrupt a paragraph (4.4)
+        elif match := _fence(text):
             yield from paragraph()
             fence, depth = match.group(1), len(containers)
-        elif not text.strip(" \t") or _BREAK.match(text):  # blank: spaces and tabs only (2.1)
-            yield from paragraph()
         elif run and _SETEXT.match(text) and _definitions(run)[1] < len(run):
             yield from paragraph()  # a heading; after definitions alone, the line is text (4.7)
         elif _ATX.match(text):
@@ -1825,15 +1875,7 @@ def _definition(text: str, i: int) -> tuple[str, str, int] | None:
 def _definitions(paragraph: list[tuple[int, str]]) -> tuple[list[tuple[str, str]], int]:
     """([(label key, destination)] of the link reference definitions a paragraph starts with,
     how many of its lines they take) (4.7). Its lines are read without the spaces and tabs
-    they start with (4.8), but a first line indented 4 columns is indented code (4.4), a tab
-    taking it to the next multiple of 4 (2.2)."""
-    first, column = paragraph[0][1], 0
-    for char in first[:4]:
-        if char not in " \t":
-            break
-        column += 1 if char == " " else 4 - column % 4
-    if column >= 4:
-        return [], 0
+    they start with (4.8)."""
     text = "\n".join(line.lstrip(" \t") for _, line in paragraph)
     found: list[tuple[str, str]] = []
     i = 0
@@ -1927,6 +1969,24 @@ def _links(paragraph: list[tuple[int, str]],
 _PLAIN = re.compile(r"(?:[A-Za-z]:)?(?![/\\]{2})(?:[^@:?#=&;%]|%[0-9A-Fa-f]{2})*")
 # What ends the path of a link as written: '?' or '#', escaped or not, after any escapes.
 _PATH_END = re.compile(_ESCAPE.pattern + "|[?#]")
+# A backslash escape (2.4), or an entity or numeric character reference (2.5): '&', a name, or
+# '#' and 1-7 decimal digits, or '#x' or '#X' and 1-6 hexadecimal digits, then ';'. Read in one
+# pass, so an escaped '&' starts no reference (example 14).
+_DECODE = re.compile(_ESCAPE.pattern + r"|&(?:#([0-9]{1,7})|#[xX]([0-9A-Fa-f]{1,6})"
+                     r"|([A-Za-z][A-Za-z0-9]{0,31}));")
+
+
+def _decoded(match: re.Match) -> str:
+    """The character an escape or a reference stands for. A name stands for the characters
+    of the HTML5 entity it names, which `html.entities.html5` lists as the spec's entities.json
+    does; another name is text. A code point of 0, a surrogate or past U+10FFFF is U+FFFD."""
+    escaped, decimal, hexadecimal, name = match.groups()
+    if escaped is not None:
+        return escaped
+    if name is not None:
+        return html5.get(name + ";", match.group())
+    code = int(decimal, 10) if decimal is not None else int(hexadecimal, 16)
+    return chr(code) if 0 < code <= 0x10FFFF and not 0xD800 <= code <= 0xDFFF else "\ufffd"
 
 
 def _shown_link(target: str, path: str, ordinal: int) -> str:
@@ -1943,8 +2003,9 @@ def _shown_link(target: str, path: str, ordinal: int) -> str:
 def _lookup(target: str, real_root: str,
             folder: tuple[str, ...]) -> tuple[str, bool | None] | None:
     """(the path a link's `target` names, whether it exists inside the root or None when it
-    leaves it), or None for an anchor, a URL or an empty path, which name no file."""
-    href = _ESCAPE.sub(r"\1", target)
+    leaves it), or None for an anchor, a URL or an empty path, which name no file. Escapes and
+    references are decoded first, as CommonMark reads a destination (6.3)."""
+    href = _DECODE.sub(_decoded, target)
     if href.startswith("#") or _SCHEME.match(href):
         return None
     path = unquote(href.split("#", 1)[0].split("?", 1)[0])

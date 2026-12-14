@@ -61,6 +61,37 @@ that 0.13.0 passed can fail. Which skills and agents a plugin loads does not cha
   kinds, such as `copilot` on a `SKILL.md` in a skills folder inside its agents folder, or that
   `--hosts` names twice, showed `(copilot, copilot)` and now shows `(copilot)`. The fingerprint
   hashes a fixed text, not the hosts, so it stays.
+- `links-exist` reads more Markdown as CommonMark 0.31.2 does (#327):
+  - It skips indented code blocks, also in block quotes and list items. An indented line right
+    after a paragraph is still paragraph text.
+  - A line without the marker of a block quote or the indentation of a list item continues the
+    paragraph in it when it starts no other block: a lazy continuation line. A link reference
+    definition on it cannot interrupt the paragraph's text.
+  - A tab counts to the next multiple of 4 columns where it decides a block quote, a list item
+    or indented code.
+  - Only spaces and tabs make a line blank and may follow a closing code fence. Only they and
+    one line ending separate the parts of an inline link. A no-break space does not: in a bare
+    destination it is part of it, and before the closing `)` it makes the text no link.
+  - It decodes entity and numeric character references in a target before the lookup: `&amp;`
+    is `&`, and `&#35;` is `#`.
+
+  What this does to findings:
+  - **Findings that go:** a link in indented code, in a code span that now crosses a lazy line,
+    or whose definition now follows paragraph text on a lazy line; links in a code fence that a
+    no-break space after it no longer closes; and a target that exists once decoded, or that
+    decodes to an anchor or a URL.
+  - **Findings that come:** a decoded target that is missing; a link that crosses a lazy line;
+    and a reference link whose definition is now read, after indented code or a tab.
+  - **Findings that change:** a target that decodes to a rooted path, a path that leaves the
+    root or an address on another machine (`&sol;&sol;host/x`) gets `repo.link-outside-root`
+    (info) in place of a `links-exist` finding. Where another definition of a label now comes
+    first, its reference links take that one's target.
+  - **Fingerprints:** a link finding hashes its rule and what it shows: the target up to `?` or
+    `#` as written, or `link N on its line` when it hides the target, as it does when that part
+    holds a reference or a no-break space. So a finding keeps its 16 hex digits while it keeps
+    its rule and what it shows. It shows another text where a link before it on its line comes
+    or goes and it hides its target, or where a no-break space now starts its destination. Its
+    `-N` changes when a finding with the same digits earlier in the file comes or goes.
 
 ## [0.13.0] - 2026-12-14
 
