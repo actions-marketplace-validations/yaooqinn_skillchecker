@@ -717,10 +717,10 @@ def test_a_host_named_twice_reports_each_finding_once_with_its_fingerprint(tree,
     assert main(["lint", str(root / "one"), "--hosts", "spec,spec", "--format", "json"]) == 1
     assert [f["id"] for f in json.loads(capsys.readouterr().out)["findings"]] == [
         "spec.unknown-key"]
-    # Its message names the host twice, as it always has; the fingerprint hashes neither (#260).
+    # Its message names the host once (#324); the fingerprint hashes no host (#260).
     main(["lint", str(root / "two"), "--hosts", "claude-code,claude-code", "--format", "json"])
     [finding] = json.loads(capsys.readouterr().out)["findings"]
-    shown = "frontmatter has no closing '---' (claude-code, claude-code)"
+    shown = "frontmatter has no closing '---' (claude-code)"
     assert (finding["id"], finding["message"].split(": ", 1)[1], finding["fingerprint"]) == (
         "repo.frontmatter-unchecked", shown,
         v2("repo.frontmatter-unchecked", ".claude/skills/a/SKILL.md", "repo",

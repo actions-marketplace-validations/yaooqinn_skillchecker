@@ -388,11 +388,12 @@ to keep its fingerprint.
   `[x](missing.md) [x](missing.md)` on one line stays one finding, as it is on `main`; a host
   named twice, in `--hosts` or in `hosts:`, still gives each finding once, with the same
   message; and two masked keys of one length on one line stay two (#133). From 0.10.0,
-  `repo.frontmatter-unchecked` compares its detail as shown: two of its findings in one file
-  name different hosts, unless a host profile is itself named `repo`, the name it gives
-  repository rules. From 0.11.0, the unmasked detail of a finding about a key path, a schema
-  finding (`required` included) or `duplicate-keys`, names the path by each key's type and
-  text, not by the keys joined with dots, and a schema finding names each key as the file
+  `repo.frontmatter-unchecked` compares its detail as shown: two of its findings that show one
+  error at one line and name the same hosts are one, even where the parsers' own messages
+  differ. It names each host once (#324), and a host profile named `repo` shares that name
+  with repository rules. From 0.11.0, the unmasked detail of a finding about a key path, a
+  schema finding (`required` included) or `duplicate-keys`, names the path by each key's type
+  and text, not by the keys joined with dots, and a schema finding names each key as the file
   wrote it, not as a schema's `properties` did (`true` there matches the file's `1`). So each
   of these gives a finding of its own on one line: a key that fails `propertyNames`, or that
   `required` misses, under two parents (#168), two paths that read alike once joined, such as

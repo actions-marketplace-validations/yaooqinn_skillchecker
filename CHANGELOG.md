@@ -8,6 +8,10 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
+- `repo.frontmatter-unchecked` names each host once (#324). A host that reads the file as two
+  kinds, such as `copilot` on a `SKILL.md` in a skills folder inside its agents folder, or that
+  `--hosts` names twice, showed `(copilot, copilot)` and now shows `(copilot)`. The fingerprint
+  hashes a fixed text, not the hosts, so it stays.
 - `links-exist` reads more Markdown as CommonMark 0.31.2 does (#327):
   - It skips indented code blocks, also in block quotes and list items. An indented line right
     after a paragraph is still paragraph text.
