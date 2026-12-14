@@ -1,15 +1,33 @@
-# The differences of the 0.13.0 release trials against 0.12.1 that the changelog explains.
-# The copilot location findings go away on the skills and agents a Copilot CLI plugin loads
-# (#319), here those of tests/fixtures/copilot-marketplace, and the summary counts with them.
-- {target: fixtures/copilot-marketplace, rule: host.copilot.not-in-root}
-- {target: fixtures/copilot-marketplace, rule: host.copilot.agent-not-in-root}
+# The differences of the 0.14.0 release trials against 0.13.0 that the changelog explains.
+# The JSON summary counts the files of the new plugin-manifest kind (#320), 0 where there are
+# none, in each tree whose config keeps the default kinds; tests/fixtures/copilot-marketplace
+# (and the archive that holds it) has 3 plugin manifests and the plugin tree 1. None of them
+# gets a finding.
+- {target: fixtures/clean, rule: summary}
+- {target: fixtures/copilot-index, rule: summary}
 - {target: fixtures/copilot-marketplace, rule: summary}
-- {target: archive, rule: host.copilot.not-in-root}
+- {target: fixtures/eval-trigger, rule: summary}
+- {target: fixtures/eval-trigger-golden, rule: summary}
+- {target: fixtures/hermes-index, rule: summary}
+- {target: fixtures/llm, rule: summary}
 - {target: archive, rule: summary}
-- {target: checkout, rule: host.copilot.not-in-root}
-- {target: checkout, rule: summary}
-# The message of host.copilot.agent-not-in-root names a plugin's agents: in fixtures/repo the
-# finding on misc/agents/foo.agent.md keeps its fingerprint with the new message. In the
-# archive both changes come: that message, and the findings on the fixture's plugin agents.
+- {target: skills-folder, rule: summary}
+- {target: b-checkout, rule: summary}
+- {target: b-skills, rule: summary}
+- {target: plugin, rule: summary}
+# The source of host.copilot.agent-not-in-root cites the user-level agents folder and
+# COPILOT_HOME (#326): the finding on tests/fixtures/repo/misc/agents/foo.agent.md keeps its
+# fingerprint and message.
 - {target: fixtures/repo, rule: host.copilot.agent-not-in-root}
 - {target: archive, rule: host.copilot.agent-not-in-root}
+# The source of spec.frontmatter-yaml cites line 21 of the specification, not line 20 (#335):
+# the finding on the fixture skill platforms-flow keeps its fingerprint and message.
+- {target: fixtures/repo, rule: spec.frontmatter-yaml}
+- {target: archive, rule: spec.frontmatter-yaml}
+- {target: checkout, rule: spec.frontmatter-yaml}
+- {target: skills-folder, rule: spec.frontmatter-yaml}
+# b-skills-user is b-skills with user-dirs in place of host-roots: 0.13.0 rejects the new key
+# (exit 2); this release gives the findings of b-skills.
+- {target: b-skills-user, rule: exit}
+- {target: b-skills-user, rule: stdout}
+- {target: b-skills-user, rule: stderr}
