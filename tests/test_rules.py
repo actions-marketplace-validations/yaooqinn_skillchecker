@@ -344,6 +344,41 @@ def test_unclosed_frontmatter_is_reported_as_unclosed_not_as_a_yaml_error(tree):
         ("spec.unclosed-frontmatter", ".agents/skills/a/SKILL.md", 1)]
 
 
+_UPSTREAM = "---\nname: upstream\ndescription: Upstream text.\nallowed-tools: [bash]\n---\n# Body\n"
+_SECOND = ("body starts with what looks like a second frontmatter block: its keys are Markdown "
+           "body text, not fields")
+
+
+@pytest.mark.parametrize("body, line", [(_UPSTREAM, 5), ("\n \n\t\n" + _UPSTREAM, 8),
+                                        # prose with a colon reads as a mapping too
+                                        ("---\nNote: keys are fields.\n---\n", 5)])
+def test_spec_warns_of_a_second_frontmatter_block_that_opens_the_body(tree, body, line):
+    # A setup step that writes a short header and appends an upstream SKILL.md (#325): the
+    # second block is body text to the reference parser, whose keys never take effect.
+    rel = ".agents/skills/a/SKILL.md"
+    root = tree({rel: skill("a", body=body)})
+    [finding] = run(root, ["spec"])
+    assert (finding.id, finding.line, finding.severity, finding.message, finding.fingerprint) == (
+        "spec.second-frontmatter", line, "warning", _SECOND,
+        v2("spec.second-frontmatter", rel, "spec",
+           "its keys are Markdown body text, not fields"))
+
+
+@pytest.mark.parametrize("body", [
+    "---\n\nA thematic break, then prose.\n\n---\n# More\n",  # a string, not a mapping
+    "---\n# Heading\n---\n",  # a YAML comment: no keys
+    "---\n---\n# Body\n",
+    "---\n- a\n- b\n---\n",
+    "---\nname: [unclosed\n---\n",  # not YAML
+    "---\nname: x\n",  # no closing '---'
+    "# Body\n\n---\nname: x\n---\n",  # not at the top of the body
+    "--- \n",
+])
+def test_a_body_that_opens_with_a_thematic_break_and_no_mapping_gets_no_warning(tree, body):
+    root = tree({".agents/skills/a/SKILL.md": skill("a", body=body)})
+    assert found(run(root, ["spec"])) == []
+
+
 def test_a_bom_does_not_hide_the_frontmatter_but_codex_reports_it(tree):
     root = tree({".agents/skills/a/SKILL.md": "\ufeff" + skill("a")})
     assert found(run(root, ["hermes"])) == []
