@@ -17,9 +17,10 @@ JSON summary, and the findings by id, fingerprint, path, line and message. The t
 - each --target: a directory given on the command line, linted where it is.
 
 A json difference is named by the rule of the finding that comes, goes or changes, or by
-`summary`. In text, the lines of those findings and the summary line follow from the json
-differences; any other change of stdout in either format, such as another order of the
-findings both versions report, of keys, or another json layout, is a `stdout` difference.
+`summary`. Such a difference covers the findings of that rule wherever they are printed, and in
+text, the summary line when the json summary changed; once those are left out of both runs,
+any other change of stdout in either format, such as another order of the other findings or of
+their keys, or another json layout, is a `stdout` difference.
 
 Every difference fails the run unless the --expect file lists it: a YAML or JSON list of
 entries `{target: NAME, rule: ID}`, where ID is a rule id, or `exit`, `summary`, `stdout` or
@@ -53,8 +54,6 @@ REPO = Path(__file__).resolve().parent.parent
 ALL_HOSTS = "spec,claude-code,codex,copilot,hermes,vscode"
 CONFIGS = {"own": [], "all-hosts": ["--hosts", ALL_HOSTS]}
 FORMATS = ("json", "text")
-# Differences that are not in a finding, which an --expect entry names in place of a rule id.
-NOT_A_FINDING = ("exit", "summary", "stdout", "stderr")
 FINDING_KEY = ("id", "fingerprint", "path", "line", "message")
 SUMMARY_PREFIX = "skillchecker: "
 VERSION = re.compile(r"\d+(\.\d+)*([a-z]+\d+)?")
@@ -88,7 +87,8 @@ rules:
 
 @dataclass(frozen=True)
 class Run:
-    """What one `skillchecker lint` printed and returned."""
+    """What one `skillchecker lint` printed and returned. Bytes that are not UTF-8 are kept as
+    surrogate escapes, so two outputs differ as text exactly when they differ as bytes."""
     exit: int
     stdout: str
     stderr: str
@@ -99,7 +99,7 @@ class Difference:
     target: str
     config: str  # a key of CONFIGS
     format: str  # one of FORMATS
-    rule: str  # the id of the finding that differs, or one of NOT_A_FINDING
+    rule: str  # the id of the finding that differs, or exit, summary, stdout or stderr
     detail: str
 
 
@@ -109,35 +109,37 @@ class Expected:
     rule: str
 
 
+def _decode(data: bytes) -> str:
+    # No newline translation, and each byte that is not UTF-8 kept as a surrogate escape: two
+    # outputs differ as text exactly when they differ as bytes.
+    return data.decode("utf-8", "surrogateescape")
+
+
+def _shown(text: str) -> str:
+    """`text` printable: a byte that is not UTF-8 as a backslash escape."""
+    return text.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
+
+
 def _lines(text: str) -> list[str]:
     # split, not splitlines: a "\r" stays in its line, and a missing last newline shows.
     return text.split("\n")
 
 
-def _without(lines: list, gone: Counter) -> list:
-    """`lines` without the items of `gone`, each dropped as often as it counts."""
-    left, out = Counter(gone), []
-    for line in lines:
-        if left[line] > 0:
-            left[line] -= 1
-        else:
-            out.append(line)
-    return out
-
-
-def _changed_lines(old: str, new: str) -> str:
+def _changed_lines(old: list[str], new: list[str]) -> str:
     """The lines only one of `old` and `new` has, `-` for old and `+` for new; or, when both
     have the same lines, that their order differs."""
-    removed = Counter(_lines(old)) - Counter(_lines(new))
-    added = Counter(_lines(new)) - Counter(_lines(old))
+    removed, added = Counter(old) - Counter(new), Counter(new) - Counter(old)
     lines = [f"- {line}" for line in removed.elements()] + [f"+ {line}" for line in added.elements()]
     return "\n".join(lines) or "the same lines in another order"
 
 
+def _is_int(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def _document(stdout: str) -> dict | None:
     """The json document on `stdout`, or None when it is not one this script reads: an object
-    whose findings are objects with the FINDING_KEY fields, and whose summary holds counts of
-    files by kind."""
+    whose findings are objects with the FINDING_KEY fields, and whose summary holds counts."""
     try:
         doc = json.loads(stdout)
     except ValueError:
@@ -145,11 +147,15 @@ def _document(stdout: str) -> dict | None:
     if not isinstance(doc, dict):
         return None
     findings, summary = doc.get("findings"), doc.get("summary")
-    if not (isinstance(findings, list)
-            and all(isinstance(f, dict) and all(k in f for k in FINDING_KEY) for f in findings)):
+    if not (isinstance(findings, list) and all(
+            isinstance(f, dict) and all(isinstance(f.get(k), str)
+                                        for k in ("id", "fingerprint", "path", "message"))
+            and "line" in f and (f["line"] is None or _is_int(f["line"])) for f in findings)):
         return None
     if not (isinstance(summary, dict) and isinstance(summary.get("files"), dict)
-            and all(isinstance(n, int) for n in summary["files"].values())):
+            and all(_is_int(n) for n in summary["files"].values())
+            and all(isinstance(summary.get(k), list) for k in ("hosts", "packs"))
+            and all(_is_int(summary.get(k)) for k in ("findings", "accepted"))):
         return None
     return doc
 
@@ -171,10 +177,11 @@ def _where(finding: dict) -> str:
 
 @dataclass(frozen=True)
 class JsonChange:
-    """What the json runs of a case say changed: the findings only the old run reports and
-    those only the new one reports, whole, and whether the summary changed."""
-    old_only: list[dict]
-    new_only: list[dict]
+    """What the json runs of a case say: both documents, the rules with a finding that comes,
+    goes or changes, and whether the summary changed."""
+    old: dict
+    new: dict
+    rules: frozenset[str]
     summary_changed: bool
 
 
@@ -184,7 +191,7 @@ def _finding_differences(old_only: list[dict], new_only: list[dict]) -> list[tup
     def by_key(findings: list[dict]) -> dict[tuple, list[dict]]:
         grouped: dict[tuple, list[dict]] = {}
         for f in sorted(findings, key=_record):
-            grouped.setdefault(tuple(repr(f[k]) for k in FINDING_KEY), []).append(f)
+            grouped.setdefault(tuple(json.dumps(f[k]) for k in FINDING_KEY), []).append(f)
         return grouped
 
     lost, new = by_key(old_only), by_key(new_only)
@@ -192,23 +199,16 @@ def _finding_differences(old_only: list[dict], new_only: list[dict]) -> list[tup
     for key in sorted(lost.keys() | new.keys()):
         before, after = lost.get(key, []), new.get(key, [])
         for b, a in zip(before, after):
-            fields = sorted(k for k in b.keys() | a.keys() if b.get(k, None) != a.get(k, None)
-                            or (k in b) != (k in a))
+            fields = sorted(k for k in b.keys() | a.keys() if _value(b, k) != _value(a, k))
             out.append((b["id"], f"~ {_where(b)}: {', '.join(fields)} changed"))
         out += [(f["id"], f"- {_where(f)}") for f in before[len(after):]]
         out += [(f["id"], f"+ {_where(f)}") for f in after[len(before):]]
     return out
 
 
-def _key_orders(doc: dict) -> list[list[str]]:
-    """The key order of each object whose order a reader might rely on: the document, the
-    summary, its files, and the first finding (skillchecker writes all findings alike)."""
-    objects = [doc, doc["summary"], doc["summary"]["files"]] + doc["findings"][:1]
-    return [list(o) for o in objects]
-
-
-def _same_order(old: list[str], new: list[str]) -> bool:
-    return [k for k in old if k in new] == [k for k in new if k in old]
+def _value(obj: dict, key: str) -> str | None:
+    """A field as json, so that 1 and true or null and a missing field differ."""
+    return json.dumps(obj[key]) if key in obj else None
 
 
 def _common_differences(old: Run, new: Run) -> list[tuple[str, str]]:
@@ -216,7 +216,7 @@ def _common_differences(old: Run, new: Run) -> list[tuple[str, str]]:
     if old.exit != new.exit:
         out.append(("exit", f"{old.exit} -> {new.exit}"))
     if old.stderr != new.stderr:
-        out.append(("stderr", _changed_lines(old.stderr, new.stderr)))
+        out.append(("stderr", _changed_lines(_lines(old.stderr), _lines(new.stderr))))
     return out
 
 
@@ -226,12 +226,17 @@ def _summary_change(old: dict, new: dict) -> str:
     for key in sorted(old.keys() | new.keys()):
         before, after = old.get(key), new.get(key)
         if isinstance(before, dict) and isinstance(after, dict):
-            changes += [f"{key}.{sub}: {before.get(sub)} -> {after.get(sub)}"
+            changes += [f"{key}.{sub}: {_value(before, sub)} -> {_value(after, sub)}"
                         for sub in sorted(before.keys() | after.keys())
-                        if before.get(sub) != after.get(sub)]
-        elif before != after:
-            changes.append(f"{key}: {json.dumps(before)} -> {json.dumps(after)}")
-    return ", ".join(changes)
+                        if _value(before, sub) != _value(after, sub)]
+        elif _value(old, key) != _value(new, key):
+            changes.append(f"{key}: {_value(old, key)} -> {_value(new, key)}")
+    return ", ".join(changes) or "keys in another order"
+
+
+def _others(doc: dict, rules: frozenset[str]) -> str:
+    """The findings of the rules not in `rules`, in order, each with its keys in order."""
+    return json.dumps([f for f in doc["findings"] if f["id"] not in rules])
 
 
 def compare_json(old: Run, new: Run) -> tuple[list[tuple[str, str]], JsonChange | None]:
@@ -241,68 +246,91 @@ def compare_json(old: Run, new: Run) -> tuple[list[tuple[str, str]], JsonChange 
     old_doc, new_doc = _document(old.stdout), _document(new.stdout)
     if old_doc is None or new_doc is None:
         if old.stdout != new.stdout:
-            out.append(("stdout", _changed_lines(old.stdout, new.stdout)))
+            out.append(("stdout", _changed_lines(_lines(old.stdout), _lines(new.stdout))))
         return out, None
     old_records = Counter(map(_record, old_doc["findings"]))
     new_records = Counter(map(_record, new_doc["findings"]))
-    change = JsonChange([json.loads(r) for r in (old_records - new_records).elements()],
-                        [json.loads(r) for r in (new_records - old_records).elements()],
-                        old_doc["summary"] != new_doc["summary"])
-    out += _finding_differences(change.old_only, change.new_only)
+    old_only = [json.loads(r) for r in (old_records - new_records).elements()]
+    new_only = [json.loads(r) for r in (new_records - old_records).elements()]
+    change = JsonChange(old_doc, new_doc, frozenset(f["id"] for f in old_only + new_only),
+                        json.dumps(old_doc["summary"]) != json.dumps(new_doc["summary"]))
+    out += _finding_differences(old_only, new_only)
     if change.summary_changed:
         out.append(("summary", _summary_change(old_doc["summary"], new_doc["summary"])))
     rest = [k for k in sorted(old_doc.keys() | new_doc.keys())
-            if k not in ("findings", "summary") and old_doc.get(k) != new_doc.get(k)]
+            if k not in ("findings", "summary") and _value(old_doc, k) != _value(new_doc, k)]
     if rest:
         out.append(("stdout", f"{', '.join(rest)} changed"))
-    # What the data changes above cannot explain: the order of the findings both report, the
-    # order of keys, and the layout of the text.
-    if (_without(list(map(_record, old_doc["findings"])), old_records - new_records)
-            != _without(list(map(_record, new_doc["findings"])), new_records - old_records)):
-        out.append(("stdout", "the findings both versions report are in another order"))
-    if not all(map(_same_order, _key_orders(old_doc), _key_orders(new_doc))):
-        out.append(("stdout", "keys in another order"))
+    # A difference of a rule covers its findings wherever they are; those of the other rules
+    # must come in the same order, with their keys in the same order.
+    if _others(old_doc, change.rules) != _others(new_doc, change.rules):
+        out.append(("stdout", "the findings of the other rules are in another order, or their "
+                              "keys are"))
     if (old.stdout == _layout(old_doc)) != (new.stdout == _layout(new_doc)) or (
             old.stdout != _layout(old_doc) and old.stdout != new.stdout):
-        out.append(("stdout", "another layout, or one this script cannot tell from the data"))
+        out.append(("stdout", "another json layout, or one this script cannot tell from the data"))
     return out, change
 
 
+def _plain(text: str) -> str:
+    # As emit.plain: a character that is not printable shows as its Python escape.
+    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode("ascii")
+                   for c in text)
+
+
 def _text_line(finding: dict) -> str:
-    """A finding's line in the text format (emit.to_text), for a message that needs no escape."""
+    """A finding's line in the text format (emit.to_text)."""
     path, line = finding["path"], finding["line"]
     where = path if line is None else f"{path}:{line}"
-    return f"{where}: {finding.get('severity')} {finding['id']} [{finding.get('host')}] " \
-           f"{finding['message']}"
+    return _plain(f"{where}: {finding.get('severity')} {finding['id']} [{finding.get('host')}] "
+                  f"{finding['message']}")
+
+
+def _count(n: int, noun: str) -> str:
+    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
+
+
+def _summary_line(summary: dict) -> re.Pattern:
+    """The text summary line that the json `summary` stands for (emit._summary_line); json does
+    not give the number of files checked, which counts a file of two kinds once."""
+    kinds = ", ".join(f"{n} {kind}" for kind, n in summary["files"].items() if n)
+    rest = (f"; hosts: {', '.join(map(str, summary['hosts']))}; rule packs: "
+            f"{', '.join(map(str, summary['packs'])) or 'none'}; "
+            f"{_count(summary['findings'], 'finding')}, {summary['accepted']} accepted by the "
+            "baseline")
+    return re.compile(re.escape(SUMMARY_PREFIX) + r"\d+ files? checked"
+                      + (re.escape(f" ({kinds})") if kinds else "") + re.escape(_plain(rest)))
+
+
+def _text_without(lines: list[str], doc: dict, change: JsonChange) -> list[str]:
+    """The text lines of a run without the lines of the findings of `change.rules` that the json
+    run of the same version reports, and, when the summary changed, without the summary line
+    that its json summary stands for."""
+    drop = Counter(_text_line(f) for f in doc["findings"] if f["id"] in change.rules)
+    summary = _summary_line(doc["summary"]) if change.summary_changed else None
+    out = []
+    for line in lines:
+        if drop[line] > 0:
+            drop[line] -= 1
+        elif summary is not None and summary.fullmatch(line):
+            summary = None
+        else:
+            out.append(line)
+    return out
 
 
 def compare_text(old: Run, new: Run, change: JsonChange | None) -> list[tuple[str, str]]:
     """(rule, detail) for each difference between two `--format text` runs that `change`, from
-    the json runs of the same case, does not explain. It explains the lines of the findings that
-    come and go, and when the summary changed, one summary line in place of another; any other
-    line that comes or goes, or does not come or go as `change` says, and any other order of
-    the lines both runs print, is a `stdout` difference."""
+    the json runs of the same case, does not cover: once the lines of the findings of its rules
+    and, when the summary changed, the summary lines are left out, the rest must be the same
+    lines in the same order, or it is a `stdout` difference."""
     out = _common_differences(old, new)
     old_lines, new_lines = _lines(old.stdout), _lines(new.stdout)
-    removed = Counter(old_lines) - Counter(new_lines)
-    added = Counter(new_lines) - Counter(old_lines)
-    gone, come = Counter(), Counter()
     if change is not None:
-        gone, come = Counter(map(_text_line, change.old_only)), Counter(map(_text_line, change.new_only))
-        gone, come = gone - come, come - gone  # a change that the text does not show
-        summaries = ([line for line in removed if line.startswith(SUMMARY_PREFIX)],
-                     [line for line in added if line.startswith(SUMMARY_PREFIX)])
-        if change.summary_changed and all(len(s) == 1 for s in summaries):
-            gone[summaries[0][0]] += 1
-            come[summaries[1][0]] += 1
-    lines = ([f"- {line}" for line in (removed - gone).elements()]
-             + [f"+ {line}" for line in (added - come).elements()]
-             + [f"still printed: {line}" for line in (gone - removed).elements()]
-             + [f"not printed: {line}" for line in (come - added).elements()])
-    if lines:
-        out.append(("stdout", "\n".join(lines)))
-    elif _without(old_lines, removed) != _without(new_lines, added):
-        out.append(("stdout", "the lines both versions print are in another order"))
+        old_lines = _text_without(old_lines, change.old, change)
+        new_lines = _text_without(new_lines, change.new, change)
+    if old_lines != new_lines:
+        out.append(("stdout", _changed_lines(old_lines, new_lines)))
     return out
 
 
@@ -375,7 +403,7 @@ def report(cases: list[tuple[str, str, dict[tuple[str, str], Run]]], differences
         lines += ["", "Differences:"]
         for d in differences:
             mark = "NOT EXPECTED" if d in unexpected else "expected"
-            detail = d.detail.replace("\n", "\n    ")
+            detail = _shown(d.detail).replace("\n", "\n    ")
             lines.append(f"{d.target} [{d.config}, {d.format}] {d.rule} ({mark}):\n    {detail}")
     for e in unused:
         lines.append(f"expected but not seen: target {e.target}, rule {e.rule}")
@@ -393,18 +421,12 @@ def _env() -> dict[str, str]:
     return env
 
 
-def _decode(data: bytes) -> str:
-    # No newline translation, and each byte that is not UTF-8 kept as an escape, so that two
-    # outputs that differ in bytes differ as text.
-    return data.decode("utf-8", "backslashreplace")
-
-
 def _run(cmd: list) -> str:
     proc = subprocess.run([str(c) for c in cmd], env=_env(), capture_output=True)
     if proc.returncode != 0:
         raise RuntimeError(f"{' '.join(map(str, cmd))} exited {proc.returncode}:\n"
-                           f"{_decode(proc.stdout)}{_decode(proc.stderr)}")
-    return _decode(proc.stdout)
+                           f"{_shown(_decode(proc.stdout))}{_shown(_decode(proc.stderr))}")
+    return _shown(_decode(proc.stdout))
 
 
 def _bin(venv: Path, name: str) -> Path:
@@ -460,7 +482,11 @@ def builtin_trees(work: Path, commit: str) -> dict[str, Path]:
         trees[f"fixtures/{fixture.name}"] = fixture
     _extract(commit, work / "archive")
     trees["archive"] = work / "archive"
-    _run(_python(None, "-m", "venv", "--without-pip", checkout / ".venv"))
+    # --symlinks: where venv copies by default (Windows), the trial would have no link to walk.
+    venv = checkout / ".venv"
+    _run(_python(None, "-m", "venv", "--without-pip", "--symlinks", venv))
+    if not any(p.is_symlink() and checkout not in p.resolve().parents for p in venv.rglob("*")):
+        raise RuntimeError(f"{venv} holds no link that leads out of the checkout")
     (checkout / ".skillchecker.yaml").write_text(CHECKOUT_CONFIG, encoding="utf-8")
     trees["checkout"] = checkout
     # Named `skills` as an installed personal skills folder is (~/.copilot/skills): before 0.12.0,
@@ -502,7 +528,7 @@ def _target(value: str) -> tuple[str, Path]:
         name, path = Path(value).resolve().name, value
     if not name:
         raise argparse.ArgumentTypeError(f"{value}: no name; use NAME=PATH")
-    if not Path(path).is_dir():
+    if not path or not Path(path).is_dir():
         raise argparse.ArgumentTypeError(f"{path}: not a directory")
     return name, Path(path).resolve()
 

@@ -38,8 +38,11 @@ def outputs(trials, findings, files=None, code=1, stderr=""):
            "summary": {"files": files, "hosts": ["spec"], "packs": [],
                        "findings": len(findings), "accepted": 0}}
     text = "".join(text_line(f) + "\n" for f in findings)
-    text += (f"skillchecker: {sum(files.values())} files checked; hosts: spec; rule packs: none; "
-             f"{len(findings)} findings, 0 accepted by the baseline\n")
+    kinds = ", ".join(f"{n} {kind}" for kind, n in files.items() if n)
+    checked = sum(files.values())
+    text += (f"skillchecker: {checked} file{'' if checked == 1 else 's'} checked ({kinds}); "
+             f"hosts: spec; rule packs: none; {len(findings)} finding"
+             f"{'' if len(findings) == 1 else 's'}, 0 accepted by the baseline\n")
     return trials.Run(code, json.dumps(doc, indent=1) + "\n", stderr), trials.Run(code, text, stderr)
 
 
@@ -106,7 +109,6 @@ def test_a_text_change_beside_a_new_fingerprint_is_a_stdout_difference(trials):
 
 def test_a_finding_whose_other_fields_change_is_reported_with_them(trials):
     runs = case(trials, [finding()], [finding(severity="warning")])
-    # The text line shows the severity: the json difference explains it.
     assert found(trials, runs) == [
         ("json", "spec.unknown-key",
          "~ a/SKILL.md:4 0123456789abcdef-1 key not in the table: severity changed")]
@@ -137,23 +139,37 @@ def test_exit_code_and_stderr_are_compared_in_each_format(trials):
 
 
 def test_output_that_is_not_a_findings_document_is_compared_as_text(trials):
+    old_doc = case(trials, [], [])["old", "json"].stdout
     old = trials.Run(2, "", "skillchecker: no hosts selected\n")
     runs = {(v, f): old for v in ("old", "new") for f in ("json", "text")}
     assert found(trials, runs) == []
-    for stdout in ("Traceback\n", '{"findings": null}\n', '{"findings": [], "summary": []}\n'):
+    for stdout in ("Traceback\n", '{"findings": null}\n', '{"findings": [], "summary": []}\n',
+                   json.dumps({"findings": [dict(finding(), id=[])],
+                               "summary": json.loads(old_doc)["summary"]})):
         runs["new", "json"] = trials.Run(2, stdout, old.stderr)
         assert [(f, r) for f, r, _ in found(trials, runs)] == [("json", "stdout")]
         text, _ = trials.report([("t", "own", runs)], trials.compare("t", "own", runs), [])
         assert text.splitlines()[1].split()[3:5] == ["-", "-"]
 
 
-def test_another_order_of_the_findings_is_a_stdout_difference(trials):
-    a, b, c = finding(), finding(path="b/SKILL.md"), finding(path="c/SKILL.md")
+def test_another_order_of_the_findings_of_other_rules_is_a_stdout_difference(trials):
+    a, b, c = finding(rule="spec.a"), finding(rule="spec.b"), finding(rule="spec.c")
     # The order changes beside a finding that goes, which must not hide it.
     runs = case(trials, [a, b, c], [b, a])
     assert sorted((f, r) for f, r, _ in found(trials, runs)) == [
-        ("json", "spec.unknown-key"), ("json", "stdout"), ("json", "summary"),
-        ("text", "stdout")]
+        ("json", "spec.c"), ("json", "stdout"), ("json", "summary"), ("text", "stdout")]
+
+
+def test_a_rule_that_differs_covers_where_its_findings_are(trials):
+    a, b = finding(rule="spec.a"), finding(rule="spec.b")
+    runs = case(trials, [a, b], [b, dict(a, severity="warning")])
+    assert [(f, r) for f, r, _ in found(trials, runs)] == [("json", "spec.a")]
+
+
+def test_a_finding_that_goes_leaves_the_others_in_order(trials):
+    a, b = finding(rule="spec.a"), finding(rule="spec.b")
+    runs = case(trials, [a, b, a], [a, b])
+    assert [(f, r) for f, r, _ in found(trials, runs)] == [("json", "spec.a"), ("json", "summary")]
 
 
 def test_another_json_layout_is_a_stdout_difference_beside_a_data_change(trials):
@@ -164,12 +180,25 @@ def test_another_json_layout_is_a_stdout_difference_beside_a_data_change(trials)
         ("json", "spec.unknown-key"), ("json", "spec.unknown-key"), ("json", "stdout")]
 
 
-def test_another_key_order_is_a_stdout_difference(trials):
+def test_another_key_order_of_any_finding_is_a_stdout_difference(trials):
+    runs = case(trials, [finding(rule="spec.a"), finding(rule="spec.b")],
+                [finding(rule="spec.a"), finding(rule="spec.b")])
+    doc = json.loads(runs["new", "json"].stdout)
+    doc["findings"][1] = dict(reversed(list(doc["findings"][1].items())))
+    runs["new", "json"] = trials.Run(1, json.dumps(doc, indent=1) + "\n", "")
+    assert found(trials, runs) == [
+        ("json", "stdout",
+         "the findings of the other rules are in another order, or their keys are")]
+
+
+@pytest.mark.parametrize("edit", [lambda doc: doc.update(extra=None),
+                                  lambda doc: doc["summary"]["files"].update(skill=True)])
+def test_values_that_python_calls_equal_but_json_does_not_differ(trials, edit):
     runs = case(trials, [finding()], [finding()])
     doc = json.loads(runs["new", "json"].stdout)
-    doc["findings"] = [dict(reversed(list(f.items()))) for f in doc["findings"]]
+    edit(doc)
     runs["new", "json"] = trials.Run(1, json.dumps(doc, indent=1) + "\n", "")
-    assert found(trials, runs) == [("json", "stdout", "keys in another order")]
+    assert ("json", "stdout") in [(f, r) for f, r, _ in found(trials, runs)]
 
 
 def test_a_text_line_the_json_runs_do_not_explain_is_a_stdout_difference(trials):
@@ -180,12 +209,35 @@ def test_a_text_line_the_json_runs_do_not_explain_is_a_stdout_difference(trials)
         "+ a/SKILL.md:4: error spec.unknown-key (spec) key not in the table"]))]
 
 
-def test_a_text_line_that_does_not_change_as_the_json_says_is_a_stdout_difference(trials):
+def test_a_text_line_that_stays_where_the_json_says_it_goes_is_a_stdout_difference(trials):
     runs = case(trials, [finding()], [])
     runs["new", "text"] = runs["old", "text"]
-    assert ("text", "stdout",
-            "still printed: a/SKILL.md:4: error spec.unknown-key [spec] key not in the table") \
-        in found(trials, runs)
+    text = [d for f, r, d in found(trials, runs) if (f, r) == ("text", "stdout")]
+    assert text and "+ a/SKILL.md:4: error spec.unknown-key [spec] key not in the table" \
+        in text[0].splitlines()
+
+
+@pytest.mark.parametrize("summary", ["skillchecker: garbage",
+                                     "skillchecker: 1 file checked (1 skill); hosts: spec; rule "
+                                     "packs: none; 1 finding, 0 accepted by the baseline"])
+def test_a_text_summary_that_is_not_the_json_summary_is_a_stdout_difference(trials, summary):
+    runs = case(trials, [finding()], [])
+    lines = runs["new", "text"].stdout.split("\n")
+    lines[-2] = summary  # the last line is the empty one after the last newline
+    runs["new", "text"] = trials.Run(1, "\n".join(lines), "")
+    assert ("text", "stdout") in [(f, r) for f, r, _ in found(trials, runs)]
+
+
+def test_a_message_that_needs_an_escape_is_matched_as_the_text_prints_it(trials):
+    tab = finding(rule="spec.tab", message="a\tb")
+    runs = case(trials, [], [tab])
+    runs["new", "text"] = replace(runs["new", "text"], "a\tb", "a\\tb", trials)
+    assert [(f, r) for f, r, _ in found(trials, runs)] == [("json", "spec.tab"), ("json", "summary")]
+
+
+def test_bytes_that_are_not_utf8_are_kept_apart_from_their_escapes(trials):
+    assert trials._decode(b"\xff") != trials._decode(b"\\xff")
+    assert trials._shown(trials._decode(b"\xff")) == "\\xff"
 
 
 def test_the_summary_line_is_explained_only_by_one_changed_json_summary(trials):
@@ -280,6 +332,7 @@ def test_a_malformed_expect_file_is_refused(trials, tmp_path, text):
                                   ["--old", "missing.whl"], ["--old", "0.12.0", "--new", "0.12.1"],
                                   ["--old", "0.12.0", "--target", "archive=."],
                                   ["--old", "0.12.0", "--target", "=."],
+                                  ["--old", "0.12.0", "--target", "extra="],
                                   ["--old", "0.12.0", "--target", "a=.", "--target", "a=."]])
 def test_bad_arguments_are_refused_before_any_setup(trials, monkeypatch, argv):
     monkeypatch.setattr(trials, "run_trials", lambda *a: pytest.fail("set up"))
