@@ -8,4 +8,5 @@
 
 ## Tests
 
-<!-- The commands you ran and their result, such as `python -m pytest -q`. -->
+<!-- The commands you ran and their result, such as `python -m pytest -q`. For a release, the
+output of `python scripts/release_trials.py` (CONTRIBUTING.md, Release trials). -->
