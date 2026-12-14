@@ -1551,24 +1551,28 @@ def check_anchors_aliases_tags(check: dict, ctx: Context) -> Iterator[Hit]:
 # Markdown as CommonMark 0.31.2 reads it, for links-exist; section numbers are the spec's.
 # A backslash escapes the ASCII punctuation character after it (2.4).
 _ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
+# What may separate the parts of an inline link and of a link reference definition: spaces,
+# tabs and at most one line ending (6.3, 4.7), not other white space such as U+00A0.
+_SEPARATOR = r"[ \t]*(?:\n[ \t]*)?"
 # An inline link after its text (6.3): '(', a destination, which may be in '<...>', an
 # optional title and ')'. A title in parentheses holds a parenthesis only escaped, so each
 # pattern stops at the next unescaped delimiter of its kind.
-_OPEN = re.compile(r"\(\s*")
+_OPEN = re.compile(r"\(" + _SEPARATOR)
 _ANGLE = re.compile(r"<((?:[^<>\\\n]|\\.)*)>")
 _BARE = re.compile(r"[^\x00-\x20\x7f()\\]+")  # a run of a bare destination's other characters
 _TITLE_TEXT = (r"""(?:"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'"""
                r"""|\((?:[^()\\]|\\[\s\S])*\))""")
-_TITLE = re.compile(r"(?:\s+" + _TITLE_TEXT + r")?\s*\)")
+_TITLE = re.compile(r"(?:(?:[ \t]+(?:\n[ \t]*)?|\n[ \t]*)" + _TITLE_TEXT + ")?" + _SEPARATOR
+                    + r"\)")
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]+:")
 # A link label (6.3): '[', text with no unescaped bracket, ']'. It holds at most 999
 # characters, at least one of them not a space, tab or line ending; callers check both. The
 # bound keeps the match from holding a longer run, which is no label.
 _LABEL = re.compile(r"\[((?:[^\\\[\]]|\\[\s\S]){0,999})\]")
 _MAX_LABEL = 999
-# A link reference definition (4.7): spaces, tabs and at most one line ending between its
-# parts, and nothing but spaces or tabs after it on its last line.
-_SPACES_AND_LINE = re.compile(r"[ \t]*(?:\n[ \t]*)?")
+# A link reference definition (4.7): its parts are separated as an inline link's are, and
+# nothing but spaces or tabs follows it on its last line.
+_SPACES_AND_LINE = re.compile(_SEPARATOR)
 _REF_TITLE = re.compile(_TITLE_TEXT)
 _LINE_END = re.compile(r"[ \t]*(?:\n|\Z)")
 # What the inline scan acts on, left to right as CommonMark parses (6): an escape, a backtick

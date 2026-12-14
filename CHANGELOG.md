@@ -15,24 +15,28 @@ All notable changes to this project are listed here. The format follows
     paragraph in it when it starts no other block: a lazy continuation line. A link reference
     definition on it cannot interrupt the paragraph's text.
   - A tab counts to the next multiple of 4 columns where it decides a block quote, a list item
-    or indented code. Only spaces and tabs make a line blank.
+    or indented code.
+  - Only spaces and tabs make a line blank, may follow a closing code fence, and separate the
+    parts of an inline link: not a no-break space, which in a bare destination is part of it.
   - It decodes entity and numeric character references in a target before the lookup: `&amp;`
     is `&`, and `&#35;` is `#`.
 
-  Findings may go: a link in indented code, in a code span that now crosses a lazy line, or
-  whose definition now follows paragraph text on a lazy line; and a target that exists once
-  decoded, or that decodes to an anchor or a URL. Findings may come: a decoded target that is
-  missing, a link that crosses a lazy line, and a reference link whose definition is now read,
-  after indented code or a tab. Where another definition of a label now comes first, its
-  reference links take that one's target, so their finding gives way to one for that target. A
-  closing code fence followed by text other than spaces and tabs, such as a no-break space, no
-  longer closes the fence, so the links after it until the real closing fence go. A target that
-  decodes to a rooted path, a path that leaves the root or an address on another machine
-  (`&sol;&sol;host/x`) gets `repo.link-outside-root` (info) in place of a `links-exist`
-  finding. A finding for the same target as written keeps its 16 hex digits: the fingerprint
-  still hashes the target as written. Only where a link before it on its line comes or goes
-  does a finding that hides its target show another `link N on its line`, and a
-  `repo.link-outside-root` finding, which hashes that place, get other digits.
+  What this does to findings:
+  - **Findings that go:** a link in indented code, in a code span that now crosses a lazy line,
+    or whose definition now follows paragraph text on a lazy line; links in a code fence that a
+    no-break space after it no longer closes; and a target that exists once decoded, or that
+    decodes to an anchor or a URL.
+  - **Findings that come:** a decoded target that is missing; a link that crosses a lazy line;
+    and a reference link whose definition is now read, after indented code or a tab.
+  - **Findings that change:** a target that decodes to a rooted path, a path that leaves the
+    root or an address on another machine (`&sol;&sol;host/x`) gets `repo.link-outside-root`
+    (info) in place of a `links-exist` finding. Where another definition of a label now comes
+    first, its reference links take that one's target.
+  - **Fingerprints:** a link finding hashes what it shows: the target up to `?` or `#` as
+    written, or `link N on its line` when it hides the target, as it does for every target with
+    a reference. So a finding keeps its 16 hex digits unless it hides its target and a link
+    before it on its line comes or goes. Its `-N` changes when a finding with the same digits
+    earlier in the file comes or goes.
 
 ## [0.13.0] - 2026-12-14
 

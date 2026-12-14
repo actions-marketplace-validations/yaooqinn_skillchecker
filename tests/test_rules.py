@@ -989,19 +989,28 @@ def test_links_exist_reads_block_structure_as_commonmark_does(tree, body, expect
 
 
 # Entity and numeric character references in a link destination (2.5), CommonMark 0.31.2.
+_HIDDEN = "link 1 on its line (target not shown)"
+
+
 @pytest.mark.parametrize("body, files, expected", [
     pytest.param('[foo](f&ouml;&ouml;.md "f&ouml;&ouml;")\n', ["f\u00f6\u00f6.md"], [],
                  id="2.5, example 32: an inline link's destination is decoded"),
     pytest.param('[foo]\n\n[foo]: f&ouml;&ouml;.md "f&ouml;&ouml;"\n', ["f\u00f6\u00f6.md"], [],
                  id="2.5, example 33: a link reference definition's destination is decoded"),
+    pytest.param("[foo]\n\n[foo]: missing&ouml;.md\n", [], [(5, f"broken link: {_HIDDEN}")],
+                 id="2.5, example 33: a definition's decoded target that is missing is a finding"),
     pytest.param("[x](&#102;&#xF6;&#XF6;.md)\n", ["f\u00f6\u00f6.md"], [],
                  id="2.5, examples 26, 27: decimal and hexadecimal references"),
+    pytest.param("[x](a&#x2E;md)\n", ["a&"], [(5, f"broken link: {_HIDDEN}")],
+                 id="2.5, example 27: a hexadecimal reference decoded to a missing target is a finding"),
+    pytest.param("[x](&#x2F;SKILL.md)\n", [],
+                 [(5, f"link leaves the lint root and is not checked: {_HIDDEN}")],
+                 id="2.5: a target that decodes to a rooted path is outside the root"),
     pytest.param("[x](SKILL.md&#35;top)\n", [], [],
                  id="2.5, example 26: a decoded '#' starts the fragment"),
     pytest.param("[x](a&#0;.md) [y](b&#xD800;.md)\n", ["a\ufffd.md", "b\ufffd.md"], [],
                  id="2.5, example 26: U+0000 and an invalid code point are U+FFFD"),
-    pytest.param("[x](a&amp;b.md)\n", ["a&amp;b.md"],
-                 [(5, "link 1 on its line (target not shown)")],
+    pytest.param("[x](a&amp;b.md)\n", ["a&amp;b.md"], [(5, f"broken link: {_HIDDEN}")],
                  id="2.5: a decoded target that is missing is a finding"),
     pytest.param("[a](x&copy.md) [b](y&MadeUpEntity;.md) [c](z&x;.md)\n",
                  ["x&copy.md", "y&MadeUpEntity;.md", "z&x;.md"], [],
@@ -1011,8 +1020,23 @@ def test_links_exist_reads_block_structure_as_commonmark_does(tree, body, expect
 ])
 def test_links_exist_decodes_references_in_a_destination(tree, body, files, expected):
     root = _links_tree(tree, body, **{f".agents/skills/a/{name}": "x\n" for name in files})
-    assert [(f.line, f.message) for f in run(root, ["spec"])] == [
-        (line, f"broken link: {shown}") for line, shown in expected]
+    assert [(f.line, f.message) for f in run(root, ["spec"])] == expected
+
+
+# Spaces, tabs and one line ending separate the parts of an inline link (6.3); a no-break space
+# does not, and is part of a bare destination.
+@pytest.mark.parametrize("body, expected", [
+    pytest.param("[a](\u00a0SKILL.md)\n", [f"broken link: {_HIDDEN}"],
+                 id="6.3: a no-break space starts a destination"),
+    pytest.param("> [a](missing.md\n\u00a0)\n", [],
+                 id="6.3, 5.1: a no-break space on a lazy line does not separate ')'"),
+    pytest.param("[a](\tmissing.md\t'title'\t)\n", ["broken link: 'missing.md'"],
+                 id="6.3: tabs separate the parts of an inline link"),
+    pytest.param("[a](\nmissing.md\n'title'\n)\n", ["broken link: 'missing.md'"],
+                 id="6.3: so does one line ending between each two"),
+])
+def test_links_exist_separates_the_parts_of_an_inline_link_as_commonmark_does(tree, body, expected):
+    assert [f.message for f in run(_links_tree(tree, body), ["spec"])] == expected
 
 
 @pytest.mark.parametrize("body", [
