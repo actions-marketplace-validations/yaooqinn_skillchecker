@@ -20,7 +20,7 @@ from jsonschema.protocols import Validator
 
 from .files import discover, exists_inside, file_state, inside, read, resolve_inside
 from .formats import FORMATS, SchemaValidator, strip_nfkc
-from .frontmatter import Document, anchors_aliases_tags, parse_bytes
+from .frontmatter import Document, anchors_aliases_tags, parse, parse_bytes
 from .model import (Finding, HostProfile, KindGlobs, RepoConfig, Rule, Severity, Unmasked)
 from .model import number as number_findings
 
@@ -1296,6 +1296,24 @@ def check_body_present(check: dict, ctx: Context) -> Iterator[Hit]:
         yield doc.body_line - 1, "nothing after the frontmatter"
 
 
+def check_second_frontmatter(check: dict, ctx: Context) -> Iterator[Hit]:
+    """A body that opens, after blank lines, with '---', lines that parse as a YAML mapping
+    with a key, and '---': frontmatter written twice, such as a header followed by an appended
+    SKILL.md. A thematic break followed by plain prose is a string, not a mapping; prose such
+    as 'Note: x' is a mapping and is reported. PyYAML recognizes a possible block whatever the
+    host's parser: it does not validate the host's frontmatter. One per file."""
+    doc = ctx.doc
+    if not doc.present or doc.unclosed:
+        return
+    start = next((i for i in range(doc.body_line - 1, len(doc.lines))
+                  if doc.lines[i].strip(" \t")), None)  # a CommonMark blank line
+    if start is None:
+        return
+    second = parse("\n".join(doc.lines[start:]), "pyyaml")
+    if second.present and second.error is None and second.frontmatter:
+        yield start + 1, "its keys are Markdown body text, not fields"
+
+
 def _sibling(ctx: Context, name: str) -> bool | Finding:
     """Whether a regular file named `name` is next to this one (it is not read), or, when that
     cannot be told inside the root, a not-checked finding for it."""
@@ -2048,6 +2066,7 @@ CHECKS: dict[str, Callable[[dict, Context], Iterator[Hit]]] = {
     "bom": check_bom,
     "symlink": check_symlink,
     "body-present": check_body_present,
+    "second-frontmatter": check_second_frontmatter,
     "field-pattern": check_field_pattern,
     "field-max-length": check_field_max_length,
     "field-true": check_field_true,
