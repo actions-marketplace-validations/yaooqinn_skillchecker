@@ -238,11 +238,12 @@ output formats keep their shape.
 - **Schemas and `allowed-keys`.** Each role's schema validates the frontmatter with the
   `allowed-keys` of its own kind.
 - **`repo.frontmatter-unchecked`.** One finding per parse error, over every role of the file,
-  as over every host before. It names one host or `repo` for each owner whose checks did not
-  run, as before, when a host named twice in `--hosts` is named twice; so a host that lost
-  checks in two roles is named twice. With the shipped profiles that takes a host folder
-  nested in another, such as `.github/agents/.github/skills/a/SKILL.md` with `vscode`
-  (`claude-code` reports a parse error in its agent role itself). Its fingerprint hashes the
+  as over every host before. It names each host whose checks did not run once, and `repo` for
+  repository rules, also a host that lost checks in two roles or that `--hosts` names twice
+  (#324; earlier releases named it once per owner, such as `(copilot, copilot)`). With the
+  shipped profiles two roles take a host folder nested in another, such as
+  `.github/agents/.github/skills/a/SKILL.md` with `copilot` or `vscode` (`claude-code` reports
+  a parse error in its agent role itself). Its fingerprint hashes the
   fixed text, so a file that gains a role keeps the finding's 16 hex digits
   ([Baselines](#baselines)).
 - **Fingerprints and `-N`.** The fingerprint hashes no kind, so a finding that 0.10.1 reports
