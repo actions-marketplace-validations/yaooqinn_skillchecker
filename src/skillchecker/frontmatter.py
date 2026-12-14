@@ -1,4 +1,6 @@
-"""Parse a file into its lines and its YAML frontmatter, with the file line of every key."""
+"""Parse a file into its lines and its YAML frontmatter, with the file line of every key; or,
+for a JSON file, into its lines and its object."""
+import json
 import re
 from bisect import bisect_right
 from collections.abc import Callable, Hashable
@@ -42,7 +44,8 @@ def position(text: str, index: int) -> tuple[int, int]:
 @dataclass(frozen=True)
 class Document:
     lines: list[str]
-    frontmatter: dict  # {} when the file has no frontmatter or it does not parse
+    frontmatter: dict  # {} when the file has no frontmatter or it does not parse; a JSON
+    # file's object (parse_json)
     key_lines: dict[KeyPath, int] = field(default_factory=dict)
     error: tuple[str, int] | None = None  # (message, line) when the frontmatter is invalid
     # Repeats of a mapping key (PyYAML keeps the last value silently): (key path, line).
@@ -459,7 +462,8 @@ def anchors_aliases_tags(doc: Document) -> list[tuple[int, str]]:
 
 
 def parse_bytes(data: bytes, parser: str = "pyyaml") -> Document:
-    """A file's bytes as a Document. Bytes that are not UTF-8 text (a NUL byte, an invalid
+    """A file's bytes as a Document; `parser` "json" reads the whole file as JSON (parse_json).
+    Bytes that are not UTF-8 text (a NUL byte, an invalid
     sequence) give no lines, so text rules skip the file, and an error at the bad byte's line,
     so a manifest that needs its frontmatter cannot pass."""
     first = re.split(rb"\r\n|\r|\n", data, maxsplit=1)[0].removeprefix(b"\xef\xbb\xbf").rstrip()
@@ -467,7 +471,8 @@ def parse_bytes(data: bytes, parser: str = "pyyaml") -> Document:
         offset, problem = data.index(b"\0"), "not text: NUL byte"
     else:
         try:
-            return parse(data.decode("utf-8"), parser)
+            text = data.decode("utf-8")
+            return parse_json(text) if parser == "json" else parse(text, parser)
         except UnicodeDecodeError as exc:
             offset, problem = exc.start, f"not UTF-8: byte 0x{data[exc.start]:02x}"
     line = len(re.findall(rb"\r\n|\r|\n", data[:offset])) + 1
@@ -498,3 +503,36 @@ def parse(text: str, parser: str = "pyyaml") -> Document:
                         body_line=body_line)
     return Document(lines, data, lines_of_keys, None, tuple(repeats), present=True,
                     body_line=body_line)
+
+
+def not_json(constant: str) -> object:
+    """A json.loads parse_constant: Python's decoder accepts NaN and Infinity, JSON does not."""
+    raise ValueError(f"{constant} is not JSON")
+
+
+def parse_json(text: str) -> Document:
+    """A JSON file as a Document whose mapping is the file's object, as JSON.parse reads it (a
+    repeated key keeps its last value). Not JSON, or JSON that is not an object, is an error
+    whose message names only the decoder's problem, which holds no text of the file. The key
+    lines come from the YAML nodes of the same text, as JSON is YAML's flow style: its tabs are
+    whitespace, which PyYAML does not take there, so they read as spaces; a file PyYAML still
+    cannot compose has its findings on line 1."""
+    lines = split_lines(text)
+    try:
+        value = json.loads(text, parse_constant=not_json)
+    except json.JSONDecodeError as exc:
+        return Document(lines, {}, error=(f"not JSON: {exc.msg}", exc.lineno))
+    except (ValueError, RecursionError) as exc:  # NaN or Infinity, or nesting too deep
+        problem = str(exc) if isinstance(exc, ValueError) else "nests too deeply"
+        return Document(lines, {}, error=(f"not JSON: {problem}", 1))
+    if not isinstance(value, dict):
+        return Document(lines, {}, error=("not a JSON object", 1))
+    line_of = line_numbers(text)
+    loader = _PyYAMLLoader(text.replace("\t", " "))  # a tab in a JSON string is escaped
+    try:
+        lines_of_keys = key_lines(loader.get_single_node(), lambda mark: line_of(mark.index))
+    except (yaml.YAMLError, Unwalkable):
+        lines_of_keys = {}
+    finally:
+        loader.dispose()
+    return Document(lines, value, lines_of_keys)

@@ -50,6 +50,7 @@ class KindGlobs:
     exclude: tuple[str, ...] = ()  # and none of these does
     plugin_agents: bool = False  # also the files a Claude Code plugin loads as subagents
     skill_folders: bool = False  # also the files in or below a folder that holds a SKILL.md
+    plugin_manifests: bool = False  # also the manifest Copilot CLI reads for each plugin
 
 
 @dataclass(frozen=True)

@@ -6,6 +6,37 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.13.0
+
+The `copilot` host now checks the `plugin.json` that Copilot CLI reads as a plugin's manifest
+(#320), a file of the new default `plugin-manifest` kind. So a run may add findings, and one
+that 0.13.0 passed can fail. Which skills and agents a plugin loads does not change, so no
+finding goes:
+
+- **Findings that come:** on an Agent Plugins manifest, `host.copilot.plugin-manifest-rejected`
+  (error) where it breaks the specification, so Copilot CLI rejects the plugin, and
+  `host.copilot.plugin-manifest-ignored-field` (warning) on a field Copilot CLI reports and
+  ignores; on a legacy manifest, `host.copilot.plugin-manifest-name` and
+  `host.copilot.plugin-manifest-field-value` (warnings) where it fails the reference's field
+  tables; and `host.copilot.plugin-manifest-json` (warning) on a manifest that is not a JSON
+  object. A `plugin.json` that is not meant as a Copilot CLI plugin's manifest, but sits where
+  one would, gets them too: exclude it, or accept the findings in the baseline.
+- **Kinds:** the JSON summary and the SARIF run properties count `plugin-manifest` files under
+  `files`. A config whose `kinds` map replaces the defaults gets no `plugin-manifest` files
+  unless it lists `plugin-manifest: [{copilot-plugin: manifest}]`. 0.13.0 rejects a config with
+  that item (exit `2`).
+- **JSON files:** a file whose name ends in `.json`, of any kind, is read as one JSON value. A
+  rule that reads the frontmatter, such as a repository `schema` rule on a kind that matches
+  such files, now checks its object, and gets a parse error where it is not a JSON object.
+
+### Added
+
+- The `copilot` host checks Copilot CLI plugin manifests against the
+  [CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference)
+  and the [Agent Plugins specification](https://github.com/agentplugins/agent-plugins-spec):
+  one JSON Schema gives both these findings and the rules by which the host decides whether
+  Copilot CLI installs a plugin ([docs/copilot-plugins.md](docs/copilot-plugins.md), #320).
+
 ## [0.13.0] - 2026-12-14
 
 ### Upgrading from 0.12.1

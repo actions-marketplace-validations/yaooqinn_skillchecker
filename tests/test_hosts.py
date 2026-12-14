@@ -1215,7 +1215,7 @@ def test_a_claude_code_plugin_manifest_is_a_copilot_plugin_manifest_too(tree):
     assert run(root, ["copilot", "claude-code"]) == []
 
 
-def test_copilot_reads_a_plugin_manifest_once_per_run(tree, monkeypatch):
+def test_copilot_reads_a_plugin_manifest_once_for_its_files_and_once_to_check_it(tree, monkeypatch):
     files = copilot_plugin("p", {"name": "p"}, skills=[f"skills/s{i}" for i in range(6)],
                            agents=[f"agents/a{i}" for i in range(6)])
     root = tree(files)
@@ -1223,7 +1223,8 @@ def test_copilot_reads_a_plugin_manifest_once_per_run(tree, monkeypatch):
     real = engine.read
     monkeypatch.setattr(engine, "read", lambda path, at: reads.append(path) or real(path, at))
     assert copilot_locations(root) == []
-    assert reads.count(root / "p/plugin.json") == 1
+    # Once for all its skills and agents, and once as a file of the plugin-manifest kind.
+    assert reads.count(root / "p/plugin.json") == 2
 
 
 def test_copilot_loads_every_skill_and_agent_of_the_sample_marketplace():
@@ -1248,6 +1249,154 @@ def test_host_roots_for_a_copilot_plugin_keep_working(tree):
     assert found(run(root, ["copilot"])) == expected
     tree({"plugins/p/plugin.json": '{"name": "p"}\n'})
     assert found(run(root, ["copilot"])) == expected
+
+
+# --- copilot plugin manifests ----------------------------------------------------------------
+
+def manifest_findings(root, hosts=("copilot",)) -> list:
+    return sorted((f.id.removeprefix("host.copilot.plugin-manifest-"), f.path, f.line,
+                   f.severity.value) for f in run(root, list(hosts))
+                  if f.path.endswith("plugin.json"))
+
+
+def indented(manifest: dict) -> str:
+    """The manifest with each key and list item on its own line, in its order, from line 2."""
+    return json.dumps(manifest, indent=2) + "\n"
+
+
+def test_copilot_reports_each_agent_plugins_manifest_break_that_rejects_the_plugin(tree):
+    # (manifest fields after $schema, the line of the field that breaks the specification)
+    rejected = {"upper": ({"name": "My-Plugin"}, 3), "long": ({"name": "a" * 65}, 3),
+                "dots": ({"name": "a..b"}, 3), "noname": ({}, 1),
+                "author": ({"name": "author", "author": {"name": "A", "team": "B"}}, 6),
+                "keywords": ({"name": "keywords", "keywords": ["a", 1]}, 6),
+                "version": ({"name": "version", "version": 1}, 4),
+                "extension": ({"name": "extension", "extensions": {"com.example": 1}}, 5)}
+    files, expected = {}, []
+    for folder, (fields, line) in rejected.items():
+        files.update(copilot_plugin(folder, indented({"$schema": AP_1_0, **fields}), agents=()))
+        expected.append(("rejected", f"{folder}/plugin.json", line, "error"))
+    for folder, fields, line in (("ext11", {"extensions": []}, 4),
+                                 ("display11", {"displayName": 5}, 4)):
+        files.update(copilot_plugin(folder, indented({"$schema": AP_1_1, "name": folder,
+                                                      **fields}), agents=()))
+        expected.append(("rejected", f"{folder}/plugin.json", line, "error"))
+    # An Agent Plugins version Copilot CLI does not support is rejected at its $schema.
+    files.update(copilot_plugin("v2", indented({"$schema": AP_1_0.replace("1.0.0", "2.0.0"),
+                                                "name": "v2"}), agents=()))
+    expected.append(("rejected", "v2/plugin.json", 2, "error"))
+    # Reported and ignored: an unknown top-level field, and in 1.0 a non-object extensions.
+    files.update(copilot_plugin("unknown", indented({"$schema": AP_1_0, "name": "unknown",
+                                                     "displayName": "U", "skills": 7}),
+                                agents=()))
+    files.update(copilot_plugin("ext10", indented({"$schema": AP_1_0, "name": "ext10",
+                                                   "extensions": []}), agents=()))
+    expected += [("ignored-field", "ext10/plugin.json", 4, "warning"),
+                 ("ignored-field", "unknown/plugin.json", 4, "warning"),
+                 ("ignored-field", "unknown/plugin.json", 5, "warning")]
+    files.update(copilot_plugin("full11", indented({
+        "$schema": AP_1_1, "name": "full.tools", "displayName": "Full", "version": "1",
+        "description": "d", "homepage": "h", "repository": "r", "license": "MIT",
+        "privacyPolicyUrl": "x", "termsOfServiceUrl": "y", "keywords": ["k"],
+        "author": {"name": "A", "email": "e", "url": "u"}, "extensions": {"com.x": {}}}),
+        agents=()))
+    root = tree(files)
+    assert manifest_findings(root) == sorted(expected)
+    # The error marks exactly the plugins whose files Copilot CLI does not load.
+    errors = {path.split("/")[0] for _, path, _, level in manifest_findings(root)
+              if level == "error"}
+    assert errors == {path.split("/")[0] for _, path, _ in copilot_locations(root)}
+    # A key the schema does not name is masked, as in frontmatter.
+    unknown = [f.message for f in run(root, ["copilot"]) if f.path == "unknown/plugin.json"]
+    assert unknown and not any("displayName" in m for m in unknown)
+
+
+def test_copilot_warns_about_a_legacy_manifest_field_the_reference_types_otherwise(tree):
+    # The reference gives no load behaviour for these, so they are warnings.
+    cases = {"noname": ({"description": "d"}, "name", 1),
+             "upper": ({"name": "My-Plugin"}, "name", 2),
+             "number": ({"name": 7}, "name", 2),
+             "desc": ({"name": "t", "description": "d" * 1025}, "field-value", 3),
+             "author": ({"name": "t", "author": {"email": "e"}}, "field-value", 3),
+             "keywords": ({"name": "t", "keywords": "k"}, "field-value", 3),
+             "skills": ({"name": "t", "skills": 7}, "field-value", 3),
+             "agents": ({"name": "t", "agents": ["a", 1]}, "field-value", 5),
+             "hooks": ({"name": "t", "hooks": []}, "field-value", 3),
+             "extensions": ({"name": "t", "extensions": 5}, "field-value", 3)}
+    files = {}
+    for folder, (manifest, _, _) in cases.items():
+        files.update(copilot_plugin(folder, indented(manifest), agents=()))
+    # Every documented field with its documented type, and a field the table does not list.
+    files.update(copilot_plugin("full", indented({
+        "name": "full-64", "description": "d", "version": "1.0.0",
+        "author": {"name": "A", "email": "e", "url": "u"}, "homepage": "h", "repository": "r",
+        "license": "MIT", "keywords": ["k"], "category": "c", "tags": ["t"],
+        "agents": "agents/", "skills": ["skills/", "more/"], "commands": "commands/",
+        "hooks": {}, "extensions": {"paths": ["x"], "exclusive": True}, "mcpServers": ".mcp.json",
+        "lspServers": {}, "owner": 5}), agents=()))
+    assert manifest_findings(tree(files)) == sorted(
+        (rule, f"{folder}/plugin.json", line, "warning")
+        for folder, (_, rule, line) in cases.items())
+
+
+def test_copilot_warns_about_a_plugin_manifest_that_is_not_a_json_object(tree):
+    files = {}
+    for folder, text in {"broken": '{"name": "broken"\n', "list": "[]\n",
+                         "nan": '{"name": "nan", "x": NaN}\n'}.items():
+        files.update(copilot_plugin(folder, text, agents=()))
+    assert manifest_findings(tree(files)) == [
+        ("json", "broken/plugin.json", 2, "warning"), ("json", "list/plugin.json", 1, "warning"),
+        ("json", "nan/plugin.json", 1, "warning")]
+
+
+def test_copilot_checks_only_the_manifest_it_reads_for_a_plugin(tree):
+    files = {
+        # .plugin/plugin.json comes before a legacy root plugin.json.
+        **copilot_plugin("p", '{"name": "p"}\n', ".plugin/plugin.json", agents=()),
+        "p/plugin.json": '{"name": "Bad"}\n',
+        # .github/plugin comes before .claude-plugin, which Copilot CLI does not read then.
+        **copilot_plugin("q", '{"name": "Q"}\n', ".github/plugin/plugin.json", agents=()),
+        "q/.claude-plugin/plugin.json": "{}\n",
+        # A root manifest that targets Agent Plugins comes before every other.
+        **copilot_plugin("r", indented({"$schema": AP_1_0, "name": "r"}), agents=()),
+        "r/.plugin/plugin.json": "{}\n",
+        # An Agent Plugins manifest outside the plugin root is no manifest Copilot CLI reads.
+        **copilot_plugin("s", indented({"$schema": AP_1_0, "name": "S"}),
+                         ".github/plugin/plugin.json", agents=()),
+        # t/.plugin/plugin.json is t's manifest, not one of a plugin at t/.plugin.
+        **copilot_plugin("t", '{"name": "T"}\n', ".plugin/plugin.json", agents=()),
+        "notes/plugin.txt": "{}\n"}
+    root = tree(files)
+    assert manifest_findings(root) == [
+        ("name", "q/.github/plugin/plugin.json", 1, "warning"),
+        ("name", "t/.plugin/plugin.json", 1, "warning")]
+    # No other host reads a plugin manifest.
+    assert manifest_findings(root, ("spec", "claude-code", "codex", "hermes", "vscode")) == []
+
+
+def test_copilot_places_a_manifest_finding_at_its_key_in_tab_indented_json(tree):
+    root = tree(copilot_plugin("p", '{\n\t"description": "d",\n\t"name": "Bad"\n}\n', agents=()))
+    assert manifest_findings(root) == [("name", "p/plugin.json", 3, "warning")]
+
+
+def test_a_json_file_of_any_kind_is_read_as_one_json_value(tree):
+    # A config's own kinds map may keep the plugin manifests; a repository schema rule on a
+    # kind of .json files checks each file's object.
+    rule = {"id": "repo.json-version", "kinds": ["data"], "severity": "warning",
+            "message": "no version", "source": "https://example.com/data",
+            "check": {"type": "schema", "schema": {"required": ["version"]}}}
+    root = tree({"data/a.json": '{\n  "name": "a"\n}\n', "data/b.json": "[1]\n",
+                 "data/c.json": '{"version": "1"}\n',
+                 **copilot_plugin("p", '{"name": "P"}\n', agents=()),
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule], "kinds": {
+                     "data": ["data/*.json"], "skill": ["**/SKILL.md"],
+                     "plugin-manifest": [{"copilot-plugin": "manifest"}]}}})
+    # P is no lowercase kebab-case name, so its plugin loads no skill either.
+    assert found(run(root, ["copilot"])) == [
+        ("host.copilot.not-in-root", "p/skills/a/SKILL.md", None),
+        ("host.copilot.plugin-manifest-name", "p/plugin.json", 1),
+        ("repo.frontmatter-unchecked", "data/b.json", 1),
+        ("repo.json-version", "data/a.json", 1)]
 
 
 # --- claude-code subagents ------------------------------------------------------------------
