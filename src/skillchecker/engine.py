@@ -19,7 +19,7 @@ from jsonschema.protocols import Validator
 
 from .files import discover, exists_inside, file_state, inside, read, resolve_inside
 from .formats import FORMATS, SchemaValidator, strip_nfkc
-from .frontmatter import Document, anchors_aliases_tags, not_json, parse_bytes
+from .frontmatter import Document, anchors_aliases_tags, loads_json, not_json, parse_bytes
 from .model import (Finding, HostProfile, KindGlobs, RepoConfig, Rule, Severity, Unmasked)
 from .model import number as number_findings
 
@@ -145,12 +145,17 @@ def kinds_of(rel: str, above: tuple[str, ...], kinds: dict[str, KindGlobs],
     above it. `plugins`: by format (PLUGIN_FORMATS). A host or a skill may read one file in
     several roles (#32)."""
     paths = [p + rel for p in above]
-    return tuple(k for k, spec in kinds.items()
-                 if (spec.globs and any(matches(p, spec.globs) for p in paths)
-                     or spec.plugin_agents and plugins["claude-code"].loads_agent(rel)
-                     or spec.plugin_manifests and plugins["copilot"].reads_manifest(rel)
-                     or spec.skill_folders and skills.holds(rel))
-                 and not any(matches(p, spec.exclude) for p in paths))
+
+    def gets(spec: KindGlobs) -> bool:
+        if spec.globs and any(matches(p, spec.globs) for p in paths):
+            return not any(matches(p, spec.exclude) for p in paths)
+        # The exclusion before the plugin checks, which may read a manifest.
+        return bool(spec.plugin_agents or spec.plugin_manifests or spec.skill_folders) and (
+            not any(matches(p, spec.exclude) for p in paths)
+            and (spec.plugin_agents and plugins["claude-code"].loads_agent(rel)
+                 or spec.plugin_manifests and plugins["copilot"].reads_manifest(rel)
+                 or spec.skill_folders and skills.holds(rel)))
+    return tuple(k for k, spec in kinds.items() if gets(spec))
 
 
 def whole_dirs(exclude: tuple[str, ...]) -> tuple[str, ...]:
@@ -603,7 +608,7 @@ def _json_file(path: Path, root: Path, failed: Any = None) -> Any:
     read or is not JSON."""
     data = read(path, root)
     try:
-        return (json.loads(data.decode("utf-8"), parse_constant=not_json)
+        return (loads_json(data.decode("utf-8"))
                 if isinstance(data, bytes) else failed)
     except (UnicodeDecodeError, ValueError, RecursionError):
         return failed

@@ -5,6 +5,7 @@ import re
 from bisect import bisect_right
 from collections.abc import Callable, Hashable
 from dataclasses import dataclass, field
+from typing import Any
 
 import yaml
 
@@ -510,6 +511,21 @@ def not_json(constant: str) -> object:
     raise ValueError(f"{constant} is not JSON")
 
 
+def _json_int(text: str) -> int | float:
+    """A JSON integer; one with more digits than Python converts (sys.get_int_max_str_digits)
+    as a float, so a valid document still reads as JSON."""
+    try:
+        return int(text)
+    except ValueError:
+        return float(text)
+
+
+def loads_json(text: str) -> Any:
+    """The JSON value of `text`, as JSON.parse reads it: a repeated key keeps its last value.
+    Raises ValueError (json.JSONDecodeError for a syntax error) or RecursionError."""
+    return json.loads(text, parse_constant=not_json, parse_int=_json_int)
+
+
 # The decoder's messages that a finding shows: each holds no text of the file. Others, such as
 # the pure-Python decoder's "Invalid \\escape: 'q'", show only where the error is.
 _SAFE_JSON_ERRORS = frozenset({
@@ -520,28 +536,70 @@ _SAFE_JSON_ERRORS = frozenset({
     "Unexpected UTF-8 BOM (decode using utf-8-sig)"})
 # A string, or one of the constants not_json refuses, outside a string.
 _JSON_CONSTANT = re.compile(r'"(?:[^"\\]|\\.)*"|(NaN|-?Infinity)', re.DOTALL)
+_JSON_SCALAR = re.compile(r'[^\s,\]}]+')  # a number, true, false or null
+_JSON_STRING = json.JSONDecoder()  # its raw_decode reads one string at a quote
 
 
-def _surrogates_joined(text: str) -> str:
-    """`text` with each UTF-16 surrogate pair as one character, as JSON decodes "\\ud83d\\ude00"
-    and PyYAML keeps two."""
-    return text.encode("utf-16", "surrogatepass").decode("utf-16", "surrogatepass")
+def _json_key_lines(text: str, line_of: Callable[[int], int]
+                    ) -> tuple[dict[KeyPath, int], list[tuple[KeyPath, int]]]:
+    """(the line of each object key and array item of `text`, which loads_json has read; each
+    repeat of a key in one object, with its line). A repeated key maps to its last line, the
+    value JSON keeps. A loop, not recursion, so any depth is read."""
+    out: dict[KeyPath, int] = {}
+    repeats: list[tuple[KeyPath, int]] = []
+    # Each open container: [its path, an object's keys so far or an array's next index, the
+    # key whose value comes next (objects only)].
+    stack: list[list[Any]] = []
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if c in " \t\r\n:":
+            i += 1
+        elif c == ",":
+            if isinstance(stack[-1][1], int):
+                stack[-1][1] += 1
+            i += 1
+        elif c in "}]":
+            stack.pop()
+            i += 1
+        elif stack and isinstance(stack[-1][1], set) and stack[-1][2] is None:
+            top = stack[-1]
+            key, end = _JSON_STRING.raw_decode(text, i)
+            path = (*top[0], key)
+            if key in top[1]:
+                repeats.append((path, line_of(i)))
+            top[1].add(key)
+            out[path], top[2], i = line_of(i), key, end
+        else:
+            path: KeyPath = ()
+            if stack and isinstance(stack[-1][1], set):
+                path, stack[-1][2] = (*stack[-1][0], stack[-1][2]), None
+            elif stack:
+                path = (*stack[-1][0], stack[-1][1])
+                out[path] = line_of(i)
+            if c in "{[":
+                stack.append([path, set() if c == "{" else 0, None])
+                i += 1
+            elif c == '"':
+                i = _JSON_STRING.raw_decode(text, i)[1]
+            else:
+                scalar = _JSON_SCALAR.match(text, i)
+                i = scalar.end() if scalar else i + 1
+    return out, repeats
 
 
 def parse_json(text: str) -> Document:
-    """A JSON file as a Document whose mapping is the file's object, as JSON.parse reads it (a
-    repeated key keeps its last value). Not JSON, or JSON that is not an object, is an error at
+    """A JSON file as a Document whose mapping is the file's object (loads_json), with the line
+    of each key and each repeat of one. Not JSON, or JSON that is not an object, is an error at
     its line, whose message names the decoder's problem only when that holds no text of the
-    file. The key lines come from the YAML nodes of the same text, as JSON is YAML's flow
-    style: its tabs are whitespace, which PyYAML does not take there, so they read as spaces; a
-    file PyYAML still cannot read has its findings on line 1."""
+    file."""
     lines, line_of = split_lines(text), line_numbers(text)
     try:
-        value = json.loads(text, parse_constant=not_json)
+        value = loads_json(text)
     except json.JSONDecodeError as exc:
         shown = f"not JSON: {exc.msg}" if exc.msg in _SAFE_JSON_ERRORS else "not JSON"
         return Document(lines, {}, error=(shown, line_of(exc.pos)), error_text=exc.msg)
-    except ValueError as exc:  # NaN or Infinity, or an integer too long to convert
+    except ValueError as exc:  # NaN or Infinity: the first one outside a string stopped it
         found = next((m for m in _JSON_CONSTANT.finditer(text) if m[1]), None)
         if found is None:
             return Document(lines, {}, error=("not JSON", 1), error_text=str(exc))
@@ -552,15 +610,5 @@ def parse_json(text: str) -> Document:
     if not isinstance(value, dict):
         start = len(text) - len(text.lstrip(" \t\r\n"))
         return Document(lines, {}, error=("not a JSON object", line_of(start)))
-    try:
-        loader = _PyYAMLLoader(text.replace("\t", " "))  # a tab in a JSON string is escaped
-    except yaml.YAMLError:  # a character JSON takes and YAML does not, such as U+007F
-        return Document(lines, value)
-    try:
-        lines_of_keys = key_lines(loader.get_single_node(), lambda mark: line_of(mark.index),
-                                  key_of=lambda key: _surrogates_joined(key.value))
-    except (yaml.YAMLError, Unwalkable):
-        lines_of_keys = {}
-    finally:
-        loader.dispose()
-    return Document(lines, value, lines_of_keys)
+    lines_of_keys, repeats = _json_key_lines(text, line_of)
+    return Document(lines, value, lines_of_keys, duplicate_keys=tuple(repeats))

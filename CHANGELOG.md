@@ -12,16 +12,20 @@ The `copilot` host now checks the `plugin.json` that Copilot CLI reads as a plug
 (#320), a file of the new default `plugin-manifest` kind. So a run may add findings, and one
 that 0.13.0 passed can fail. Which skills and agents a plugin loads does not change:
 
-- **Findings that come:** on an Agent Plugins manifest, `host.copilot.plugin-manifest-rejected`
-  (error) where it breaks the specification or names a version Copilot CLI does not support,
-  so Copilot CLI rejects the plugin, `host.copilot.plugin-manifest-schema` (warning) where its
-  `$schema` names no version, and `host.copilot.plugin-manifest-ignored-field` (warning) on a
-  field Copilot CLI reports and ignores; on a legacy manifest,
-  `host.copilot.plugin-manifest-name` and `host.copilot.plugin-manifest-field-value` (warnings)
-  where it fails the reference's field tables; and `host.copilot.plugin-manifest-json`
-  (warning) on a manifest that is not a JSON object. A `plugin.json` that is not meant as a
-  Copilot CLI plugin's manifest, but sits where one would, gets them too: exclude it, or accept
-  the findings in the baseline.
+- **Findings that come:** one per rule the manifest breaks, by format:
+  - Agent Plugins: `host.copilot.plugin-manifest-rejected` (error) where it breaks the
+    specification or names a version Copilot CLI does not support, so Copilot CLI rejects the
+    plugin; `host.copilot.plugin-manifest-schema` (warning) where its `$schema` names no
+    version; `host.copilot.plugin-manifest-ignored-field` (warning) on a field Copilot CLI
+    reports and ignores.
+  - Legacy: `host.copilot.plugin-manifest-name` and `host.copilot.plugin-manifest-field-value`
+    (warnings) where it fails the reference's field tables.
+  - Either: `host.copilot.plugin-manifest-json` (warning) on a manifest that is not a JSON
+    object.
+
+  The README, under `plugin-skills: copilot`, lists what each finds. A `plugin.json` that is
+  not meant as a Copilot CLI plugin's manifest, but sits where one would, gets them too:
+  exclude it, or accept the findings in the baseline.
 - **Kinds:** the JSON summary and the SARIF run properties count `plugin-manifest` files under
   `files`. A config whose `kinds` map replaces the defaults gets no `plugin-manifest` files
   unless it lists `plugin-manifest: [{copilot-plugin: manifest}]`. 0.13.0 rejects a config with

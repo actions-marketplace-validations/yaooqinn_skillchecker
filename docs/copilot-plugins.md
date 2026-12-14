@@ -161,7 +161,8 @@ host loads as one package. Its format says:
 5. for a manifest, the agent files it loads.
 
 `engine.Plugins` keeps its walk and its caches (each folder looked at once, each manifest read
-once per run) and takes a format; a run keeps one `Plugins` per format, as the same
+once per run for all formats, as `JsonFiles`; a `plugin-manifest` file is read once more to be
+checked) and takes a format; a run keeps one `Plugins` per format, as the same
 `.claude-plugin/plugin.json` can load different files in each host. The Claude Code format is
 today's behaviour, unchanged, and `plugin-roots`, `{claude-plugin: agents}`, `skip-in-plugin`
 and `plugin-skills: true` keep naming it. The Copilot CLI format is new:
@@ -233,7 +234,7 @@ Plugins manifest and a legacy name for the model.
 
 | Rule (`host.copilot.plugin-manifest-`) | Level | Finds | Source |
 |---|---|---|---|
-| `rejected` | error | A `$schema` of another version, such as `.../schemas/2.0.0/plugin.schema.json`. In a 1.0.0 or 1.1.0 manifest: a `name` that is missing or breaks the name constraints, a metadata field that is not a string, an `author` with another key, an `extensions` member that is not an object (question 12), or, in 1.1.0, an `extensions` that is not an object | The reference: "Unsupported Agent Plugins versions are rejected." 1.0.0 section 5.2: "Any schema violation other than an unknown top-level field or a non-object `extensions` field is fatal: the client MUST reject the plugin"; 1.1.0 drops the `extensions` exception |
+| `rejected` | error | A `$schema` of another version, such as `.../schemas/2.0.0/plugin.schema.json`. In a 1.0.0 or 1.1.0 manifest: a `name` that is missing or breaks the name constraints, a `version`, `description`, `homepage`, `repository` or `license` that is not a string, an `author` that is not an object of string `name`, `email` and `url`, `keywords` that is not an array of strings, an `extensions` member that is not an object (question 12), or, in 1.1.0, an `extensions` that is not an object | The reference: "Unsupported Agent Plugins versions are rejected." 1.0.0 section 5.2: "Any schema violation other than an unknown top-level field or a non-object `extensions` field is fatal: the client MUST reject the plugin"; 1.1.0 drops the `extensions` exception |
 | `schema` | warning | A `$schema` under `https://agent-plugins.org/schemas/` that names no version (no `<n>.<n>.<n>/plugin.schema.json`) | The reference rejects a plugin that "declares an Agent Plugins version" it does not support, and reads one "without one of these exact values" as legacy; which one applies is not documented (question 7) |
 | `ignored-field` | warning | A top-level field outside the version's fields, such as `skills`, or, in 1.0.0, an `extensions` that is not an object | The reference: "Unknown top-level fields are reported and ignored." 1.0.0 section 8.1: "If `extensions` is not an object, the client MUST report and ignore the field and continue loading components." |
 | `name` | warning | A legacy manifest whose `name` is missing, not a string, not lowercase kebab-case, or over 64 characters | The reference, "Required field": "Kebab-case plugin name (letters, numbers, and hyphens only). Maximum 64 characters." No page says what the CLI does with one that fails (question 6) |
