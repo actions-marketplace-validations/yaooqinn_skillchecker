@@ -915,6 +915,132 @@ def test_links_exist_reads_reference_links_as_commonmark_does(tree, body, expect
         (line, f"broken link: '{target}'") for line, target in expected]
 
 
+# Indented code blocks (4.4), lazy continuation lines (5.1, 5.2) and tabs (2.2), CommonMark
+# 0.31.2. The body starts at line 5.
+@pytest.mark.parametrize("body, expected", [
+    pytest.param("    [x](missing.md)\n", [], id="4.4, example 107: an indented code block holds no link"),
+    pytest.param("    [a](missing-1.md)\n\n    [b](missing-2.md)\n", [],
+                 id="4.4, example 111: its chunks are separated by blank lines"),
+    pytest.param("Foo\n    [x](missing.md)\n", [(6, "missing.md")],
+                 id="4.4, example 113: it cannot interrupt a paragraph"),
+    pytest.param("    [x](missing-1.md)\n[y](missing-2.md)\n", [(6, "missing-2.md")],
+                 id="4.4, example 114: a paragraph needs no blank line after it"),
+    pytest.param("# Heading\n    [x](missing.md)\n", [], id="4.4, example 115: it may follow a heading"),
+    pytest.param("  - foo\n\n    [x](missing.md)\n", [(7, "missing.md")],
+                 id="4.4, example 108: indentation that a list item takes is no indented code"),
+    pytest.param(">     [x](missing-1.md)\n\n>    [y](missing-2.md)\n", [(7, "missing-2.md")],
+                 id="5.1, example 252: indented code in a block quote"),
+    pytest.param(" 1.  A paragraph\n\n         [x](missing-1.md)\n\n     > [y](missing-2.md)\n",
+                 [(9, "missing-2.md")], id="5.2, example 286: indented code in a list item"),
+    pytest.param("    code\n[foo]: missing.md\n\n[foo]\n", [(8, "missing.md")],
+                 id="4.7: a link reference definition right after indented code"),
+    pytest.param("> [a\nb](missing.md)\n", [(6, "missing.md")],
+                 id="5.1, example 247: a lazy line continues the paragraph of a block quote"),
+    pytest.param("> > > [a\nb](missing.md)\n", [(6, "missing.md")],
+                 id="5.1, example 250: a lazy line continues nested block quotes"),
+    pytest.param("- `code\n[x](missing.md)`\n", [],
+                 id="5.2, example 290: a lazy line continues the paragraph of a list item"),
+    pytest.param("> 1. > [a\ncontinued](missing.md)\n", [(6, "missing.md")],
+                 id="5.2, example 292: a lazy line in a block quote in a list item"),
+    pytest.param("> [a\nbar\n===\nb](missing.md)\n", [(8, "missing.md")],
+                 id="4.3, example 93: a setext underline on a lazy line is paragraph text"),
+    pytest.param("> foo\n    [x](missing.md)\n", [(6, "missing.md")],
+                 id="5.1, example 238: an indented lazy line is paragraph text"),
+    pytest.param("> foo\n[bar]: missing.md\n\n[bar]\n", [],
+                 id="4.7, 5.1: a link reference definition on a lazy line cannot interrupt a paragraph"),
+    pytest.param("> [a]: a.md\n[b]: missing.md\n\n[b]\n", [(8, "missing.md")],
+                 id="4.7, 5.1: a link reference definition on a lazy line may follow another"),
+    pytest.param("> [a\n---\nb](missing.md)\n", [], id="5.1, example 234: a thematic break is no lazy line"),
+    pytest.param("> ```\n[x](missing.md)\n```\n", [(6, "missing.md")],
+                 id="5.1, example 237: a line without '>' ends a fence in a block quote"),
+    pytest.param("> [a\n2. b](missing.md)\n", [],
+                 id="5.2: a list item at any number ends a block quote on a lazy line, as commonmark.js reads it"),
+    pytest.param("\t[x](missing.md)\n", [], id="2.2, example 1: a tab indents a code block"),
+    pytest.param("    foo\n\t[x](missing.md)\n", [], id="2.2, example 8: a tab continues a code block"),
+    pytest.param("- foo\n\n\t\t[x](missing.md)\n", [],
+                 id="2.2, example 5: tabs indent a code block in a list item"),
+    pytest.param(">\t\t[x](missing.md)\n", [],
+                 id="2.2, example 6: a tab after '>' counts to its tab stop"),
+    pytest.param("-\t\t[x](missing.md)\n", [],
+                 id="2.2, example 7: a tab after a list marker counts to its tab stop"),
+    pytest.param("  - foo\n\n\t[bar]: missing.md\n\n[bar]\n", [(9, "missing.md")],
+                 id="2.2, example 4: a tab continues a list item, and what follows it is no indented code"),
+    pytest.param(">\t[foo]: missing.md\n\n[foo]\n", [(7, "missing.md")],
+                 id="2.2, example 6: '>' takes one column of the tab after it"),
+    pytest.param(">\t  [x](missing.md)\n", [],
+                 id="2.2, example 6: after '>' and a tab, two spaces make indented code"),
+    pytest.param(">\t [x](missing.md)\n", [(5, "missing.md")],
+                 id="2.2, example 6: after '>' and a tab, one space does not"),
+    pytest.param(" - foo\n   - bar\n\t - ```\n\t   [x](missing.md)\n", [],
+                 id="2.2, example 9: a tab continues nested list items"),
+    pytest.param(" - foo\n   - bar\n\n\t   [x](missing.md)\n", [(8, "missing.md")],
+                 id="2.2, example 9: a tab and spaces continue two nested list items, not code in one"),
+    pytest.param("-\t\u00a0\n\n      [x](missing.md)\n", [(7, "missing.md")],
+                 id="2.1, 5.2: a no-break space is content, so it sets a list item's width"),
+    pytest.param("- foo\n\n    \u00a0\n      [x](missing.md)\n", [(8, "missing.md")],
+                 id="2.1, 5.2: a line of a no-break space is not blank, so it is a list item's text"),
+    pytest.param("~~~\n~~~\u00a0\n[x](missing.md)\n", [],
+                 id="4.5: only spaces and tabs may follow a closing fence"),
+    pytest.param("-\t~~~\n    ~~~\u00a0\n    ~~~\n    [x](missing.md)\n", [(8, "missing.md")],
+                 id="4.5, 2.2: a fence in a list item that a tab indents closes only at a closing fence"),
+])
+def test_links_exist_reads_block_structure_as_commonmark_does(tree, body, expected):
+    root = _links_tree(tree, body)
+    assert [(f.line, f.message) for f in run(root, ["spec"])] == [
+        (line, f"broken link: '{target}'") for line, target in expected]
+
+
+# Entity and numeric character references in a link destination (2.5), CommonMark 0.31.2.
+_HIDDEN = "link 1 on its line (target not shown)"
+
+
+@pytest.mark.parametrize("body, files, expected", [
+    pytest.param('[foo](f&ouml;&ouml;.md "f&ouml;&ouml;")\n', ["f\u00f6\u00f6.md"], [],
+                 id="2.5, example 32: an inline link's destination is decoded"),
+    pytest.param('[foo]\n\n[foo]: f&ouml;&ouml;.md "f&ouml;&ouml;"\n', ["f\u00f6\u00f6.md"], [],
+                 id="2.5, example 33: a link reference definition's destination is decoded"),
+    pytest.param("[foo]\n\n[foo]: missing&ouml;.md\n", [], [(5, f"broken link: {_HIDDEN}")],
+                 id="2.5, example 33: a definition's decoded target that is missing is a finding"),
+    pytest.param("[x](&#102;&#xF6;&#XF6;.md)\n", ["f\u00f6\u00f6.md"], [],
+                 id="2.5, examples 26, 27: decimal and hexadecimal references"),
+    pytest.param("[x](a&#x2E;md)\n", ["a&"], [(5, f"broken link: {_HIDDEN}")],
+                 id="2.5, example 27: a hexadecimal reference decoded to a missing target is a finding"),
+    pytest.param("[x](&#x2F;SKILL.md)\n", [],
+                 [(5, f"link leaves the lint root and is not checked: {_HIDDEN}")],
+                 id="2.5: a target that decodes to a rooted path is outside the root"),
+    pytest.param("[x](SKILL.md&#35;top)\n", [], [],
+                 id="2.5, example 26: a decoded '#' starts the fragment"),
+    pytest.param("[x](a&#0;.md) [y](b&#xD800;.md)\n", ["a\ufffd.md", "b\ufffd.md"], [],
+                 id="2.5, example 26: U+0000 and an invalid code point are U+FFFD"),
+    pytest.param("[x](a&amp;b.md)\n", ["a&amp;b.md"], [(5, f"broken link: {_HIDDEN}")],
+                 id="2.5: a decoded target that is missing is a finding"),
+    pytest.param("[a](x&copy.md) [b](y&MadeUpEntity;.md) [c](z&x;.md)\n",
+                 ["x&copy.md", "y&MadeUpEntity;.md", "z&x;.md"], [],
+                 id="2.5, examples 28-30: what is no reference stays as written"),
+    pytest.param("[x](\\&ouml;.md)\n", ["&ouml;.md"], [],
+                 id="2.4, example 14: an escaped '&' starts no reference"),
+])
+def test_links_exist_decodes_references_in_a_destination(tree, body, files, expected):
+    root = _links_tree(tree, body, **{f".agents/skills/a/{name}": "x\n" for name in files})
+    assert [(f.line, f.message) for f in run(root, ["spec"])] == expected
+
+
+# Spaces, tabs and one line ending separate the parts of an inline link (6.3); a no-break space
+# does not, and is part of a bare destination.
+@pytest.mark.parametrize("body, expected", [
+    pytest.param("[a](\u00a0SKILL.md)\n", [f"broken link: {_HIDDEN}"],
+                 id="6.3: a no-break space starts a destination"),
+    pytest.param("> [a](missing.md\n\u00a0)\n", [],
+                 id="6.3, 5.1: a no-break space on a lazy line does not separate ')'"),
+    pytest.param("[a](\tmissing.md\t'title'\t)\n", ["broken link: 'missing.md'"],
+                 id="6.3: tabs separate the parts of an inline link"),
+    pytest.param("[a](\nmissing.md\n'title'\n)\n", ["broken link: 'missing.md'"],
+                 id="6.3: so does one line ending between each two"),
+])
+def test_links_exist_separates_the_parts_of_an_inline_link_as_commonmark_does(tree, body, expected):
+    assert [f.message for f in run(_links_tree(tree, body), ["spec"])] == expected
+
+
 @pytest.mark.parametrize("body", [
     pytest.param("[a][b]" * 50_000 + "\n\n[b]: #top\n", id="full references"),
     pytest.param("[x][" * 50_000 + "\n", id="labels, none closed"),
