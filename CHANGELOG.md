@@ -34,10 +34,10 @@ that it failed can pass, and a baseline entry can be reported unused. In short:
   rule reports, and those that a host's plugin checks replace on the files of a plugin that a
   very long integer hid from 0.13.0 (both below). A baseline entry for one, with a reason, is
   reported as `repo.baseline-unused`, unless another lint root that shares the baseline still
-  has the finding, or a later finding of the file with the same 16 hex digits takes its `-N`:
-  the entry then accepts that finding. A finding that hides its target can also keep its digits
-  while the target it looks up changes (#327, "Fingerprints"). Check the entries of each file
-  whose findings change.
+  has the finding, or another finding of the file, earlier or later, now has the same 16 hex
+  digits and `-N`: the entry then accepts that finding. A finding that hides its target can
+  also keep its digits while the target it looks up changes (#327, "Fingerprints"). Check the
+  entries of each file whose findings change.
 - **Findings that change rule:** a `links-exist` finding on a target that decodes to a rooted
   path, a path that leaves the root or an address on another machine is now
   `repo.link-outside-root` (info), and a `repo.link-outside-root` on a bare destination that
@@ -188,7 +188,8 @@ a failing run pass:
     `#` as written, or `link N on its line` when it hides the target, as it does when that part
     holds a reference or a no-break space. So a finding keeps its 16 hex digits while it keeps
     its rule and what it shows, even where the target it looks up changes: a baseline entry for
-    a finding that hides its target then accepts the new target. It shows another text where a
+    a finding that hides its target then accepts the new target while the finding keeps its
+    `-N`. It shows another text where a
     link before it on its line comes or goes and it hides its target, where a no-break space now
     starts a destination it showed, or where it is now on another target that it shows. Its `-N`
     changes when a finding with the same digits earlier in the file comes or goes.
