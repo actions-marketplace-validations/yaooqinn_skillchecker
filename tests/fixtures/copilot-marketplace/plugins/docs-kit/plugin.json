@@ -1,0 +1,9 @@
+{
+  "name": "docs-kit",
+  "description": "Documentation helpers",
+  "skills": [
+    "skills/",
+    "extra-skills/"
+  ],
+  "agents": "agents/"
+}

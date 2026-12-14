@@ -339,7 +339,7 @@ each finding as a code scanning alert on its line, with the file path resolved f
 |---|---|
 | `spec` | The [Agent Skills specification](https://agentskills.io/specification) at agentskills/agentskills@83021e2: required fields, field types and lengths, name format, name equal to the directory, known fields only, under 500 lines. Like the reference parser (strictyaml), it reads every YAML scalar as a string and rejects flow style, anchors, aliases, tags, sibling mappings indented differently and a BOM before the frontmatter. |
 | `claude-code` | The [Claude Code skills docs](https://code.claude.com/docs/en/skills): the `.claude/skills` root, plugin skills and the frontmatter reference. The [subagents docs](https://code.claude.com/docs/en/sub-agents): the `.claude/agents` root and its subfolders, the subagent files Claude Code skips (no name or description, a bad name, frontmatter that is not closed or does not parse), and the frontmatter fields and values. The [plugin components docs](https://code.claude.com/docs/en/plugins/components#agents): the subagents a plugin loads (its `agents/` folder, or the files its manifest's `agents` key lists), with the fields a plugin subagent ignores, unknown fields, a name over 256 characters or with `:`, and frontmatter that is not closed or does not parse. |
-| `copilot` | [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills) 1.0.121: skill roots, and custom agent roots and fields. The [CLI command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-frontmatter-fields): required string `name` and `description`, name format and length, description length, the types of the other skill fields. The [custom instructions docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions): `*.instructions.md` locations, a required `applyTo` and the `excludeAgent` values ([sources](docs/copilot-rules.md)). |
+| `copilot` | [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills) 1.0.121: skill roots, and custom agent roots and fields. The [CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference): the skills and agents a plugin loads ([design](docs/copilot-plugins.md)). The [CLI command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-frontmatter-fields): required string `name` and `description`, name format and length, description length, the types of the other skill fields. The [custom instructions docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions): `*.instructions.md` locations, a required `applyTo` and the `excludeAgent` values ([sources](docs/copilot-rules.md)). |
 | `vscode` | GitHub Copilot in VS Code: the [Agent Skills reference](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference) (skill roots and skills an extension lists in `chatSkills`, required non-empty string `name` and `description`, name format and length, name equal to the directory, description length) and the [custom agent file reference](https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference) (agent roots, field types and values, the `github` toolsets array and permissions map, the server definitions in `mcp-servers` for `target: github-copilot`, the event names and action arrays in `hooks` by target, `description` for `target: github-copilot` (info without a `target`), the deprecated `infer`, fields an explicit `target` does not accept; in `.claude/agents`, the Claude agent format: its required `name` and `description` and its own fields) and the [custom instructions reference](https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference) (`*.instructions.md` locations and fields, and the anchors, aliases and tags that VS Code's YAML parser reads as text). |
 | `codex` | OpenAI Codex CLI 0.166.0, as recorded in the [NVIDIA SkillEvaluator](https://github.com/NVIDIA/SkillEvaluator) v1.3.1 Codex profile: roots, BOM, repeated keys, description rules, ignored fields. For `AGENTS.md`, the Codex 0.174.0 source and the [AGENTS.md guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md): the 32 KiB default size budget, empty files, and an `AGENTS.override.md` in the same folder. |
 | `hermes` | [Hermes Agent](https://github.com/NousResearch/hermes-agent) at caafe5389a: roots, the write-path validator and the advisory linter. |
@@ -594,7 +594,7 @@ Check types:
 | `schema` | Frontmatter that fails an inline JSON Schema (draft 2020-12). |
 | `text-absent` | Lines that match a regular expression. With `redact: true`, a finding shows only `***` and the match length, plus the first 4 characters when the match has 12 or more, such as `'skc_***' (30 characters)`: use it when a match can hold a credential. Other checks mask the frontmatter text they quote this way ([Frontmatter text in findings](#frontmatter-text-in-findings)). |
 | `max-lines` | Files longer than `max` lines. |
-| `in-root` | Files whose path matches none of the `roots` globs. The globs are matched against the path from the root and from each directory above it, up to the nearest directory that holds `.git` (the root included), so linting `.agents/skills` or a single skill directory keeps the location, and a checkout inside another tree's folder does not count as inside it. Outside a Git checkout (no `.git` at or above the root, nor above the folder a linked root leads to), only the path from the root counts, as a host outside a repository reads only its working directory, so a tree such as a `git archive` export is judged by its own folders wherever it sits. An optional `plugin-roots` also accepts a file at one of those globs below a Claude Code plugin of the lint root: a directory that holds a plugin manifest, `.claude-plugin/plugin.json`, as a regular file inside the root (of any size: it is not read), or that a marketplace entry adds (see `{claude-plugin: agents}` above), unless Claude Code scans no `skills/` folder of that plugin. An optional `extension-contributes: chatSkills` also accepts a file that a VS Code extension lists (below). An optional `settings`, the name of a VS Code setting, also accepts a file in a location that setting adds in workspace settings (below). With `plugin-skills: true`, it also accepts a `SKILL.md` that such a plugin's manifest loads (see below). An optional `skip-dirs` lists folder names, as globs (`.*` for every hidden folder), that the host's scan skips: a file below such a folder between the start of a root, the folders before the glob's first wildcard, and the file is not loaded from that root. A glob with no folder before its first wildcard, such as `**/SKILL.md`, may match from several of these directories; when the root's own path is inside a Git checkout, it is then judged from the outermost, so linting a folder keeps the skipped folders above it. An optional `support-dirs` lists folders the scan skips only directly inside a folder that holds a `SKILL.md` (any entry of that name but a folder, also one above the lint root). Both apply to `host-roots` too. |
+| `in-root` | Files whose path matches none of the `roots` globs. The globs are matched against the path from the root and from each directory above it, up to the nearest directory that holds `.git` (the root included), so linting `.agents/skills` or a single skill directory keeps the location, and a checkout inside another tree's folder does not count as inside it. Outside a Git checkout (no `.git` at or above the root, nor above the folder a linked root leads to), only the path from the root counts, as a host outside a repository reads only its working directory, so a tree such as a `git archive` export is judged by its own folders wherever it sits. An optional `plugin-roots` also accepts a file at one of those globs below a Claude Code plugin of the lint root: a directory that holds a plugin manifest, `.claude-plugin/plugin.json`, as a regular file inside the root (of any size: it is not read), or that a marketplace entry adds (see `{claude-plugin: agents}` above), unless Claude Code scans no `skills/` folder of that plugin. An optional `extension-contributes: chatSkills` also accepts a file that a VS Code extension lists (below). An optional `settings`, the name of a VS Code setting, also accepts a file in a location that setting adds in workspace settings (below). With `plugin-skills` or `plugin-agents` set to a plugin format, `claude-code` or `copilot`, it also accepts a `SKILL.md` or an agent that such a plugin loads (see below); `plugin-skills: true` means `claude-code`. An optional `skip-dirs` lists folder names, as globs (`.*` for every hidden folder), that the host's scan skips: a file below such a folder between the start of a root, the folders before the glob's first wildcard, and the file is not loaded from that root. A glob with no folder before its first wildcard, such as `**/SKILL.md`, may match from several of these directories; when the root's own path is inside a Git checkout, it is then judged from the outermost, so linting a folder keeps the skipped folders above it. An optional `support-dirs` lists folders the scan skips only directly inside a folder that holds a `SKILL.md` (any entry of that name but a folder, also one above the lint root). Both apply to `host-roots` too. |
 | `name-matches-dir` | A `field` (default `name`) not equal to the parent directory (the root's name for a file at the root). An empty value is skipped. |
 | `field-pattern` | A `field` that does not match `pattern` (a Python regular expression, searched). |
 | `field-max-length` | A `field` longer than `max` characters. |
@@ -623,9 +623,9 @@ has no string `engines.vscode`, without which VS Code does not load the extensio
 whose `when` is `false` is never enabled; any other `when` counts as possibly true. Each
 `package.json` is read once per run.
 
-With `plugin-skills: true`, `in-root` reads the plugin's manifests (its `plugin.json` and the
-marketplace entries that add it, as for `{claude-plugin: agents}`), each up to 1 MiB and once per
-run, and accepts a `SKILL.md` that any of them loads:
+With `plugin-skills: claude-code` (or `true`), `in-root` reads the plugin's manifests (its
+`plugin.json` and the marketplace entries that add it, as for `{claude-plugin: agents}`), each up
+to 1 MiB and once per run, and accepts a `SKILL.md` that any of them loads:
 
 - in a folder that the manifest's `skills` key lists, or one folder below it. A listed path
   starts with `./`, or is `.` for the plugin root; one that resolves outside the plugin, a link
@@ -636,6 +636,41 @@ run, and accepts a `SKILL.md` that any of them loads:
 
 A manifest that Claude Code does not install adds no skill: one that is not a JSON object,
 has no string `name`, or has a `skills` value that is not a path or a list of such paths.
+
+With `plugin-skills: copilot` or `plugin-agents: copilot`, `in-root` accepts a file that a
+Copilot CLI plugin inside the lint root loads, as the
+[CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference)
+documents it ([design](docs/copilot-plugins.md)). A folder is such a plugin when it holds one of
+`.plugin/plugin.json`, `plugin.json`, `.github/plugin/plugin.json` or
+`.claude-plugin/plugin.json` as a regular file inside the root, and Copilot CLI installs it by
+its manifest, read up to 1 MiB and once per run:
+
+- a root `plugin.json` whose `$schema` is the Agent Plugins 1.0.0 or 1.1.0 identifier comes
+  first. It is the manifest if it passes the specification's rules: a name of 1 to 64 of `a-z`,
+  `0-9`, `-` and `.`, starting and ending with a letter or digit, without `--` or `..`;
+  strings for the metadata fields; an `author` with only string `name`, `email` and `url`; an
+  array of strings for `keywords`; an object of objects for `extensions` (1.0.0 ignores one
+  that is not an object). An unknown field is ignored. A manifest that fails these rules, or
+  any other Agent Plugins `$schema`, rejects the plugin: none of its files load;
+- otherwise the first of the four files, in that order, decides: a legacy manifest, a JSON
+  object without an Agent Plugins `$schema` whose `name` is lowercase kebab-case (runs of `a-z`
+  and `0-9` joined by single hyphens), 1 to 64 long. A later file does not stand in for a
+  first one that fails, nor for a root `plugin.json` that cannot be read as JSON, a link that
+  leaves the lint root included, as it might target Agent Plugins.
+
+A manifest that resolves outside its plugin, through a link to elsewhere in the lint root,
+rejects the plugin. The folder of a manifest location, such as `.plugin/`, is part of the
+plugin above it, not a plugin of its own. An Agent Plugins plugin loads the `SKILL.md` one
+folder below `skills/`, and, for 1.0.0, the `*.agent.md` files in `com.github.copilot/agents/`;
+the docs give no agent location for 1.1.0. A legacy plugin loads the `SKILL.md` one folder
+below each folder its `skills` key lists, else below `skills/`; with neither the key nor a
+`skills/` folder, the `SKILL.md` at its root. It loads the `*.agent.md` files directly in each
+folder its `agents` key lists, else in `agents/`. A listed path is a string from the plugin
+root, with or without `./`; one that is absolute or starts with a drive, has a `..` name or a
+backslash, or resolves outside the plugin, is dropped, and a value that is not a string or a
+list lists nothing. A skill or agent whose path leaves its plugin through a link, even one that
+leads back in, does not load. Marketplace files are not read: how an entry adds to a Copilot
+CLI plugin is not documented.
 
 With `settings: chat.agentSkillsLocations`, `chat.agentFilesLocations` or
 `chat.instructionsFilesLocations`, `in-root` also accepts a file in a location that the setting
@@ -979,6 +1014,16 @@ keeps the old values.
   whether one is refused depends on where the marketplace is hosted. Nor are two entries with
   one `name`, which `claude plugin validate` reports and the docs give no load behaviour for:
   each still adds its plugin.
+- A Copilot CLI plugin is recognised by its own manifest at or below the lint root, and taken as
+  installed. Where the docs leave Copilot CLI's behaviour open, its skills and agents keep the
+  location warning ([open questions](docs/copilot-plugins.md#open-questions)): those that only
+  a marketplace entry lists; a `SKILL.md` directly in a listed skills folder; a root
+  `SKILL.md` of a plugin whose manifest has a `skills` key; agents below a subfolder of the
+  agents folder; plugins whose first manifest fails while a later location holds a valid one;
+  legacy names that are not lowercase kebab-case; and the agents of an Agent Plugins 1.1.0
+  plugin. Plugins outside the lint root, such as those in `~/.copilot/installed-plugins` while
+  a project is linted, are not looked at. The manifest itself gets no finding (#320); one that
+  Copilot CLI rejects just loads none of its files.
 - `links-exist` skips fenced code, also in block quotes and list items, and code spans, but
   still reads indented code blocks as text (but reads no link reference definition in one, nor
   in a paragraph right after one), and HTML and autolinks too. It decodes no entity or numeric

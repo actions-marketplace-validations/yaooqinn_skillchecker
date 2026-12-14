@@ -1,0 +1,27 @@
+{
+  "name": "example-tools",
+  "owner": {
+    "name": "Example Team"
+  },
+  "metadata": {
+    "description": "Example plugins",
+    "version": "1.0.0"
+  },
+  "plugins": [
+    {
+      "name": "review-kit",
+      "source": "./plugins/review-kit",
+      "description": "Code review helpers"
+    },
+    {
+      "name": "docs-kit",
+      "source": "plugins/docs-kit",
+      "description": "Documentation helpers"
+    },
+    {
+      "name": "portable-kit",
+      "source": "./plugins/portable-kit",
+      "description": "Agent Plugins example"
+    }
+  ]
+}

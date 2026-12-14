@@ -483,6 +483,38 @@ kinds:
     assert [f.id for f in run(root, ["acme"])] == ["host.acme.short"]
 
 
+@pytest.mark.parametrize("keys, loaded", [
+    # true is the Claude Code plugin format, as before plugin formats had names.
+    ("plugin-skills: true", ["claude/skills/a/SKILL.md"]),
+    ("plugin-skills: claude-code", ["claude/skills/a/SKILL.md"]),
+    ("plugin-skills: copilot", ["copilot/skills/a/SKILL.md"]),
+    ("plugin-agents: copilot", ["copilot/agents/r.agent.md"]),
+    ("plugin-agents: claude-code", ["claude/agents/r.agent.md"])])
+def test_an_in_root_check_accepts_the_files_a_named_plugin_format_loads(tree, keys, loaded):
+    profile = f"""host: acme
+title: Acme agent
+kinds:
+  skill:
+    rules:
+      - {{id: host.acme.skill-where, severity: warning, message: m, source: https://example.test, check: {{type: in-root, roots: [none/*], {keys}}}}}
+  agent:
+    rules:
+      - {{id: host.acme.agent-where, severity: warning, message: m, source: https://example.test, check: {{type: in-root, roots: [none/*], {keys}}}}}
+"""
+    # A name Claude Code installs and Copilot CLI does not, so each folder is a plugin of one
+    # format only.
+    files = {"claude/.claude-plugin/plugin.json": '{"name": "c_1", "skills": "./skills"}\n',
+             "copilot/.github/plugin/plugin.json": '{"name": "p"}\n'}
+    for folder in ("claude", "copilot"):
+        files[f"{folder}/skills/a/SKILL.md"] = skill("a")
+        files[f"{folder}/agents/r.agent.md"] = "---\ndescription: d\n---\nBody\n"
+    root = tree({"hosts/acme/profile.yaml": profile,
+                 ".skillchecker.yaml": {"version": 1, "host-dirs": ["hosts"]}, **files})
+    # Only the key's own component is accepted: each check takes the other kind's files too.
+    assert sorted(f.path for f in run(root, ["acme"])) == sorted(
+        rel for rel in files if rel not in loaded and not rel.endswith(".json"))
+
+
 def _acme_inline(tree, check_schema_yaml: str, *files):
     profile = ACME + f"""      - id: host.acme.closed
         severity: error

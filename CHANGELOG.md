@@ -6,6 +6,34 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.12.1
+
+This minor release removes findings, so a baseline entry can be reported unused, and changes two
+messages. No finding is added, and a finding that stays keeps its fingerprint:
+
+- **Findings that go:** `host.copilot.not-in-root` on a `SKILL.md`, and
+  `host.copilot.agent-not-in-root` on an `*.agent.md`, that a Copilot CLI plugin inside the lint
+  root loads (#319). A baseline entry for one, with a reason, is reported as
+  `repo.baseline-unused`. A `host-roots` entry written for such files keeps working; for the
+  documented layouts it is no longer needed.
+- **Messages:** `host.copilot.not-in-root` now reads "Copilot CLI does not load a skill outside
+  .github/skills, .agents/skills, .claude/skills or a plugin's skills", and
+  `host.copilot.agent-not-in-root` "Copilot CLI does not load an agent outside .github/agents,
+  .claude/agents or a plugin's agents". The fingerprint of an `in-root` finding hashes neither.
+- A host profile from `host-dirs` may name a plugin format in an `in-root` check:
+  `plugin-skills: claude-code` or `copilot`, and `plugin-agents: claude-code` or `copilot`.
+  `plugin-skills: true` keeps meaning `claude-code`.
+
+### Added
+
+- The `copilot` host recognises Copilot CLI plugins, as the
+  [CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference)
+  documents them: a folder with `.plugin/plugin.json`, `plugin.json`,
+  `.github/plugin/plugin.json` or `.claude-plugin/plugin.json`, legacy or Agent Plugins 1.0.0 and
+  1.1.0 manifests, the skills and agents each loads by default or by its `skills` and `agents`
+  paths, and the root `SKILL.md` of a legacy plugin without skills. Behaviour the docs leave open
+  keeps the warning; [docs/copilot-plugins.md](docs/copilot-plugins.md) lists it (#319).
+
 ## [0.12.1] - 2026-12-13
 
 ### Upgrading from 0.12.0

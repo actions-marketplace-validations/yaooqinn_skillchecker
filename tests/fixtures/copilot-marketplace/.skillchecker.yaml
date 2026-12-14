@@ -1,0 +1,4 @@
+# A Copilot CLI marketplace whose plugins use each documented manifest layout; no findings
+# for these hosts.
+version: 1
+hosts: [spec, copilot]
