@@ -8,4 +8,6 @@
 
 ## Tests
 
-<!-- The commands you ran and their result, such as `python -m pytest -q`. -->
+<!-- The commands you ran and their result, such as `python -m pytest -q`. For a release, the
+output of `.venv/bin/python scripts/release_trials.py --old <last release>` (CONTRIBUTING.md,
+Release trials). -->
