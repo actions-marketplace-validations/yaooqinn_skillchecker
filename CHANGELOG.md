@@ -23,11 +23,15 @@ All notable changes to this project are listed here. The format follows
   whose definition now follows paragraph text on a lazy line; and a target that exists once
   decoded, or that decodes to an anchor or a URL. Findings may come: a decoded target that is
   missing, a link that crosses a lazy line, and a reference link whose definition is now read,
-  after indented code or a tab. A target that decodes to a rooted path, a path that leaves the
-  root or an address on another machine (`&sol;&sol;host/x`) gets `repo.link-outside-root`
-  (info) in place of a `links-exist` finding. A finding that stays keeps its 16 hex digits: the
-  fingerprint still hashes the target as written. Only where a link before it on its line comes
-  or goes does a finding that hides its target show another `link N on its line`, and a
+  after indented code or a tab. Where another definition of a label now comes first, its
+  reference links take that one's target, so their finding gives way to one for that target. A
+  closing code fence followed by text other than spaces and tabs, such as a no-break space, no
+  longer closes the fence, so the links after it until the real closing fence go. A target that
+  decodes to a rooted path, a path that leaves the root or an address on another machine
+  (`&sol;&sol;host/x`) gets `repo.link-outside-root` (info) in place of a `links-exist`
+  finding. A finding for the same target as written keeps its 16 hex digits: the fingerprint
+  still hashes the target as written. Only where a link before it on its line comes or goes
+  does a finding that hides its target show another `link N on its line`, and a
   `repo.link-outside-root` finding, which hashes that place, get other digits.
 
 ## [0.13.0] - 2026-12-14

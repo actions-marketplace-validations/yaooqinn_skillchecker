@@ -971,12 +971,16 @@ def test_links_exist_reads_reference_links_as_commonmark_does(tree, body, expect
                  id="2.2, example 6: after '>' and a tab, two spaces make indented code"),
     pytest.param(" - foo\n   - bar\n\t - ```\n\t   [x](missing.md)\n", [],
                  id="2.2, example 9: a tab continues nested list items"),
-    pytest.param(" - foo\n   - bar\n\n\t [x](missing.md)\n", [(8, "missing.md")],
-                 id="2.2, example 9: a tab and a space are the 5 columns of two nested list items"),
+    pytest.param(" - foo\n   - bar\n\n\t   [x](missing.md)\n", [(8, "missing.md")],
+                 id="2.2, example 9: a tab and spaces continue two nested list items, not code in one"),
     pytest.param("-\t\u00a0\n\n      [x](missing.md)\n", [(7, "missing.md")],
                  id="2.1, 5.2: a no-break space is content, so it sets a list item's width"),
     pytest.param("- foo\n\n    \u00a0\n      [x](missing.md)\n", [(8, "missing.md")],
                  id="2.1, 5.2: a line of a no-break space is not blank, so it is a list item's text"),
+    pytest.param("~~~\n~~~\u00a0\n[x](missing.md)\n", [],
+                 id="4.5: only spaces and tabs may follow a closing fence"),
+    pytest.param("-\t~~~\n    ~~~\u00a0\n    ~~~\n    [x](missing.md)\n", [(8, "missing.md")],
+                 id="4.5, 2.2: a fence in a list item that a tab indents closes only at a closing fence"),
 ])
 def test_links_exist_reads_block_structure_as_commonmark_does(tree, body, expected):
     root = _links_tree(tree, body)
