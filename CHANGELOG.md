@@ -6,13 +6,39 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-14
+
 ### Upgrading from 0.13.0
 
+This minor release adds findings and removes some, so a run that 0.13.0 passed can fail and a
+baseline entry can be reported unused. In short:
+
 - **Findings that come:** `spec.second-frontmatter`, a warning, on a skill whose body opens
-  with a second frontmatter block (#325). A run with `--fail-on warning` that 0.13.0 passed can
-  fail.
+  with a second frontmatter block (#325), so a run with `--fail-on warning` that 0.13.0 passed
+  can fail; the `copilot` findings on a Copilot CLI plugin's `plugin.json` (#320, below), one
+  of which is an error; and, from a `links-exist` rule, findings on a target that is missing
+  once its character references are decoded, on a link that crosses a lazy continuation line,
+  and on a reference link whose definition is now read (#327, under Changed).
+- **Findings that go:** `links-exist` findings on a link in indented code, and the others that
+  #327 lists under Changed. A baseline entry for one, with a reason, is reported as
+  `repo.baseline-unused`, unless another lint root that shares the baseline still has the
+  finding.
+- **Findings that change rule:** a `links-exist` finding on a target that decodes to a rooted
+  path, a path that leaves the root or an address on another machine is now
+  `repo.link-outside-root` (info) (#327).
 - **Messages:** `repo.frontmatter-unchecked` names each host once (#324). Its fingerprint
   stays.
+- **Sources:** the `source` of `host.copilot.not-in-root`, `host.copilot.agent-not-in-root` and
+  `host.copilot.instructions-not-in-root` cites the user-level locations and `COPILOT_HOME`
+  (#326), and that of `spec.frontmatter-yaml`, `spec.missing-frontmatter`,
+  `spec.unclosed-frontmatter` and `spec.duplicate-key` cites line 21 of the specification
+  (#335). The JSON and SARIF output show it; no fingerprint hashes it.
+- **Config:** the new `user-dirs` key (#326); in a repository rule, the `in-root` check's new
+  `user-roots` (#326) and the new check type `second-frontmatter` (#325); and in `kinds`, the
+  item `{copilot-plugin: manifest}` (#320). 0.13.0 rejects a config that uses any of them (exit
+  `2`).
+- **Files:** a Copilot CLI plugin's `plugin.json` is a file of the new `plugin-manifest` kind,
+  which the run checks and counts (below).
 
 The `copilot` host now checks the `plugin.json` that Copilot CLI reads as a plugin's manifest
 (#320), a file of the new default `plugin-manifest` kind. So a run may add findings, and one
@@ -33,9 +59,10 @@ that 0.13.0 passed can fail. Which skills and agents a plugin loads does not cha
   not meant as a Copilot CLI plugin's manifest, but sits where one would, gets them too:
   exclude it, or accept the findings in the baseline.
 - **Kinds:** the JSON summary and the SARIF run properties count `plugin-manifest` files under
-  `files`. A config whose `kinds` map replaces the defaults gets no `plugin-manifest` files
-  unless it lists `plugin-manifest: [{copilot-plugin: manifest}]`. 0.13.0 rejects a config with
-  that item (exit `2`).
+  `files` (`0` where there are none), and the text summary counts them among the files
+  checked. A config whose `kinds` map replaces the defaults gets no `plugin-manifest` files,
+  nor that count, unless it lists `plugin-manifest: [{copilot-plugin: manifest}]`. 0.13.0
+  rejects a config with that item (exit `2`).
 - **JSON files:** a file whose name ends in `.json`, of any kind, is read as one JSON value. A
   rule that reads the frontmatter, such as a repository `schema` rule on a kind that matches
   such files, now checks its object rather than an empty frontmatter, so its findings can come
