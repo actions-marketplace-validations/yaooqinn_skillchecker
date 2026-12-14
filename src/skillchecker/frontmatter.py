@@ -1,8 +1,11 @@
-"""Parse a file into its lines and its YAML frontmatter, with the file line of every key."""
+"""Parse a file into its lines and its YAML frontmatter, with the file line of every key; or,
+for a JSON file, into its lines and its object."""
+import json
 import re
 from bisect import bisect_right
 from collections.abc import Callable, Hashable
 from dataclasses import dataclass, field
+from typing import Any
 
 import yaml
 
@@ -42,7 +45,8 @@ def position(text: str, index: int) -> tuple[int, int]:
 @dataclass(frozen=True)
 class Document:
     lines: list[str]
-    frontmatter: dict  # {} when the file has no frontmatter or it does not parse
+    frontmatter: dict  # {} when the file has no frontmatter or it does not parse; a JSON
+    # file's object (parse_json)
     key_lines: dict[KeyPath, int] = field(default_factory=dict)
     error: tuple[str, int] | None = None  # (message, line) when the frontmatter is invalid
     # Repeats of a mapping key (PyYAML keeps the last value silently): (key path, line).
@@ -459,7 +463,8 @@ def anchors_aliases_tags(doc: Document) -> list[tuple[int, str]]:
 
 
 def parse_bytes(data: bytes, parser: str = "pyyaml") -> Document:
-    """A file's bytes as a Document. Bytes that are not UTF-8 text (a NUL byte, an invalid
+    """A file's bytes as a Document; `parser` "json" reads the whole file as JSON (parse_json).
+    Bytes that are not UTF-8 text (a NUL byte, an invalid
     sequence) give no lines, so text rules skip the file, and an error at the bad byte's line,
     so a manifest that needs its frontmatter cannot pass."""
     first = re.split(rb"\r\n|\r|\n", data, maxsplit=1)[0].removeprefix(b"\xef\xbb\xbf").rstrip()
@@ -467,7 +472,8 @@ def parse_bytes(data: bytes, parser: str = "pyyaml") -> Document:
         offset, problem = data.index(b"\0"), "not text: NUL byte"
     else:
         try:
-            return parse(data.decode("utf-8"), parser)
+            text = data.decode("utf-8")
+            return parse_json(text) if parser == "json" else parse(text, parser)
         except UnicodeDecodeError as exc:
             offset, problem = exc.start, f"not UTF-8: byte 0x{data[exc.start]:02x}"
     line = len(re.findall(rb"\r\n|\r|\n", data[:offset])) + 1
@@ -498,3 +504,111 @@ def parse(text: str, parser: str = "pyyaml") -> Document:
                         body_line=body_line)
     return Document(lines, data, lines_of_keys, None, tuple(repeats), present=True,
                     body_line=body_line)
+
+
+def not_json(constant: str) -> object:
+    """A json.loads parse_constant: Python's decoder accepts NaN and Infinity, JSON does not."""
+    raise ValueError(f"{constant} is not JSON")
+
+
+def _json_int(text: str) -> int | float:
+    """A JSON integer; one with more digits than Python converts (sys.get_int_max_str_digits)
+    as a float, so a valid document still reads as JSON."""
+    try:
+        return int(text)
+    except ValueError:
+        return float(text)
+
+
+def loads_json(text: str) -> Any:
+    """The JSON value of `text`, as JSON.parse reads it: a repeated key keeps its last value.
+    Raises ValueError (json.JSONDecodeError for a syntax error) or RecursionError."""
+    return json.loads(text, parse_constant=not_json, parse_int=_json_int)
+
+
+# The decoder's messages that a finding shows: each holds no text of the file. Others, such as
+# the pure-Python decoder's "Invalid \\escape: 'q'", show only where the error is.
+_SAFE_JSON_ERRORS = frozenset({
+    "Expecting value", "Expecting property name enclosed in double quotes",
+    "Expecting ':' delimiter", "Expecting ',' delimiter", "Unterminated string starting at",
+    "Invalid control character at", "Invalid \\escape", "Invalid \\uXXXX escape", "Extra data",
+    "Illegal trailing comma before end of object", "Illegal trailing comma before end of array",
+    "Unexpected UTF-8 BOM (decode using utf-8-sig)"})
+# A string, or one of the constants not_json refuses, outside a string.
+_JSON_CONSTANT = re.compile(r'"(?:[^"\\]|\\.)*"|(NaN|-?Infinity)', re.DOTALL)
+_JSON_SCALAR = re.compile(r'[^\s,\]}]+')  # a number, true, false or null
+_JSON_STRING = json.JSONDecoder()  # its raw_decode reads one string at a quote
+
+
+def _json_key_lines(text: str, line_of: Callable[[int], int]
+                    ) -> tuple[dict[KeyPath, int], list[tuple[KeyPath, int]]]:
+    """(the line of each object key and array item of `text`, which loads_json has read; each
+    repeat of a key in one object, with its line). A repeated key maps to its last line, the
+    value JSON keeps. A loop, not recursion, so any depth is read."""
+    out: dict[KeyPath, int] = {}
+    repeats: list[tuple[KeyPath, int]] = []
+    # Each open container: [its path, an object's keys so far or an array's next index, the
+    # key whose value comes next (objects only)].
+    stack: list[list[Any]] = []
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if c in " \t\r\n:":
+            i += 1
+        elif c == ",":
+            if isinstance(stack[-1][1], int):
+                stack[-1][1] += 1
+            i += 1
+        elif c in "}]":
+            stack.pop()
+            i += 1
+        elif stack and isinstance(stack[-1][1], set) and stack[-1][2] is None:
+            top = stack[-1]
+            key, end = _JSON_STRING.raw_decode(text, i)
+            path = (*top[0], key)
+            if key in top[1]:
+                repeats.append((path, line_of(i)))
+            top[1].add(key)
+            out[path], top[2], i = line_of(i), key, end
+        else:
+            path: KeyPath = ()
+            if stack and isinstance(stack[-1][1], set):
+                path, stack[-1][2] = (*stack[-1][0], stack[-1][2]), None
+            elif stack:
+                path = (*stack[-1][0], stack[-1][1])
+                out[path] = line_of(i)
+            if c in "{[":
+                stack.append([path, set() if c == "{" else 0, None])
+                i += 1
+            elif c == '"':
+                i = _JSON_STRING.raw_decode(text, i)[1]
+            else:
+                scalar = _JSON_SCALAR.match(text, i)
+                i = scalar.end() if scalar else i + 1
+    return out, repeats
+
+
+def parse_json(text: str) -> Document:
+    """A JSON file as a Document whose mapping is the file's object (loads_json), with the line
+    of each key and each repeat of one. Not JSON, or JSON that is not an object, is an error at
+    its line, whose message names the decoder's problem only when that holds no text of the
+    file."""
+    lines, line_of = split_lines(text), line_numbers(text)
+    try:
+        value = loads_json(text)
+    except json.JSONDecodeError as exc:
+        shown = f"not JSON: {exc.msg}" if exc.msg in _SAFE_JSON_ERRORS else "not JSON"
+        return Document(lines, {}, error=(shown, line_of(exc.pos)), error_text=exc.msg)
+    except ValueError as exc:  # NaN or Infinity: the first one outside a string stopped it
+        found = next((m for m in _JSON_CONSTANT.finditer(text) if m[1]), None)
+        if found is None:
+            return Document(lines, {}, error=("not JSON", 1), error_text=str(exc))
+        return Document(lines, {}, error=(f"not JSON: {found[1]} is not JSON",
+                                          line_of(found.start())))
+    except RecursionError:
+        return Document(lines, {}, error=("not JSON: nests too deeply", 1))
+    if not isinstance(value, dict):
+        start = len(text) - len(text.lstrip(" \t\r\n"))
+        return Document(lines, {}, error=("not a JSON object", line_of(start)))
+    lines_of_keys, repeats = _json_key_lines(text, line_of)
+    return Document(lines, value, lines_of_keys, duplicate_keys=tuple(repeats))

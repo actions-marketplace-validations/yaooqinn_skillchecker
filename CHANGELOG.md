@@ -6,6 +6,113 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.13.0
+
+- **Findings that come:** `spec.second-frontmatter`, a warning, on a skill whose body opens
+  with a second frontmatter block (#325). A run with `--fail-on warning` that 0.13.0 passed can
+  fail.
+- **Messages:** `repo.frontmatter-unchecked` names each host once (#324). Its fingerprint
+  stays.
+
+The `copilot` host now checks the `plugin.json` that Copilot CLI reads as a plugin's manifest
+(#320), a file of the new default `plugin-manifest` kind. So a run may add findings, and one
+that 0.13.0 passed can fail. Which skills and agents a plugin loads does not change:
+
+- **Findings that come:** one per rule the manifest breaks, by format:
+  - Agent Plugins: `host.copilot.plugin-manifest-rejected` (error) where it breaks the
+    specification or names a version Copilot CLI does not support, so Copilot CLI rejects the
+    plugin; `host.copilot.plugin-manifest-schema` (warning) where its `$schema` names no
+    version; `host.copilot.plugin-manifest-ignored-field` (warning) on a field Copilot CLI
+    reports and ignores.
+  - Legacy: `host.copilot.plugin-manifest-name` and `host.copilot.plugin-manifest-field-value`
+    (warnings) where it fails the reference's field tables.
+  - Either: `host.copilot.plugin-manifest-json` (warning) on a manifest that is not a JSON
+    object.
+
+  The README, under `plugin-skills: copilot`, lists what each finds. A `plugin.json` that is
+  not meant as a Copilot CLI plugin's manifest, but sits where one would, gets them too:
+  exclude it, or accept the findings in the baseline.
+- **Kinds:** the JSON summary and the SARIF run properties count `plugin-manifest` files under
+  `files`. A config whose `kinds` map replaces the defaults gets no `plugin-manifest` files
+  unless it lists `plugin-manifest: [{copilot-plugin: manifest}]`. 0.13.0 rejects a config with
+  that item (exit `2`).
+- **JSON files:** a file whose name ends in `.json`, of any kind, is read as one JSON value. A
+  rule that reads the frontmatter, such as a repository `schema` rule on a kind that matches
+  such files, now checks its object rather than an empty frontmatter, so its findings can come
+  or go, and gets a parse error where the file is not a JSON object.
+
+### Added
+
+- The `copilot` host checks Copilot CLI plugin manifests against the
+  [CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference)
+  and the [Agent Plugins specification](https://github.com/agentplugins/agent-plugins-spec):
+  one JSON Schema gives both these findings and the rules by which the host decides whether
+  Copilot CLI installs a plugin ([docs/copilot-plugins.md](docs/copilot-plugins.md), #320).
+- `user-dirs` in the config names the folders of the lint root that are a host's user-level
+  locations, as the host's docs name them, such as `"~/.copilot/skills": ["."]` for a copy of
+  `~/.copilot/skills` linted as the root, or `"~": ["."]` for a copy of a home folder (#326).
+  The `copilot` host then loads the skills in `~/.copilot/skills`, `~/.agents/skills` and
+  `COPILOT_SKILLS_DIRS` folders, the agents in `~/.copilot/agents`, and the instructions files in
+  `~/.copilot/instructions` and `COPILOT_CUSTOM_INSTRUCTIONS_DIRS` folders, in the layouts the
+  Copilot docs give, with the new `user-roots` option of the `in-root` check. skillchecker does
+  not read the home folder or environment variables. Without the key no finding changes, but
+  the `source` of the three `copilot` location rules also cites these locations; a
+  `host-roots` entry written for such a folder keeps working, and for the documented layouts is
+  no longer needed. [docs/copilot-rules.md](docs/copilot-rules.md#user-level-locations) quotes
+  the sources and lists what is left out.
+- `spec.second-frontmatter` (warning): after the frontmatter and any blank lines, the body
+  opens with `---`, lines that read as a YAML mapping with a key, and `---`. The specification
+  reads what follows the frontmatter as the Markdown body, so that block's keys are body text,
+  not fields; this happens when a setup step writes a short header and appends an upstream
+  `SKILL.md` with its own frontmatter. A thematic break followed by plain prose is not
+  reported; prose with a colon, such as `Note: x`, reads as a mapping and is. A new check type,
+  `second-frontmatter`, raises it, and a repository rule may use it (#325).
+
+### Changed
+
+- `repo.frontmatter-unchecked` names each host once (#324). A host that reads the file as two
+  kinds, such as `copilot` on a `SKILL.md` in a skills folder inside its agents folder, or that
+  `--hosts` names twice, showed `(copilot, copilot)` and now shows `(copilot)`. The fingerprint
+  hashes a fixed text, not the hosts, so it stays.
+- `links-exist` reads more Markdown as CommonMark 0.31.2 does (#327):
+  - It skips indented code blocks, also in block quotes and list items. An indented line right
+    after a paragraph is still paragraph text.
+  - A line without the marker of a block quote or the indentation of a list item continues the
+    paragraph in it when it starts no other block: a lazy continuation line. A link reference
+    definition on it cannot interrupt the paragraph's text.
+  - A tab counts to the next multiple of 4 columns where it decides a block quote, a list item
+    or indented code.
+  - Only spaces and tabs make a line blank and may follow a closing code fence. Only they and
+    one line ending separate the parts of an inline link. A no-break space does not: in a bare
+    destination it is part of it, and before the closing `)` it makes the text no link.
+  - It decodes entity and numeric character references in a target before the lookup: `&amp;`
+    is `&`, and `&#35;` is `#`.
+
+  What this does to findings:
+  - **Findings that go:** a link in indented code, in a code span that now crosses a lazy line,
+    or whose definition now follows paragraph text on a lazy line; links in a code fence that a
+    no-break space after it no longer closes; and a target that exists once decoded, or that
+    decodes to an anchor or a URL.
+  - **Findings that come:** a decoded target that is missing; a link that crosses a lazy line;
+    and a reference link whose definition is now read, after indented code or a tab.
+  - **Findings that change:** a target that decodes to a rooted path, a path that leaves the
+    root or an address on another machine (`&sol;&sol;host/x`) gets `repo.link-outside-root`
+    (info) in place of a `links-exist` finding. Where another definition of a label now comes
+    first, its reference links take that one's target.
+  - **Fingerprints:** a link finding hashes its rule and what it shows: the target up to `?` or
+    `#` as written, or `link N on its line` when it hides the target, as it does when that part
+    holds a reference or a no-break space. So a finding keeps its 16 hex digits while it keeps
+    its rule and what it shows. It shows another text where a link before it on its line comes
+    or goes and it hides its target, or where a no-break space now starts its destination. Its
+    `-N` changes when a finding with the same digits earlier in the file comes or goes.
+
+### Fixed
+
+- The `source` of `spec.frontmatter-yaml`, `spec.missing-frontmatter`,
+  `spec.unclosed-frontmatter` and `spec.duplicate-key` cites line 21 of the specification, the
+  sentence that a `SKILL.md` must contain YAML frontmatter, not the blank line 20 above it
+  (#335).
+
 ## [0.13.0] - 2026-12-14
 
 ### Upgrading from 0.12.1

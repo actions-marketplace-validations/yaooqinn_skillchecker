@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "A plugin.json that Copilot CLI reads as a plugin's manifest. A $schema under https://agent-plugins.org/schemas/ targets Agent Plugins, whose closed schema rejects the plugin on any break but an unknown top-level field (and, in 1.0.0, a non-object extensions); any other manifest is legacy, whose field tables give no load behaviour. engine.py reads this schema too: a plugin whose manifest breaks a rejected, schema or name rule loads no file.",
+  "if": {
+    "required": ["$schema"],
+    "properties": {
+      "$schema": {"type": "string", "pattern": "^https://agent-plugins\\.org/schemas/"}
+    }
+  },
+  "then": {
+    "$comment": "Agent Plugins 1.0.0 and 1.1.0, sections 5.2 to 5.5 and 8.1 of the specification. A $schema that names another version is rejected (the CLI plugin reference); whether one under the same prefix that names no version is, is not documented (docs/copilot-plugins.md, question 7). The fields of another version are not checked.",
+    "properties": {
+      "$schema": {
+        "if": {
+          "pattern": "\\Ahttps://agent-plugins\\.org/schemas/[0-9]+\\.[0-9]+\\.[0-9]+/plugin\\.schema\\.json\\Z"
+        },
+        "then": {
+          "enum": [
+            "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+            "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json"
+          ],
+          "x-rule": "host.copilot.plugin-manifest-rejected"
+        },
+        "else": {
+          "pattern": "\\Ahttps://agent-plugins\\.org/schemas/[0-9]+\\.[0-9]+\\.[0-9]+/plugin\\.schema\\.json\\Z",
+          "x-rule": "host.copilot.plugin-manifest-schema"
+        }
+      }
+    },
+    "allOf": [
+      {
+        "if": {
+          "properties": {
+            "$schema": {
+              "enum": [
+                "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+                "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json"
+              ]
+            }
+          }
+        },
+        "then": {
+          "required": ["name"],
+          "x-rule": "host.copilot.plugin-manifest-rejected",
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "\\A(?!.*(?:--|\\.\\.))[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?\\Z",
+              "x-rule": "host.copilot.plugin-manifest-rejected"
+            },
+            "version": {"type": "string", "x-rule": "host.copilot.plugin-manifest-rejected"},
+            "description": {"type": "string", "x-rule": "host.copilot.plugin-manifest-rejected"},
+            "homepage": {"type": "string", "x-rule": "host.copilot.plugin-manifest-rejected"},
+            "repository": {"type": "string", "x-rule": "host.copilot.plugin-manifest-rejected"},
+            "license": {"type": "string", "x-rule": "host.copilot.plugin-manifest-rejected"},
+            "author": {
+              "type": "object",
+              "propertyNames": {
+                "enum": ["name", "email", "url"],
+                "x-rule": "host.copilot.plugin-manifest-rejected"
+              },
+              "properties": {
+                "name": {"type": "string", "x-rule": "host.copilot.plugin-manifest-rejected"},
+                "email": {"type": "string", "x-rule": "host.copilot.plugin-manifest-rejected"},
+                "url": {"type": "string", "x-rule": "host.copilot.plugin-manifest-rejected"}
+              },
+              "x-rule": "host.copilot.plugin-manifest-rejected"
+            },
+            "keywords": {
+              "type": "array",
+              "items": {"type": "string", "x-rule": "host.copilot.plugin-manifest-rejected"},
+              "x-rule": "host.copilot.plugin-manifest-rejected"
+            },
+            "extensions": {
+              "additionalProperties": {
+                "type": "object",
+                "x-rule": "host.copilot.plugin-manifest-rejected"
+              }
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "$schema": {"const": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"}
+          }
+        },
+        "then": {
+          "propertyNames": {
+            "enum": ["$schema", "name", "version", "description", "author", "homepage",
+                     "repository", "license", "keywords", "extensions"],
+            "x-rule": "host.copilot.plugin-manifest-ignored-field"
+          },
+          "properties": {
+            "extensions": {
+              "type": "object",
+              "x-rule": "host.copilot.plugin-manifest-ignored-field"
+            }
+          }
+        }
+      },
+      {
+        "if": {
+          "properties": {
+            "$schema": {"const": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json"}
+          }
+        },
+        "then": {
+          "propertyNames": {
+            "enum": ["$schema", "name", "displayName", "version", "description", "author",
+                     "homepage", "repository", "license", "privacyPolicyUrl",
+                     "termsOfServiceUrl", "keywords", "extensions"],
+            "x-rule": "host.copilot.plugin-manifest-ignored-field"
+          },
+          "properties": {
+            "displayName": {"type": "string", "x-rule": "host.copilot.plugin-manifest-rejected"},
+            "privacyPolicyUrl": {"type": "string", "x-rule": "host.copilot.plugin-manifest-rejected"},
+            "termsOfServiceUrl": {"type": "string", "x-rule": "host.copilot.plugin-manifest-rejected"},
+            "extensions": {"type": "object", "x-rule": "host.copilot.plugin-manifest-rejected"}
+          }
+        }
+      }
+    ]
+  },
+  "else": {
+    "$comment": "Legacy manifests: the field tables of the CLI plugin reference. A field outside them is not reported, as the reference does not say the tables are closed, nor is the type of an author's name, email or url, which they do not give.",
+    "required": ["name"],
+    "x-rule": {"required": "host.copilot.plugin-manifest-name"},
+    "properties": {
+      "name": {
+        "type": "string",
+        "pattern": "\\A(?=.{1,64}\\Z)[a-z0-9]+(?:-[a-z0-9]+)*\\Z",
+        "x-rule": "host.copilot.plugin-manifest-name"
+      },
+      "description": {
+        "type": "string",
+        "maxLength": 1024,
+        "x-rule": "host.copilot.plugin-manifest-field-value"
+      },
+      "version": {
+        "$comment": "Semantic Versioning 2.0.0, its suggested regular expression.",
+        "type": "string",
+        "pattern": "\\A(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)\\.(?:0|[1-9][0-9]*)(?:-(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\\+[0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*)?\\Z",
+        "x-rule": "host.copilot.plugin-manifest-field-value"
+      },
+      "author": {
+        "type": "object",
+        "required": ["name"],
+        "x-rule": "host.copilot.plugin-manifest-field-value"
+      },
+      "homepage": {"type": "string", "x-rule": "host.copilot.plugin-manifest-field-value"},
+      "repository": {"type": "string", "x-rule": "host.copilot.plugin-manifest-field-value"},
+      "license": {"type": "string", "x-rule": "host.copilot.plugin-manifest-field-value"},
+      "keywords": {
+        "type": "array",
+        "items": {"type": "string", "x-rule": "host.copilot.plugin-manifest-field-value"},
+        "x-rule": "host.copilot.plugin-manifest-field-value"
+      },
+      "category": {"type": "string", "x-rule": "host.copilot.plugin-manifest-field-value"},
+      "tags": {
+        "type": "array",
+        "items": {"type": "string", "x-rule": "host.copilot.plugin-manifest-field-value"},
+        "x-rule": "host.copilot.plugin-manifest-field-value"
+      },
+      "agents": {
+        "type": ["string", "array"],
+        "items": {"type": "string", "x-rule": "host.copilot.plugin-manifest-field-value"},
+        "x-rule": "host.copilot.plugin-manifest-field-value"
+      },
+      "skills": {
+        "type": ["string", "array"],
+        "items": {"type": "string", "x-rule": "host.copilot.plugin-manifest-field-value"},
+        "x-rule": "host.copilot.plugin-manifest-field-value"
+      },
+      "commands": {
+        "type": ["string", "array"],
+        "items": {"type": "string", "x-rule": "host.copilot.plugin-manifest-field-value"},
+        "x-rule": "host.copilot.plugin-manifest-field-value"
+      },
+      "hooks": {"type": ["string", "object"], "x-rule": "host.copilot.plugin-manifest-field-value"},
+      "extensions": {
+        "type": ["string", "array", "object"],
+        "items": {"type": "string", "x-rule": "host.copilot.plugin-manifest-field-value"},
+        "x-rule": "host.copilot.plugin-manifest-field-value"
+      },
+      "mcpServers": {"type": ["string", "object"], "x-rule": "host.copilot.plugin-manifest-field-value"},
+      "lspServers": {"type": ["string", "object"], "x-rule": "host.copilot.plugin-manifest-field-value"}
+    }
+  }
+}

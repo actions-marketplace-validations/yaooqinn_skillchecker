@@ -405,8 +405,9 @@ QUOTED = [
      "repo.link-outside-root", f"{_OUTSIDE}{_HIDDEN}"),
     ("spec", skill("a", body=f"[a](///user:{FAKE_TOKEN}@example.test/x)\n"),
      "repo.link-outside-root", f"{_OUTSIDE}{_HIDDEN}"),
+    # Decoded, '//user:...' is an address on another machine (2.5).
     ("spec", skill("a", body=f"[a](&sol;&sol;user:{FAKE_TOKEN}&commat;example.test/x)\n"),
-     "repo.links", f"link: {_HIDDEN}"),
+     "repo.link-outside-root", f"{_OUTSIDE}{_HIDDEN}"),
     ("spec", skill("a", body=f"[a](//{FAKE_TOKEN}%2Fx@example.test/y)\n"),
      "repo.link-outside-root", f"{_OUTSIDE}{_HIDDEN}"),
     ("spec", skill("a", body=f"[a](//hooks.example.test/services/{FAKE_TOKEN})\n"),
@@ -716,10 +717,10 @@ def test_a_host_named_twice_reports_each_finding_once_with_its_fingerprint(tree,
     assert main(["lint", str(root / "one"), "--hosts", "spec,spec", "--format", "json"]) == 1
     assert [f["id"] for f in json.loads(capsys.readouterr().out)["findings"]] == [
         "spec.unknown-key"]
-    # Its message names the host twice, as it always has; the fingerprint hashes neither (#260).
+    # Its message names the host once (#324); the fingerprint hashes no host (#260).
     main(["lint", str(root / "two"), "--hosts", "claude-code,claude-code", "--format", "json"])
     [finding] = json.loads(capsys.readouterr().out)["findings"]
-    shown = "frontmatter has no closing '---' (claude-code, claude-code)"
+    shown = "frontmatter has no closing '---' (claude-code)"
     assert (finding["id"], finding["message"].split(": ", 1)[1], finding["fingerprint"]) == (
         "repo.frontmatter-unchecked", shown,
         v2("repo.frontmatter-unchecked", ".claude/skills/a/SKILL.md", "repo",

@@ -496,12 +496,14 @@ def load_pack(name: str) -> list[dict]:
 def _kind_globs(value: list | dict, everywhere: tuple[str, ...]) -> KindGlobs:
     """A `kinds` entry: a list of globs, or {globs, exclude}, that also excludes the config's
     top-level `exclude` (`everywhere`). An item {claude-plugin: agents} of the globs stands for
-    the files a Claude Code plugin loads as subagents, and {skill-folder: files} for the files
-    in or below a folder of the lint root that holds a SKILL.md."""
+    the files a Claude Code plugin loads as subagents, {skill-folder: files} for the files
+    in or below a folder of the lint root that holds a SKILL.md, and {copilot-plugin: manifest}
+    for the plugin.json Copilot CLI reads as the manifest of a plugin."""
     globs = value if isinstance(value, list) else value["globs"]
     exclude = () if isinstance(value, list) else tuple(value.get("exclude", ()))
     return KindGlobs(tuple(g for g in globs if isinstance(g, str)), exclude + everywhere,
-                     {"claude-plugin": "agents"} in globs, {"skill-folder": "files"} in globs)
+                     {"claude-plugin": "agents"} in globs, {"skill-folder": "files"} in globs,
+                     {"copilot-plugin": "manifest"} in globs)
 
 
 def _from_root(globs: list[str], where: str) -> tuple[str, ...]:
@@ -518,6 +520,22 @@ def _from_root(globs: list[str], where: str) -> tuple[str, ...]:
 def _host_roots(raw: dict, where: Path) -> dict[str, tuple[str, ...]]:
     return {host: _from_root(globs, f"{where}: host-roots: {host}")
             for host, globs in raw.get("host-roots", {}).items()}
+
+
+def _user_dirs(raw: dict, where: Path) -> dict[str, tuple[str, ...]]:
+    """`user-dirs`: each user location -> its folders, globs from the lint root that end at a
+    folder. '.' is the root itself; a '.' or empty name elsewhere would never match a path."""
+    out = {}
+    for location, folders in raw.get("user-dirs", {}).items():
+        at = f"{where}: user-dirs: {location}"
+        out[location] = _from_root(folders, at)
+        for folder in out[location]:
+            names = re.split(r"[/\\]", folder)
+            if folder != "." and "." in names:
+                raise ConfigError(f"{at}: {folder!r} has a '.' name")
+            if "" in names:
+                raise ConfigError(f"{at}: {folder!r} has an empty name")
+    return out
 
 
 def _built_in_ids() -> frozenset[str]:
@@ -573,6 +591,7 @@ def load_config(root: Path, path: Path | None = None) -> RepoConfig:
         kinds={k: _kind_globs(v, exclude) for k, v in kinds.items()},
         allowed_keys={k: frozenset(v) for k, v in raw.get("allowed-keys", {}).items()},
         host_roots=_host_roots(raw, path),
+        user_dirs=_user_dirs(raw, path),
         rules={k: tuple(v) for k, v in rules.items()},
         baseline=_baseline(raw["baseline"], path, within) if "baseline" in raw else None,
         data_root=within,

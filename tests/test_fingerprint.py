@@ -333,6 +333,14 @@ def test_identical_links_on_one_line_are_one_finding(tree):
     assert len(_prints(root, "repo.links")) == 1
 
 
+def test_a_link_finding_keeps_the_fingerprint_of_0_13_0_when_its_target_holds_a_reference(tree):
+    # Both values are 0.13.0's; the lookup now reads 'missing&.md', which is missing too.
+    root = tree({**_skill(body="[x](missing&amp;.md) [y](missing.md)\n"),
+                 ".skillchecker.yaml": {"version": 1, "rules": [_LINK_RULE]}})
+    assert sorted(_prints(root, "repo.links")) == [(5, "954296b4094c158c-1"),
+                                                   (5, "f0594a7e9107f74e-1")]
+
+
 def test_masked_keys_of_one_length_on_one_line_are_two_findings(tree):
     root = tree({".claude/skills/a/SKILL.md": "---\n{name: a, description: d, aaaa: 1, bbbb: 2}\n"
                                               "---\n# A\n"})

@@ -50,6 +50,7 @@ class KindGlobs:
     exclude: tuple[str, ...] = ()  # and none of these does
     plugin_agents: bool = False  # also the files a Claude Code plugin loads as subagents
     skill_folders: bool = False  # also the files in or below a folder that holds a SKILL.md
+    plugin_manifests: bool = False  # also the manifest Copilot CLI reads for each plugin
 
 
 @dataclass(frozen=True)
@@ -67,6 +68,9 @@ class RepoConfig:
     kinds: dict[str, KindGlobs]  # a file gets every kind that matches it (#32), in this order
     allowed_keys: dict[str, frozenset[str]]
     host_roots: dict[str, tuple[str, ...]]  # host profile -> more roots of its in-root rules
+    # A user location as the hosts' docs name it, such as ~ or ~/.copilot/skills -> the
+    # folders of the lint root, as globs, that are each that location.
+    user_dirs: dict[str, tuple[str, ...]]
     rules: dict[str, tuple[Rule, ...]]  # kind -> repository rules
     baseline: Path | None
     # Where the config's own files (host-dirs, baseline) must be: the lint root when the

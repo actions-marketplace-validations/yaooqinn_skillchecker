@@ -9,8 +9,9 @@ from collections import Counter
 from collections.abc import Callable, Hashable, Iterable, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
+from html.entities import html5
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any
+from typing import Any, cast
 from urllib.parse import unquote
 
 import yaml
@@ -19,7 +20,7 @@ from jsonschema.protocols import Validator
 
 from .files import discover, exists_inside, file_state, inside, read, resolve_inside
 from .formats import FORMATS, SchemaValidator, strip_nfkc
-from .frontmatter import Document, anchors_aliases_tags, parse_bytes
+from .frontmatter import Document, anchors_aliases_tags, loads_json, not_json, parse, parse_bytes
 from .model import (Finding, HostProfile, KindGlobs, RepoConfig, Rule, Severity, Unmasked)
 from .model import number as number_findings
 
@@ -136,18 +137,26 @@ def _present(real_root: str, names: list[str]) -> bool:
 
 
 def kinds_of(rel: str, above: tuple[str, ...], kinds: dict[str, KindGlobs],
-             plugins: "Plugins", skills: "SkillFolders") -> tuple[str, ...]:
+             plugins: dict[str, "Plugins"], skills: "SkillFolders") -> tuple[str, ...]:
     """Every kind, in the order of `kinds`, whose globs match the file's path from the root or
     a directory above it (`above`: the root's prefixes), or, for a kind of plugin subagents,
-    that a plugin loads, or, for a kind of skill folders, that is in or below a folder of the
+    that a Claude Code plugin loads, or, for a kind of plugin manifests, that Copilot CLI reads
+    as a plugin's manifest, or, for a kind of skill folders, that is in or below a folder of the
     root that holds a SKILL.md; and whose `exclude` matches none of the paths from the root or
-    above it. A host or a skill may read one file in several roles (#32)."""
+    above it. `plugins`: by format (PLUGIN_FORMATS). A host or a skill may read one file in
+    several roles (#32)."""
     paths = [p + rel for p in above]
-    return tuple(k for k, spec in kinds.items()
-                 if (spec.globs and any(matches(p, spec.globs) for p in paths)
-                     or spec.plugin_agents and plugins.loads_agent(rel)
-                     or spec.skill_folders and skills.holds(rel))
-                 and not any(matches(p, spec.exclude) for p in paths))
+
+    def gets(spec: KindGlobs) -> bool:
+        if spec.globs and any(matches(p, spec.globs) for p in paths):
+            return not any(matches(p, spec.exclude) for p in paths)
+        # The exclusion before the plugin checks, which may read a manifest.
+        return bool(spec.plugin_agents or spec.plugin_manifests or spec.skill_folders) and (
+            not any(matches(p, spec.exclude) for p in paths)
+            and (spec.plugin_agents and plugins["claude-code"].loads_agent(rel)
+                 or spec.plugin_manifests and plugins["copilot"].reads_manifest(rel)
+                 or spec.skill_folders and skills.holds(rel)))
+    return tuple(k for k, spec in kinds.items() if gets(spec))
 
 
 def whole_dirs(exclude: tuple[str, ...]) -> tuple[str, ...]:
@@ -160,17 +169,18 @@ def whole_dirs(exclude: tuple[str, ...]) -> tuple[str, ...]:
 
 def none_below(rel: str, above: tuple[str, ...], kinds: dict[str, KindGlobs]) -> bool:
     """Whether no path below the directory `rel` can get a kind (see kinds_of): for each kind,
-    it takes no plugin subagents nor the files of skill folders, and each of its globs starts
-    with folders (_scanned_from) that neither hold the directory nor lie in it, from the root
-    and from each directory above it, or a glob of its `exclude` leaves the directory out whole
-    (see whole_dirs). It can be False when no path below gets a kind, as for `*.md` below `a`,
-    never True when one does. The walk asks it of each directory, so a kind whose globs could
-    match and that excludes no directory whole answers without matching a path."""
+    it takes no plugin subagents, plugin manifests nor the files of skill folders, and each of
+    its globs starts with folders (_scanned_from) that neither hold the directory nor lie in
+    it, from the root and from each directory above it, or a glob of its `exclude` leaves the
+    directory out whole (see whole_dirs). It can be False when no path below gets a kind, as
+    for `*.md` below `a`, never True when one does. The walk asks it of each directory, so a
+    kind whose globs could match and that excludes no directory whole answers without matching
+    a path."""
     dirs = _dir_paths(rel, above)
     folders = [p + rel + "/" for p in above] if rel else list(above)
 
     def none_of(spec: KindGlobs) -> bool:
-        if spec.plugin_agents or spec.skill_folders or any(
+        if spec.plugin_agents or spec.plugin_manifests or spec.skill_folders or any(
                 start.startswith(f) or f.startswith(start)
                 for start in map(_scanned_from, spec.globs) for f in folders):
             whole = whole_dirs(spec.exclude)
@@ -203,6 +213,7 @@ class Context:
     # files it loads.
     plugins: dict[str, "Plugins"]
     host_roots: tuple[str, ...]  # the config's more roots for the in-root rules being run
+    user_dirs: dict[str, tuple[str, ...]]  # the config's user locations -> their folders
     # The budget left after each folder by (id() of a chain-max-bytes check, folder from the
     # root), filled as files need them: the files above a folder are counted once per lint run,
     # not once per file below them.
@@ -400,10 +411,6 @@ def _in_plugin(roots: tuple[str, ...], rel: str, plugins: "Plugins",
 EXTENSION_MANIFEST = "package.json"
 
 
-def _not_json(constant: str) -> object:
-    raise ValueError(f"{constant} is not JSON")
-
-
 def _contributed_paths(manifest: Path, root: Path, point: str) -> frozenset[str]:
     """The absolute POSIX path that each entry of `contributes.<point>` in a VS Code extension
     manifest names, joined to the manifest's folder as VS Code joins it (path.posix.join, which
@@ -412,7 +419,7 @@ def _contributed_paths(manifest: Path, root: Path, point: str) -> frozenset[str]
     VS Code does not load the extension; no entry whose `when` is the constant false."""
     data = read(manifest, root)
     try:
-        value = json.loads(data, parse_constant=_not_json) if isinstance(data, bytes) else None
+        value = json.loads(data, parse_constant=not_json) if isinstance(data, bytes) else None
     except (UnicodeDecodeError, ValueError, RecursionError):
         return frozenset()
     engines = value.get("engines") if isinstance(value, dict) else None
@@ -511,7 +518,7 @@ def _settings_value(root: Path, rel: str) -> dict | str | None:
         text = _jsonc(data.decode("utf-8-sig"))
         # VS Code reads an empty settings file as no settings. No setting here is a number, so
         # one is not built: a very long one would raise.
-        value = (json.loads(text, parse_constant=_not_json, parse_int=lambda _: 0)
+        value = (json.loads(text, parse_constant=not_json, parse_int=lambda _: 0)
                  if text.strip(" \t\r\n") else {})
     except (UnicodeDecodeError, ValueError, RecursionError):
         value = None
@@ -595,10 +602,6 @@ class PluginSkills:
     parents: frozenset[str] = frozenset()
 
 
-def _no_constant(name: str) -> object:
-    raise ValueError(f"{name} is not JSON")  # Python's decoder accepts NaN and Infinity
-
-
 _UNREAD = object()  # what _json_file may return for a file it cannot read as JSON
 
 
@@ -607,18 +610,38 @@ def _json_file(path: Path, root: Path, failed: Any = None) -> Any:
     read or is not JSON."""
     data = read(path, root)
     try:
-        return (json.loads(data.decode("utf-8"), parse_constant=_no_constant)
+        return (loads_json(data.decode("utf-8"))
                 if isinstance(data, bytes) else failed)
     except (UnicodeDecodeError, ValueError, RecursionError):
         return failed
 
 
-def _plugin_manifest(plugin: Path, root: Path) -> dict | None:
-    """The manifest of `plugin`, or None when Claude Code would not install the plugin by it:
-    it cannot be read, is not JSON, or is not an object with a non-empty string `name`."""
-    manifest = _json_file(plugin / PLUGIN_MANIFEST, root)
+class JsonFiles:
+    """The JSON value of each manifest that the plugin formats read, read once per lint run
+    however many formats read it; _UNREAD for one that cannot be read as JSON."""
+
+    def __init__(self, root: Path):
+        self.root = root
+        self._values: dict[Path, Any] = {}
+
+    def __call__(self, path: Path) -> Any:
+        if path not in self._values:
+            self._values[path] = _json_file(path, self.root, _UNREAD)
+        return self._values[path]
+
+
+def _claude_manifest(plugin: Path, root: Path, json_of: JsonFiles) -> tuple[str, object]:
+    """The manifest file Claude Code reads for `plugin`: its path from the plugin and its JSON
+    value, None when it cannot be read or is not JSON."""
+    value = json_of(plugin / PLUGIN_MANIFEST)
+    return PLUGIN_MANIFEST, None if value is _UNREAD else value
+
+
+def _claude_installs(plugin: Path, at: str, manifest: object, root: Path) -> bool:
+    """Whether Claude Code installs `plugin` by `manifest`: an object with a non-empty string
+    `name`."""
     name = manifest.get("name") if isinstance(manifest, dict) else None
-    return manifest if isinstance(name, str) and name else None
+    return isinstance(name, str) and name != ""
 
 
 def _plugin_skills(plugin: Path, manifest: dict, root: Path) -> PluginSkills:
@@ -706,67 +729,51 @@ _COPILOT_MANIFEST_FOLDERS = tuple(f"/{posixpath.dirname(at)}" for at in COPILOT_
 AGENT_PLUGINS = {"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json": "1.0.0",
                  "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json": "1.1.0"}
 _AGENT_PLUGINS_SCHEMAS = "https://agent-plugins.org/schemas/"
-# A legacy plugin name: "Kebab-case plugin name (letters, numbers, and hyphens only).
-# Maximum 64 characters.", read as lowercase runs of letters and digits joined by single hyphens.
-_LEGACY_PLUGIN_NAME = re.compile(r"(?=.{1,64}\Z)[a-z0-9]+(?:-[a-z0-9]+)*\Z")
-# An Agent Plugins name: 1 to 64 of a-z, 0-9, '-' and '.', starting and ending with a letter
-# or digit, without '--' or '..'.
-_AGENT_PLUGINS_NAME = re.compile(r"(?!.*(?:--|\.\.))[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?\Z")
-# The string metadata fields of an Agent Plugins manifest, by specification version.
-_AGENT_PLUGINS_TEXT = {"1.0.0": ("version", "description", "homepage", "repository", "license")}
-_AGENT_PLUGINS_TEXT["1.1.0"] = (*_AGENT_PLUGINS_TEXT["1.0.0"], "displayName", "privacyPolicyUrl",
-                                "termsOfServiceUrl")
+# The copilot host's schema of a plugin manifest: its rules are the manifest's findings, and
+# those of _COPILOT_REFUSING decide here which manifests Copilot CLI installs a plugin by.
+_COPILOT_SCHEMA = SchemaValidator(json.loads(
+    (Path(__file__).parent / "data" / "hosts" / "copilot" / "plugin-manifest.schema.json")
+    .read_text(encoding="utf-8")), format_checker=FORMATS)
+# An Agent Plugins break rejects the plugin (the specification, section 5.2); a $schema under
+# its prefix that names no version, and a legacy name outside lowercase kebab-case, are taken as
+# no plugin (docs/copilot-plugins.md, questions 7 and 6).
+_COPILOT_REFUSING = frozenset({"host.copilot.plugin-manifest-rejected",
+                               "host.copilot.plugin-manifest-schema",
+                               "host.copilot.plugin-manifest-name"})
 
 
-def _agent_plugins_valid(manifest: dict, version: str) -> bool:
-    """Whether an Agent Plugins manifest of `version` passes the specification's rules, any
-    break of which rejects the plugin: an unknown top-level field is ignored, and so, in 1.0.0,
-    is an `extensions` that is not an object."""
-    name, author = manifest.get("name"), manifest.get("author", {})
-    keywords, extensions = manifest.get("keywords", []), manifest.get("extensions", {})
-    if not (isinstance(name, str) and _AGENT_PLUGINS_NAME.match(name)
-            and all(isinstance(manifest[key], str)
-                    for key in _AGENT_PLUGINS_TEXT[version] if key in manifest)
-            and isinstance(author, dict) and set(author) <= {"name", "email", "url"}
-            and all(isinstance(value, str) for value in author.values())
-            and isinstance(keywords, list) and all(isinstance(k, str) for k in keywords)):
-        return False
-    if not isinstance(extensions, dict):
-        return version == "1.0.0"
-    return all(isinstance(value, dict) for value in extensions.values())
-
-
-def _copilot_manifest(plugin: Path, root: Path) -> dict | None:
-    """The manifest Copilot CLI installs `plugin` by, or None. A root plugin.json whose
-    `$schema` is an Agent Plugins identifier comes first: the manifest, if Copilot CLI
-    recognises the version and the manifest passes its rules, else the plugin is rejected.
-    Otherwise the first of COPILOT_MANIFESTS that is a regular file inside the root decides: a
-    JSON object without an Agent Plugins `$schema` whose `name` is a legacy plugin name."""
+def _copilot_manifest(plugin: Path, root: Path, json_of: JsonFiles) -> tuple[str, object] | None:
+    """The manifest file Copilot CLI reads for `plugin`: its path from the plugin and its JSON
+    value, _UNREAD when it cannot be read as JSON; None when it reads none. A root plugin.json
+    whose `$schema` is an Agent Plugins identifier comes first, and so does one that cannot be
+    read as JSON, as it might be one. Otherwise the first of COPILOT_MANIFESTS that is a
+    regular file inside the root, unless it targets Agent Plugins outside the plugin root."""
     # A manifest location's folder, such as .plugin/, belongs to the plugin above it.
     if f"/{plugin.relative_to(root).as_posix()}".endswith(_COPILOT_MANIFEST_FOLDERS):
         return None
-    # A root plugin.json that cannot be looked at or read might target Agent Plugins, which
-    # comes first, so no other manifest stands in for it.
+    # A root plugin.json that cannot be looked at might target Agent Plugins too, so no other
+    # manifest stands in for it.
     top_state = file_state(plugin / "plugin.json", root)
-    top = _json_file(plugin / "plugin.json", root, _UNREAD) if top_state is True else None
-    if isinstance(top_state, str) or top is _UNREAD:
+    if isinstance(top_state, str):
         return None
-    if isinstance(top, dict) and _agent_plugins_schema(top):
-        version = _agent_plugins_version(top)
-        return (top if version and _agent_plugins_valid(top, version)
-                and _resolves_inside(plugin / "plugin.json", plugin, root) else None)
+    top = json_of(plugin / "plugin.json") if top_state is True else None
+    if top is _UNREAD or isinstance(top, dict) and _agent_plugins_schema(top):
+        return "plugin.json", top
     present = next((at for at in COPILOT_MANIFESTS if (
         top_state if at == "plugin.json" else file_state(plugin / at, root)) is True), None)
     if present is None:
         return None
-    first = top if present == "plugin.json" else _json_file(plugin / present, root)
-    # An Agent Plugins manifest anywhere but the plugin root is no manifest Copilot CLI reads,
-    # nor is one that resolves outside the plugin.
-    if (not isinstance(first, dict) or _agent_plugins_schema(first)
-            or not _resolves_inside(plugin / present, plugin, root)):
-        return None
-    name = first.get("name")
-    return first if isinstance(name, str) and _LEGACY_PLUGIN_NAME.match(name) else None
+    first = top if present == "plugin.json" else json_of(plugin / present)
+    # An Agent Plugins manifest anywhere but the plugin root is no manifest Copilot CLI reads.
+    return None if isinstance(first, dict) and _agent_plugins_schema(first) else (present, first)
+
+
+def _copilot_installs(plugin: Path, at: str, manifest: object, root: Path) -> bool:
+    """Whether Copilot CLI installs `plugin` by `manifest`, its file at `at`: a JSON object that
+    breaks no rule of _COPILOT_REFUSING and resolves inside the plugin."""
+    return (isinstance(manifest, dict) and _resolves_inside(plugin / at, plugin, root)
+            and not any(_x_rule(err) in _COPILOT_REFUSING
+                        for err in _COPILOT_SCHEMA.iter_errors(manifest)))
 
 
 def _agent_plugins_schema(manifest: dict) -> bool:
@@ -931,7 +938,11 @@ class PluginFormat:
     Plugins)."""
     manifests: tuple[str, ...]  # paths from a folder, any of which makes the folder a plugin
     marketplace: bool  # whether a MARKETPLACE file adds plugins (see _marketplace_plugins)
-    manifest: Callable[[Path, Path], dict | None]  # (plugin, root): the manifest it installs by
+    # (plugin, root, the run's JsonFiles): the manifest file the host reads for the plugin, as
+    # (its path from the plugin, its JSON value), or None
+    reads: Callable[[Path, Path, JsonFiles], tuple[str, object] | None]
+    # (plugin, that path, that value, root): whether the host installs the plugin by it
+    installs: Callable[[Path, str, object, Path], bool]
     skills: Callable[[Path, dict, Path], PluginSkills]  # (plugin, manifest, root)
     agents: Callable[[Path, dict, Path], PluginAgents]  # (plugin, manifest, root)
     contained: bool  # a skill or agent loads only if it resolves inside its plugin
@@ -939,10 +950,10 @@ class PluginFormat:
 
 # Claude Code's default skills/ folder is a profile's `plugin-roots`, which needs no manifest.
 PLUGIN_FORMATS = {
-    "claude-code": PluginFormat((PLUGIN_MANIFEST,), True, _plugin_manifest, _plugin_skills,
-                                _plugin_agents, False),
-    "copilot": PluginFormat(COPILOT_MANIFESTS, False, _copilot_manifest, _copilot_skills,
-                            _copilot_agents, True)}
+    "claude-code": PluginFormat((PLUGIN_MANIFEST,), True, _claude_manifest, _claude_installs,
+                                _plugin_skills, _plugin_agents, False),
+    "copilot": PluginFormat(COPILOT_MANIFESTS, False, _copilot_manifest, _copilot_installs,
+                            _copilot_skills, _copilot_agents, True)}
 
 
 class Plugins:
@@ -952,22 +963,42 @@ class Plugins:
     regular file inside the root, or, for a format with marketplaces, that an entry of a
     MARKETPLACE file at or above it adds."""
 
-    def __init__(self, root: Path, plugin_format: PluginFormat):
+    def __init__(self, root: Path, plugin_format: PluginFormat, json_of: JsonFiles):
         self.root = root
         self.format = plugin_format
+        self._json_of = json_of  # shared by the formats of a run
         self._above: dict[str, tuple[str, ...]] = {}  # directory -> plugin roots at or above it
         self._markets: dict[str, tuple[str, ...]] = {}  # directory -> marketplaces at or above
         self._added: dict[str, dict[str, tuple[dict, ...]]] = {}  # see _marketplace_plugins
         self._own: dict[str, bool] = {}  # plugin -> whether it holds a manifest
+        self._read: dict[str, tuple[str, object] | None] = {}  # see PluginFormat.reads
         self._manifests: dict[str, dict | None] = {}
         self._agents: dict[str, PluginAgents] = {}
         self._skills: dict[str, PluginSkills] = {}
 
+    def _manifest_file(self, plugin: str) -> tuple[str, object] | None:
+        if plugin not in self._read:
+            self._read[plugin] = self.format.reads(self._path(plugin), self.root, self._json_of)
+        return self._read[plugin]
+
     def manifest(self, plugin: str) -> dict | None:
-        """The manifest of the plugin at `plugin` from the root (see PluginFormat.manifest)."""
+        """The manifest the host installs the plugin at `plugin` from the root by, or None."""
         if plugin not in self._manifests:
-            self._manifests[plugin] = self.format.manifest(self._path(plugin), self.root)
+            found = self._manifest_file(plugin)
+            installs = found is not None and self.format.installs(self._path(plugin), *found,
+                                                                  self.root)
+            self._manifests[plugin] = cast(dict, found[1]) if installs else None
         return self._manifests[plugin]
+
+    def reads_manifest(self, rel: str) -> bool:
+        """Whether the file `rel` is the manifest the host reads for a plugin (see
+        PluginFormat.reads), installed by it or not."""
+        for at in self.format.manifests:
+            if rel == at or rel.endswith(f"/{at}"):
+                found = self._manifest_file(rel[:-len(at)].rstrip("/"))
+                if found is not None and found[0] == at:
+                    return True
+        return False
 
     def _path(self, rel: str) -> Path:
         return self.root.joinpath(*rel.split("/"))
@@ -1137,12 +1168,11 @@ def _directory_of(ctx: Context, prefix: str) -> Path:
     return directory
 
 
-def _skipped_folder(check: dict, ctx: Context, prefix: str, glob: str) -> str | None:
-    """Why the host does not load the file at `prefix` + its path, which the root `glob`
-    matches: a folder between the scan's start and the file that the scan skips, by its name
-    (`skip-dirs`), or as a support folder (`support-dirs`) directly in a folder that holds a
-    SKILL.md; or None."""
-    start = _scanned_from(glob)
+def _skipped_folder(check: dict, ctx: Context, prefix: str, start: str) -> str | None:
+    """Why the host does not load the file at `prefix` + its path, which a root matches whose
+    scan starts at the folders `start` ('' or ending in '/'): a folder between that start and
+    the file that the scan skips, by its name (`skip-dirs`), or as a support folder
+    (`support-dirs`) directly in a folder that holds a SKILL.md; or None."""
     names = (prefix + ctx.path)[len(start):].split("/")[:-1]
     folder = start.rstrip("/")
     for name in names:
@@ -1180,10 +1210,21 @@ def check_in_root(check: dict, ctx: Context) -> Iterator[Hit]:
                 if from_git_root and not _scanned_from(glob) and any(
                         glob_match(glob, above + ctx.path) for above in ctx.above[i + 1:]):
                     continue
-                why = _skipped_folder(check, ctx, prefix, glob)
+                why = _skipped_folder(check, ctx, prefix, _scanned_from(glob))
                 if why is None:
                     return
                 skipped = skipped or why
+    # A user location is a folder of the lint root, so its globs match the path from the root
+    # only: from a folder above, `*/SKILL.md` would take a SKILL.md at its top for a skill.
+    if ctx.user_dirs and "user-roots" in check:
+        for location, glob in _user_locations_of(ctx.path, check["user-roots"], ctx.user_dirs):
+            # The host scans from the location, a folder name and no glob, so a skipped folder
+            # counts only inside it.
+            start = f"{location}/{_scanned_from(glob)}" if location else _scanned_from(glob)
+            why = _skipped_folder(check, ctx, "", start)
+            if why is None:
+                return
+            skipped = skipped or why
     if "plugin-roots" in check and _in_plugin(tuple(check["plugin-roots"]), ctx.path,
                                               ctx.plugins["claude-code"], scanning_skills=True):
         return
@@ -1205,6 +1246,45 @@ def check_in_root(check: dict, ctx: Context) -> Iterator[Hit]:
 
 def _roots_detail(roots: Iterable[str]) -> str:
     return f"roots {', '.join(roots)}"
+
+
+def user_location_below(stated: str, location: str) -> str | None:
+    """The path from the user location `stated` down to `location`, '' when they are one, or
+    None when `location` is not at or below it: '~' is above '~/.copilot/skills'."""
+    if location == stated:
+        return ""
+    return location[len(stated) + 1:] if location.startswith(stated + "/") else None
+
+
+def user_locations(rules: Iterable[Rule]) -> set[str]:
+    """The user locations that the in-root checks of `rules` hold roots in."""
+    return {location for r in rules if r.check and r.check["type"] == "in-root"
+            for location in r.check.get("user-roots", ())}
+
+
+def _user_locations_of(path: str, roots: dict[str, list[str]],
+                       user_dirs: dict[str, tuple[str, ...]]) -> Iterator[tuple[str, str]]:
+    """(location, glob) for each user location of an in-root check's `user-roots` (location ->
+    globs from it) that holds `path` at one of its globs: the folder of the lint root, '' for
+    the root, that a `user-dirs` folder glob matches whole, followed by the path between the
+    stated location and the check's one, such as `.copilot/skills` below `~`, by name."""
+    names = path.split("/")[:-1]
+    for stated, folders in user_dirs.items():
+        for location, globs in roots.items():
+            between = user_location_below(stated, location)
+            if between is None:
+                continue
+            for i in range(len(names) + 1):
+                top = "/".join(names[:i])
+                # `.` is the root; a folder glob names a folder below it, as `*` names `team`.
+                if not any(f == "." if i == 0 else f != "." and glob_match(f, top)
+                           for f in folders):
+                    continue
+                at = "/".join(part for part in (top, between) if part)
+                if at and not path.startswith(at + "/"):
+                    continue
+                below = path[len(at) + 1:] if at else path
+                yield from ((at, glob) for glob in globs if glob_match(glob, below))
 
 
 # What an in-root finding's v2 fingerprint hashes for its detail (see check_in_root).
@@ -1243,6 +1323,24 @@ def check_body_present(check: dict, ctx: Context) -> Iterator[Hit]:
     if doc.present and not doc.unclosed and doc.lines \
             and not "\n".join(doc.lines[doc.body_line - 1:]).strip():
         yield doc.body_line - 1, "nothing after the frontmatter"
+
+
+def check_second_frontmatter(check: dict, ctx: Context) -> Iterator[Hit]:
+    """A body that opens, after blank lines, with '---', lines that parse as a YAML mapping
+    with a key, and '---': frontmatter written twice, such as a header followed by an appended
+    SKILL.md. A thematic break followed by plain prose is a string, not a mapping; prose such
+    as 'Note: x' is a mapping and is reported. PyYAML recognizes a possible block whatever the
+    host's parser: it does not validate the host's frontmatter. One per file."""
+    doc = ctx.doc
+    if not doc.present or doc.unclosed:
+        return
+    start = next((i for i in range(doc.body_line - 1, len(doc.lines))
+                  if doc.lines[i].strip(" \t")), None)  # a CommonMark blank line
+    if start is None:
+        return
+    second = parse("\n".join(doc.lines[start:]), "pyyaml")
+    if second.present and second.error is None and second.frontmatter:
+        yield start + 1, "its keys are Markdown body text, not fields"
 
 
 def _sibling(ctx: Context, name: str) -> bool | Finding:
@@ -1550,24 +1648,28 @@ def check_anchors_aliases_tags(check: dict, ctx: Context) -> Iterator[Hit]:
 # Markdown as CommonMark 0.31.2 reads it, for links-exist; section numbers are the spec's.
 # A backslash escapes the ASCII punctuation character after it (2.4).
 _ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
+# What may separate the parts of an inline link and of a link reference definition: spaces,
+# tabs and at most one line ending (6.3, 4.7), not other white space such as U+00A0.
+_SEPARATOR = r"[ \t]*(?:\n[ \t]*)?"
 # An inline link after its text (6.3): '(', a destination, which may be in '<...>', an
 # optional title and ')'. A title in parentheses holds a parenthesis only escaped, so each
 # pattern stops at the next unescaped delimiter of its kind.
-_OPEN = re.compile(r"\(\s*")
+_OPEN = re.compile(r"\(" + _SEPARATOR)
 _ANGLE = re.compile(r"<((?:[^<>\\\n]|\\.)*)>")
 _BARE = re.compile(r"[^\x00-\x20\x7f()\\]+")  # a run of a bare destination's other characters
 _TITLE_TEXT = (r"""(?:"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'"""
                r"""|\((?:[^()\\]|\\[\s\S])*\))""")
-_TITLE = re.compile(r"(?:\s+" + _TITLE_TEXT + r")?\s*\)")
+_TITLE = re.compile(r"(?:(?:[ \t]+(?:\n[ \t]*)?|\n[ \t]*)" + _TITLE_TEXT + ")?" + _SEPARATOR
+                    + r"\)")
 _SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]+:")
 # A link label (6.3): '[', text with no unescaped bracket, ']'. It holds at most 999
 # characters, at least one of them not a space, tab or line ending; callers check both. The
 # bound keeps the match from holding a longer run, which is no label.
 _LABEL = re.compile(r"\[((?:[^\\\[\]]|\\[\s\S]){0,999})\]")
 _MAX_LABEL = 999
-# A link reference definition (4.7): spaces, tabs and at most one line ending between its
-# parts, and nothing but spaces or tabs after it on its last line.
-_SPACES_AND_LINE = re.compile(r"[ \t]*(?:\n[ \t]*)?")
+# A link reference definition (4.7): its parts are separated as an inline link's are, and
+# nothing but spaces or tabs follows it on its last line.
+_SPACES_AND_LINE = re.compile(_SEPARATOR)
 _REF_TITLE = re.compile(_TITLE_TEXT)
 _LINE_END = re.compile(r"[ \t]*(?:\n|\Z)")
 # What the inline scan acts on, left to right as CommonMark parses (6): an escape, a backtick
@@ -1582,50 +1684,90 @@ _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _BREAK = re.compile(r" {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$")
 _ATX = re.compile(r" {0,3}#{1,6}(?:[ \t]|$)")
 _SETEXT = re.compile(r" {0,3}(?:=+|-+)[ \t]*$")
-# A block quote marker (5.1), and a list item marker with the spaces after it (5.2). Tabs are
-# not expanded.
-_QUOTE = re.compile(r" {0,3}> ?")
-_ITEM = re.compile(r"( {0,3}(?:[-+*]|([0-9]{1,9})[.)]))( +|$)")
+# A block quote marker (5.1), and a list item marker (5.2), which a space, a tab or the end of
+# the line follows.
+_QUOTE = re.compile(r" {0,3}>")
+_ITEM = re.compile(r" {0,3}(?:[-+*]|([0-9]{1,9})[.)])(?=[ \t]|$)")
 # How deep parentheses nest in a destination, as markdown-it and cmark limit it (6.3 allows a
 # limit), and block quotes and list items, which a blank line continues: so a line takes time
 # in proportion to its length.
 _MAX_NESTING = 32
 
 
-def _item(text: str, interrupts: bool) -> int | None:
-    """The width of the list item that `text` starts, which its other lines are indented by,
-    or None (5.2). Past a blank start or more than 4 spaces, the marker and one space. An item
+def _expand(text: str, column: int) -> str:
+    """`text`, which starts at `column`, with each tab in the spaces and tabs it starts with
+    replaced by the spaces up to the next multiple of 4 columns, as block structure reads a tab
+    (2.2). The block scan keeps a line's text so, which makes a column one character."""
+    indent = len(text) - len(text.lstrip(" \t"))
+    if "\t" not in text[:indent]:
+        return text
+    pad = column % 4
+    return (" " * pad + text[:indent]).expandtabs(4)[pad:] + text[indent:]
+
+
+def _quote(text: str, column: int) -> tuple[str, int] | None:
+    """(the text after the block quote marker `text` starts with, its column), or None (5.1).
+    The marker takes one space after the '>', or one column of a tab."""
+    match = _QUOTE.match(text)
+    if not match:
+        return None
+    column += match.end()
+    text = _expand(text[match.end():], column)
+    return (text[1:], column + 1) if text.startswith(" ") else (text, column)
+
+
+def _item(text: str, column: int, interrupts: bool) -> tuple[str, int] | None:
+    """(`text`, which starts at `column`, with the spaces and tabs after the list item marker
+    it starts with expanded, the width of the item, which its other lines are indented by), or
+    None (5.2). Past a blank start or more than 4 columns, the marker and one column. An item
     that `interrupts` a paragraph starts with text, and an ordered one at 1."""
     match = _ITEM.match(text)
     if not match:
         return None
-    blank = not text[match.end():].strip()
-    if interrupts and (blank or int(match.group(2) or 1) != 1):
+    rest = _expand(text[match.end():], column + match.end())
+    blank = not rest.strip(" \t")  # spaces and tabs only (2.1)
+    if interrupts and (blank or int(match.group(1) or 1) != 1):
         return None
-    spaces = len(match.group(3))
-    return match.end(1) + (1 if blank or spaces > 4 else spaces)
+    spaces = len(rest) - len(rest.lstrip(" "))
+    return text[:match.end()] + rest, match.end() + (1 if blank or spaces > 4 else spaces)
 
 
-def _continued(text: str, containers: list[str | int]) -> tuple[int, str]:
-    """(how many of the open `containers` the line continues, the text after their markers): a
-    block quote ('>') needs its marker, a list item (its width) that many spaces or a blank
-    line. A lazy continuation line is not modeled: it ends them."""
+def _fence(text: str) -> re.Match | None:
+    """The opening code fence `text` starts with, or None (4.5)."""
+    match = _FENCE.match(text)
+    return None if not match or match.group(1)[0] == "`" and "`" in match.group(2) else match
+
+
+def _continued(line: str, containers: list[str | int]) -> tuple[int, str, int]:
+    """(how many of the open `containers` the line continues, the text after their markers,
+    the column it starts at): a block quote ('>') needs its marker, a list item (its width)
+    that many columns of indentation or a blank line."""
+    text, column = _expand(line, 0), 0
     for count, container in enumerate(containers):
         if container == ">":
-            match = _QUOTE.match(text)
-            if not match:
-                return count, text
-            text = text[match.end():]
-        elif text.strip():
+            if not (quoted := _quote(text, column)):
+                return count, text, column
+            text, column = quoted
+        elif text.strip(" \t"):
             if text[:container].strip(" "):
-                return count, text
-            text = text[container:]
-    return len(containers), text
+                return count, text, column
+            text, column = text[container:], column + container
+    return len(containers), text, column
+
+
+def _lazy(text: str, column: int) -> bool:
+    """Whether `text`, the rest of a line after the containers it continues, which ends the
+    others, is paragraph continuation text: it starts no block (5.1, 5.2). There an indented
+    code block cannot start, a setext heading underline is text (example 93), and a list item
+    starts with no condition, as the reference implementation commonmark.js reads it."""
+    return bool(text.strip(" \t")) and not (
+        _QUOTE.match(text) or _BREAK.match(text) or _ATX.match(text) or _fence(text)
+        or _item(text, column, interrupts=False))
 
 
 def _paragraphs(doc: Document) -> Iterator[list[tuple[int, str]]]:
     """The (line number, text) lines of each paragraph or heading in the body, which hold the
-    inline content, outside fenced code and without block quote and list item markers."""
+    inline content, outside code and without block quote and list item markers."""
     containers: list[str | int] = []
     fence, depth = "", 0  # an open fence, and how many containers hold it
     run: list[tuple[int, str]] = []  # the open paragraph
@@ -1636,33 +1778,38 @@ def _paragraphs(doc: Document) -> Iterator[list[tuple[int, str]]]:
             run.clear()
 
     for number in range(doc.body_line, len(doc.lines) + 1):
-        count, text = _continued(doc.lines[number - 1], containers)
+        count, text, column = _continued(doc.lines[number - 1], containers)
         if fence and count >= depth:
             match = _FENCE.match(text)
             if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence) \
-                    and not match.group(2).strip():
+                    and not match.group(2).strip(" \t"):  # spaces and tabs only after it (4.5)
                 fence = ""
             continue
         fence = ""  # if open, it ends with the block quote or list item that holds it (4.5)
         if count < len(containers):
+            if run and _lazy(text, column):
+                run.append((number, text))
+                continue
             yield from paragraph()
             del containers[count:]
         while len(containers) < _MAX_NESTING and not _BREAK.match(text):
-            if match := _QUOTE.match(text):
+            if quoted := _quote(text, column):
                 containers.append(">")
-                text = text[match.end():]
-            elif (width := _item(text, interrupts=bool(run))) is not None:
+                text, column = quoted
+            elif item := _item(text, column, interrupts=bool(run)):
+                text, width = item
                 containers.append(width)
-                text = text[width:]
+                text, column = text[width:], column + width
             else:
                 break
             yield from paragraph()
-        match = _FENCE.match(text)
-        if match and not (match.group(1)[0] == "`" and "`" in match.group(2)):
+        if not text.strip(" \t") or _BREAK.match(text):  # blank: spaces and tabs only (2.1)
+            yield from paragraph()
+        elif not run and text.startswith("    "):
+            continue  # indented code, which cannot interrupt a paragraph (4.4)
+        elif match := _fence(text):
             yield from paragraph()
             fence, depth = match.group(1), len(containers)
-        elif not text.strip(" \t") or _BREAK.match(text):  # blank: spaces and tabs only (2.1)
-            yield from paragraph()
         elif run and _SETEXT.match(text) and _definitions(run)[1] < len(run):
             yield from paragraph()  # a heading; after definitions alone, the line is text (4.7)
         elif _ATX.match(text):
@@ -1746,15 +1893,7 @@ def _definition(text: str, i: int) -> tuple[str, str, int] | None:
 def _definitions(paragraph: list[tuple[int, str]]) -> tuple[list[tuple[str, str]], int]:
     """([(label key, destination)] of the link reference definitions a paragraph starts with,
     how many of its lines they take) (4.7). Its lines are read without the spaces and tabs
-    they start with (4.8), but a first line indented 4 columns is indented code (4.4), a tab
-    taking it to the next multiple of 4 (2.2)."""
-    first, column = paragraph[0][1], 0
-    for char in first[:4]:
-        if char not in " \t":
-            break
-        column += 1 if char == " " else 4 - column % 4
-    if column >= 4:
-        return [], 0
+    they start with (4.8)."""
     text = "\n".join(line.lstrip(" \t") for _, line in paragraph)
     found: list[tuple[str, str]] = []
     i = 0
@@ -1848,6 +1987,24 @@ def _links(paragraph: list[tuple[int, str]],
 _PLAIN = re.compile(r"(?:[A-Za-z]:)?(?![/\\]{2})(?:[^@:?#=&;%]|%[0-9A-Fa-f]{2})*")
 # What ends the path of a link as written: '?' or '#', escaped or not, after any escapes.
 _PATH_END = re.compile(_ESCAPE.pattern + "|[?#]")
+# A backslash escape (2.4), or an entity or numeric character reference (2.5): '&', a name, or
+# '#' and 1-7 decimal digits, or '#x' or '#X' and 1-6 hexadecimal digits, then ';'. Read in one
+# pass, so an escaped '&' starts no reference (example 14).
+_DECODE = re.compile(_ESCAPE.pattern + r"|&(?:#([0-9]{1,7})|#[xX]([0-9A-Fa-f]{1,6})"
+                     r"|([A-Za-z][A-Za-z0-9]{0,31}));")
+
+
+def _decoded(match: re.Match) -> str:
+    """The character an escape or a reference stands for. A name stands for the characters
+    of the HTML5 entity it names, which `html.entities.html5` lists as the spec's entities.json
+    does; another name is text. A code point of 0, a surrogate or past U+10FFFF is U+FFFD."""
+    escaped, decimal, hexadecimal, name = match.groups()
+    if escaped is not None:
+        return escaped
+    if name is not None:
+        return html5.get(name + ";", match.group())
+    code = int(decimal, 10) if decimal is not None else int(hexadecimal, 16)
+    return chr(code) if 0 < code <= 0x10FFFF and not 0xD800 <= code <= 0xDFFF else "\ufffd"
 
 
 def _shown_link(target: str, path: str, ordinal: int) -> str:
@@ -1864,8 +2021,9 @@ def _shown_link(target: str, path: str, ordinal: int) -> str:
 def _lookup(target: str, real_root: str,
             folder: tuple[str, ...]) -> tuple[str, bool | None] | None:
     """(the path a link's `target` names, whether it exists inside the root or None when it
-    leaves it), or None for an anchor, a URL or an empty path, which name no file."""
-    href = _ESCAPE.sub(r"\1", target)
+    leaves it), or None for an anchor, a URL or an empty path, which name no file. Escapes and
+    references are decoded first, as CommonMark reads a destination (6.3)."""
+    href = _DECODE.sub(_decoded, target)
     if href.startswith("#") or _SCHEME.match(href):
         return None
     path = unquote(href.split("#", 1)[0].split("?", 1)[0])
@@ -1937,6 +2095,7 @@ CHECKS: dict[str, Callable[[dict, Context], Iterator[Hit]]] = {
     "bom": check_bom,
     "symlink": check_symlink,
     "body-present": check_body_present,
+    "second-frontmatter": check_second_frontmatter,
     "field-pattern": check_field_pattern,
     "field-max-length": check_field_max_length,
     "field-true": check_field_true,
@@ -1978,12 +2137,13 @@ def _reports(owner: Owner, doc: Document) -> bool:
 
 
 def _unchecked(docs: dict[str, Document], owners: list[Owner]) -> Iterator[tuple[Document, list[str]]]:
-    """(document, owners whose checks need its mapping, in the order of `owners`) for each
-    parse error no selected rule reports. One error seen under two scalar modes is reported
-    once. Two errors on one line share a fingerprint, and their order numbers them (#260): by
-    the error as shown, not the parser's own message, which may quote hidden text, then by
-    parser name, so neither the hosts' order nor a host that joins an error moves a number
-    unless two errors show alike."""
+    """(document, names of the owners whose checks need its mapping, each once, in the order of
+    `owners`) for each parse error no selected rule reports: a host that reads the file as two
+    kinds, or is selected twice, is named once (#324). One error seen under two scalar modes is
+    reported once. Two errors on one line share a fingerprint, and their order numbers them
+    (#260): by the error as shown, not the parser's own message, which may quote hidden text,
+    then by parser name, so neither the hosts' order nor a host that joins an error moves a
+    number unless two errors show alike."""
     by_error: dict[tuple[tuple[str, int], str | None], list[Owner]] = {}
     for owner in owners:
         doc = docs[owner[3]]
@@ -1992,7 +2152,7 @@ def _unchecked(docs: dict[str, Document], owners: list[Owner]) -> Iterator[tuple
     for key in sorted(by_error, key=lambda key: (key[0], min(o[3] for o in by_error[key]))):
         group = by_error[key]
         doc = docs[group[0][3]]
-        lost = [owner[0] for owner in group if _needs_mapping(owner)]
+        lost = list(dict.fromkeys(owner[0] for owner in group if _needs_mapping(owner)))
         if lost and not any(_reports(owner, doc) for owner in group):
             yield doc, lost
 
@@ -2028,11 +2188,12 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
                             *config.rules.values()]
               for r in rules if r.validator is not None}
     above, real_root = prefixes(root), os.path.realpath(root)
-    plugins = {name: Plugins(root, fmt) for name, fmt in PLUGIN_FORMATS.items()}
+    json_files = JsonFiles(root)
+    plugins = {name: Plugins(root, fmt, json_files) for name, fmt in PLUGIN_FORMATS.items()}
     # {claude-plugin: agents} and skip-in-plugin name Claude Code plugins.
     claude, skills = plugins["claude-code"], SkillFolders(root)
     files, problems = discover(
-        root, lambda rel: kinds_of(rel, above, config.kinds, claude, skills),
+        root, lambda rel: kinds_of(rel, above, config.kinds, plugins, skills),
         lambda rel: none_below(rel, above, config.kinds))
     findings = [Finding.make(NOT_CHECKED, rel, None, reason) for rel, reason in problems]
     # Read only when a selected in-root rule takes the locations VS Code settings add, and only
@@ -2077,11 +2238,13 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
                  or any(rules or schema for _, rules, schema, _, _ in owners)]
         checked.update(roles)
         read_files += bool(roles)
-        docs = {parser: parse_bytes(data, parser) for parser in {o[3] for o in by_host + repo}}
+        # A JSON file, such as a plugin manifest, is one JSON value, whatever YAML a host reads.
+        docs = {parser: parse_bytes(data, "json" if rel.endswith(".json") else parser)
+                for parser in {o[3] for o in by_host + repo}}
 
         def context(owner: Owner) -> Context:
             return Context(rel, docs[owner[3]], root, real_root, above, data, checks,
-                           contributions, plugins, owner[4], chains, settings)
+                           contributions, plugins, owner[4], config.user_dirs, chains, settings)
 
         owners: list[Owner] = []
         for owner in by_host:
