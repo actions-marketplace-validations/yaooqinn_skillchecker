@@ -6,6 +6,13 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `repo.frontmatter-unchecked` names each host once: a host that reads the file as two kinds,
+  such as `copilot` on a `SKILL.md` in a skills folder inside its agents folder, or that
+  `--hosts` names twice, showed `(copilot, copilot)` and now shows `(copilot)` (#324). Only the
+  message changes; the fingerprint hashes a fixed text, not the hosts, so it is the same.
+
 ## [0.13.0] - 2026-12-14
 
 ### Upgrading from 0.12.1

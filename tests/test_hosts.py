@@ -884,6 +884,19 @@ def test_copilot_and_vscode_read_an_instructions_header_alike(tree):
     assert got == [("repo.frontmatter-unchecked", fails, "copilot, vscode)")]
 
 
+@pytest.mark.parametrize("hosts", [["copilot"], ["vscode"], ["copilot", "vscode"],
+                                   ["copilot", "copilot"]])
+def test_a_host_that_reads_a_file_as_two_kinds_is_named_once_for_its_parse_error(tree, hosts):
+    # A skill folder inside an agent folder: each host reads the file as a skill and as an
+    # agent, and loses its checks in both roles (#324).
+    rel = ".github/agents/.github/skills/a/SKILL.md"
+    root = tree({rel: "---\nname: a\ndescription: [unclosed\n---\nBody.\n"})
+    [finding] = run(root, hosts)
+    assert (finding.id, finding.message.rsplit(" (", 1)[-1], finding.fingerprint) == (
+        "repo.frontmatter-unchecked", f"{', '.join(dict.fromkeys(hosts))})",
+        v2("repo.frontmatter-unchecked", rel, "repo", "frontmatter not checked"))
+
+
 def test_copilot_has_no_rule_for_agents_md(tree):
     # The Copilot docs state where AGENTS.md is read but no frontmatter, size or other limit.
     root = tree({"AGENTS.md": "---\nx: 1\n---\n" + "Run the tests.\n" * 5000,
