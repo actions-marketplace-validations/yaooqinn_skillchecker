@@ -56,6 +56,7 @@ CONFIGS = {"own": [], "all-hosts": ["--hosts", ALL_HOSTS]}
 FORMATS = ("json", "text")
 FINDING_KEY = ("id", "fingerprint", "path", "line", "message")
 SUMMARY_PREFIX = "skillchecker: "
+RUNNER_COMMAND = re.compile(r"##(?=\[|vso\[)")  # as emit._RUNNER_COMMAND
 VERSION = re.compile(r"\d+(\.\d+)*([a-z]+\d+)?")
 SKILLS_FOLDER_SOURCE = Path("tests/fixtures/repo/.agents/skills")
 BUILTIN_TREES = ("archive", "checkout", "skills-folder")  # and fixtures/NAME
@@ -129,7 +130,8 @@ def _changed_lines(old: list[str], new: list[str]) -> str:
     """The lines only one of `old` and `new` has, `-` for old and `+` for new; or, when both
     have the same lines, that their order differs."""
     removed, added = Counter(old) - Counter(new), Counter(new) - Counter(old)
-    lines = [f"- {line}" for line in removed.elements()] + [f"+ {line}" for line in added.elements()]
+    lines = ([f"- {line}" for line in removed.elements()]
+             + [f"+ {line}" for line in added.elements()])
     return "\n".join(lines) or "the same lines in another order"
 
 
@@ -273,17 +275,20 @@ def compare_json(old: Run, new: Run) -> tuple[list[tuple[str, str]], JsonChange 
 
 
 def _plain(text: str) -> str:
-    # As emit.plain: a character that is not printable shows as its Python escape.
-    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode("ascii")
+    # As emit.plain: a character that is not printable shows as its Python escape, and the
+    # second '#' of a CI runner command marker too.
+    text = "".join(c if c.isprintable() else c.encode("unicode_escape").decode("ascii")
                    for c in text)
+    return RUNNER_COMMAND.sub(lambda _: "#\\x23", text)
 
 
 def _text_line(finding: dict) -> str:
     """A finding's line in the text format (emit.to_text)."""
     path, line = finding["path"], finding["line"]
     where = path if line is None else f"{path}:{line}"
-    return _plain(f"{where}: {finding.get('severity')} {finding['id']} [{finding.get('host')}] "
+    text = _plain(f"{where}: {finding.get('severity')} {finding['id']} [{finding.get('host')}] "
                   f"{finding['message']}")
+    return "./" + text if text.lstrip().startswith("::") else text
 
 
 def _count(n: int, noun: str) -> str:
@@ -450,9 +455,12 @@ def install(venv: Path, spec: str) -> Path:
 
 
 def _extract(commit: str, dest: Path) -> None:
-    data = subprocess.run(["git", "-C", REPO, "archive", "--format=tar", commit], env=_env(),
-                          capture_output=True, check=True).stdout
-    with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+    proc = subprocess.run(["git", "-C", REPO, "archive", "--format=tar", commit], env=_env(),
+                          capture_output=True)
+    if proc.returncode != 0:
+        raise RuntimeError(f"git archive {commit} exited {proc.returncode}:\n"
+                           f"{_shown(_decode(proc.stderr))}")
+    with tarfile.open(fileobj=io.BytesIO(proc.stdout)) as tar:
         tar.extractall(dest, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
 
 
@@ -577,7 +585,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         with tempfile.TemporaryDirectory(prefix="release-trials-") as tmp:
             cases, differences = run_trials(Path(tmp).resolve(), args)
-    except (OSError, RuntimeError, subprocess.CalledProcessError, tarfile.TarError) as e:
+    except (OSError, RuntimeError, tarfile.TarError) as e:
         print(f"release_trials: {e}", file=sys.stderr)
         return 2
     text, code = report(cases, differences, expected)

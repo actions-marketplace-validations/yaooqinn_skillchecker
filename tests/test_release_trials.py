@@ -43,7 +43,8 @@ def outputs(trials, findings, files=None, code=1, stderr=""):
     text += (f"skillchecker: {checked} file{'' if checked == 1 else 's'} checked ({kinds}); "
              f"hosts: spec; rule packs: none; {len(findings)} finding"
              f"{'' if len(findings) == 1 else 's'}, 0 accepted by the baseline\n")
-    return trials.Run(code, json.dumps(doc, indent=1) + "\n", stderr), trials.Run(code, text, stderr)
+    json_run = trials.Run(code, json.dumps(doc, indent=1) + "\n", stderr)
+    return json_run, trials.Run(code, text, stderr)
 
 
 def case(trials, old, new, **kw):
@@ -228,11 +229,15 @@ def test_a_text_summary_that_is_not_the_json_summary_is_a_stdout_difference(tria
     assert ("text", "stdout") in [(f, r) for f, r, _ in found(trials, runs)]
 
 
-def test_a_message_that_needs_an_escape_is_matched_as_the_text_prints_it(trials):
-    tab = finding(rule="spec.tab", message="a\tb")
-    runs = case(trials, [], [tab])
-    runs["new", "text"] = replace(runs["new", "text"], "a\tb", "a\\tb", trials)
-    assert [(f, r) for f, r, _ in found(trials, runs)] == [("json", "spec.tab"), ("json", "summary")]
+@pytest.mark.parametrize("fields,printed", [
+    ({"message": "a\tb"}, "a/SKILL.md:4: error spec.e [spec] a\\tb"),
+    ({"path": "::x/SKILL.md", "message": "a ##[error] b"},
+     "./::x/SKILL.md:4: error spec.e [spec] a #\\x23[error] b")])
+def test_a_line_that_needs_an_escape_is_matched_as_the_text_prints_it(trials, fields, printed):
+    runs = case(trials, [], [finding(rule="spec.e", **fields)])
+    summary = runs["new", "text"].stdout.split("\n", 1)[1]
+    runs["new", "text"] = trials.Run(1, printed + "\n" + summary, "")
+    assert [(f, r) for f, r, _ in found(trials, runs)] == [("json", "spec.e"), ("json", "summary")]
 
 
 def test_bytes_that_are_not_utf8_are_kept_apart_from_their_escapes(trials):
