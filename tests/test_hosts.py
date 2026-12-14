@@ -3,6 +3,7 @@ import json
 import os
 import sys
 from collections import Counter
+from pathlib import Path
 
 import pytest
 
@@ -888,6 +889,365 @@ def test_copilot_has_no_rule_for_agents_md(tree):
     root = tree({"AGENTS.md": "---\nx: 1\n---\n" + "Run the tests.\n" * 5000,
                  "pkg/AGENTS.md": ""})
     assert run(root, ["copilot"]) == []
+
+
+# --- copilot plugins -------------------------------------------------------------------------
+
+COPILOT_AGENT = "---\ndescription: Reviews.\n---\nBody\n"
+AP_1_0 = "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"
+AP_1_1 = "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json"
+
+
+def copilot_plugin(folder: str, manifest: dict | str, at: str = "plugin.json",
+                   skills=("skills/a",), agents=("agents/r",)) -> dict:
+    """A plugin folder: the manifest at `at`, a SKILL.md in each skill folder and an agent at
+    each agent path (+ .agent.md), all from the folder."""
+    text = manifest if isinstance(manifest, str) else json.dumps(manifest) + "\n"
+    files = {f"{folder}/{at}": text}
+    files.update({f"{folder}/{s}/SKILL.md": skill(s.rsplit("/", 1)[-1]) for s in skills})
+    files.update({f"{folder}/{a}.agent.md": COPILOT_AGENT for a in agents})
+    return files
+
+
+def copilot_locations(root) -> list:
+    return found(f for f in run(root, ["copilot"])
+                 if f.id in ("host.copilot.not-in-root", "host.copilot.agent-not-in-root"))
+
+
+def test_copilot_loads_the_skills_and_agents_of_a_plugin_at_each_manifest_location(tree):
+    files = {}
+    for i, at in enumerate((".plugin/plugin.json", "plugin.json", ".github/plugin/plugin.json",
+                            ".claude-plugin/plugin.json")):
+        files.update(copilot_plugin(f"plugins/p{i}", {"name": f"p{i}"}, at))
+    files.update(copilot_plugin("plugins/none", {"name": "none"}, "other/plugin.json"))
+    assert copilot_locations(tree(files)) == [
+        ("host.copilot.agent-not-in-root", "plugins/none/agents/r.agent.md", None),
+        ("host.copilot.not-in-root", "plugins/none/skills/a/SKILL.md", None)]
+
+
+def test_copilot_takes_a_plugin_skill_or_agent_only_one_level_below_its_folder(tree):
+    # The docs show skills/NAME/SKILL.md and agents/NAME.agent.md; deeper is not documented.
+    root = tree(copilot_plugin("p", {"name": "p"},
+                               skills=("skills/a", "skills/group/b", "skills"),
+                               agents=("agents/r", "agents/team/t")))
+    assert copilot_locations(root) == [
+        ("host.copilot.agent-not-in-root", "p/agents/team/t.agent.md", None),
+        ("host.copilot.not-in-root", "p/skills/SKILL.md", None),
+        ("host.copilot.not-in-root", "p/skills/group/b/SKILL.md", None)]
+
+
+def test_copilot_takes_a_manifest_location_folder_as_no_plugin_of_its_own(tree):
+    # p/.plugin/plugin.json is also a plugin.json at the root of p/.plugin/, which is p's.
+    places = {"p": ".plugin", "q": ".github/plugin", "r": ".claude-plugin"}
+    files = {}
+    for folder, place in places.items():
+        files.update(copilot_plugin(folder, {"name": folder}, f"{place}/plugin.json", agents=()))
+        files[f"{folder}/{place}/SKILL.md"] = skill("meta")
+    assert copilot_locations(tree(files)) == [
+        ("host.copilot.not-in-root", f"{folder}/{place}/SKILL.md", None)
+        for folder, place in places.items()]
+
+
+def test_copilot_judges_a_manifest_location_folder_from_the_lint_root(tree, monkeypatch):
+    # From a relative lint root, .plugin/ is still the root plugin's; a lint root that is
+    # itself named .plugin has nothing above it, so it is a plugin.
+    root = tree({**copilot_plugin(".", {"name": "top"}, ".plugin/plugin.json", agents=()),
+                 ".plugin/SKILL.md": skill("meta"),
+                 **copilot_plugin("x/.plugin", {"name": "x"}, agents=())})
+    monkeypatch.chdir(root)
+    assert copilot_locations(Path(".")) == [
+        ("host.copilot.not-in-root", ".plugin/SKILL.md", None),
+        ("host.copilot.not-in-root", "x/.plugin/skills/a/SKILL.md", None)]
+    assert copilot_locations(root / "x" / ".plugin") == []
+
+
+def test_copilot_reads_a_root_plugin_json_of_json_null_as_a_legacy_one(tree):
+    # It is JSON without an Agent Plugins $schema: the first manifest found decides.
+    files = copilot_plugin("p", '{"name": "p"}\n', ".plugin/plugin.json", agents=())
+    files["p/plugin.json"] = "null\n"
+    files.update(copilot_plugin("q", "null\n", agents=()))
+    assert copilot_locations(tree(files)) == [
+        ("host.copilot.not-in-root", "q/skills/a/SKILL.md", None)]
+
+
+@needs_symlinks
+def test_copilot_takes_no_other_manifest_for_a_root_plugin_json_it_cannot_look_at(tree):
+    root = tree({**copilot_plugin("p", '{"name": "p"}\n', ".plugin/plugin.json", agents=()),
+                 "elsewhere.json": '{"name": "p"}\n'})
+    os.symlink(os.path.normpath("../elsewhere.json"), root / "p/plugin.json")
+    assert copilot_locations(root / "p") == [  # the link leaves this lint root
+        ("host.copilot.not-in-root", "skills/a/SKILL.md", None)]
+
+
+def test_copilot_loads_the_root_skill_md_of_a_legacy_plugin_without_skills(tree):
+    files = {"solo/plugin.json": '{"name": "solo"}\n', "solo/SKILL.md": skill("solo"),
+             "keyed/plugin.json": '{"name": "keyed", "skills": "more"}\n',
+             "keyed/SKILL.md": skill("keyed"),
+             "both/plugin.json": '{"name": "both"}\n', "both/SKILL.md": skill("both"),
+             "both/skills/a/SKILL.md": skill("a"),
+             "ap/plugin.json": json.dumps({"$schema": AP_1_0, "name": "ap"}) + "\n",
+             "ap/SKILL.md": skill("ap"),
+             # A listed plugin root holds skill folders; its own SKILL.md is no skill of them.
+             "dot/plugin.json": '{"name": "dot", "skills": "./"}\n',
+             "dot/SKILL.md": skill("dot"), "dot/a/SKILL.md": skill("a"),
+             # A skills/ folder, even an empty one, stops the fallback; a file of that name not.
+             "empty/plugin.json": '{"name": "empty"}\n', "empty/SKILL.md": skill("empty"),
+             "file/plugin.json": '{"name": "file"}\n', "file/SKILL.md": skill("file"),
+             "file/skills": "not a folder\n"}
+    root = tree(files)
+    (root / "empty/skills").mkdir()
+    assert copilot_locations(root) == [
+        ("host.copilot.not-in-root", "ap/SKILL.md", None),
+        ("host.copilot.not-in-root", "both/SKILL.md", None),
+        ("host.copilot.not-in-root", "dot/SKILL.md", None),
+        ("host.copilot.not-in-root", "empty/SKILL.md", None),
+        ("host.copilot.not-in-root", "keyed/SKILL.md", None)]
+
+
+def test_copilot_takes_a_plugin_at_the_lint_root_as_any_other(tree):
+    root = tree({"plugin.json": '{"name": "top", "skills": "."}\n', "SKILL.md": skill("top"),
+                 "a/SKILL.md": skill("a"), "a/agents/r.agent.md": COPILOT_AGENT})
+    assert copilot_locations(root) == [
+        ("host.copilot.agent-not-in-root", "a/agents/r.agent.md", None),
+        ("host.copilot.not-in-root", "SKILL.md", None)]
+
+
+def test_copilot_loads_the_files_of_a_plugin_inside_another_by_its_own_manifest(tree):
+    root = tree({**copilot_plugin("p", {"name": "p"}),
+                 **copilot_plugin("p/inner", {"name": "inner", "skills": "more"},
+                                  skills=("more/b", "skills/c"), agents=("agents/s",))})
+    # p/inner/skills/c is neither in inner's listed folder nor in p's skills/.
+    assert copilot_locations(root) == [
+        ("host.copilot.not-in-root", "p/inner/skills/c/SKILL.md", None)]
+
+
+def test_copilot_loads_the_folders_a_legacy_manifest_lists_instead_of_the_defaults(tree):
+    manifest = {"name": "p", "skills": ["extra/", "./more"], "agents": "custom"}
+    root = tree(copilot_plugin("p", manifest, skills=("extra/a", "more/b", "skills/c"),
+                               agents=("custom/x", "agents/y")))
+    assert copilot_locations(root) == [
+        ("host.copilot.agent-not-in-root", "p/agents/y.agent.md", None),
+        ("host.copilot.not-in-root", "p/skills/c/SKILL.md", None)]
+
+
+def test_copilot_loads_nothing_from_a_listed_path_that_leaves_the_plugin_or_is_not_a_path(tree):
+    files = copilot_plugin("p", {"name": "p", "skills": ["/abs", "../p/skills", "x/../skills",
+                                                         "a\\b", 7, "ok"],
+                                 "agents": {"path": "agents"}}, skills=("skills/a", "ok/b"))
+    files.update(copilot_plugin("q", {"name": "q", "skills": 7}, skills=("skills/z",), agents=()))
+    assert copilot_locations(tree(files)) == [
+        ("host.copilot.agent-not-in-root", "p/agents/r.agent.md", None),
+        ("host.copilot.not-in-root", "p/skills/a/SKILL.md", None),
+        ("host.copilot.not-in-root", "q/skills/z/SKILL.md", None)]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a folder name with ':' or '\\' needs POSIX")
+def test_copilot_loads_nothing_from_a_listed_path_with_a_windows_drive_or_separator(tree):
+    files = copilot_plugin("p", {"name": "p", "skills": ["C:/lib", "C:lib", "./C:/x", "a\\b",
+                                                         "ok"]},
+                           skills=("C:/lib/a", "C:lib/b", "C:/x/c", "a\\b/e", "ok/d"), agents=())
+    assert copilot_locations(tree(files)) == [
+        ("host.copilot.not-in-root", rel, None)
+        for rel in ["p/C:/lib/a/SKILL.md", "p/C:/x/c/SKILL.md", "p/C:lib/b/SKILL.md",
+                    "p/a\\b/e/SKILL.md"]]
+
+
+def test_copilot_loads_nothing_from_a_legacy_manifest_it_does_not_install(tree):
+    # name is required: lowercase kebab-case, at most 64; the first manifest found decides, even
+    # when a later location holds a valid one.
+    manifests = {"broken": '{"name": "broken"\n', "nan": '{"name": "nan", "x": NaN}\n',
+                 "empty": "{}\n", "number": '{"name": 42}\n', "blank": '{"name": ""}\n',
+                 "space": '{"name": "a b"}\n', "under": '{"name": "a_b"}\n',
+                 "upper": '{"name": "My-Plugin"}\n', "lead": '{"name": "-a"}\n',
+                 "trail": '{"name": "a-"}\n', "double": '{"name": "a--b"}\n',
+                 "long": json.dumps({"name": "a" * 65}) + "\n", "list": "[]\n"}
+    files = {}
+    for folder, text in manifests.items():
+        files.update(copilot_plugin(folder, text, agents=()))
+    files.update(copilot_plugin("first", '{"name": "first"\n', ".plugin/plugin.json", agents=()))
+    files["first/plugin.json"] = '{"name": "first"}\n'
+    files.update(copilot_plugin("second", '{"name": "Second"}\n', agents=()))
+    files["second/.github/plugin/plugin.json"] = '{"name": "second"}\n'
+    files.update(copilot_plugin("third", '{"name": "Third"}\n', ".github/plugin/plugin.json",
+                                agents=()))
+    files["third/.claude-plugin/plugin.json"] = '{"name": "third"}\n'
+    # A root plugin.json that cannot be read might target Agent Plugins, which comes first.
+    files.update(copilot_plugin("unread", '{"name": "unread"}\n', ".plugin/plugin.json",
+                                agents=()))
+    files["unread/plugin.json"] = '{"$schema": "' + AP_1_0 + '", "name": "unread"\n'
+    # A `$schema` that names no Agent Plugins version leaves a legacy manifest legacy.
+    files.update(copilot_plugin("ok", {"name": "ok-64" + "a" * 59, "$schema": ["x"]},
+                                agents=()))
+    assert copilot_locations(tree(files)) == [
+        ("host.copilot.not-in-root", f"{folder}/skills/a/SKILL.md", None)
+        for folder in sorted([*manifests, "first", "second", "third", "unread"])]
+
+
+def test_copilot_loads_an_agent_plugins_plugin_from_its_fixed_locations(tree):
+    # Component paths are not Agent Plugins fields; a root manifest that targets Agent Plugins
+    # comes before a legacy one in .plugin/. The docs give an agent location for 1.0 only.
+    for version, agents in ((AP_1_0, []), (AP_1_1, ["p/com.github.copilot/agents/r.agent.md"])):
+        root = tree({**copilot_plugin("p", {"$schema": version, "name": "p.tools",
+                                             "skills": ["extra"], "agents": "extra"},
+                                       skills=("skills/a", "extra/b"),
+                                       agents=("com.github.copilot/agents/r", "agents/s",
+                                               "extra/t")),
+                     "p/.plugin/plugin.json": '{"name": "legacy", "skills": "extra"}\n'})
+        assert copilot_locations(root) == sorted(
+            [("host.copilot.agent-not-in-root", rel, None)
+             for rel in ["p/agents/s.agent.md", "p/extra/t.agent.md", *agents]]
+            + [("host.copilot.not-in-root", "p/extra/b/SKILL.md", None)]), version
+
+
+def test_copilot_rejects_an_agent_plugins_plugin_that_fails_the_specification(tree):
+    rejected = {"upper": {"name": "My-Plugin"}, "dashes": {"name": "a--b"},
+                "dots": {"name": "a..b"}, "end": {"name": "a-"}, "long": {"name": "a" * 65},
+                "author": {"name": "author", "author": {"name": "A", "team": "B"}},
+                "keywords": {"name": "keywords", "keywords": ["a", 1]},
+                "version": {"name": "version", "version": 1},
+                "extension": {"name": "extension", "extensions": {"com.example": 1}}}
+    files = {}
+    for folder, fields in rejected.items():
+        files.update(copilot_plugin(folder, {"$schema": AP_1_0, **fields}, agents=()))
+    loaded = {  # an unknown field is ignored, so is a non-object extensions in 1.0 only
+        "unknown": {"$schema": AP_1_0, "name": "unknown", "displayName": 5, "skills": 7},
+        "ext10": {"$schema": AP_1_0, "name": "ext10", "extensions": []},
+        "full11": {"$schema": AP_1_1, "name": "full11", "displayName": "Full",
+                   "privacyPolicyUrl": "x", "termsOfServiceUrl": "y", "keywords": ["k"],
+                   "author": {"name": "A", "email": "e", "url": "u"}, "extensions": {}}}
+    for folder, manifest in loaded.items():
+        files.update(copilot_plugin(folder, manifest, agents=()))
+    files.update(copilot_plugin("ext11", {"$schema": AP_1_1, "name": "ext11", "extensions": []},
+                                agents=()))
+    for field in ("displayName", "privacyPolicyUrl", "termsOfServiceUrl"):  # strings in 1.1
+        files.update(copilot_plugin(field.lower(), {"$schema": AP_1_1, "name": field.lower(),
+                                                    field: 5}, agents=()))
+    # An Agent Plugins version Copilot CLI does not support is rejected, not read as legacy;
+    # an Agent Plugins manifest outside the plugin root is no plugin.
+    files.update(copilot_plugin("v2", {"$schema": AP_1_0.replace("1.0.0", "2.0.0"),
+                                       "name": "v2"}, agents=()))
+    files["v2/.plugin/plugin.json"] = '{"name": "v2"}\n'  # no fallback to a legacy manifest
+    files.update(copilot_plugin("nested", {"$schema": AP_1_0, "name": "nested"},
+                                ".github/plugin/plugin.json", agents=()))
+    files.update(copilot_plugin("other", {"$schema": "https://example.com/s.json",
+                                          "name": "other"}, agents=()))
+    assert copilot_locations(tree(files)) == [
+        ("host.copilot.not-in-root", f"{folder}/skills/a/SKILL.md", None)
+        for folder in sorted([*rejected, "ext11", "nested", "v2", "displayname",
+                              "privacypolicyurl", "termsofserviceurl"])]
+
+
+@needs_symlinks
+def test_copilot_loads_no_plugin_file_that_resolves_outside_the_plugin(tree):
+    root = tree({"shared/a/SKILL.md": skill("a"), "outer/x.agent.md": COPILOT_AGENT,
+                 "shared/b/SKILL.md": skill("b"),
+                 **copilot_plugin("p", {"name": "p", "skills": ["extra", "skills"],
+                                        "agents": ["custom", "agents"]},
+                                  skills=("skills/in",), agents=("agents/in",)),
+                 "p/real/c/SKILL.md": skill("c")})
+    os.symlink(os.path.normpath("../shared"), root / "p/extra", target_is_directory=True)
+    os.symlink(os.path.normpath("../outer"), root / "p/custom", target_is_directory=True)
+    os.symlink(os.path.normpath("../../shared/b"), root / "p/skills/b", target_is_directory=True)
+    os.symlink(os.path.normpath("../real/c"), root / "p/skills/c", target_is_directory=True)
+    assert copilot_locations(root) == [
+        ("host.copilot.agent-not-in-root", "outer/x.agent.md", None),
+        ("host.copilot.agent-not-in-root", "p/custom/x.agent.md", None),
+        ("host.copilot.not-in-root", "p/extra/a/SKILL.md", None),
+        ("host.copilot.not-in-root", "p/extra/b/SKILL.md", None),
+        ("host.copilot.not-in-root", "p/real/c/SKILL.md", None),
+        ("host.copilot.not-in-root", "p/skills/b/SKILL.md", None),
+        ("host.copilot.not-in-root", "shared/a/SKILL.md", None),
+        ("host.copilot.not-in-root", "shared/b/SKILL.md", None)]
+
+
+@needs_symlinks
+def test_copilot_loads_no_skill_through_a_link_that_leaves_the_plugin_and_comes_back(tree):
+    # p/skills resolves outside p, though the SKILL.md it leads to is inside it; q's link stays
+    # inside q.
+    root = tree({**copilot_plugin("p", {"$schema": AP_1_0, "name": "p"}, skills=(),
+                                  agents=()),
+                 **copilot_plugin("q", {"$schema": AP_1_0, "name": "q"}, skills=(),
+                                  agents=()),
+                 "p/real/a/SKILL.md": skill("a"), "q/real/c/SKILL.md": skill("c")})
+    (root / "shared").mkdir()
+    (root / "q/skills").mkdir()
+    os.symlink(os.path.normpath("../p/real/a"), root / "shared/a", target_is_directory=True)
+    os.symlink(os.path.normpath("../shared"), root / "p/skills", target_is_directory=True)
+    os.symlink(os.path.normpath("../real/c"), root / "q/skills/c", target_is_directory=True)
+    assert [path for _, path, _ in copilot_locations(root)] == [
+        "p/real/a/SKILL.md", "p/skills/a/SKILL.md", "q/real/c/SKILL.md", "shared/a/SKILL.md"]
+
+
+@needs_symlinks
+def test_copilot_loads_no_plugin_whose_manifest_resolves_outside_it(tree):
+    # A link to a manifest elsewhere in the lint root: a regular file inside the root, but not
+    # inside the plugin.
+    manifests = {"legacy": '{"name": "legacy"}\n',
+                 "ap": json.dumps({"$schema": AP_1_0, "name": "ap"}) + "\n"}
+    files = {f"shared/{name}.json": text for name, text in manifests.items()}
+    for name in manifests:
+        files[f"{name}/skills/a/SKILL.md"] = skill("a")
+    root = tree(files)
+    for name in manifests:
+        os.symlink(os.path.normpath(f"../shared/{name}.json"), root / name / "plugin.json")
+    assert copilot_locations(root) == [
+        ("host.copilot.not-in-root", f"{name}/skills/a/SKILL.md", None)
+        for name in sorted(manifests)]
+
+
+def test_copilot_reads_no_marketplace_entry(tree):
+    # A marketplace entry's paths, and a source folder without plugin.json, have no documented
+    # load behaviour in Copilot CLI: only a plugin's own manifest counts.
+    market = marketplace({"name": "p", "source": "plugins/p"},
+                         {"name": "q", "source": "./plugins/q", "skills": "extra"})
+    root = tree({".github/plugin/marketplace.json": market,
+                 "plugins/p/skills/a/SKILL.md": skill("a"),
+                 **copilot_plugin("plugins/q", {"name": "q"}, skills=("skills/b", "extra/c"),
+                                  agents=())})
+    assert copilot_locations(root) == [
+        ("host.copilot.not-in-root", "plugins/p/skills/a/SKILL.md", None),
+        ("host.copilot.not-in-root", "plugins/q/extra/c/SKILL.md", None)]
+
+
+def test_a_claude_code_plugin_manifest_is_a_copilot_plugin_manifest_too(tree):
+    root = tree(copilot_plugin("p", {"name": "p"}, ".claude-plugin/plugin.json",
+                               agents=()))
+    assert run(root, ["copilot", "claude-code"]) == []
+
+
+def test_copilot_reads_a_plugin_manifest_once_per_run(tree, monkeypatch):
+    files = copilot_plugin("p", {"name": "p"}, skills=[f"skills/s{i}" for i in range(6)],
+                           agents=[f"agents/a{i}" for i in range(6)])
+    root = tree(files)
+    reads = []
+    real = engine.read
+    monkeypatch.setattr(engine, "read", lambda path, at: reads.append(path) or real(path, at))
+    assert copilot_locations(root) == []
+    assert reads.count(root / "p/plugin.json") == 1
+
+
+def test_copilot_loads_every_skill_and_agent_of_the_sample_marketplace():
+    # A plugin in each documented layout: .github/plugin/plugin.json, a root plugin.json that
+    # lists its folders, and an Agent Plugins plugin.
+    market = Path(__file__).resolve().parent / "fixtures" / "copilot-marketplace"
+    assert run(market, ["spec", "copilot"]) == []
+    assert {f.path for f in run(market, ["claude-code"])} >= {
+        "plugins/review-kit/skills/code-review/SKILL.md",
+        "plugins/portable-kit/com.github.copilot/agents/helper.agent.md"}
+
+
+def test_host_roots_for_a_copilot_plugin_keep_working(tree):
+    # A config written before plugins were recognised: its roots still accept the files, and
+    # the other copilot rules still run on them.
+    root = tree({"plugins/p/skills/a/SKILL.md": skill("a", "user-invocable: maybe"),
+                 "plugins/p/agents/r.agent.md": "---\nname: r\n---\nBody\n",
+                 ".skillchecker.yaml": {"version": 1, "host-roots": {"copilot": [
+                     "plugins/*/skills/*/SKILL.md", "plugins/*/agents/*.agent.md"]}}})
+    expected = [("host.copilot.agent-required-field", "plugins/p/agents/r.agent.md", 1),
+                ("host.copilot.field-value", "plugins/p/skills/a/SKILL.md", 4)]
+    assert found(run(root, ["copilot"])) == expected
+    tree({"plugins/p/plugin.json": '{"name": "p"}\n'})
+    assert found(run(root, ["copilot"])) == expected
 
 
 # --- claude-code subagents ------------------------------------------------------------------

@@ -198,9 +198,10 @@ class Context:
     validators: dict[int, Validator]
     # The paths each (extension manifest, contribution point) lists, read once per lint run.
     contributions: dict[tuple[Path, str], frozenset[str]]
-    # The Claude Code plugins inside the root, their manifests and skill folders, filled as
-    # files need them: a manifest is read once per lint run, however many files it loads.
-    plugins: "Plugins"
+    # The plugins inside the root by plugin format (PLUGIN_FORMATS), their manifests and skill
+    # folders, filled as files need them: a manifest is read once per lint run, however many
+    # files it loads.
+    plugins: dict[str, "Plugins"]
     host_roots: tuple[str, ...]  # the config's more roots for the in-root rules being run
     # The budget left after each folder by (id() of a chain-max-bytes check, folder from the
     # root), filled as files need them: the files above a folder are counted once per lint run,
@@ -589,7 +590,7 @@ def _contributed(point: str, ctx: Context) -> bool:
 @dataclass(frozen=True)
 class PluginSkills:
     """The folders of a plugin, as normalized paths from its root, whose own SKILL.md
-    (`direct`) or whose subfolders' SKILL.md (`parents`) Claude Code loads."""
+    (`direct`) or whose subfolders' SKILL.md (`parents`) the plugin loads."""
     direct: frozenset[str] = frozenset()
     parents: frozenset[str] = frozenset()
 
@@ -598,15 +599,24 @@ def _no_constant(name: str) -> object:
     raise ValueError(f"{name} is not JSON")  # Python's decoder accepts NaN and Infinity
 
 
+_UNREAD = object()  # what _json_file may return for a file it cannot read as JSON
+
+
+def _json_file(path: Path, root: Path, failed: Any = None) -> Any:
+    """The JSON value of the file at `path`, read as read reads it; `failed` when it cannot be
+    read or is not JSON."""
+    data = read(path, root)
+    try:
+        return (json.loads(data.decode("utf-8"), parse_constant=_no_constant)
+                if isinstance(data, bytes) else failed)
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        return failed
+
+
 def _plugin_manifest(plugin: Path, root: Path) -> dict | None:
     """The manifest of `plugin`, or None when Claude Code would not install the plugin by it:
     it cannot be read, is not JSON, or is not an object with a non-empty string `name`."""
-    data = read(plugin / PLUGIN_MANIFEST, root)
-    try:
-        manifest = (json.loads(data.decode("utf-8"), parse_constant=_no_constant)
-                    if isinstance(data, bytes) else None)
-    except (UnicodeDecodeError, ValueError, RecursionError):
-        return None
+    manifest = _json_file(plugin / PLUGIN_MANIFEST, root)
     name = manifest.get("name") if isinstance(manifest, dict) else None
     return manifest if isinstance(name, str) and name else None
 
@@ -657,38 +667,165 @@ def _resolves_inside(path: Path, folder: Path, root: Path) -> bool:
     return real is not None and top is not None and inside(real, top)
 
 
-def _plugin_skill(ctx: Context) -> bool:
-    """A SKILL.md that a manifest of a plugin above it, inside the lint root, loads."""
-    if posixpath.basename(ctx.path) != "SKILL.md":
-        return False
-    for plugin in ctx.plugins.roots(posixpath.dirname(ctx.path)):
-        skills = ctx.plugins.skills(plugin)
-        folder = posixpath.dirname(ctx.path[len(plugin) + 1:] if plugin else ctx.path) or "."
-        if folder in skills.direct or (posixpath.dirname(folder) or ".") in skills.parents:
-            return True
-    return False
-
-
 @dataclass(frozen=True)
 class PluginAgents:
-    """The files a plugin loads as subagents: every .md under agents/ (`scan`), or the paths
-    from the plugin root that its manifest's `agents` key lists instead."""
-    scan: bool
-    listed: frozenset[str] = frozenset()
+    """The files a plugin loads as agents, as normalized paths from its root: every .md below a
+    folder of `trees`, every .agent.md directly in a folder of `folders`, and the .md `files`."""
+    trees: frozenset[str] = frozenset()
+    folders: frozenset[str] = frozenset()
+    files: frozenset[str] = frozenset()
+
+    def loads(self, path: str) -> bool:
+        return path.endswith(".md") and (
+            path in self.files or any(path.startswith(f"{tree}/") for tree in self.trees)
+            or path.endswith(".agent.md") and (posixpath.dirname(path) or ".") in self.folders)
 
 
 def _plugin_agents(plugin: Path, manifest: dict, root: Path) -> PluginAgents:
+    """The subagents that `manifest`, a manifest of `plugin`, loads in Claude Code: the paths its
+    `agents` key lists, which must start with './', or every .md under agents/."""
     if "agents" not in manifest:
-        return PluginAgents(True)
+        return PluginAgents(trees=frozenset({"agents"}))
     listed = manifest["agents"]
     listed = [listed] if isinstance(listed, str) else listed
     if not isinstance(listed, list) or not all(
             isinstance(p, str) and p.startswith("./") for p in listed):
-        return PluginAgents(False)
+        return PluginAgents()
     # A listed path that resolves outside the plugin, through '..' or a link, is dropped.
-    return PluginAgents(False, frozenset(
+    return PluginAgents(files=frozenset(
         path for path in map(posixpath.normpath, listed)
         if _resolves_inside(plugin / path, plugin, root)))
+
+
+# Where Copilot CLI looks for a plugin's manifest, from the plugin root, in its order.
+COPILOT_MANIFESTS = (".plugin/plugin.json", "plugin.json", ".github/plugin/plugin.json",
+                     PLUGIN_MANIFEST)
+_COPILOT_MANIFEST_FOLDERS = tuple(f"/{posixpath.dirname(at)}" for at in COPILOT_MANIFESTS
+                                  if posixpath.dirname(at))
+# The Agent Plugins `$schema` identifiers Copilot CLI recognises, by specification version.
+AGENT_PLUGINS = {"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json": "1.0.0",
+                 "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json": "1.1.0"}
+_AGENT_PLUGINS_SCHEMAS = "https://agent-plugins.org/schemas/"
+# A legacy plugin name: "Kebab-case plugin name (letters, numbers, and hyphens only).
+# Maximum 64 characters.", read as lowercase runs of letters and digits joined by single hyphens.
+_LEGACY_PLUGIN_NAME = re.compile(r"(?=.{1,64}\Z)[a-z0-9]+(?:-[a-z0-9]+)*\Z")
+# An Agent Plugins name: 1 to 64 of a-z, 0-9, '-' and '.', starting and ending with a letter
+# or digit, without '--' or '..'.
+_AGENT_PLUGINS_NAME = re.compile(r"(?!.*(?:--|\.\.))[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?\Z")
+# The string metadata fields of an Agent Plugins manifest, by specification version.
+_AGENT_PLUGINS_TEXT = {"1.0.0": ("version", "description", "homepage", "repository", "license")}
+_AGENT_PLUGINS_TEXT["1.1.0"] = (*_AGENT_PLUGINS_TEXT["1.0.0"], "displayName", "privacyPolicyUrl",
+                                "termsOfServiceUrl")
+
+
+def _agent_plugins_valid(manifest: dict, version: str) -> bool:
+    """Whether an Agent Plugins manifest of `version` passes the specification's rules, any
+    break of which rejects the plugin: an unknown top-level field is ignored, and so, in 1.0.0,
+    is an `extensions` that is not an object."""
+    name, author = manifest.get("name"), manifest.get("author", {})
+    keywords, extensions = manifest.get("keywords", []), manifest.get("extensions", {})
+    if not (isinstance(name, str) and _AGENT_PLUGINS_NAME.match(name)
+            and all(isinstance(manifest[key], str)
+                    for key in _AGENT_PLUGINS_TEXT[version] if key in manifest)
+            and isinstance(author, dict) and set(author) <= {"name", "email", "url"}
+            and all(isinstance(value, str) for value in author.values())
+            and isinstance(keywords, list) and all(isinstance(k, str) for k in keywords)):
+        return False
+    if not isinstance(extensions, dict):
+        return version == "1.0.0"
+    return all(isinstance(value, dict) for value in extensions.values())
+
+
+def _copilot_manifest(plugin: Path, root: Path) -> dict | None:
+    """The manifest Copilot CLI installs `plugin` by, or None. A root plugin.json whose
+    `$schema` is an Agent Plugins identifier comes first: the manifest, if Copilot CLI
+    recognises the version and the manifest passes its rules, else the plugin is rejected.
+    Otherwise the first of COPILOT_MANIFESTS that is a regular file inside the root decides: a
+    JSON object without an Agent Plugins `$schema` whose `name` is a legacy plugin name."""
+    # A manifest location's folder, such as .plugin/, belongs to the plugin above it.
+    if f"/{plugin.relative_to(root).as_posix()}".endswith(_COPILOT_MANIFEST_FOLDERS):
+        return None
+    # A root plugin.json that cannot be looked at or read might target Agent Plugins, which
+    # comes first, so no other manifest stands in for it.
+    top_state = file_state(plugin / "plugin.json", root)
+    top = _json_file(plugin / "plugin.json", root, _UNREAD) if top_state is True else None
+    if isinstance(top_state, str) or top is _UNREAD:
+        return None
+    if isinstance(top, dict) and _agent_plugins_schema(top):
+        version = _agent_plugins_version(top)
+        return (top if version and _agent_plugins_valid(top, version)
+                and _resolves_inside(plugin / "plugin.json", plugin, root) else None)
+    present = next((at for at in COPILOT_MANIFESTS if (
+        top_state if at == "plugin.json" else file_state(plugin / at, root)) is True), None)
+    if present is None:
+        return None
+    first = top if present == "plugin.json" else _json_file(plugin / present, root)
+    # An Agent Plugins manifest anywhere but the plugin root is no manifest Copilot CLI reads,
+    # nor is one that resolves outside the plugin.
+    if (not isinstance(first, dict) or _agent_plugins_schema(first)
+            or not _resolves_inside(plugin / present, plugin, root)):
+        return None
+    name = first.get("name")
+    return first if isinstance(name, str) and _LEGACY_PLUGIN_NAME.match(name) else None
+
+
+def _agent_plugins_schema(manifest: dict) -> bool:
+    """Whether the `$schema` of `manifest` names an Agent Plugins version, supported or not."""
+    schema = manifest.get("$schema")
+    return isinstance(schema, str) and schema.startswith(_AGENT_PLUGINS_SCHEMAS)
+
+
+def _agent_plugins_version(manifest: dict) -> str | None:
+    """The Agent Plugins version that the `$schema` of `manifest` names, if Copilot CLI
+    supports it."""
+    schema = manifest.get("$schema")
+    return AGENT_PLUGINS.get(schema) if isinstance(schema, str) else None
+
+
+def _copilot_folders(plugin: Path, value: object, root: Path) -> frozenset[str]:
+    """The folders a legacy component path field lists: each string, a path from the plugin
+    root with or without './', normalized; not one that is absolute (on any system), has a
+    '..' name or a backslash, or resolves outside the plugin. Nothing from a value that is not
+    a string or a list."""
+    listed = [value] if isinstance(value, str) else value if isinstance(value, list) else []
+    folders = set()
+    for path in listed:
+        if not isinstance(path, str) or not path or "\\" in path or ".." in path.split("/"):
+            continue
+        folder = posixpath.normpath(path)
+        # A drive, as in C:/lib or C:lib, is no path from the plugin root on Windows.
+        if (not folder.startswith("/") and not PureWindowsPath(folder).drive
+                and _resolves_inside(plugin / folder, plugin, root)):
+            folders.add(folder)
+    return frozenset(folders)
+
+
+def _copilot_skills(plugin: Path, manifest: dict, root: Path) -> PluginSkills:
+    """The skills Copilot CLI loads by `manifest`, a manifest of `plugin`: in an Agent Plugins
+    plugin, those one folder below skills/; in a legacy one, those one folder below each folder
+    its `skills` key lists, else below skills/, or, with neither the key nor a skills/ folder,
+    the SKILL.md at the plugin root."""
+    if _agent_plugins_version(manifest) is not None:
+        return PluginSkills(parents=frozenset({"skills"}))
+    if "skills" in manifest:
+        return PluginSkills(parents=_copilot_folders(plugin, manifest["skills"], root))
+    if _is_dir(plugin / "skills", root) is False:
+        return PluginSkills(direct=frozenset({"."}))
+    return PluginSkills(parents=frozenset({"skills"}))
+
+
+def _copilot_agents(plugin: Path, manifest: dict, root: Path) -> PluginAgents:
+    """The agents Copilot CLI loads by `manifest`, a manifest of `plugin`: the .agent.md files
+    in com.github.copilot/agents/ of an Agent Plugins 1.0.0 plugin, the only version whose
+    agent location the docs give; in a legacy one, those in each folder its `agents` key lists,
+    else in agents/."""
+    version = _agent_plugins_version(manifest)
+    if version is not None:
+        return PluginAgents(folders=frozenset(
+            {"com.github.copilot/agents"} if version == "1.0.0" else ()))
+    if "agents" in manifest:
+        return PluginAgents(folders=_copilot_folders(plugin, manifest["agents"], root))
+    return PluginAgents(folders=frozenset({"agents"}))
 
 
 def _entry_path(source: object, base: object) -> str | None:
@@ -757,12 +894,7 @@ def _marketplace_plugins(market: Path, root: Path) -> dict[str, tuple[dict, ...]
     relative-path `source` (see _entry_path) resolves inside the folder. Nothing when Claude
     Code installs nothing from the file: it cannot be read, is not JSON, or is not an object
     that _marketplace_named accepts."""
-    data = read(market / MARKETPLACE, root)
-    try:
-        value = (json.loads(data.decode("utf-8"), parse_constant=_no_constant)
-                 if isinstance(data, bytes) else None)
-    except (UnicodeDecodeError, ValueError, RecursionError):
-        return {}
+    value = _json_file(market / MARKETPLACE, root)
     if not (isinstance(value, dict) and _marketplace_named(value)):
         return {}
     metadata = value.get("metadata")
@@ -793,28 +925,52 @@ def _with_entry(manifest: dict, entry: dict) -> dict:
     return combined
 
 
-class Plugins:
-    """The Claude Code plugins inside the lint root, found as the files ask: each directory is
-    looked at once, and each manifest or marketplace file is read once, for its skills and its
-    subagents alike. A plugin is a directory that holds PLUGIN_MANIFEST as a regular file
-    inside the root, or that an entry of a MARKETPLACE file at or above it adds."""
+@dataclass(frozen=True)
+class PluginFormat:
+    """How a host finds its plugins inside the lint root and reads what each loads (see
+    Plugins)."""
+    manifests: tuple[str, ...]  # paths from a folder, any of which makes the folder a plugin
+    marketplace: bool  # whether a MARKETPLACE file adds plugins (see _marketplace_plugins)
+    manifest: Callable[[Path, Path], dict | None]  # (plugin, root): the manifest it installs by
+    skills: Callable[[Path, dict, Path], PluginSkills]  # (plugin, manifest, root)
+    agents: Callable[[Path, dict, Path], PluginAgents]  # (plugin, manifest, root)
+    contained: bool  # a skill or agent loads only if it resolves inside its plugin
 
-    def __init__(self, root: Path):
+
+# Claude Code's default skills/ folder is a profile's `plugin-roots`, which needs no manifest.
+PLUGIN_FORMATS = {
+    "claude-code": PluginFormat((PLUGIN_MANIFEST,), True, _plugin_manifest, _plugin_skills,
+                                _plugin_agents, False),
+    "copilot": PluginFormat(COPILOT_MANIFESTS, False, _copilot_manifest, _copilot_skills,
+                            _copilot_agents, True)}
+
+
+class Plugins:
+    """The plugins of one format inside the lint root, found as the files ask: each directory
+    is looked at once, and each manifest or marketplace file is read once, for its skills and
+    its subagents alike. A plugin is a directory that holds one of the format's manifests as a
+    regular file inside the root, or, for a format with marketplaces, that an entry of a
+    MARKETPLACE file at or above it adds."""
+
+    def __init__(self, root: Path, plugin_format: PluginFormat):
         self.root = root
+        self.format = plugin_format
         self._above: dict[str, tuple[str, ...]] = {}  # directory -> plugin roots at or above it
         self._markets: dict[str, tuple[str, ...]] = {}  # directory -> marketplaces at or above
         self._added: dict[str, dict[str, tuple[dict, ...]]] = {}  # see _marketplace_plugins
-        self._own: dict[str, bool] = {}  # plugin -> whether it holds PLUGIN_MANIFEST
+        self._own: dict[str, bool] = {}  # plugin -> whether it holds a manifest
         self._manifests: dict[str, dict | None] = {}
         self._agents: dict[str, PluginAgents] = {}
         self._skills: dict[str, PluginSkills] = {}
 
     def manifest(self, plugin: str) -> dict | None:
-        """The manifest of the plugin at `plugin` from the root (see _plugin_manifest)."""
+        """The manifest of the plugin at `plugin` from the root (see PluginFormat.manifest)."""
         if plugin not in self._manifests:
-            self._manifests[plugin] = _plugin_manifest(self.root.joinpath(*plugin.split("/")),
-                                                       self.root)
+            self._manifests[plugin] = self.format.manifest(self._path(plugin), self.root)
         return self._manifests[plugin]
+
+    def _path(self, rel: str) -> Path:
+        return self.root.joinpath(*rel.split("/"))
 
     def _added_by(self, directory: str) -> list[tuple[str, dict]]:
         """(marketplace, entry) for each marketplace entry that adds the directory as a plugin."""
@@ -834,10 +990,10 @@ class Plugins:
                                         for market, entry in self._added_by(plugin))
 
     def manifests(self, plugin: str) -> list[dict]:
-        """The manifests Claude Code may install the plugin by: its own plugin.json, and each
-        marketplace entry that adds it, which is the manifest when the plugin has no
-        plugin.json, else appends its skills and subagents to plugin.json, or with strict:
-        false and a component field of its own conflicts with it and installs nothing."""
+        """The manifests the host may install the plugin by: its own, and each marketplace
+        entry that adds it, which is the manifest when the plugin has no plugin.json, else
+        appends its skills and subagents to plugin.json, or with strict: false and a component
+        field of its own conflicts with it and installs nothing (Claude Code's rules)."""
         own = self.manifest(plugin) if self._own[plugin] else None
         found = [own] if own is not None else []
         for entry in self._entries(plugin):
@@ -850,8 +1006,8 @@ class Plugins:
 
     def skills(self, plugin: str) -> PluginSkills:
         if plugin not in self._skills:
-            path = self.root.joinpath(*plugin.split("/"))
-            each = [_plugin_skills(path, m, self.root) for m in self.manifests(plugin)]
+            each = [self.format.skills(self._path(plugin), m, self.root)
+                    for m in self.manifests(plugin)]
             self._skills[plugin] = PluginSkills(frozenset().union(*(s.direct for s in each)),
                                                 frozenset().union(*(s.parents for s in each)))
         return self._skills[plugin]
@@ -867,29 +1023,57 @@ class Plugins:
             parent = posixpath.dirname(directory)
             above = self._above.get(parent, ()) if directory else ()
             markets = self._markets.get(parent, ()) if directory else ()
-            path = self.root.joinpath(*directory.split("/"))
-            if file_state(path / MARKETPLACE, self.root) is True:
+            path = self._path(directory)
+            if self.format.marketplace and file_state(path / MARKETPLACE, self.root) is True:
                 self._added[directory] = _marketplace_plugins(path, self.root)
                 markets += (directory,)
             self._markets[directory] = markets
-            own = self._own[directory] = file_state(path / PLUGIN_MANIFEST, self.root) is True
+            own = self._own[directory] = any(file_state(path / at, self.root) is True
+                                             for at in self.format.manifests)
             here = (directory,) if own or self._entries(directory) else ()
             self._above[directory] = above + here
         return self._above[missing[0] if missing else directory]
 
+    def loads_skill(self, rel: str) -> bool:
+        """Whether a plugin above the SKILL.md `rel` loads it by any of its manifests."""
+        if posixpath.basename(rel) != "SKILL.md":
+            return False
+        for plugin in self.roots(posixpath.dirname(rel)):
+            skills = self.skills(plugin)
+            folder = posixpath.dirname(rel[len(plugin) + 1:] if plugin else rel) or "."
+            # A listed folder holds skill folders: the plugin root is never one below it.
+            if ((folder in skills.direct
+                 or folder != "." and (posixpath.dirname(folder) or ".") in skills.parents)
+                    and self._inside(rel, plugin)):
+                return True
+        return False
+
     def loads_agent(self, rel: str) -> bool:
-        if not rel.endswith(".md"):
+        """Whether a plugin above the file `rel` loads it as an agent by any of its manifests."""
+        if not rel.endswith(".md"):  # spares the lookups above the many files of other kinds
             return False
         for plugin in self.roots(posixpath.dirname(rel)):
             if plugin not in self._agents:
-                path = self.root.joinpath(*plugin.split("/"))
-                each = [_plugin_agents(path, m, self.root) for m in self.manifests(plugin)]
-                self._agents[plugin] = PluginAgents(any(a.scan for a in each),
-                                                    frozenset().union(*(a.listed for a in each)))
-            agents, path = self._agents[plugin], rel[len(plugin) + 1:] if plugin else rel
-            if path in agents.listed or agents.scan and path.startswith("agents/"):
+                path = self._path(plugin)
+                each = [self.format.agents(path, m, self.root) for m in self.manifests(plugin)]
+                self._agents[plugin] = PluginAgents(
+                    frozenset().union(*(a.trees for a in each)),
+                    frozenset().union(*(a.folders for a in each)),
+                    frozenset().union(*(a.files for a in each)))
+            if (self._agents[plugin].loads(rel[len(plugin) + 1:] if plugin else rel)
+                    and self._inside(rel, plugin)):
                 return True
         return False
+
+    def _inside(self, rel: str, plugin: str) -> bool:
+        """Whether the file `rel` may load from `plugin`: for a format whose files must stay
+        inside their plugin, when it and each folder between them resolve inside it, so no
+        link leaves the plugin, even one that leads back in."""
+        if not self.format.contained:
+            return True
+        top, parts = self._path(plugin), (rel[len(plugin) + 1:] if plugin else rel).split("/")
+        return all(_resolves_inside(top.joinpath(*parts[:n]), top, self.root)
+                   for n in range(1, len(parts) + 1))
 
 
 def _scanned_from(glob: str) -> str:
@@ -1001,13 +1185,17 @@ def check_in_root(check: dict, ctx: Context) -> Iterator[Hit]:
                     return
                 skipped = skipped or why
     if "plugin-roots" in check and _in_plugin(tuple(check["plugin-roots"]), ctx.path,
-                                              ctx.plugins, scanning_skills=True):
+                                              ctx.plugins["claude-code"], scanning_skills=True):
         return
     if "extension-contributes" in check and _contributed(check["extension-contributes"], ctx):
         return
     if "settings" in check and _in_settings_location(check["settings"], ctx):
         return
-    if check.get("plugin-skills", False) and _plugin_skill(ctx):
+    # `plugin-skills: true` is the Claude Code format, named before there were others.
+    skills = check.get("plugin-skills", False)
+    if skills and ctx.plugins["claude-code" if skills is True else skills].loads_skill(ctx.path):
+        return
+    if "plugin-agents" in check and ctx.plugins[check["plugin-agents"]].loads_agent(ctx.path):
         return
     # The finding lists the profile's roots, not a config's, or the skipped folder. Its v2
     # fingerprint hashes neither: a release corrects a host's roots as it learns how the host
@@ -1840,9 +2028,11 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
                             *config.rules.values()]
               for r in rules if r.validator is not None}
     above, real_root = prefixes(root), os.path.realpath(root)
-    plugins, skills = Plugins(root), SkillFolders(root)
+    plugins = {name: Plugins(root, fmt) for name, fmt in PLUGIN_FORMATS.items()}
+    # {claude-plugin: agents} and skip-in-plugin name Claude Code plugins.
+    claude, skills = plugins["claude-code"], SkillFolders(root)
     files, problems = discover(
-        root, lambda rel: kinds_of(rel, above, config.kinds, plugins, skills),
+        root, lambda rel: kinds_of(rel, above, config.kinds, claude, skills),
         lambda rel: none_below(rel, above, config.kinds))
     findings = [Finding.make(NOT_CHECKED, rel, None, reason) for rel, reason in problems]
     # Read only when a selected in-root rule takes the locations VS Code settings add, and only
@@ -1871,7 +2061,7 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
                 (p.host, p.kinds[name].rules, validators.get((p.host, name)),
                  p.kinds[name].parser or p.parser, config.host_roots.get(p.host, ()))
                 for p, name in entries
-                if not _in_plugin(p.kinds[name].skip_in_plugin, rel, plugins)]
+                if not _in_plugin(p.kinds[name].skip_in_plugin, rel, claude)]
         by_host = [owner for owners in by_kind.values() for owner in owners]
         # A repository rule that two of the kinds name runs once.
         shared = tuple({id(r): r for kind in kinds for r in config.rules.get(kind, ())}.values())

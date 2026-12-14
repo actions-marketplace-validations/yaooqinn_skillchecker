@@ -43,6 +43,6 @@ repo/.github/skills/gh-skill/SKILL.md: warning host.codex.not-in-root [codex] Co
 repo/.github/skills/gh-skill/SKILL.md: warning host.hermes.not-in-root [hermes] Hermes does not load a project skill outside .hermes/skills or .agents/skills, or in a folder it skips there: roots .hermes/skills/**/SKILL.md, .agents/skills/**/SKILL.md
 repo/docs/team/AGENTS.md:3: warning repo.no-home-path [repo] home directory path in the text: '/home/alice/'
 repo/misc/agents/foo.agent.md: warning host.claude-code.agent-not-in-root [claude-code] Claude Code does not load a subagent outside .claude/agents: roots **/.claude/agents/**
-repo/misc/agents/foo.agent.md: warning host.copilot.agent-not-in-root [copilot] Copilot CLI does not load an agent outside .github/agents or .claude/agents: roots **/.github/agents/**, **/.claude/agents/**
+repo/misc/agents/foo.agent.md: warning host.copilot.agent-not-in-root [copilot] Copilot CLI does not load an agent outside .github/agents, .claude/agents or a plugin's agents: roots **/.github/agents/**, **/.claude/agents/**
 repo/misc/agents/foo.agent.md: warning host.vscode.agent-not-in-root [vscode] not in a default agent location (.github/agents, .claude/agents); VS Code loads it from elsewhere only if chat.agentFilesLocations lists its folder or a plugin provides it: roots **/.github/agents/**
 skillchecker: 19 files checked (14 skill, 1 skill-file, 2 agents-md, 2 agent); hosts: spec, claude-code, codex, copilot, hermes, vscode; rule packs: none; 47 findings, 0 accepted by the baseline
