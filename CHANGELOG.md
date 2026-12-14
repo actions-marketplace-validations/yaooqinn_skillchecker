@@ -1995,7 +1995,8 @@ First preview release.
 - A GitHub Action that prints findings as annotations and sets an `exit-code` output.
 - Runs on Linux and macOS with Python 3.10 or later. Windows is not supported.
 
-[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/yaooqinn/skillchecker/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/yaooqinn/skillchecker/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/yaooqinn/skillchecker/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/yaooqinn/skillchecker/compare/v0.11.1...v0.12.0
