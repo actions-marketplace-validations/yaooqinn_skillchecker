@@ -405,8 +405,9 @@ QUOTED = [
      "repo.link-outside-root", f"{_OUTSIDE}{_HIDDEN}"),
     ("spec", skill("a", body=f"[a](///user:{FAKE_TOKEN}@example.test/x)\n"),
      "repo.link-outside-root", f"{_OUTSIDE}{_HIDDEN}"),
+    # Decoded, '//user:...' is an address on another machine (2.5).
     ("spec", skill("a", body=f"[a](&sol;&sol;user:{FAKE_TOKEN}&commat;example.test/x)\n"),
-     "repo.links", f"link: {_HIDDEN}"),
+     "repo.link-outside-root", f"{_OUTSIDE}{_HIDDEN}"),
     ("spec", skill("a", body=f"[a](//{FAKE_TOKEN}%2Fx@example.test/y)\n"),
      "repo.link-outside-root", f"{_OUTSIDE}{_HIDDEN}"),
     ("spec", skill("a", body=f"[a](//hooks.example.test/services/{FAKE_TOKEN})\n"),
