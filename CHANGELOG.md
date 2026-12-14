@@ -13,38 +13,55 @@ All notable changes to this project are listed here. The format follows
 This minor release adds findings and removes some, so a run that 0.13.0 passed can fail and a
 baseline entry can be reported unused. In short:
 
-- **Findings that come:** `spec.second-frontmatter`, a warning, on a skill whose body opens
-  with a second frontmatter block (#325), so a run with `--fail-on warning` that 0.13.0 passed
-  can fail; the `copilot` findings on a Copilot CLI plugin's `plugin.json` (#320, below), one
-  of which is an error; and, from a `links-exist` rule, findings on a target that is missing
-  once its character references are decoded, on a link that crosses a lazy continuation line,
-  and on a reference link whose definition is now read (#327, under Changed).
+- **Findings that come:**
+  - `spec.second-frontmatter`, a warning, on a skill whose body opens with a second
+    frontmatter block (#325); a run with `--fail-on warning` that 0.13.0 passed can fail.
+  - On a Copilot CLI plugin's `plugin.json` (#320, below): the `copilot` manifest findings, one
+    of which is an error, and `repo.not-checked` (error) where the file cannot be read, such as
+    one over 1 MiB.
+  - From a `links-exist` rule (#327, under Changed): on a target that is missing once its
+    character references are decoded, on a link that crosses a lazy continuation line, on a
+    reference link whose definition is now read, on a link that a code span opened in indented
+    code hid, and on a link whose bare destination now starts with a no-break space.
+  - On a `.json` file that a rule reads (#320, "JSON files" below).
 - **Findings that go:** `links-exist` findings on a link in indented code, and the others that
-  #327 lists under Changed. A baseline entry for one, with a reason, is reported as
-  `repo.baseline-unused`, unless another lint root that shares the baseline still has the
-  finding.
+  #327 lists under Changed, such as on a target that decodes to an empty path (`&quest;x`);
+  and those that reading a `.json` file as YAML gave. A baseline entry for one, with a reason,
+  is reported as `repo.baseline-unused`, unless another lint root that shares the baseline
+  still has the finding, or a later finding of the file with the same 16 hex digits takes its
+  `-N`: the entry then accepts that finding. Check the entries of each file whose findings
+  change.
 - **Findings that change rule:** a `links-exist` finding on a target that decodes to a rooted
   path, a path that leaves the root or an address on another machine is now
-  `repo.link-outside-root` (info) (#327).
-- **Messages:** `repo.frontmatter-unchecked` names each host once (#324). Its fingerprint
-  stays.
+  `repo.link-outside-root` (info), and a `repo.link-outside-root` on a bare destination that
+  now starts with a no-break space, such as `/out` after one, is now a `links-exist` finding
+  (#327). On a `.json` file that is not a JSON object, `repo.frontmatter-unchecked` (error)
+  comes in place of the findings of a repository rule that reads its frontmatter (#320).
+- **Messages:** `repo.frontmatter-unchecked` names each host once (#324); its fingerprint
+  stays. A `links-exist` finding can show another text, and then has other 16 hex digits
+  (#327, under Changed, "Fingerprints"). A host's parse error on a `.json` file shows the JSON
+  error, which can be at another line (#320).
 - **Sources:** the `source` of `host.copilot.not-in-root`, `host.copilot.agent-not-in-root` and
   `host.copilot.instructions-not-in-root` cites the user-level locations and `COPILOT_HOME`
   (#326), and that of `spec.frontmatter-yaml`, `spec.missing-frontmatter`,
   `spec.unclosed-frontmatter` and `spec.duplicate-key` cites line 21 of the specification
   (#335). The JSON and SARIF output show it; no fingerprint hashes it.
-- **Config:** the new `user-dirs` key (#326); in a repository rule, the `in-root` check's new
-  `user-roots` (#326) and the new check type `second-frontmatter` (#325); and in `kinds`, the
-  item `{copilot-plugin: manifest}` (#320). 0.13.0 rejects a config that uses any of them (exit
-  `2`).
+- **Config:** the new `user-dirs` key (#326); in a repository rule or a `host-dirs` profile, the
+  `in-root` check's new `user-roots` (#326) and the new check type `second-frontmatter` (#325);
+  in `kinds`, the item `{copilot-plugin: manifest}`, and in a repository rule's `kinds`, the
+  new default kind `plugin-manifest` (#320). 0.13.0 rejects a config that uses any of them
+  (exit `2`).
 - **Files:** a Copilot CLI plugin's `plugin.json` is a file of the new `plugin-manifest` kind,
   which the run checks and counts (below).
 
 The `copilot` host now checks the `plugin.json` that Copilot CLI reads as a plugin's manifest
 (#320), a file of the new default `plugin-manifest` kind. So a run may add findings, and one
-that 0.13.0 passed can fail. Which skills and agents a plugin loads does not change:
+that 0.13.0 passed can fail. Which skills and agents a plugin loads does not change, but for a
+manifest that holds an integer of more than 4,300 digits: 0.13.0 could not read it, and now its
+plugin loads its skills and agents, so their location findings go and the host's other findings
+come:
 
-- **Findings that come:** one per rule the manifest breaks, by format:
+- **Findings that come:** one for each field or value that breaks a rule, by format:
   - Agent Plugins: `host.copilot.plugin-manifest-rejected` (error) where it breaks the
     specification or names a version Copilot CLI does not support, so Copilot CLI rejects the
     plugin; `host.copilot.plugin-manifest-schema` (warning) where its `$schema` names no
@@ -57,16 +74,24 @@ that 0.13.0 passed can fail. Which skills and agents a plugin loads does not cha
 
   The README, under `plugin-skills: copilot`, lists what each finds. A `plugin.json` that is
   not meant as a Copilot CLI plugin's manifest, but sits where one would, gets them too:
-  exclude it, or accept the findings in the baseline.
+  exclude it, or accept the findings in the baseline. A manifest that cannot be read, such as
+  one over 1 MiB, gets `repo.not-checked` (error), as a file of any kind does.
 - **Kinds:** the JSON summary and the SARIF run properties count `plugin-manifest` files under
   `files` (`0` where there are none), and the text summary counts them among the files
-  checked. A config whose `kinds` map replaces the defaults gets no `plugin-manifest` files,
-  nor that count, unless it lists `plugin-manifest: [{copilot-plugin: manifest}]`. 0.13.0
-  rejects a config with that item (exit `2`).
-- **JSON files:** a file whose name ends in `.json`, of any kind, is read as one JSON value. A
-  rule that reads the frontmatter, such as a repository `schema` rule on a kind that matches
-  such files, now checks its object rather than an empty frontmatter, so its findings can come
-  or go, and gets a parse error where the file is not a JSON object.
+  checked; as for any kind, a file counts only when a selected host or rule checks it. A
+  config whose `kinds` map replaces the defaults gets no `plugin-manifest` files, nor that
+  count, unless it lists `plugin-manifest: [{copilot-plugin: manifest}]`. 0.13.0 rejects a
+  config with that item (exit `2`). A config that already maps a kind named `plugin-manifest`
+  to its own globs now gets the `copilot` manifest checks on the files they match, whatever
+  their name: the kind's name selects the rules.
+- **JSON files:** a file whose name ends in `.json`, of any kind, is read as one JSON value,
+  not as Markdown with YAML frontmatter. A rule that reads the frontmatter, such as a
+  repository `schema` rule on a kind that matches such files, now checks its object rather
+  than what 0.13.0 read as frontmatter (nothing, for a file that does not start with `---`),
+  so its findings can come or go. Where the file is not a JSON object, a host's parse error
+  shows the JSON error, and a repository rule's findings give way to
+  `repo.frontmatter-unchecked` (error). A rule that reads the body, such as `links-exist`,
+  reads the whole file.
 
 ### Added
 
@@ -119,13 +144,16 @@ that 0.13.0 passed can fail. Which skills and agents a plugin loads does not cha
   - **Findings that go:** a link in indented code, in a code span that now crosses a lazy line,
     or whose definition now follows paragraph text on a lazy line; links in a code fence that a
     no-break space after it no longer closes; and a target that exists once decoded, or that
-    decodes to an anchor or a URL.
+    decodes to an anchor, a URL or an empty path (`&quest;x`).
   - **Findings that come:** a decoded target that is missing; a link that crosses a lazy line;
-    and a reference link whose definition is now read, after indented code or a tab.
+    a reference link whose definition is now read, after indented code or a tab; a link that a
+    code span opened in indented code hid; and a link whose bare destination now starts with a
+    no-break space, which is part of it, so `#x` or `/x` after one names a relative path.
   - **Findings that change:** a target that decodes to a rooted path, a path that leaves the
     root or an address on another machine (`&sol;&sol;host/x`) gets `repo.link-outside-root`
-    (info) in place of a `links-exist` finding. Where another definition of a label now comes
-    first, its reference links take that one's target.
+    (info) in place of a `links-exist` finding, and a bare destination that a no-break space
+    now starts gets a `links-exist` finding in place of `repo.link-outside-root`. Where another
+    definition of a label now comes first, its reference links take that one's target.
   - **Fingerprints:** a link finding hashes its rule and what it shows: the target up to `?` or
     `#` as written, or `link N on its line` when it hides the target, as it does when that part
     holds a reference or a no-break space. So a finding keeps its 16 hex digits while it keeps
