@@ -16,6 +16,18 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- `user-dirs` in the config names the folders of the lint root that are a host's user-level
+  locations, as the host's docs name them, such as `"~/.copilot/skills": ["."]` for a copy of
+  `~/.copilot/skills` linted as the root, or `"~": ["."]` for a copy of a home folder (#326).
+  The `copilot` host then loads the skills in `~/.copilot/skills`, `~/.agents/skills` and
+  `COPILOT_SKILLS_DIRS` folders, the agents in `~/.copilot/agents`, and the instructions files in
+  `~/.copilot/instructions` and `COPILOT_CUSTOM_INSTRUCTIONS_DIRS` folders, in the layouts the
+  Copilot docs give, with the new `user-roots` option of the `in-root` check. skillchecker does
+  not read the home folder or environment variables. Without the key no finding changes, but
+  the `source` of the three `copilot` location rules also cites these locations; a
+  `host-roots` entry written for such a folder keeps working, and for the documented layouts is
+  no longer needed. [docs/copilot-rules.md](docs/copilot-rules.md#user-level-locations) quotes
+  the sources and lists what is left out.
 - `spec.second-frontmatter` (warning): after the frontmatter and any blank lines, the body
   opens with `---`, lines that read as a YAML mapping with a key, and `---`. The specification
   reads what follows the frontmatter as the Markdown body, so that block's keys are body text,
