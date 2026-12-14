@@ -594,7 +594,7 @@ Check types:
 | `schema` | Frontmatter that fails an inline JSON Schema (draft 2020-12). |
 | `text-absent` | Lines that match a regular expression. With `redact: true`, a finding shows only `***` and the match length, plus the first 4 characters when the match has 12 or more, such as `'skc_***' (30 characters)`: use it when a match can hold a credential. Other checks mask the frontmatter text they quote this way ([Frontmatter text in findings](#frontmatter-text-in-findings)). |
 | `max-lines` | Files longer than `max` lines. |
-| `in-root` | Files whose path matches none of the `roots` globs. The globs are matched against the path from the root and from each directory above it, up to the nearest directory that holds `.git` (the root included), so linting `.agents/skills` or a single skill directory keeps the location, and a checkout inside another tree's folder does not count as inside it. Outside a Git checkout (no `.git` at or above the root, nor above the folder a linked root leads to), only the path from the root counts, as a host outside a repository reads only its working directory, so a tree such as a `git archive` export is judged by its own folders wherever it sits. An optional `plugin-roots` also accepts a file at one of those globs below a Claude Code plugin of the lint root: a directory that holds a plugin manifest, `.claude-plugin/plugin.json`, as a regular file inside the root (of any size: it is not read), or that a marketplace entry adds (see `{claude-plugin: agents}` above), unless Claude Code scans no `skills/` folder of that plugin. An optional `extension-contributes: chatSkills` also accepts a file that a VS Code extension lists (below). An optional `settings`, the name of a VS Code setting, also accepts a file in a location that setting adds in workspace settings (below). With `plugin-skills: claude-code`, it also accepts a `SKILL.md` that such a plugin's manifest loads (see below); `true` means the same. With `plugin-skills: copilot`, it accepts a `SKILL.md` that a Copilot CLI plugin loads, and with `plugin-agents: copilot`, an agent that one loads (see below); `plugin-agents: claude-code` accepts a file that a Claude Code plugin loads as a subagent. An optional `skip-dirs` lists folder names, as globs (`.*` for every hidden folder), that the host's scan skips: a file below such a folder between the start of a root, the folders before the glob's first wildcard, and the file is not loaded from that root. A glob with no folder before its first wildcard, such as `**/SKILL.md`, may match from several of these directories; when the root's own path is inside a Git checkout, it is then judged from the outermost, so linting a folder keeps the skipped folders above it. An optional `support-dirs` lists folders the scan skips only directly inside a folder that holds a `SKILL.md` (any entry of that name but a folder, also one above the lint root). Both apply to `host-roots` too. |
+| `in-root` | Files whose path matches none of the `roots` globs. The globs are matched against the path from the root and from each directory above it, up to the nearest directory that holds `.git` (the root included), so linting `.agents/skills` or a single skill directory keeps the location, and a checkout inside another tree's folder does not count as inside it. Outside a Git checkout (no `.git` at or above the root, nor above the folder a linked root leads to), only the path from the root counts, as a host outside a repository reads only its working directory, so a tree such as a `git archive` export is judged by its own folders wherever it sits. An optional `plugin-roots` also accepts a file at one of those globs below a Claude Code plugin of the lint root: a directory that holds a plugin manifest, `.claude-plugin/plugin.json`, as a regular file inside the root (of any size: it is not read), or that a marketplace entry adds (see `{claude-plugin: agents}` above), unless Claude Code scans no `skills/` folder of that plugin. An optional `extension-contributes: chatSkills` also accepts a file that a VS Code extension lists (below). An optional `settings`, the name of a VS Code setting, also accepts a file in a location that setting adds in workspace settings (below). With `plugin-skills` or `plugin-agents` set to a plugin format, `claude-code` or `copilot`, it also accepts a `SKILL.md` or an agent that such a plugin loads (see below); `plugin-skills: true` means `claude-code`. An optional `skip-dirs` lists folder names, as globs (`.*` for every hidden folder), that the host's scan skips: a file below such a folder between the start of a root, the folders before the glob's first wildcard, and the file is not loaded from that root. A glob with no folder before its first wildcard, such as `**/SKILL.md`, may match from several of these directories; when the root's own path is inside a Git checkout, it is then judged from the outermost, so linting a folder keeps the skipped folders above it. An optional `support-dirs` lists folders the scan skips only directly inside a folder that holds a `SKILL.md` (any entry of that name but a folder, also one above the lint root). Both apply to `host-roots` too. |
 | `name-matches-dir` | A `field` (default `name`) not equal to the parent directory (the root's name for a file at the root). An empty value is skipped. |
 | `field-pattern` | A `field` that does not match `pattern` (a Python regular expression, searched). |
 | `field-max-length` | A `field` longer than `max` characters. |
@@ -655,19 +655,22 @@ its manifest, read up to 1 MiB and once per run:
 - otherwise the first of the four files, in that order, decides: a legacy manifest, a JSON
   object without an Agent Plugins `$schema` whose `name` is lowercase kebab-case (runs of `a-z`
   and `0-9` joined by single hyphens), 1 to 64 long. A later file does not stand in for a
-  first one that fails.
+  first one that fails, nor for a root `plugin.json` that cannot be read as JSON, as it might
+  target Agent Plugins.
 
 A manifest that resolves outside its plugin, through a link to elsewhere in the lint root,
-rejects the plugin. An Agent Plugins plugin loads the `SKILL.md` one folder below `skills/`,
-and, for 1.0.0, the `*.agent.md` files in `com.github.copilot/agents/`; the docs give no agent
-location for 1.1.0. A legacy plugin loads the `SKILL.md` one folder below
-each folder its `skills` key lists, else below `skills/`; with neither the key nor a `skills/`
-folder, the `SKILL.md` at its root. It loads the `*.agent.md` files directly in each folder its
-`agents` key lists, else in `agents/`. A listed path is a string from the plugin root, with or
-without `./`; one that is absolute, has a `..` name or a backslash, or resolves outside the
-plugin, is dropped, and a value that is not a string or a list lists nothing. A skill or agent
-that resolves outside its plugin, through a link, does not load. Marketplace files are not
-read: how an entry adds to a Copilot CLI plugin is not documented.
+rejects the plugin. The folder of a manifest location, such as `.plugin/`, is part of the
+plugin above it, not a plugin of its own. An Agent Plugins plugin loads the `SKILL.md` one
+folder below `skills/`, and, for 1.0.0, the `*.agent.md` files in `com.github.copilot/agents/`;
+the docs give no agent location for 1.1.0. A legacy plugin loads the `SKILL.md` one folder
+below each folder its `skills` key lists, else below `skills/`; with neither the key nor a
+`skills/` folder, the `SKILL.md` at its root. It loads the `*.agent.md` files directly in each
+folder its `agents` key lists, else in `agents/`. A listed path is a string from the plugin
+root, with or without `./`; one that is absolute or starts with a drive, has a `..` name or a
+backslash, or resolves outside the plugin, is dropped, and a value that is not a string or a
+list lists nothing. A skill or agent whose path leaves its plugin through a link, even one that
+leads back in, does not load. Marketplace files are not read: how an entry adds to a Copilot
+CLI plugin is not documented.
 
 With `settings: chat.agentSkillsLocations`, `chat.agentFilesLocations` or
 `chat.instructionsFilesLocations`, `in-root` also accepts a file in a location that the setting

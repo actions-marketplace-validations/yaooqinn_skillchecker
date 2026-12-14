@@ -590,7 +590,7 @@ def _contributed(point: str, ctx: Context) -> bool:
 @dataclass(frozen=True)
 class PluginSkills:
     """The folders of a plugin, as normalized paths from its root, whose own SKILL.md
-    (`direct`) or whose subfolders' SKILL.md (`parents`) Claude Code loads."""
+    (`direct`) or whose subfolders' SKILL.md (`parents`) the plugin loads."""
     direct: frozenset[str] = frozenset()
     parents: frozenset[str] = frozenset()
 
@@ -677,10 +677,6 @@ class PluginAgents:
             path in self.files or any(path.startswith(f"{tree}/") for tree in self.trees)
             or path.endswith(".agent.md") and (posixpath.dirname(path) or ".") in self.folders)
 
-    def __or__(self, other: "PluginAgents") -> "PluginAgents":
-        return PluginAgents(self.trees | other.trees, self.folders | other.folders,
-                            self.files | other.files)
-
 
 def _plugin_agents(plugin: Path, manifest: dict, root: Path) -> PluginAgents:
     """The subagents that `manifest`, a manifest of `plugin`, loads in Claude Code: the paths its
@@ -701,6 +697,8 @@ def _plugin_agents(plugin: Path, manifest: dict, root: Path) -> PluginAgents:
 # Where Copilot CLI looks for a plugin's manifest, from the plugin root, in its order.
 COPILOT_MANIFESTS = (".plugin/plugin.json", "plugin.json", ".github/plugin/plugin.json",
                      PLUGIN_MANIFEST)
+_COPILOT_MANIFEST_FOLDERS = tuple(f"/{posixpath.dirname(at)}" for at in COPILOT_MANIFESTS
+                                  if posixpath.dirname(at))
 # The Agent Plugins `$schema` identifiers Copilot CLI recognises, by specification version.
 AGENT_PLUGINS = {"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json": "1.0.0",
                  "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json": "1.1.0"}
@@ -741,19 +739,24 @@ def _copilot_manifest(plugin: Path, root: Path) -> dict | None:
     recognises the version and the manifest passes its rules, else the plugin is rejected.
     Otherwise the first of COPILOT_MANIFESTS that is a regular file inside the root decides: a
     JSON object without an Agent Plugins `$schema` whose `name` is a legacy plugin name."""
-    present = [at for at in COPILOT_MANIFESTS if file_state(plugin / at, root) is True]
-    if not present:
+    present = next((at for at in COPILOT_MANIFESTS if file_state(plugin / at, root) is True),
+                   None)
+    # A manifest location's folder, such as .plugin/, belongs to the plugin above it.
+    if present is None or plugin.as_posix().endswith(_COPILOT_MANIFEST_FOLDERS):
         return None
-    top = _json_file(plugin / "plugin.json", root) if "plugin.json" in present else None
+    has_top = present == "plugin.json" or file_state(plugin / "plugin.json", root) is True
+    top = _json_file(plugin / "plugin.json", root) if has_top else None
+    if has_top and top is None:
+        return None  # unread, so whether it targets Agent Plugins, and comes first, is unknown
     if isinstance(top, dict) and _agent_plugins_schema(top):
         version = _agent_plugins_version(top)
         return (top if version and _agent_plugins_valid(top, version)
                 and _resolves_inside(plugin / "plugin.json", plugin, root) else None)
-    first = top if present[0] == "plugin.json" else _json_file(plugin / present[0], root)
+    first = top if present == "plugin.json" else _json_file(plugin / present, root)
     # An Agent Plugins manifest anywhere but the plugin root is no manifest Copilot CLI reads,
     # nor is one that resolves outside the plugin.
     if (not isinstance(first, dict) or _agent_plugins_schema(first)
-            or not _resolves_inside(plugin / present[0], plugin, root)):
+            or not _resolves_inside(plugin / present, plugin, root)):
         return None
     name = first.get("name")
     return first if isinstance(name, str) and _LEGACY_PLUGIN_NAME.match(name) else None
@@ -774,16 +777,20 @@ def _agent_plugins_version(manifest: dict) -> str | None:
 
 def _copilot_folders(plugin: Path, value: object, root: Path) -> frozenset[str]:
     """The folders a legacy component path field lists: each string, a path from the plugin
-    root with or without './', normalized; not one that is absolute, has a '..' name or a
-    backslash, or resolves outside the plugin. Nothing from a value that is not a string or a
-    list."""
+    root with or without './', normalized; not one that is absolute (on any system), has a
+    '..' name or a backslash, or resolves outside the plugin. Nothing from a value that is not
+    a string or a list."""
     listed = [value] if isinstance(value, str) else value if isinstance(value, list) else []
-    return frozenset(
-        folder for path in listed
-        if isinstance(path, str) and path and not path.startswith("/") and "\\" not in path
-        and ".." not in path.split("/")
-        for folder in [posixpath.normpath(path)]
-        if _resolves_inside(plugin / folder, plugin, root))
+    folders = set()
+    for path in listed:
+        if not isinstance(path, str) or not path or "\\" in path or ".." in path.split("/"):
+            continue
+        folder = posixpath.normpath(path)
+        # A drive, as in C:/lib or C:lib, is no path from the plugin root on Windows.
+        if (not folder.startswith("/") and not PureWindowsPath(folder).drive
+                and _resolves_inside(plugin / folder, plugin, root)):
+            folders.add(folder)
+    return frozenset(folders)
 
 
 def _copilot_skills(plugin: Path, manifest: dict, root: Path) -> PluginSkills:
@@ -1027,7 +1034,9 @@ class Plugins:
         for plugin in self.roots(posixpath.dirname(rel)):
             skills = self.skills(plugin)
             folder = posixpath.dirname(rel[len(plugin) + 1:] if plugin else rel) or "."
-            if ((folder in skills.direct or (posixpath.dirname(folder) or ".") in skills.parents)
+            # A skill folder is one below a listed folder, never the plugin root itself.
+            if ((folder in skills.direct
+                 or folder != "." and (posixpath.dirname(folder) or ".") in skills.parents)
                     and self._inside(rel, plugin)):
                 return True
         return False
@@ -1038,10 +1047,12 @@ class Plugins:
             return False
         for plugin in self.roots(posixpath.dirname(rel)):
             if plugin not in self._agents:
-                agents = PluginAgents()
-                for manifest in self.manifests(plugin):
-                    agents |= self.format.agents(self._path(plugin), manifest, self.root)
-                self._agents[plugin] = agents
+                path = self._path(plugin)
+                each = [self.format.agents(path, m, self.root) for m in self.manifests(plugin)]
+                self._agents[plugin] = PluginAgents(
+                    frozenset().union(*(a.trees for a in each)),
+                    frozenset().union(*(a.folders for a in each)),
+                    frozenset().union(*(a.files for a in each)))
             if (self._agents[plugin].loads(rel[len(plugin) + 1:] if plugin else rel)
                     and self._inside(rel, plugin)):
                 return True
@@ -1049,9 +1060,13 @@ class Plugins:
 
     def _inside(self, rel: str, plugin: str) -> bool:
         """Whether the file `rel` may load from `plugin`: for a format whose files must stay
-        inside their plugin, when it resolves inside it, so not through a link that leaves."""
-        return not self.format.contained or _resolves_inside(self._path(rel),
-                                                              self._path(plugin), self.root)
+        inside their plugin, when it and each folder between them resolve inside it, so no
+        link leaves the plugin, even one that leads back in."""
+        if not self.format.contained:
+            return True
+        top, parts = self._path(plugin), (rel[len(plugin) + 1:] if plugin else rel).split("/")
+        return all(_resolves_inside(top.joinpath(*parts[:n]), top, self.root)
+                   for n in range(1, len(parts) + 1))
 
 
 def _scanned_from(glob: str) -> str:
