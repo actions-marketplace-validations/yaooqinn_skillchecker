@@ -510,27 +510,55 @@ def not_json(constant: str) -> object:
     raise ValueError(f"{constant} is not JSON")
 
 
+# The decoder's messages that a finding shows: each holds no text of the file. Others, such as
+# the pure-Python decoder's "Invalid \\escape: 'q'", show only where the error is.
+_SAFE_JSON_ERRORS = frozenset({
+    "Expecting value", "Expecting property name enclosed in double quotes",
+    "Expecting ':' delimiter", "Expecting ',' delimiter", "Unterminated string starting at",
+    "Invalid control character at", "Invalid \\escape", "Invalid \\uXXXX escape", "Extra data",
+    "Illegal trailing comma before end of object", "Illegal trailing comma before end of array",
+    "Unexpected UTF-8 BOM (decode using utf-8-sig)"})
+# A string, or one of the constants not_json refuses, outside a string.
+_JSON_CONSTANT = re.compile(r'"(?:[^"\\]|\\.)*"|(NaN|-?Infinity)', re.DOTALL)
+
+
+def _surrogates_joined(text: str) -> str:
+    """`text` with each UTF-16 surrogate pair as one character, as JSON decodes "\\ud83d\\ude00"
+    and PyYAML keeps two."""
+    return text.encode("utf-16", "surrogatepass").decode("utf-16", "surrogatepass")
+
+
 def parse_json(text: str) -> Document:
     """A JSON file as a Document whose mapping is the file's object, as JSON.parse reads it (a
-    repeated key keeps its last value). Not JSON, or JSON that is not an object, is an error
-    whose message names only the decoder's problem, which holds no text of the file. The key
-    lines come from the YAML nodes of the same text, as JSON is YAML's flow style: its tabs are
-    whitespace, which PyYAML does not take there, so they read as spaces; a file PyYAML still
-    cannot compose has its findings on line 1."""
-    lines = split_lines(text)
+    repeated key keeps its last value). Not JSON, or JSON that is not an object, is an error at
+    its line, whose message names the decoder's problem only when that holds no text of the
+    file. The key lines come from the YAML nodes of the same text, as JSON is YAML's flow
+    style: its tabs are whitespace, which PyYAML does not take there, so they read as spaces; a
+    file PyYAML still cannot read has its findings on line 1."""
+    lines, line_of = split_lines(text), line_numbers(text)
     try:
         value = json.loads(text, parse_constant=not_json)
     except json.JSONDecodeError as exc:
-        return Document(lines, {}, error=(f"not JSON: {exc.msg}", exc.lineno))
-    except (ValueError, RecursionError) as exc:  # NaN or Infinity, or nesting too deep
-        problem = str(exc) if isinstance(exc, ValueError) else "nests too deeply"
-        return Document(lines, {}, error=(f"not JSON: {problem}", 1))
+        shown = f"not JSON: {exc.msg}" if exc.msg in _SAFE_JSON_ERRORS else "not JSON"
+        return Document(lines, {}, error=(shown, line_of(exc.pos)), error_text=exc.msg)
+    except ValueError as exc:  # NaN or Infinity, or an integer too long to convert
+        found = next((m for m in _JSON_CONSTANT.finditer(text) if m[1]), None)
+        if found is None:
+            return Document(lines, {}, error=("not JSON", 1), error_text=str(exc))
+        return Document(lines, {}, error=(f"not JSON: {found[1]} is not JSON",
+                                          line_of(found.start())))
+    except RecursionError:
+        return Document(lines, {}, error=("not JSON: nests too deeply", 1))
     if not isinstance(value, dict):
-        return Document(lines, {}, error=("not a JSON object", 1))
-    line_of = line_numbers(text)
-    loader = _PyYAMLLoader(text.replace("\t", " "))  # a tab in a JSON string is escaped
+        start = len(text) - len(text.lstrip(" \t\r\n"))
+        return Document(lines, {}, error=("not a JSON object", line_of(start)))
     try:
-        lines_of_keys = key_lines(loader.get_single_node(), lambda mark: line_of(mark.index))
+        loader = _PyYAMLLoader(text.replace("\t", " "))  # a tab in a JSON string is escaped
+    except yaml.YAMLError:  # a character JSON takes and YAML does not, such as U+007F
+        return Document(lines, value)
+    try:
+        lines_of_keys = key_lines(loader.get_single_node(), lambda mark: line_of(mark.index),
+                                  key_of=lambda key: _surrogates_joined(key.value))
     except (yaml.YAMLError, Unwalkable):
         lines_of_keys = {}
     finally:

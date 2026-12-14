@@ -225,23 +225,31 @@ root (question 8), get no finding: Copilot CLI does not read them as the plugin'
 
 **One schema.** [`plugin-manifest.schema.json`](../src/skillchecker/data/hosts/copilot/plugin-manifest.schema.json)
 holds the rules. The profile reports each break of it; `engine.Plugins` installs a plugin only
-when its manifest breaks none of the `rejected` and `name` rules, so a finding and whether the
-plugin's files load cannot disagree. This replaces the code that checked an Agent Plugins
-manifest and a legacy name for the model.
+when its manifest breaks none of the `rejected`, `schema` and `name` rules, so a finding and
+whether the plugin's files load cannot disagree. This replaces the code that checked an Agent
+Plugins manifest and a legacy name for the model.
 
 **Levels.** An error where a page says Copilot CLI rejects the plugin, a warning otherwise:
 
 | Rule (`host.copilot.plugin-manifest-`) | Level | Finds | Source |
 |---|---|---|---|
-| `rejected` | error | An Agent Plugins manifest without a string `name` that keeps the name constraints, with an unsupported version, a metadata field that is not a string, an `author` with another key or a value that is not a string, `keywords` that is not an array of strings, an `extensions` member that is not an object (question 12), or, in 1.1.0, an `extensions` that is not an object | 1.0.0, section 5.2: "Any schema violation other than an unknown top-level field or a non-object `extensions` field is fatal: the client MUST reject the plugin"; 1.1.0 drops the `extensions` exception. The reference: "Unsupported Agent Plugins versions are rejected", and "A rejected plugin contributes no hooks, LSP servers, MCP servers, skills, commands, agents, rules, or extension directories." |
-| `ignored-field` | warning | A top-level field outside the version's fields, such as `skills`, or, in 1.0.0, an `extensions` that is not an object | The reference: "Unknown top-level fields are reported and ignored." 1.0.0, section 8.1: "If `extensions` is not an object, the client MUST report and ignore the field and continue loading components." |
+| `rejected` | error | A `$schema` of another version, such as `.../schemas/2.0.0/plugin.schema.json`. In a 1.0.0 or 1.1.0 manifest: a `name` that is missing or breaks the name constraints, a metadata field that is not a string, an `author` with another key, an `extensions` member that is not an object (question 12), or, in 1.1.0, an `extensions` that is not an object | The reference: "Unsupported Agent Plugins versions are rejected." 1.0.0 section 5.2: "Any schema violation other than an unknown top-level field or a non-object `extensions` field is fatal: the client MUST reject the plugin"; 1.1.0 drops the `extensions` exception |
+| `schema` | warning | A `$schema` under `https://agent-plugins.org/schemas/` that names no version (no `<n>.<n>.<n>/plugin.schema.json`) | The reference rejects a plugin that "declares an Agent Plugins version" it does not support, and reads one "without one of these exact values" as legacy; which one applies is not documented (question 7) |
+| `ignored-field` | warning | A top-level field outside the version's fields, such as `skills`, or, in 1.0.0, an `extensions` that is not an object | The reference: "Unknown top-level fields are reported and ignored." 1.0.0 section 8.1: "If `extensions` is not an object, the client MUST report and ignore the field and continue loading components." |
 | `name` | warning | A legacy manifest whose `name` is missing, not a string, not lowercase kebab-case, or over 64 characters | The reference, "Required field": "Kebab-case plugin name (letters, numbers, and hyphens only). Maximum 64 characters." No page says what the CLI does with one that fails (question 6) |
-| `field-value` | warning | A legacy field of another type than the tables give, an `author` without a `name`, a `description` over 1,024 characters | The reference, "Optional metadata fields" and "Component path fields"; no load behaviour |
-| `json` | warning | A manifest that is not a JSON object | "All plugins consist of a plugin directory containing a manifest file named `plugin.json`"; 1.0.0 section 5.2, "The manifest MUST be JSON and MUST contain a top-level object", binds only a file whose `$schema` targets Agent Plugins, which one that does not parse does not show |
+| `field-value` | warning | A legacy field of another type than the tables give, an `author` without a `name`, a `description` over 1,024 characters, a `version` that is no semantic version | The reference, "Optional metadata fields" ("Semantic version (e.g., `1.0.0`)") and "Component path fields"; no load behaviour |
+| `json` | warning | A manifest that is not a JSON object | "All plugins consist of a plugin directory containing a manifest file named `plugin.json`". 1.0.0 section 5.2, "The manifest MUST be JSON and MUST contain a top-level object", binds only a manifest whose `$schema` targets Agent Plugins, which one that does not parse does not show |
 
-A legacy field outside the tables gets no finding: the reference calls the Agent Plugins schema
-closed and says no such thing of the legacy tables. The Claude Code format keeps its own install
-check (an object with a non-empty string `name`); its manifests get no finding.
+The `schema` and `name` warnings keep their plugin from loading here, as the model above does
+for questions 7 and 6, though no page says Copilot CLI rejects the plugin. A legacy field
+outside the tables gets no finding: the reference calls the Agent Plugins schema closed and
+says no such thing of the legacy tables. Nor do the types of a legacy author's `name`, `email`
+and `url`, which the tables do not give, the shape of a legacy `extensions` object, given only
+as an example (`{ paths: [...], exclusive: true }`), or an `extensions` key: section 8 asks for
+a "reverse-domain namespace" but gives no grammar, and a client ignores a namespace it does not
+implement. The `claude-code` host keeps its own install check (an object with a non-empty
+string `name`) and reports nothing on a manifest; the `copilot` host checks a
+`.claude-plugin/plugin.json` that Copilot CLI reads.
 
 ## Open questions
 

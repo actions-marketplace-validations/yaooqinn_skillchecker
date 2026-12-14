@@ -424,7 +424,7 @@ gets the same `skill-file` files inside a Git checkout and outside one.
 Copilot CLI reads as the manifest of each Copilot CLI plugin inside the lint root, installed or
 not: the root `plugin.json` when it targets Agent Plugins or cannot be read as JSON, else the
 first of the four manifest locations it checks (see `plugin-skills: copilot` below). A
-`plugin.json` that a later location shadows, or an Agent Plugins manifest outside the plugin
+`plugin.json` that an earlier location shadows, or an Agent Plugins manifest outside the plugin
 root, which Copilot CLI does not read as one, is none. A file whose name ends in `.json`, of any
 kind, is read as one JSON value rather than as Markdown with YAML frontmatter: its object is
 what a schema checks, and JSON that is not an object is a parse error, which a
@@ -654,7 +654,8 @@ Copilot CLI plugin inside the lint root loads, as the
 documents it ([design](docs/copilot-plugins.md)). A folder is such a plugin when it holds one of
 `.plugin/plugin.json`, `plugin.json`, `.github/plugin/plugin.json` or
 `.claude-plugin/plugin.json` as a regular file inside the root, and Copilot CLI installs it by
-its manifest, read up to 1 MiB and once per run:
+its manifest, read up to 1 MiB and once per run for both plugin formats (a `plugin-manifest`
+file is read once more to be checked):
 
 - a root `plugin.json` whose `$schema` is the Agent Plugins 1.0.0 or 1.1.0 identifier comes
   first. It is the manifest if it passes the specification's rules: a name of 1 to 64 of `a-z`,
@@ -688,9 +689,13 @@ The `copilot` host checks the manifest that Copilot CLI reads for each plugin, o
 [schema](src/skillchecker/data/hosts/copilot/plugin-manifest.schema.json) whose rules decide
 above whether it installs the plugin:
 
-- `host.copilot.plugin-manifest-rejected` (error): an Agent Plugins manifest that breaks one of
-  the specification's rules above, an unsupported version included, so Copilot CLI rejects the
-  plugin;
+- `host.copilot.plugin-manifest-rejected` (error): an Agent Plugins 1.0.0 or 1.1.0 manifest that
+  breaks one of the specification's rules above, or a `$schema` that names another version,
+  such as `https://agent-plugins.org/schemas/2.0.0/plugin.schema.json`, so Copilot CLI rejects
+  the plugin;
+- `host.copilot.plugin-manifest-schema` (warning): a `$schema` under
+  `https://agent-plugins.org/schemas/` that names no version. The docs do not say whether Copilot
+  CLI rejects such a plugin, so it is a warning, but its plugin loads no file here;
 - `host.copilot.plugin-manifest-ignored-field` (warning): a top-level field of an Agent Plugins
   manifest outside its version's fields, or, in 1.0.0, an `extensions` that is not an object,
   which Copilot CLI reports and ignores;
@@ -698,9 +703,14 @@ above whether it installs the plugin:
   The reference gives no load behaviour for one, so it is a warning, but its plugin loads no
   file here;
 - `host.copilot.plugin-manifest-field-value` (warning): a legacy field of another type than the
-  reference's field tables give, or a `description` over 1,024 characters. A field outside the
-  tables is not reported: the reference does not say they are closed;
+  reference's field tables give, an `author` without a `name`, a `description` over 1,024
+  characters, or a `version` that is not a [semantic version](https://semver.org/spec/v2.0.0.html).
+  A field outside the tables is not reported, as the reference does not say they are closed,
+  nor the type of an author's `name`, `email` or `url`, which they do not give;
 - `host.copilot.plugin-manifest-json` (warning): a manifest that is not a JSON object.
+
+The `claude-code` host reports nothing on a manifest. A `.claude-plugin/plugin.json` that
+Copilot CLI reads, as the only manifest of its folder, gets the `copilot` findings above.
 
 With `settings: chat.agentSkillsLocations`, `chat.agentFilesLocations` or
 `chat.instructionsFilesLocations`, `in-root` also accepts a file in a location that the setting
@@ -1037,8 +1047,8 @@ keeps the old values.
   either get a location warning, and so do those that a marketplace above the lint root, or one
   kept elsewhere and declared in `extraKnownMarketplaces`, adds. Of the manifest schema, only
   `name`, `skills` and `agents` are checked, so a manifest that fails it on another field still
-  loads its skills and subagents, and no Claude Code manifest gets a finding of its own. Of the
-  marketplace schema, only `name`, `owner.name`,
+  loads its skills and subagents, and the `claude-code` host reports nothing on a manifest.
+  Of the marketplace schema, only `name`, `owner.name`,
   `metadata.pluginRoot`, `plugins` and each entry's `name`, `source`, `strict`, `skills` and
   `agents` are checked. The
   reserved official and community marketplace names, and names that imitate them, are not:
@@ -1057,8 +1067,9 @@ keeps the old values.
   findings, by the field tables of the reference and the Agent Plugins specification: not a
   shadowed `plugin.json` nor an Agent Plugins manifest outside the plugin root. No finding says
   that a manifest which resolves outside its plugin through a link rejects the plugin, that a
-  legacy component path leaves the plugin, or what an inline `hooks`, `mcpServers` or
-  `lspServers` object holds. The reference gives no load behaviour for a legacy manifest that
+  legacy component path leaves the plugin, what an inline `hooks`, `mcpServers` or
+  `lspServers` object or a legacy `extensions` object holds, or that an `extensions` key is no
+  reverse-domain namespace. The reference gives no load behaviour for a legacy manifest that
   fails its tables, so those findings are warnings.
 - `links-exist` skips fenced code, also in block quotes and list items, and code spans, but
   still reads indented code blocks as text (but reads no link reference definition in one, nor

@@ -727,9 +727,11 @@ _AGENT_PLUGINS_SCHEMAS = "https://agent-plugins.org/schemas/"
 _COPILOT_SCHEMA = SchemaValidator(json.loads(
     (Path(__file__).parent / "data" / "hosts" / "copilot" / "plugin-manifest.schema.json")
     .read_text(encoding="utf-8")), format_checker=FORMATS)
-# An Agent Plugins break rejects the plugin (the specification, section 5.2); a legacy name
-# outside lowercase kebab-case is taken as no plugin (docs/copilot-plugins.md, question 6).
+# An Agent Plugins break rejects the plugin (the specification, section 5.2); a $schema under
+# its prefix that names no version, and a legacy name outside lowercase kebab-case, are taken as
+# no plugin (docs/copilot-plugins.md, questions 7 and 6).
 _COPILOT_REFUSING = frozenset({"host.copilot.plugin-manifest-rejected",
+                               "host.copilot.plugin-manifest-schema",
                                "host.copilot.plugin-manifest-name"})
 
 

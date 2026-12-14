@@ -1317,6 +1317,7 @@ def test_copilot_warns_about_a_legacy_manifest_field_the_reference_types_otherwi
              "upper": ({"name": "My-Plugin"}, "name", 2),
              "number": ({"name": 7}, "name", 2),
              "desc": ({"name": "t", "description": "d" * 1025}, "field-value", 3),
+             "semver": ({"name": "t", "version": "v1.0"}, "field-value", 3),
              "author": ({"name": "t", "author": {"email": "e"}}, "field-value", 3),
              "keywords": ({"name": "t", "keywords": "k"}, "field-value", 3),
              "skills": ({"name": "t", "skills": 7}, "field-value", 3),
@@ -1326,10 +1327,11 @@ def test_copilot_warns_about_a_legacy_manifest_field_the_reference_types_otherwi
     files = {}
     for folder, (manifest, _, _) in cases.items():
         files.update(copilot_plugin(folder, indented(manifest), agents=()))
-    # Every documented field with its documented type, and a field the table does not list.
+    # Every documented field with its documented type, a field the tables do not list, and
+    # author members, whose types the tables do not give.
     files.update(copilot_plugin("full", indented({
-        "name": "full-64", "description": "d", "version": "1.0.0",
-        "author": {"name": "A", "email": "e", "url": "u"}, "homepage": "h", "repository": "r",
+        "name": "full-64", "description": "d", "version": "1.0.0-beta.1+exp.sha",
+        "author": {"name": "A", "email": 5}, "homepage": "h", "repository": "r",
         "license": "MIT", "keywords": ["k"], "category": "c", "tags": ["t"],
         "agents": "agents/", "skills": ["skills/", "more/"], "commands": "commands/",
         "hooks": {}, "extensions": {"paths": ["x"], "exclusive": True}, "mcpServers": ".mcp.json",
@@ -1377,6 +1379,77 @@ def test_copilot_checks_only_the_manifest_it_reads_for_a_plugin(tree):
 def test_copilot_places_a_manifest_finding_at_its_key_in_tab_indented_json(tree):
     root = tree(copilot_plugin("p", '{\n\t"description": "d",\n\t"name": "Bad"\n}\n', agents=()))
     assert manifest_findings(root) == [("name", "p/plugin.json", 3, "warning")]
+
+
+def test_copilot_reads_a_manifest_as_json_reads_it_wherever_yaml_differs(tree):
+    # JSON takes U+007F in a string, which PyYAML refuses: no line for the key, but a finding.
+    # An escaped surrogate pair is one character to JSON, two to PyYAML.
+    unknown = '{\n  "$schema": "' + AP_1_0 + '",\n  "name": "p",\n  "\\ud83d\\ude00": 1\n}\n'
+    root = tree({**copilot_plugin("del", '{"name": "Bad\x7f"}\n', agents=()),
+                 **copilot_plugin("pair", unknown, agents=())})
+    assert manifest_findings(root) == [("ignored-field", "pair/plugin.json", 4, "warning"),
+                                       ("name", "del/plugin.json", 1, "warning")]
+
+
+def test_copilot_reports_where_a_manifest_stops_being_json(tree):
+    # A CR alone ends a line; a NaN after the text "NaN" in a string is the one reported.
+    root = tree({**copilot_plugin("cr", '{\r"name":}\r', agents=()),
+                 **copilot_plugin("nan", '{\n"x": "NaN",\n"y": NaN}\n', agents=())})
+    assert [(f.path, f.line, f.message.rsplit(": ", 1)[-1]) for f in run(root, ["copilot"])
+            if f.id == "host.copilot.plugin-manifest-json"] == [
+        ("cr/plugin.json", 2, "Expecting value"), ("nan/plugin.json", 3, "NaN is not JSON")]
+
+
+def test_copilot_shows_no_manifest_text_from_a_json_error(tree, monkeypatch):
+    # Python's pure-Python decoder quotes the bad escape; the C one does not.
+    monkeypatch.setattr(json.decoder, "scanstring", json.decoder.py_scanstring)
+    monkeypatch.setattr(json.scanner, "make_scanner", json.scanner.py_make_scanner)
+    root = tree({**copilot_plugin("p", '{"name": "\\q"}\n', agents=()),
+                 **copilot_plugin("q", '{"name": "\\z"}\n', agents=())})
+    shown = {f.message for f in run(root, ["copilot"])
+             if f.id == "host.copilot.plugin-manifest-json"}
+    assert shown == {
+        "the plugin manifest is not a JSON object, which the Copilot CLI plugin reference "
+        "requires for its fields: not JSON"}
+
+
+def test_copilot_names_a_documented_author_field_and_reports_an_unknown_one_once(tree):
+    root = tree({**copilot_plugin("typed", {"$schema": AP_1_0, "name": "typed",
+                                            "author": {"name": 1}}, agents=()),
+                 **copilot_plugin("extra", {"$schema": AP_1_0, "name": "extra",
+                                            "author": {"team": 1}}, agents=())})
+    assert sorted((f.path, f.message.rsplit(": ", 1)[-1]) for f in run(root, ["copilot"])
+                  if f.id == "host.copilot.plugin-manifest-rejected") == [
+        ("extra/plugin.json", "'***' (4 characters)"), ("typed/plugin.json", "author.name (type)")]
+
+
+def test_copilot_warns_about_an_agent_plugins_schema_that_names_no_version(tree):
+    # The reference rejects an unsupported version; one under the prefix without a version has
+    # no documented behaviour, and its plugin keeps its location warnings.
+    files = {}
+    for folder, schema in (("bare", "https://agent-plugins.org/schemas/"),
+                           ("latest", "https://agent-plugins.org/schemas/latest/plugin.schema.json")):
+        files.update(copilot_plugin(folder, indented({"$schema": schema, "name": "My-Plugin"}),
+                                    agents=()))
+    root = tree(files)
+    assert manifest_findings(root) == [("schema", "bare/plugin.json", 2, "warning"),
+                                       ("schema", "latest/plugin.json", 2, "warning")]
+    assert [path for _, path, _ in copilot_locations(root)] == [
+        "bare/skills/a/SKILL.md", "latest/skills/a/SKILL.md"]
+
+
+def test_a_claude_code_plugin_manifest_gets_the_copilot_findings_of_the_one_copilot_reads(
+        tree, monkeypatch):
+    # Both hosts read p's .claude-plugin/plugin.json, once for both plugin models, then once
+    # more as a file to check; only copilot reports on it.
+    root = tree(copilot_plugin("p", '{"name": "Bad"}\n', ".claude-plugin/plugin.json",
+                               agents=()))
+    reads = []
+    real = engine.read
+    monkeypatch.setattr(engine, "read", lambda path, at: reads.append(path) or real(path, at))
+    assert manifest_findings(root, ("copilot", "claude-code")) == [
+        ("name", "p/.claude-plugin/plugin.json", 1, "warning")]
+    assert reads.count(root / "p/.claude-plugin/plugin.json") == 2
 
 
 def test_a_json_file_of_any_kind_is_read_as_one_json_value(tree):
