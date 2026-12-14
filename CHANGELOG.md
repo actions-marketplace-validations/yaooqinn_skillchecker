@@ -28,9 +28,10 @@ that it failed can pass, and a baseline entry can be reported unused. In short:
     plugin that a manifest or marketplace file with a very long integer names (#320, below).
 - **Findings that go:** `links-exist` findings on links or targets that the new reading no
   longer finds (#327, under Changed), such as a link in indented code or a target that decodes
-  to an empty path (`&quest;x`); those that reading a `.json` file as YAML gave; and the
-  findings of a repository rule on a malformed `.json` file whose parse error another rule
-  reports (below). A baseline entry for one, with a reason, is reported as
+  to an empty path (`&quest;x`); those that reading a `.json` file as YAML gave, or that a rule
+  which skips a file whose parse fails, such as `text-present`, gave on an empty `.json` file;
+  and the findings of a repository rule on a malformed `.json` file whose parse error another
+  rule reports (below). A baseline entry for one, with a reason, is reported as
   `repo.baseline-unused`, unless another lint root that shares the baseline still has the
   finding, or a later finding of the file with the same 16 hex digits takes its `-N`: the entry
   then accepts that finding. A finding that hides its target can also keep its digits while
@@ -47,8 +48,9 @@ that it failed can pass, and a baseline entry can be reported unused. In short:
 - **Messages:** `repo.frontmatter-unchecked` names each host once (#324); its fingerprint
   stays. A `links-exist` finding can show another text, and then has other 16 hex digits
   (#327, under Changed, "Fingerprints"). A parse error on a `.json` file shows the JSON error,
-  which can be at another line; a host rule's finding then has other 16 hex digits, while
-  `repo.frontmatter-unchecked` keeps its own, which hash a fixed text (#320).
+  which can be at another line; a host rule's finding that shows the parser's error then has
+  other 16 hex digits, while one that hides it, and `repo.frontmatter-unchecked`, keep theirs
+  (#320).
 - **Sources:** the `source` of `host.copilot.not-in-root`, `host.copilot.agent-not-in-root` and
   `host.copilot.instructions-not-in-root` cites the user-level locations and `COPILOT_HOME`
   (#326), and that of `spec.frontmatter-yaml`, `spec.missing-frontmatter`,
@@ -57,8 +59,8 @@ that it failed can pass, and a baseline entry can be reported unused. In short:
 - **Config:** the new `user-dirs` key (#326); in a repository rule or a `host-dirs` profile, the
   `in-root` check's new `user-roots` (#326) and the new check type `second-frontmatter` (#325);
   in `kinds`, the item `{copilot-plugin: manifest}`, and in a repository rule's `kinds`, the
-  new default kind `plugin-manifest` (#320). 0.13.0 rejects a config that uses any of them
-  (exit `2`).
+  new default kind `plugin-manifest` where the config does not define that kind itself (#320).
+  0.13.0 rejects a config that uses any of them (exit `2`).
 - **Files:** a Copilot CLI plugin's `plugin.json` is a file of the new `plugin-manifest` kind,
   which the run checks and counts (below).
 
@@ -103,9 +105,10 @@ load their skills and agents, so their location findings go and the hosts' other
   nothing: a host's parse error shows the JSON error, and `repo.frontmatter-unchecked` (error)
   comes unless a selected rule reports that error, as `host.copilot.plugin-manifest-json`, a
   warning, does on a manifest. So a run that 0.13.0 failed on a repository rule's error can
-  pass. A rule that reads the body, such as `links-exist`, reads the whole file. An integer
-  with more digits than Python converts reads as a float, `inf` when it is too large for one,
-  so a `schema` rule that wants an integer there reports it.
+  pass. A rule that skips a file whose parse fails, such as `text-present`, reports nothing on
+  an empty or blank `.json` file. A rule that reads the body, such as `links-exist`, reads the
+  whole file. An integer with more digits than Python converts reads as a float, `inf` when it
+  is too large for one, so a `schema` rule that wants an integer there reports it.
 
 ### Added
 
@@ -184,7 +187,7 @@ load their skills and agents, so their location findings go and the hosts' other
     its rule and what it shows, even where the target it looks up changes: a baseline entry for
     a finding that hides its target then accepts the new target. It shows another text where a
     link before it on its line comes or goes and it hides its target, where a no-break space now
-    starts its destination, or where it is now on another target that it shows. Its `-N`
+    starts a destination it showed, or where it is now on another target that it shows. Its `-N`
     changes when a finding with the same digits earlier in the file comes or goes.
 
 ### Fixed
