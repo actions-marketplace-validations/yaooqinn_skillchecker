@@ -948,6 +948,37 @@ def test_copilot_takes_a_manifest_location_folder_as_no_plugin_of_its_own(tree):
         for folder, place in places.items()]
 
 
+def test_copilot_judges_a_manifest_location_folder_from_the_lint_root(tree, monkeypatch):
+    # From a relative lint root, .plugin/ is still the root plugin's; a lint root that is
+    # itself named .plugin has nothing above it, so it is a plugin.
+    root = tree({**copilot_plugin(".", {"name": "top"}, ".plugin/plugin.json", agents=()),
+                 ".plugin/SKILL.md": skill("meta"),
+                 **copilot_plugin("x/.plugin", {"name": "x"}, agents=())})
+    monkeypatch.chdir(root)
+    assert copilot_locations(Path(".")) == [
+        ("host.copilot.not-in-root", ".plugin/SKILL.md", None),
+        ("host.copilot.not-in-root", "x/.plugin/skills/a/SKILL.md", None)]
+    assert copilot_locations(root / "x" / ".plugin") == []
+
+
+def test_copilot_reads_a_root_plugin_json_of_json_null_as_a_legacy_one(tree):
+    # It is JSON without an Agent Plugins $schema: the first manifest found decides.
+    files = copilot_plugin("p", '{"name": "p"}\n', ".plugin/plugin.json", agents=())
+    files["p/plugin.json"] = "null\n"
+    files.update(copilot_plugin("q", "null\n", agents=()))
+    assert copilot_locations(tree(files)) == [
+        ("host.copilot.not-in-root", "q/skills/a/SKILL.md", None)]
+
+
+@needs_symlinks
+def test_copilot_takes_no_other_manifest_for_a_root_plugin_json_it_cannot_look_at(tree):
+    root = tree({**copilot_plugin("p", '{"name": "p"}\n', ".plugin/plugin.json", agents=()),
+                 "elsewhere.json": '{"name": "p"}\n'})
+    os.symlink(os.path.normpath("../elsewhere.json"), root / "p/plugin.json")
+    assert copilot_locations(root / "p") == [  # the link leaves this lint root
+        ("host.copilot.not-in-root", "skills/a/SKILL.md", None)]
+
+
 def test_copilot_loads_the_root_skill_md_of_a_legacy_plugin_without_skills(tree):
     files = {"solo/plugin.json": '{"name": "solo"}\n', "solo/SKILL.md": skill("solo"),
              "keyed/plugin.json": '{"name": "keyed", "skills": "more"}\n',
@@ -1000,7 +1031,8 @@ def test_copilot_loads_the_folders_a_legacy_manifest_lists_instead_of_the_defaul
 
 
 def test_copilot_loads_nothing_from_a_listed_path_that_leaves_the_plugin_or_is_not_a_path(tree):
-    files = copilot_plugin("p", {"name": "p", "skills": ["/abs", "../p/skills", "a\\b", 7, "ok"],
+    files = copilot_plugin("p", {"name": "p", "skills": ["/abs", "../p/skills", "x/../skills",
+                                                         "a\\b", 7, "ok"],
                                  "agents": {"path": "agents"}}, skills=("skills/a", "ok/b"))
     files.update(copilot_plugin("q", {"name": "q", "skills": 7}, skills=("skills/z",), agents=()))
     assert copilot_locations(tree(files)) == [
@@ -1009,13 +1041,15 @@ def test_copilot_loads_nothing_from_a_listed_path_that_leaves_the_plugin_or_is_n
         ("host.copilot.not-in-root", "q/skills/z/SKILL.md", None)]
 
 
-@pytest.mark.skipif(os.name == "nt", reason="a folder name with ':' needs a POSIX file system")
-def test_copilot_loads_nothing_from_a_listed_path_with_a_windows_drive(tree):
-    files = copilot_plugin("p", {"name": "p", "skills": ["C:/lib", "C:lib", "./C:/x", "ok"]},
-                           skills=("C:/lib/a", "C:lib/b", "C:/x/c", "ok/d"), agents=())
+@pytest.mark.skipif(os.name == "nt", reason="a folder name with ':' or '\\' needs POSIX")
+def test_copilot_loads_nothing_from_a_listed_path_with_a_windows_drive_or_separator(tree):
+    files = copilot_plugin("p", {"name": "p", "skills": ["C:/lib", "C:lib", "./C:/x", "a\\b",
+                                                         "ok"]},
+                           skills=("C:/lib/a", "C:lib/b", "C:/x/c", "a\\b/e", "ok/d"), agents=())
     assert copilot_locations(tree(files)) == [
         ("host.copilot.not-in-root", rel, None)
-        for rel in ["p/C:/lib/a/SKILL.md", "p/C:/x/c/SKILL.md", "p/C:lib/b/SKILL.md"]]
+        for rel in ["p/C:/lib/a/SKILL.md", "p/C:/x/c/SKILL.md", "p/C:lib/b/SKILL.md",
+                    "p/a\\b/e/SKILL.md"]]
 
 
 def test_copilot_loads_nothing_from_a_legacy_manifest_it_does_not_install(tree):

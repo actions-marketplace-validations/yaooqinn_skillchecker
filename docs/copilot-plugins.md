@@ -179,10 +179,10 @@ the plugin through a link, is dropped. In both formats, a manifest, `SKILL.md` o
 resolves outside its plugin, through a link to elsewhere in the lint root, does not load: the
 manifest rejects the plugin, the file alone is skipped. A file whose path leaves the plugin
 through a linked folder, even one that leads back in, is skipped too (section 4.1 rejects the
-component folder). A root `plugin.json` that cannot be read as JSON rejects the plugin, as
-whether it targets Agent Plugins, and so comes first, is unknown. The folder of a manifest
-location, such as `.plugin/`, holds a `plugin.json` at its own root, but is part of the plugin
-above it, not a plugin of its own.
+component folder). A root `plugin.json` that cannot be looked at or read as JSON rejects the
+plugin, as whether it targets Agent Plugins, and so comes first, is unknown. The folder of a
+manifest location, such as `.plugin/`, holds a `plugin.json` at its own root, but is part of
+the plugin above it, not a plugin of its own.
 
 The location rules say where Copilot CLI looks for a skill or an agent, not that it accepts
 one: a skill that breaks the Agent Skills specification is skipped (section 7.1), and the

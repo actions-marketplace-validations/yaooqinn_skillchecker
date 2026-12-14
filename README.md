@@ -648,15 +648,15 @@ its manifest, read up to 1 MiB and once per run:
 - a root `plugin.json` whose `$schema` is the Agent Plugins 1.0.0 or 1.1.0 identifier comes
   first. It is the manifest if it passes the specification's rules: a name of 1 to 64 of `a-z`,
   `0-9`, `-` and `.`, starting and ending with a letter or digit, without `--` or `..`;
-  strings for the metadata fields; an `author` with only string `name`, `email` and `url`;
-  string `keywords`; an object of objects for `extensions` (1.0.0 ignores one that is not an
-  object). An unknown field is ignored. A manifest that fails these rules, or any other Agent
-  Plugins `$schema`, rejects the plugin: none of its files load;
+  strings for the metadata fields; an `author` with only string `name`, `email` and `url`; an
+  array of strings for `keywords`; an object of objects for `extensions` (1.0.0 ignores one
+  that is not an object). An unknown field is ignored. A manifest that fails these rules, or
+  any other Agent Plugins `$schema`, rejects the plugin: none of its files load;
 - otherwise the first of the four files, in that order, decides: a legacy manifest, a JSON
   object without an Agent Plugins `$schema` whose `name` is lowercase kebab-case (runs of `a-z`
   and `0-9` joined by single hyphens), 1 to 64 long. A later file does not stand in for a
-  first one that fails, nor for a root `plugin.json` that cannot be read as JSON, as it might
-  target Agent Plugins.
+  first one that fails, nor for a root `plugin.json` that cannot be read as JSON, a link that
+  leaves the lint root included, as it might target Agent Plugins.
 
 A manifest that resolves outside its plugin, through a link to elsewhere in the lint root,
 rejects the plugin. The folder of a manifest location, such as `.plugin/`, is part of the

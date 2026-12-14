@@ -599,15 +599,18 @@ def _no_constant(name: str) -> object:
     raise ValueError(f"{name} is not JSON")  # Python's decoder accepts NaN and Infinity
 
 
-def _json_file(path: Path, root: Path) -> Any:
-    """The JSON value of the file at `path`, read as read reads it; None when it cannot be read
-    or is not JSON."""
+_UNREAD = object()  # what _json_file may return for a file it cannot read as JSON
+
+
+def _json_file(path: Path, root: Path, failed: Any = None) -> Any:
+    """The JSON value of the file at `path`, read as read reads it; `failed` when it cannot be
+    read or is not JSON."""
     data = read(path, root)
     try:
         return (json.loads(data.decode("utf-8"), parse_constant=_no_constant)
-                if isinstance(data, bytes) else None)
+                if isinstance(data, bytes) else failed)
     except (UnicodeDecodeError, ValueError, RecursionError):
-        return None
+        return failed
 
 
 def _plugin_manifest(plugin: Path, root: Path) -> dict | None:
@@ -739,19 +742,23 @@ def _copilot_manifest(plugin: Path, root: Path) -> dict | None:
     recognises the version and the manifest passes its rules, else the plugin is rejected.
     Otherwise the first of COPILOT_MANIFESTS that is a regular file inside the root decides: a
     JSON object without an Agent Plugins `$schema` whose `name` is a legacy plugin name."""
-    present = next((at for at in COPILOT_MANIFESTS if file_state(plugin / at, root) is True),
-                   None)
     # A manifest location's folder, such as .plugin/, belongs to the plugin above it.
-    if present is None or plugin.as_posix().endswith(_COPILOT_MANIFEST_FOLDERS):
+    if f"/{plugin.relative_to(root).as_posix()}".endswith(_COPILOT_MANIFEST_FOLDERS):
         return None
-    has_top = present == "plugin.json" or file_state(plugin / "plugin.json", root) is True
-    top = _json_file(plugin / "plugin.json", root) if has_top else None
-    if has_top and top is None:
-        return None  # unread, so whether it targets Agent Plugins, and comes first, is unknown
+    # A root plugin.json that cannot be looked at or read might target Agent Plugins, which
+    # comes first, so no other manifest stands in for it.
+    top_state = file_state(plugin / "plugin.json", root)
+    top = _json_file(plugin / "plugin.json", root, _UNREAD) if top_state is True else None
+    if isinstance(top_state, str) or top is _UNREAD:
+        return None
     if isinstance(top, dict) and _agent_plugins_schema(top):
         version = _agent_plugins_version(top)
         return (top if version and _agent_plugins_valid(top, version)
                 and _resolves_inside(plugin / "plugin.json", plugin, root) else None)
+    present = next((at for at in COPILOT_MANIFESTS if (
+        top_state if at == "plugin.json" else file_state(plugin / at, root)) is True), None)
+    if present is None:
+        return None
     first = top if present == "plugin.json" else _json_file(plugin / present, root)
     # An Agent Plugins manifest anywhere but the plugin root is no manifest Copilot CLI reads,
     # nor is one that resolves outside the plugin.
@@ -1034,7 +1041,7 @@ class Plugins:
         for plugin in self.roots(posixpath.dirname(rel)):
             skills = self.skills(plugin)
             folder = posixpath.dirname(rel[len(plugin) + 1:] if plugin else rel) or "."
-            # A skill folder is one below a listed folder, never the plugin root itself.
+            # A listed folder holds skill folders: the plugin root is never one below it.
             if ((folder in skills.direct
                  or folder != "." and (posixpath.dirname(folder) or ".") in skills.parents)
                     and self._inside(rel, plugin)):
