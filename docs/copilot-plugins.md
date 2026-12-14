@@ -62,9 +62,9 @@ directories."
 
 The reference, "File locations", row "Plugin manifest": "Agent Plugins (v1.0.0 or v1.1.0):
 `plugin.json` at the plugin root. A root manifest targeting Agent Plugins takes precedence over
-`.plugin/plugin.json` and `.claude-plugin/plugin.json` per spec §5.1. Legacy plugins:
-`.plugin/plugin.json`, `plugin.json`, `.github/plugin/plugin.json`, or
-`.claude-plugin/plugin.json` (checked in this order)."
+`.plugin/plugin.json` and `.claude-plugin/plugin.json`" (citing section 5.1 of the
+specification), and "Legacy plugins: `.plugin/plugin.json`, `plugin.json`,
+`.github/plugin/plugin.json`, or `.claude-plugin/plugin.json` (checked in this order)."
 
 "`plugin.json`": "All plugins consist of a plugin directory containing a manifest file named
 `plugin.json`."
@@ -102,19 +102,26 @@ contain `--` or `..`".
 
 "Components": "Skills in immediate subdirectories of `skills/` that contain a `SKILL.md` file.
 ... These locations are fixed and cannot be configured in `plugin.json`. Skills load only from
-`skills/`—there is no root `SKILL.md` fallback". Copilot CLI reads custom agents from
-`com.github.copilot/agents/`; the how-to: "In an Agent Plugins 1.0 plugin, create the file in
-`com.github.copilot/agents/`."
+`skills/`", and "there is no root `SKILL.md` fallback". Copilot CLI reads custom agents from
+`com.github.copilot/agents/`, and the table ends: "These locations apply only to Agent Plugins
+1.0 plugins." The how-to: "In an Agent Plugins 1.0 plugin, create the file in
+`com.github.copilot/agents/`." No page says where a 1.1.0 plugin's agents are (open question
+11). "File locations", row "Skills": "Agent Plugins: `skills/` (fixed, no root `SKILL.md`
+fallback)", for both versions.
 
-The specification adds what makes a manifest fatal. 1.0.0 §5.2: "Any schema violation other
-than an unknown top-level field or a non-object `extensions` field is fatal: the client MUST
-reject the plugin and MUST NOT discover or execute any of its components." 1.1.0 §5.2 drops the
-`extensions` exception and adds `displayName`, `privacyPolicyUrl` and `termsOfServiceUrl`
-(strings). Both, §5.4: "The `author` object MAY contain only the `name`, `email`, and `url`
-fields, each with a string value." §7.1: "Each immediate child directory containing a path
-named exactly `SKILL.md` that resolves to a regular file is treated as one skill. Clients MUST
-NOT recursively search deeper descendants". §4.1: "clients MUST reject package paths that
-resolve outside" the plugin root.
+The specification adds what makes a manifest fatal. 1.0.0, section 5.2: "Any schema violation
+other than an unknown top-level field or a non-object `extensions` field is fatal: the client
+MUST reject the plugin and MUST NOT discover or execute any of its components." 1.1.0, section
+5.2, drops the `extensions` exception and adds `displayName`, `privacyPolicyUrl` and
+`termsOfServiceUrl` (strings). Both, section 5.4: "The `author` object MAY contain only the
+`name`, `email`, and `url` fields, each with a string value." Section 7.1: "Each immediate child
+directory containing a path named exactly `SKILL.md` that resolves to a regular file is treated
+as one skill. Clients MUST NOT recursively search deeper descendants", and "If a discovered
+skill does not conform to the Agent Skills specification, the client MUST skip that skill".
+Section 4.1: "clients MUST reject package paths that resolve outside" the plugin root; "If
+`plugin.json` does not resolve within the plugin root, the client MUST reject the plugin", and
+"If a discovered `SKILL.md` does not resolve within the plugin root, the client MUST skip that
+skill".
 
 ### Marketplaces and installed plugins
 
@@ -124,8 +131,10 @@ The reference, "File locations", row "Marketplace manifest": "`marketplace.json`
 "`~/.copilot/installed-plugins/MARKETPLACE/PLUGIN-NAME` (installed via a marketplace) and
 `~/.copilot/installed-plugins/_direct/SOURCE-ID/` (installed directly)".
 
-"`marketplace.json`": an entry's `source` is "the path to the plugin's directory, relative to the
-root of the repository. It is not necessary to use `./` at the start of the path." An entry may
+"`marketplace.json`": for a source given as a relative path string, "The value of the `source`
+field for each plugin is the path to the plugin's directory, relative to the root of the
+repository. It is not necessary to use `./` at the start of the path." A `source` can also be an
+object for a GitHub repository or a Git URL, whose files are not in the tree. An entry may
 also list `agents` and `skills` ("Path(s) to agent directories", "Path(s) to skill
 directories"), and `strict`: "When `true` (the default), plugins must conform to the full schema
 and validation rules. When `false`, relaxed validation is used, allowing more flexibility". The
@@ -148,37 +157,47 @@ host loads as one package. Its format says:
 5. for a manifest, the agent files it loads.
 
 `engine.Plugins` keeps its walk and its caches (each folder looked at once, each manifest read
-once per run) and takes a format. The Claude Code format is today's behaviour, unchanged. The
-Copilot CLI format is new:
+once per run) and takes a format; a run keeps one `Plugins` per format, as the same
+`.claude-plugin/plugin.json` can load different files in each host. The Claude Code format is
+today's behaviour, unchanged, and `plugin-roots`, `{claude-plugin: agents}`, `skip-in-plugin`
+and `plugin-skills: true` keep naming it. The Copilot CLI format is new:
 
 | | Legacy plugin | Agent Plugins plugin |
 |---|---|---|
-| Manifest | The first of `.plugin/plugin.json`, `plugin.json`, `.github/plugin/plugin.json`, `.claude-plugin/plugin.json` that is a regular file inside the root | A root `plugin.json` whose `$schema` is the 1.0.0 or 1.1.0 identifier; it comes before the others |
-| Installed when | It is a JSON object whose `name` is a string of letters, digits and hyphens, 1 to 64 long | It passes the specification's manifest rules for its version |
-| Skills | `<path>/*/SKILL.md` for each path of `skills`, else `skills/*/SKILL.md` | `skills/*/SKILL.md` |
+| Manifest | The first of `.plugin/plugin.json`, `plugin.json`, `.github/plugin/plugin.json`, `.claude-plugin/plugin.json` that is a regular file inside the root, when the root `plugin.json` does not target Agent Plugins | A root `plugin.json` whose `$schema` targets Agent Plugins; it comes before the others, and a version other than 1.0.0 or 1.1.0 rejects the plugin (open question 7) |
+| Installed when | It is a JSON object whose `name` is lowercase kebab-case (letters and digits in runs joined by single hyphens), 1 to 64 long | It passes the specification's manifest rules for its version |
+| Skills | `<path>/*/SKILL.md` for each path of `skills`; with no `skills` key, `skills/*/SKILL.md` | `skills/*/SKILL.md` |
 | Root `SKILL.md` | Loads when there is no `skills` key and no `skills/` folder | Never |
-| Agents | `<path>/*.agent.md` for each path of `agents`, else `agents/*.agent.md` | `com.github.copilot/agents/*.agent.md` |
+| Agents | `<path>/*.agent.md` for each path of `agents`; with no `agents` key, `agents/*.agent.md` | 1.0.0: `com.github.copilot/agents/*.agent.md`; 1.1.0: none (open question 11) |
 | Marketplaces | Not read (see open question 1) | Not read |
 
 A legacy component path is a string from the plugin root, with or without `./` and a trailing
 `/`. It is normalized; one that is absolute, has a `..` name or a backslash, or resolves outside
-the plugin through a link, is dropped, as is every `SKILL.md` or agent that resolves outside it.
+the plugin through a link, is dropped. In both formats, a manifest, `SKILL.md` or agent that
+resolves outside its plugin, through a link to elsewhere in the lint root, does not load: the
+manifest rejects the plugin, the file alone is skipped.
+
+The location rules say where Copilot CLI looks for a skill or an agent, not that it accepts
+one: a skill that breaks the Agent Skills specification is skipped (section 7.1), and the
+`spec` host and the other `copilot` rules report that.
 
 The profile names the format in the `in-root` check: `plugin-skills: copilot` on
 `host.copilot.not-in-root` accepts a `SKILL.md` that a Copilot CLI plugin loads, and the new
 `plugin-agents: copilot` on `host.copilot.agent-not-in-root` accepts an agent it loads.
 `plugin-skills: true` keeps meaning the Claude Code format, so user profiles that set it keep
-working; the shipped `claude-code` profile may spell it `claude-code`. `{claude-plugin:
-agents}` and `skip-in-plugin` stay Claude Code only: Copilot CLI documents no other rules for a
-plugin's agents, so they get the `agent` kind's rules as any other agent.
+working; the shipped `claude-code` profile may spell it `claude-code`. A plugin's agents get
+the `agent` kind's rules as any other agent. The reference documents one difference, that
+`${PLUGIN_ROOT}` expands in a plugin agent's `mcp-servers` ("Plugin-shipped agent MCP
+servers"); no rule checks those values, so it changes no finding.
 
 A plugin inside the lint root is taken as installed, as a Claude Code plugin is: the tool cannot
 tell what the user installed. No path pattern such as `installed-plugins/*/*/skills/*/SKILL.md`
 is added: a plugin is recognised by its manifest, which an installed plugin keeps, and a pattern
 would also accept a folder whose manifest Copilot CLI refuses.
 
-A `host-roots` entry is matched before any plugin is looked at, so a config that lists a
-plugin's folders by hand keeps working; it becomes redundant for documented layouts.
+Within the `in-root` check, a `host-roots` entry is matched before any plugin is looked at, so
+a config that lists a plugin's folders by hand keeps working; it becomes redundant for
+documented layouts.
 
 The rules only stop warning where a page says Copilot CLI loads the file. Where the pages are
 silent, a skill or agent keeps the warning it gets in 0.12.1. Fingerprints do not change: an
@@ -190,39 +209,54 @@ Each is a behaviour the docs leave open. The chosen option keeps the 0.12.1 warn
 case; the other options would need a page, or a decision to follow observed behaviour.
 
 1. **Marketplace entries.** How an entry's `skills` and `agents` combine with the plugin's own
-   manifest, what `strict` changes, what `metadata.pluginRoot` does, and whether a source
-   folder without any `plugin.json` installs, are not documented. Options: (a) marketplaces
-   are not read, so only a plugin's own manifest counts (chosen); (b) read them as Claude Code
-   does (entry appended to `plugin.json`); (c) the entry replaces `plugin.json`'s paths.
+   manifest, what `strict` changes, what `metadata.pluginRoot` does, and whether relaxed
+   validation (`"strict": false`) installs a source folder without any `plugin.json`, which
+   "All plugins consist of a plugin directory containing a manifest file named `plugin.json`"
+   rules out, are not documented. Options: (a) marketplaces are not read, so only a plugin's
+   own manifest counts (chosen); (b) read them as Claude Code does (entry appended to
+   `plugin.json`); (c) the entry replaces `plugin.json`'s paths.
 2. **A listed skill path that holds `SKILL.md` itself.** "Path(s) to skill directories" is read
    as folders of skill folders, as the default `skills/` is. Options: (a) only
    `<path>/*/SKILL.md` (chosen); (b) also `<path>/SKILL.md`, as Claude Code documents.
 3. **Root `SKILL.md` with a `skills` key.** The fallback applies "when no `skills/` directory
    exists"; with a `skills` key that names other folders, not documented. Options: (a) no
    fallback when the key is present (chosen); (b) fallback whenever `skills/` is missing.
-4. **Agents below the agents folder, and plain `.md` files.** The reference documents
-   subfolders and `.md` for user and project agents, but says only "`.agent.md` files" for a
-   plugin. Options: (a) only `<path>/*.agent.md` (chosen); (b) every `.agent.md` and `.md`
-   below, as for project agents.
+4. **Agents below the agents folder, and plain `.md` files.** The command reference, "Custom
+   agents reference", documents subfolders (`agents/team/reviewer.agent.md`) and the `.md`
+   suffix "For user, project, and added-root agents"; the plugin reference says only
+   "`.agent.md` files" for a plugin. Options: (a) only `<path>/*.agent.md` (chosen); (b) every
+   `.agent.md` and `.md` below, as for project agents.
 5. **An invalid first manifest.** "checked in this order" does not say whether the CLI goes on
    to the next location when the first file is not a valid manifest. Options: (a) the first
    file that exists decides (chosen); (b) the first valid one.
-6. **A legacy name outside "letters, numbers, and hyphens", or over 64 characters.** Whether
-   the CLI refuses the plugin is not documented. Options: (a) not a plugin (chosen); (b) a
-   plugin whenever `name` is a non-empty string.
+6. **A legacy name that is not lowercase kebab-case, or over 64 characters.** "Kebab-case"
+   with "(letters, numbers, and hyphens only)" leaves uppercase letters, and a leading,
+   trailing or doubled hyphen, open, and whether the CLI refuses such a plugin is not
+   documented. Options: (a) only lowercase kebab-case is a plugin (chosen); (b) any letters,
+   digits and hyphens; (c) any non-empty string.
 7. **A `$schema` for an unsupported Agent Plugins version.** "A manifest without one of these
    exact values uses the legacy format", but "If a plugin declares an Agent Plugins version
-   that Copilot CLI doesn't support, the CLI rejects the plugin". Options: (a) a `$schema`
-   under `https://agent-plugins.org/schemas/` that is not one of the two is rejected (chosen);
-   (b) it is legacy.
+   that Copilot CLI doesn't support, the CLI rejects the plugin instead of silently falling
+   back to legacy mode". Which `$schema` values declare a version is not documented. Options:
+   (a) a root `$schema` under `https://agent-plugins.org/schemas/` that is not one of the two
+   rejects the plugin, with no retry of a legacy location (chosen); (b) it is legacy.
 8. **The Agent Plugins `$schema` in a legacy location** such as `.github/plugin/plugin.json`.
    Agent Plugins "requires the manifest at the plugin root". Options: (a) not a plugin
    (chosen); (b) a legacy plugin.
-9. **A legacy path that leaves the plugin**, absolute, with `..`, or through a link. Options:
-   (a) dropped (chosen), as the Agent Plugins specification and Claude Code require; (b)
-   followed.
-10. **A legacy `skills` or `agents` value of another type**, such as a number. Options: (a) it
-    loads nothing (chosen); (b) the default folder loads.
+9. **A legacy plugin's path, manifest, skill or agent that leaves the plugin**, absolute, with
+   `..`, or through a link. Options: (a) it does not load (chosen), as the Agent Plugins
+   specification and Claude Code require; (b) followed.
+10. **A legacy `skills` or `agents` value of another type**, such as a number, or a list item
+    that is not a string. Options: (a) it lists nothing, and the item is dropped (chosen); (b)
+    the default folder loads.
+11. **Agents of an Agent Plugins 1.1.0 plugin.** The reference recognises the 1.1.0 `$schema`,
+    but says the `com.github.copilot` locations "apply only to Agent Plugins 1.0 plugins", and
+    the specification leaves agents to each client. Options: (a) a 1.1.0 plugin loads no agent
+    (chosen); (b) it loads `com.github.copilot/agents/*.agent.md` as 1.0.0 does.
+12. **An `extensions` member that is not an object.** The schemas make each member an object,
+    and section 5.2 makes any schema violation fatal, but 1.0.0 section 8.1 says a client "MUST
+    ignore manifest entries" "for namespaces it does not implement without validating the
+    contents of their values". Options: (a) it rejects the plugin (chosen); (b) it is ignored.
 
 ## Not covered
 
