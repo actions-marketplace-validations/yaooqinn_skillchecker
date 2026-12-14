@@ -162,21 +162,22 @@ load their skills and agents, so their location findings go and the hosts' other
     in the title of a link that now crosses a lazy line, or whose definition now follows
     paragraph text on a lazy line; links in a code fence that a no-break space after it no
     longer closes, or that a tab now keeps in a list item; an inline link that a no-break space
-    after `<...>` or a title makes no link; and a target that exists once decoded, or that decodes to an
-    anchor, a URL or an empty path (`&quest;x`).
+    after `<...>` or a title makes no link; and a target that exists once decoded, or that
+    decodes to an anchor, a URL or an empty path (`&quest;x`).
   - **Findings that come:** a decoded target that is missing; a link that crosses a lazy line;
     a reference link whose definition is now read, after indented code or a tab; a link that a
     code span opened in indented code hid, or that follows a code fence a tab now closes in a
     list item; a link whose bare destination now starts with a no-break space, which is part of
     it, so `#x` or `/x` after one names a relative path; and a reference link that a no-break
-    space after `<...>` or a title makes of an inline one, whose definition names a missing target.
+    space after `<...>` or a title makes of an inline one, whose definition names a missing
+    target.
   - **Findings that change:** a target that decodes to a rooted path, a path that leaves the
     root or an address on another machine (`&sol;&sol;host/x`) gets `repo.link-outside-root`
     (info) in place of a `links-exist` finding, and a bare destination that a no-break space
     now starts gets a `links-exist` finding in place of `repo.link-outside-root`. Where another
     definition of a label now comes first, its reference links take that one's target, and
-    where a no-break space after `<...>` or a title makes an inline link a reference link, its finding is
-    on the definition's target.
+    where a no-break space after `<...>` or a title makes an inline link a reference link, its
+    finding is on the definition's target.
   - **Fingerprints:** a link finding hashes its rule and what it shows: the target up to `?` or
     `#` as written, or `link N on its line` when it hides the target, as it does when that part
     holds a reference or a no-break space. So a finding keeps its 16 hex digits while it keeps
