@@ -31,15 +31,16 @@ def text_line(f):
     return f"{where}: {f['severity']} {f['id']} [{f['host']}] {f['message']}"
 
 
-def outputs(trials, findings, files=None, code=1, stderr=""):
-    """The json and text runs of one version, laid out as skillchecker lays them out."""
+def outputs(trials, findings, files=None, code=1, stderr="", checked=None):
+    """The json and text runs of one version, laid out as skillchecker lays them out. `checked`
+    is the number of files checked, by default the sum of the kinds."""
     files = files or {"skill": 1}
     doc = {"tool": "skillchecker", "findings": findings,
            "summary": {"files": files, "hosts": ["spec"], "packs": [],
                        "findings": len(findings), "accepted": 0}}
     text = "".join(text_line(f) + "\n" for f in findings)
     kinds = ", ".join(f"{n} {kind}" for kind, n in files.items() if n)
-    checked = sum(files.values())
+    checked = sum(files.values()) if checked is None else checked
     text += (f"skillchecker: {checked} file{'' if checked == 1 else 's'} checked ({kinds}); "
              f"hosts: spec; rule packs: none; {len(findings)} finding"
              f"{'' if len(findings) == 1 else 's'}, 0 accepted by the baseline\n")
@@ -102,7 +103,8 @@ def test_a_text_change_beside_a_new_fingerprint_is_a_stdout_difference(trials):
     runs = case(trials, [finding()], [finding(fingerprint="0123456789abcdef-2")])
     runs["new", "text"] = replace(runs["new", "text"], " [spec] ", " (spec) ", trials)
     assert [(f, r) for f, r, _ in found(trials, runs)] == [
-        ("json", "spec.unknown-key"), ("json", "spec.unknown-key"), ("text", "stdout")]
+        ("json", "spec.unknown-key"), ("json", "spec.unknown-key"), ("text", "stdout"),
+        ("text", "stdout")]
     _, code = trials.report([("t", "own", runs)], trials.compare("t", "own", runs),
                             [trials.Expected("t", "spec.unknown-key")])
     assert code == 1
@@ -192,14 +194,26 @@ def test_another_key_order_of_any_finding_is_a_stdout_difference(trials):
          "the findings of the other rules are in another order, or their keys are")]
 
 
-@pytest.mark.parametrize("edit", [lambda doc: doc.update(extra=None),
-                                  lambda doc: doc["summary"]["files"].update(skill=True)])
-def test_values_that_python_calls_equal_but_json_does_not_differ(trials, edit):
+MISSING = object()
+
+
+@pytest.mark.parametrize("before,after", [(MISSING, None), (1, True), (0, False)])
+def test_values_that_python_calls_equal_but_json_does_not_differ(trials, before, after):
+    runs = case(trials, [finding()], [finding()])
+    for version, value in (("old", before), ("new", after)):
+        doc = json.loads(runs[version, "json"].stdout)
+        if value is not MISSING:
+            doc["extra"] = value
+        runs[version, "json"] = trials.Run(1, json.dumps(doc, indent=1) + "\n", "")
+    assert [(f, r) for f, r, _ in found(trials, runs)] == [("json", "stdout")]
+
+
+def test_another_order_of_the_top_level_keys_is_a_stdout_difference(trials):
     runs = case(trials, [finding()], [finding()])
     doc = json.loads(runs["new", "json"].stdout)
-    edit(doc)
-    runs["new", "json"] = trials.Run(1, json.dumps(doc, indent=1) + "\n", "")
-    assert ("json", "stdout") in [(f, r) for f, r, _ in found(trials, runs)]
+    runs["new", "json"] = trials.Run(1, json.dumps(dict(reversed(list(doc.items()))), indent=1)
+                                     + "\n", "")
+    assert [(f, r) for f, r, _ in found(trials, runs)] == [("json", "stdout")]
 
 
 def test_a_text_line_the_json_runs_do_not_explain_is_a_stdout_difference(trials):
@@ -220,13 +234,44 @@ def test_a_text_line_that_stays_where_the_json_says_it_goes_is_a_stdout_differen
 
 @pytest.mark.parametrize("summary", ["skillchecker: garbage",
                                      "skillchecker: 1 file checked (1 skill); hosts: spec; rule "
-                                     "packs: none; 1 finding, 0 accepted by the baseline"])
+                                     "packs: none; 1 finding, 0 accepted by the baseline",
+                                     "skillchecker: 999 files checked (1 skill); hosts: spec; "
+                                     "rule packs: none; 0 findings, 0 accepted by the baseline",
+                                     "skillchecker: 1 files checked (1 skill); hosts: spec; "
+                                     "rule packs: none; 0 findings, 0 accepted by the baseline",
+                                     None])
 def test_a_text_summary_that_is_not_the_json_summary_is_a_stdout_difference(trials, summary):
     runs = case(trials, [finding()], [])
     lines = runs["new", "text"].stdout.split("\n")
-    lines[-2] = summary  # the last line is the empty one after the last newline
+    lines[-2:-1] = [] if summary is None else [summary]  # before the empty last line
     runs["new", "text"] = trials.Run(1, "\n".join(lines), "")
     assert ("text", "stdout") in [(f, r) for f, r, _ in found(trials, runs)]
+
+
+def test_a_finding_the_text_does_not_print_is_a_stdout_difference(trials):
+    runs = case(trials, [finding()], [finding(fingerprint="0123456789abcdef-2")])
+    runs["new", "text"] = trials.Run(1, runs["new", "text"].stdout.split("\n", 1)[1], "")
+    assert ("text", "stdout",
+            "not printed by the new version: "
+            "a/SKILL.md:4: error spec.unknown-key [spec] key not in the table") \
+        in found(trials, runs)
+
+
+def test_a_file_of_two_kinds_is_counted_once_in_the_summary_line(trials):
+    files = {"skill": 1, "skill-file": 1}
+    runs = case(trials, [finding()], [], old_files=files, new_files=files, new_checked=1)
+    assert [(f, r) for f, r, _ in found(trials, runs)] == [
+        ("json", "spec.unknown-key"), ("json", "summary")]
+    text, _ = trials.report([("t", "own", runs)], trials.compare("t", "own", runs), [])
+    assert text.splitlines()[1].split()[3:6] == ["2", "->", "1"]
+
+
+def test_a_kind_name_is_escaped_in_the_summary_line(trials):
+    runs = case(trials, [finding()], [], old_files={"we\tird": 1}, new_files={"we\tird": 2})
+    for version in ("old", "new"):
+        runs[version, "text"] = replace(runs[version, "text"], "we\tird", "we\\tird", trials)
+    assert [(f, r) for f, r, _ in found(trials, runs)] == [
+        ("json", "spec.unknown-key"), ("json", "summary")]
 
 
 @pytest.mark.parametrize("fields,printed", [
@@ -240,9 +285,36 @@ def test_a_line_that_needs_an_escape_is_matched_as_the_text_prints_it(trials, fi
     assert [(f, r) for f, r, _ in found(trials, runs)] == [("json", "spec.e"), ("json", "summary")]
 
 
-def test_bytes_that_are_not_utf8_are_kept_apart_from_their_escapes(trials):
-    assert trials._decode(b"\xff") != trials._decode(b"\\xff")
-    assert trials._shown(trials._decode(b"\xff")) == "\\xff"
+def test_bytes_that_are_not_utf8_differ_from_their_escapes(trials, monkeypatch):
+    def lint_printing(stdout):
+        monkeypatch.setattr(trials.subprocess, "run",
+                            lambda *a, **k: trials.subprocess.CompletedProcess(a, 0, stdout, b""))
+        return trials.lint(Path("skillchecker"), Path("."), "own", "text")
+
+    old, new = lint_printing(b"a \\xff b\n"), lint_printing(b"a \xff b\n")
+    runs = {("old", "json"): old, ("new", "json"): old, ("old", "text"): old, ("new", "text"): new}
+    differences = trials.compare("t", "own", runs)
+    assert [(d.format, d.rule) for d in differences] == [("text", "stdout")]
+    text, _ = trials.report([("t", "own", runs)], differences, [])
+    assert "+ a \\xff b" in text
+
+
+def test_line_endings_are_compared(trials):
+    runs = case(trials, [finding()], [finding()])
+    runs["new", "text"] = replace(runs["new", "text"], "\n", "\r\n", trials)
+    assert [(f, r) for f, r, _ in found(trials, runs)] == [("text", "stdout")]
+
+
+def test_windows_line_endings_on_both_sides_are_alike(trials):
+    runs = case(trials, [finding()], [finding(fingerprint="0123456789abcdef-2")])
+    runs = {k: replace(run, "\n", "\r\n", trials) for k, run in runs.items()}
+    assert [(f, r) for f, r, _ in found(trials, runs)] == [("json", "spec.unknown-key")] * 2
+
+
+def test_a_missing_last_newline_is_a_stdout_difference(trials):
+    runs = case(trials, [finding()], [finding()])
+    runs["new", "text"] = trials.Run(1, runs["new", "text"].stdout.rstrip("\n"), "")
+    assert [(f, r) for f, r, _ in found(trials, runs)] == [("text", "stdout")]
 
 
 def test_the_summary_line_is_explained_only_by_one_changed_json_summary(trials):
@@ -253,12 +325,6 @@ def test_the_summary_line_is_explained_only_by_one_changed_json_summary(trials):
     lines = runs["new", "text"].stdout
     runs["new", "text"] = trials.Run(1, lines + lines, "")  # a second summary line
     assert ("text", "stdout") in [(f, r) for f, r, _ in found(trials, runs)]
-
-
-def test_line_endings_are_compared(trials):
-    runs = case(trials, [finding()], [finding()])
-    runs["new", "text"] = replace(runs["new", "text"], "\n", "\r\n", trials)
-    assert [(f, r) for f, r, _ in found(trials, runs)] == [("text", "stdout")]
 
 
 def test_expected_entries_match_differences_by_target_and_rule(trials):

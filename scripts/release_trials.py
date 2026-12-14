@@ -111,8 +111,6 @@ class Expected:
 
 
 def _decode(data: bytes) -> str:
-    # No newline translation, and each byte that is not UTF-8 kept as a surrogate escape: two
-    # outputs differ as text exactly when they differ as bytes.
     return data.decode("utf-8", "surrogateescape")
 
 
@@ -121,9 +119,18 @@ def _shown(text: str) -> str:
     return text.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace")
 
 
+def _newline(text: str) -> str:
+    """CRLF when every line of `text` ends so (as on Windows), else LF."""
+    return "\r\n" if "\r\n" in text and text.count("\r\n") == text.count("\n") else "\n"
+
+
 def _lines(text: str) -> list[str]:
-    # split, not splitlines: a "\r" stays in its line, and a missing last newline shows.
-    return text.split("\n")
+    # split, not splitlines: a stray "\r" stays in its line, and a missing last newline shows.
+    return text.split(_newline(text))
+
+
+def _lf(text: str) -> str:
+    return text.replace("\r\n", "\n") if _newline(text) == "\r\n" else text
 
 
 def _changed_lines(old: list[str], new: list[str]) -> str:
@@ -219,6 +226,8 @@ def _common_differences(old: Run, new: Run) -> list[tuple[str, str]]:
         out.append(("exit", f"{old.exit} -> {new.exit}"))
     if old.stderr != new.stderr:
         out.append(("stderr", _changed_lines(_lines(old.stderr), _lines(new.stderr))))
+    if _newline(old.stdout) != _newline(new.stdout):
+        out.append(("stdout", f"line endings {_newline(old.stdout)!r} -> {_newline(new.stdout)!r}"))
     return out
 
 
@@ -263,13 +272,17 @@ def compare_json(old: Run, new: Run) -> tuple[list[tuple[str, str]], JsonChange 
             if k not in ("findings", "summary") and _value(old_doc, k) != _value(new_doc, k)]
     if rest:
         out.append(("stdout", f"{', '.join(rest)} changed"))
+    elif list(old_doc) != list(new_doc):
+        out.append(("stdout", f"top-level keys in another order: {list(old_doc)} -> "
+                              f"{list(new_doc)}"))
     # A difference of a rule covers its findings wherever they are; those of the other rules
     # must come in the same order, with their keys in the same order.
     if _others(old_doc, change.rules) != _others(new_doc, change.rules):
         out.append(("stdout", "the findings of the other rules are in another order, or their "
                               "keys are"))
-    if (old.stdout == _layout(old_doc)) != (new.stdout == _layout(new_doc)) or (
-            old.stdout != _layout(old_doc) and old.stdout != new.stdout):
+    old_text, new_text = _lf(old.stdout), _lf(new.stdout)
+    if (old_text == _layout(old_doc)) != (new_text == _layout(new_doc)) or (
+            old_text != _layout(old_doc) and old_text != new_text):
         out.append(("stdout", "another json layout, or one this script cannot tell from the data"))
     return out, change
 
@@ -295,45 +308,63 @@ def _count(n: int, noun: str) -> str:
     return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
 
 
-def _summary_line(summary: dict) -> re.Pattern:
-    """The text summary line that the json `summary` stands for (emit._summary_line); json does
-    not give the number of files checked, which counts a file of two kinds once."""
+CHECKED = re.compile(re.escape(SUMMARY_PREFIX) + r"(\d+) file(s?) checked")
+
+
+def _is_summary_line(line: str, summary: dict) -> bool:
+    """Whether `line` is the text summary line that the json `summary` stands for
+    (emit._summary_line). Json does not give the number of files checked, which counts a file
+    of two kinds once: it lies between the largest count of a kind and their sum."""
     kinds = ", ".join(f"{n} {kind}" for kind, n in summary["files"].items() if n)
-    rest = (f"; hosts: {', '.join(map(str, summary['hosts']))}; rule packs: "
-            f"{', '.join(map(str, summary['packs'])) or 'none'}; "
-            f"{_count(summary['findings'], 'finding')}, {summary['accepted']} accepted by the "
-            "baseline")
-    return re.compile(re.escape(SUMMARY_PREFIX) + r"\d+ files? checked"
-                      + (re.escape(f" ({kinds})") if kinds else "") + re.escape(_plain(rest)))
+    rest = _plain((f" ({kinds})" if kinds else "")
+                  + f"; hosts: {', '.join(map(str, summary['hosts']))}; rule packs: "
+                  f"{', '.join(map(str, summary['packs'])) or 'none'}; "
+                  f"{_count(summary['findings'], 'finding')}, {summary['accepted']} accepted by "
+                  "the baseline")
+    match = CHECKED.match(line)
+    if match is None or line[match.end():] != rest:
+        return False
+    checked, counts = int(match[1]), [n for n in summary["files"].values() if n]
+    return (match[2] == "s") == (checked != 1) and max(counts, default=0) <= checked <= sum(counts)
 
 
-def _text_without(lines: list[str], doc: dict, change: JsonChange) -> list[str]:
+def _text_without(lines: list[str], doc: dict, change: JsonChange) -> tuple[list[str], Counter]:
     """The text lines of a run without the lines of the findings of `change.rules` that the json
-    run of the same version reports, and, when the summary changed, without the summary line
-    that its json summary stands for."""
-    drop = Counter(_text_line(f) for f in doc["findings"] if f["id"] in change.rules)
-    summary = _summary_line(doc["summary"]) if change.summary_changed else None
+    run of the same version reports, and, when the summary changed, with the summary line that
+    its json summary stands for in place of that line; and the lines of those findings that the
+    text does not print."""
+    missing = Counter(_text_line(f) for f in doc["findings"] if f["id"] in change.rules)
+    summary_left = change.summary_changed
     out = []
     for line in lines:
-        if drop[line] > 0:
-            drop[line] -= 1
-        elif summary is not None and summary.fullmatch(line):
-            summary = None
+        if missing[line] > 0:
+            missing[line] -= 1
+        elif summary_left and _is_summary_line(line, doc["summary"]):
+            out.append("<the summary line, as the json summary says>")
+            summary_left = False
         else:
             out.append(line)
-    return out
+    return out, +missing
 
 
 def compare_text(old: Run, new: Run, change: JsonChange | None) -> list[tuple[str, str]]:
     """(rule, detail) for each difference between two `--format text` runs that `change`, from
-    the json runs of the same case, does not cover: once the lines of the findings of its rules
-    and, when the summary changed, the summary lines are left out, the rest must be the same
-    lines in the same order, or it is a `stdout` difference."""
+    the json runs of the same case, does not cover. The lines of the findings of its rules are
+    left out wherever they are, and when the summary changed, a summary line that matches its
+    json summary stands for itself; the rest must be the same lines in the same order, and each
+    version's text must print the findings of those rules its json reports, or it is a `stdout`
+    difference."""
     out = _common_differences(old, new)
     old_lines, new_lines = _lines(old.stdout), _lines(new.stdout)
     if change is not None:
-        old_lines = _text_without(old_lines, change.old, change)
-        new_lines = _text_without(new_lines, change.new, change)
+        old_lines, old_missing = _text_without(old_lines, change.old, change)
+        new_lines, new_missing = _text_without(new_lines, change.new, change)
+        not_printed = ([f"not printed by the old version: {line}"
+                        for line in (old_missing - new_missing).elements()]
+                       + [f"not printed by the new version: {line}"
+                          for line in (new_missing - old_missing).elements()])
+        if not_printed:
+            out.append(("stdout", "\n".join(not_printed)))
     if old_lines != new_lines:
         out.append(("stdout", _changed_lines(old_lines, new_lines)))
     return out
@@ -374,12 +405,13 @@ def judge(differences: list[Difference],
             [e for e in expected if (e.target, e.rule) not in seen])
 
 
-def _counts(run: Run) -> tuple[str, str]:
-    """The number of findings and of files checked that a json run reports, or '-'."""
-    doc = _document(run.stdout)
-    if doc is None:
-        return "-", "-"
-    return str(len(doc["findings"])), str(sum(doc["summary"]["files"].values()))
+def _counts(json_run: Run, text_run: Run) -> tuple[str, str]:
+    """The number of findings a json run reports and of files its text run says it checked,
+    or '-'."""
+    doc = _document(json_run.stdout)
+    checked = [m[1] for m in map(CHECKED.match, _lines(text_run.stdout)) if m]
+    return ("-" if doc is None else str(len(doc["findings"])),
+            checked[-1] if checked else "-")
 
 
 def _change(old: str, new: str) -> str:
@@ -392,8 +424,8 @@ def report(cases: list[tuple[str, str, dict[tuple[str, str], Run]]], differences
     unexpected, unused = judge(differences, expected)
     rows = [("tree", "config", "exit", "files", "findings", "result")]
     for target, config, runs in cases:
-        old_findings, old_files = _counts(runs["old", "json"])
-        new_findings, new_files = _counts(runs["new", "json"])
+        old_findings, old_files = _counts(runs["old", "json"], runs["old", "text"])
+        new_findings, new_files = _counts(runs["new", "json"], runs["new", "text"])
         mine = [d for d in differences if (d.target, d.config) == (target, config)]
         bad = [d for d in mine if d in unexpected]
         result = ("alike" if not mine else
