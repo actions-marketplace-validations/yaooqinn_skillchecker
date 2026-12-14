@@ -1997,12 +1997,13 @@ def _reports(owner: Owner, doc: Document) -> bool:
 
 
 def _unchecked(docs: dict[str, Document], owners: list[Owner]) -> Iterator[tuple[Document, list[str]]]:
-    """(document, owners whose checks need its mapping, in the order of `owners`) for each
-    parse error no selected rule reports. One error seen under two scalar modes is reported
-    once. Two errors on one line share a fingerprint, and their order numbers them (#260): by
-    the error as shown, not the parser's own message, which may quote hidden text, then by
-    parser name, so neither the hosts' order nor a host that joins an error moves a number
-    unless two errors show alike."""
+    """(document, names of the owners whose checks need its mapping, each once, in the order of
+    `owners`) for each parse error no selected rule reports: a host that reads the file as two
+    kinds, or is selected twice, is named once (#324). One error seen under two scalar modes is
+    reported once. Two errors on one line share a fingerprint, and their order numbers them
+    (#260): by the error as shown, not the parser's own message, which may quote hidden text,
+    then by parser name, so neither the hosts' order nor a host that joins an error moves a
+    number unless two errors show alike."""
     by_error: dict[tuple[tuple[str, int], str | None], list[Owner]] = {}
     for owner in owners:
         doc = docs[owner[3]]
@@ -2011,7 +2012,7 @@ def _unchecked(docs: dict[str, Document], owners: list[Owner]) -> Iterator[tuple
     for key in sorted(by_error, key=lambda key: (key[0], min(o[3] for o in by_error[key]))):
         group = by_error[key]
         doc = docs[group[0][3]]
-        lost = [owner[0] for owner in group if _needs_mapping(owner)]
+        lost = list(dict.fromkeys(owner[0] for owner in group if _needs_mapping(owner)))
         if lost and not any(_reports(owner, doc) for owner in group):
             yield doc, lost
 

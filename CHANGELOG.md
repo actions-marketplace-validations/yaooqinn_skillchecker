@@ -10,7 +10,9 @@ All notable changes to this project are listed here. The format follows
 
 - **Findings that come:** `spec.second-frontmatter`, a warning, on a skill whose body opens
   with a second frontmatter block (#325). A run with `--fail-on warning` that 0.13.0 passed can
-  fail. No other finding changes.
+  fail.
+- **Messages:** `repo.frontmatter-unchecked` names each host once (#324). Its fingerprint
+  stays.
 
 ### Added
 
@@ -21,6 +23,13 @@ All notable changes to this project are listed here. The format follows
   `SKILL.md` with its own frontmatter. A thematic break followed by plain prose is not
   reported; prose with a colon, such as `Note: x`, reads as a mapping and is. A new check type,
   `second-frontmatter`, raises it, and a repository rule may use it (#325).
+
+### Changed
+
+- `repo.frontmatter-unchecked` names each host once (#324). A host that reads the file as two
+  kinds, such as `copilot` on a `SKILL.md` in a skills folder inside its agents folder, or that
+  `--hosts` names twice, showed `(copilot, copilot)` and now shows `(copilot)`. The fingerprint
+  hashes a fixed text, not the hosts, so it stays.
 
 ## [0.13.0] - 2026-12-14
 
