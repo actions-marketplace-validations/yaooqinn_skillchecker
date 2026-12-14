@@ -18,8 +18,9 @@ All notable changes to this project are listed here. The format follows
   opens with `---`, lines that read as a YAML mapping with a key, and `---`. The specification
   reads what follows the frontmatter as the Markdown body, so that block's keys are body text,
   not fields; this happens when a setup step writes a short header and appends an upstream
-  `SKILL.md` with its own frontmatter. A thematic break followed by prose is not reported. A
-  new check type, `second-frontmatter`, raises it, and a repository rule may use it (#325).
+  `SKILL.md` with its own frontmatter. A thematic break followed by plain prose is not
+  reported; prose with a colon, such as `Note: x`, reads as a mapping and is. A new check type,
+  `second-frontmatter`, raises it, and a repository rule may use it (#325).
 
 ## [0.13.0] - 2026-12-14
 

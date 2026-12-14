@@ -484,10 +484,11 @@ as an upstream `SKILL.md` appended after a short header, is body text: the speci
 what follows the frontmatter the Markdown body, and its reference parser keeps it as such
 ([`parser.py`](https://github.com/agentskills/agentskills/blob/83021e2be457a9b6679148719c1f6074f0ad975e/skills-ref/src/skills_ref/parser.py#L45-L50)).
 `spec.second-frontmatter` (a warning) reports a body that opens with one, after blank lines:
-a `---` line, lines that read as a YAML mapping with a key, and a `---` line. Merge its keys
-into the first block. A thematic break followed by prose is a string, not a mapping, and is
-not reported; nor is such a block further down the body. Its fingerprint hashes a fixed text,
-and a file gets at most one.
+a `---` line, lines that read as a YAML mapping with a key, and a `---` line. If its keys are
+meant as fields, merge them into the first block. A thematic break followed by plain prose,
+such as `Read this first.`, is a string, not a mapping, and is not reported; `Note: read this
+first.` is a mapping to YAML and is. Such a block further down the body is not reported. Its
+fingerprint hashes a fixed text, and a file gets at most one.
 
 ## Frontmatter text in findings
 
@@ -616,7 +617,7 @@ Check types:
 | `bom` | A file that starts with a UTF-8 byte order mark. |
 | `symlink` | A file that is itself a symbolic link (a linked folder on its path does not count). |
 | `body-present` | Closed frontmatter with nothing but whitespace after it. |
-| `second-frontmatter` | A body that opens, after blank lines, with a `---` line, lines that PyYAML reads as a mapping with at least one key, and a `---` line: a second frontmatter block, whose keys are body text. A thematic break followed by prose is not a mapping. |
+| `second-frontmatter` | A body that opens, after blank lines, with a `---` line, lines that PyYAML reads as a mapping with at least one key, and a `---` line: a second frontmatter block, whose keys are body text. A thematic break followed by plain prose is not a mapping; prose with a colon, such as `Note: x`, is. |
 | `text-present` | A file that is empty or holds only whitespace: Unicode White_Space, as Rust's `str::trim()` strips it (not a BOM). An optional `budget`, with the `max`, `names` and `markers` of `chain-max-bytes`, leaves out a file that the host loads because the budget left before it cuts it inside a character, whose part decodes to U+FFFD. |
 | `max-bytes` | A file larger than `max` bytes. |
 | `chain-max-bytes` | A file that a host reads after others, one per folder from a project root down to the file's folder, and cuts or skips because they leave less than its size of a budget of `max` bytes. In each folder the host reads the first of `names` that is a regular file; the project root is the nearest folder at or above the file's that holds one of `markers` (any entry, links followed; in the lint root, a link whose target leaves it counts, as where it leads is not looked up), and without one only the file's folder is read. A file is cut to the bytes left and loaded, using them, only when the text it keeps is not blank (Rust's `str::trim()`); once nothing is left, the next files are skipped unread. The finding shows the whole bytes of the files loaded on the way, its own included. A file over `max` alone, a blank one, or one that another of `names` in its folder replaces, is not reported; a blank file of at most `max` bytes that is cut inside one of its characters is, as the part kept decodes to U+FFFD and is loaded. Folders above the lint root are not read: a marker there starts the count at the root. |

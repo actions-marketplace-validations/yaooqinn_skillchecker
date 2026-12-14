@@ -1248,8 +1248,9 @@ def check_body_present(check: dict, ctx: Context) -> Iterator[Hit]:
 def check_second_frontmatter(check: dict, ctx: Context) -> Iterator[Hit]:
     """A body that opens, after blank lines, with '---', lines that parse as a YAML mapping
     with a key, and '---': frontmatter written twice, such as a header followed by an appended
-    SKILL.md. A thematic break followed by prose is a string, not a mapping. PyYAML reads the
-    block whatever the host's parser, since no host parses it. One per file."""
+    SKILL.md. A thematic break followed by plain prose is a string, not a mapping; prose such
+    as 'Note: x' is a mapping and is reported. PyYAML recognizes a possible block whatever the
+    host's parser: it does not validate the host's frontmatter. One per file."""
     doc = ctx.doc
     if not doc.present or doc.unclosed:
         return
