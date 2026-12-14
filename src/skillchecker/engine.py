@@ -1187,9 +1187,10 @@ def check_in_root(check: dict, ctx: Context) -> Iterator[Hit]:
                 skipped = skipped or why
     # A user location is a folder of the lint root, so its globs match the path from the root
     # only: from a folder above, `*/SKILL.md` would take a SKILL.md at its top for a skill.
-    for glob in user_roots(check.get("user-roots", {}), ctx.user_dirs):
-        if glob_match(glob, ctx.path):
-            why = _skipped_folder(check, ctx, "", glob)
+    if ctx.user_dirs and "user-roots" in check:
+        for location, glob in _user_locations_of(ctx.path, check["user-roots"], ctx.user_dirs):
+            # The host scans from the location, so a skipped folder counts only inside it.
+            why = _skipped_folder(check, ctx, "", f"{location}/{glob}" if location else glob)
             if why is None:
                 return
             skipped = skipped or why
@@ -1230,18 +1231,27 @@ def user_locations(rules: Iterable[Rule]) -> set[str]:
             for location in r.check.get("user-roots", ())}
 
 
-def user_roots(roots: dict[str, list[str]],
-               user_dirs: dict[str, tuple[str, ...]]) -> tuple[str, ...]:
-    """The globs from the lint root of an in-root check's `user-roots` (user location -> globs
-    from it), in the folders the config's `user-dirs` names that location or one above it."""
-    out = []
+def _user_locations_of(path: str, roots: dict[str, list[str]],
+                       user_dirs: dict[str, tuple[str, ...]]) -> Iterator[tuple[str, str]]:
+    """(location, glob) for each user location of an in-root check's `user-roots` (location ->
+    globs from it) that holds `path` at one of its globs: the folder of the lint root, '' for
+    the root, that a `user-dirs` folder glob matches whole, followed by the path between the
+    stated location and the check's one, such as `.copilot/skills` below `~`, by name."""
+    names = path.split("/")[:-1]
     for stated, folders in user_dirs.items():
         for location, globs in roots.items():
             between = user_location_below(stated, location)
-            if between is not None:
-                out += ["/".join(part for part in (folder, between, glob) if part not in ("", "."))
-                        for folder in folders for glob in globs]
-    return tuple(out)
+            if between is None:
+                continue
+            for i in range(len(names) + 1):
+                top = "/".join(names[:i])
+                if not any(top == "" if f == "." else glob_match(f, top) for f in folders):
+                    continue
+                at = "/".join(part for part in (top, between) if part)
+                if at and not path.startswith(at + "/"):
+                    continue
+                below = path[len(at) + 1:] if at else path
+                yield from ((at, glob) for glob in globs if glob_match(glob, below))
 
 
 # What an in-root finding's v2 fingerprint hashes for its detail (see check_in_root).

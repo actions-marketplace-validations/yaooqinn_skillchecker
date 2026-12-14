@@ -246,6 +246,8 @@ def test_a_host_root_must_be_a_known_host_and_a_glob_inside_the_lint_root(tree, 
     ({"~": ["./home"]}, "user-dirs: ~: './home' has a '.' name"),
     ({".copilot/skills": ["."]}, "$.user-dirs"),
     ({"~/../x": ["."]}, "$.user-dirs"),
+    # A location is a name, not a glob.
+    ({"~/team*": ["."]}, "$.user-dirs"),
     ({"~": []}, "$.user-dirs"),
 ])
 def test_a_user_dir_must_be_a_known_location_and_a_folder_inside_the_lint_root(tree, capsys,

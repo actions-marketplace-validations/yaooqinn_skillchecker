@@ -554,15 +554,15 @@ drive or has a `..` name, is a config error.
 `user-dirs` says which folders of the lint root are user locations: folders outside any
 repository where a host loads files for the user, named as the host's docs name them.
 skillchecker does not read your home folder or environment variables, so the config states
-this. Each key
-is a location, and its value lists the folders that are that location, as globs from the lint
-root (`.` is the root). A repository that keeps its skills in `.copilot/skills/<name>/SKILL.md`
-and copies that folder to `~/.copilot/skills` declares `"~/.copilot/skills":
-[".copilot/skills"]`; a CI job that lints a copy of `~/.copilot/skills` as the root declares
-`"~/.copilot/skills": ["."]`, and one that lints a home folder that a setup script filled
-declares `"~": ["."]`. Then each `in-root` rule that lists the location under `user-roots`
-accepts the files of its layout there, matched from the lint root only, and the host's other
-rules check them. The `copilot` host lists these
+this. Each key is a location, and its value lists the folders that are that location, as globs
+that match a whole folder path from the lint root (`.` is the root). A repository that keeps
+its skills in `.copilot/skills/<name>/SKILL.md` and copies that folder to `~/.copilot/skills`
+declares `"~/.copilot/skills": [".copilot/skills"]`; a CI job that lints a copy of
+`~/.copilot/skills` as the root declares `"~/.copilot/skills": ["."]`, and one that lints a
+home folder that a setup script filled declares `"~": ["."]`. Then each `in-root` rule that
+lists the location under `user-roots` accepts the files of its layout there, matched from the
+lint root only, and the host's other rules check them. The keys only add locations: the
+project roots still match in any folder. The `copilot` host lists these
 ([sources](docs/copilot-rules.md#user-level-locations)):
 
 | Key | Files Copilot CLI loads there |
@@ -1143,8 +1143,9 @@ keeps the old values.
   files in Copilot CLI's user-level locations only where `user-dirs` names their folder, and
   only in the layouts the docs give: a `SKILL.md` directly in a `COPILOT_SKILLS_DIRS` folder, or
   more than one folder below it, keeps the location warning. It does not model
-  `~/.claude/skills`, a plain `*.md` agent in `~/.copilot/agents`, or folders added with
-  `copilot skill add <directory>` or the `skillDirectories` setting
+  `~/.claude/skills` as a user location (in a copy of a home folder, its skills match the
+  project root `.claude/skills` all the same), a plain `*.md` agent in `~/.copilot/agents`, or
+  folders added with `copilot skill add <directory>` or the `skillDirectories` setting
   ([sources](docs/copilot-rules.md#user-level-locations)).
 - The `copilot` host checks only what GitHub's docs state ([sources](docs/copilot-rules.md)).
   It has no rule for `AGENTS.md`, whose `@` imports are not checked, nor for

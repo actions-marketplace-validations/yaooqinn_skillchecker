@@ -188,7 +188,7 @@ Skills:
   `~/.copilot/skills` or `~/.agents/skills` directory in your local home directory."
 - The [configuration directory reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-config-dir-reference)
   (the config directory page), `skills/`: "Each skill lives in a subdirectory containing a
-  `SKILL.md` file—for example, `~/.copilot/skills/my-skill/SKILL.md`."
+  `SKILL.md` file", with the example `~/.copilot/skills/my-skill/SKILL.md`.
 
 Custom agents:
 
@@ -211,8 +211,8 @@ Instructions files, from the CLI instructions how-to, "Types of custom instructi
 `~/.copilot` path." It also says: "Previous XDG-based configuration locations are migrated to
 `~/.copilot` at startup when `COPILOT_HOME` isn't set", so `XDG_CONFIG_HOME` names no location.
 The changelog says that with `COPILOT_HOME` set, the CLI no longer loads skills from
-`~/.agents/skills` (1.0.66, line 4209 of
-[`changelog.md`](https://github.com/github/copilot-cli/blob/d5fdf0503f778adbf486b404eb5916debf4544b8/changelog.md)
+`~/.agents/skills` (1.0.66,
+[`changelog.md` line 4209](https://github.com/github/copilot-cli/blob/d5fdf0503f778adbf486b404eb5916debf4544b8/changelog.md#L4209)
 at `d5fdf05`).
 
 ### How a lint run knows a folder is one
@@ -220,7 +220,8 @@ at `d5fdf05`).
 skillchecker does not read the home folder or the environment while it lints, so a run gives
 the same findings on every machine. The config says which folder of the lint root is which
 location, with `user-dirs`: each key is a location as the docs write it, and its value lists
-the folders of the lint root that are that location, as globs from the root (`.` is the root):
+the folders of the lint root that are that location, as globs that match a whole folder path
+from the root (`.` is the root):
 
 ```yaml
 user-dirs:
@@ -261,8 +262,12 @@ project folder. Why this shape:
   in `.github/skills` does.
 - **`COPILOT_CUSTOM_INSTRUCTIONS_DIRS` entries** take a `*.instructions.md` at any depth: the
   how-to names the files and gives no folder layout, so no depth is known not to load.
-- **`~` adds `~/.agents/skills`.** A user who sets `COPILOT_HOME`, which stops that folder
-  loading, names the folder `COPILOT_HOME` gives as `~/.copilot` and leaves `~` out.
+- **Keys only add locations.** The project roots, such as `.agents/skills` and
+  `.claude/skills`, match in any folder of the lint root, as when Copilot CLI runs in that
+  folder, so in a copy of a home folder they are accepted whatever `user-dirs` says. That holds
+  for `.agents/skills` also for a user who sets `COPILOT_HOME`, which stops the CLI loading
+  `~/.agents/skills`: to check only what such a user's CLI loads from its home, lint the folder
+  `COPILOT_HOME` names as the root, with the key `~/.copilot`.
 - **`--add-dir` needs no key.** The CLI loads skills and agents from the same folder names in an
   added folder as in a project, which the `in-root` rules already accept: lint the added folder
   as the root.
@@ -271,7 +276,8 @@ project folder. Why this shape:
 
 Left out:
 
-- `~/.claude/skills`: no Copilot page names it, so a skill there keeps the location warning.
+- `~/.claude/skills` as a user location: no Copilot page names it. In a copy of a home folder,
+  its skills still match the project root `.claude/skills` (see "Keys only add locations").
 - A plain `*.md` agent in `~/.copilot/agents`: the agents how-to says one works
   (`agents/security-auditor.md`), but the default `agent` kind takes a plain `*.md` only under
   `.github/agents` or `.claude/agents`, so no kind covers it.

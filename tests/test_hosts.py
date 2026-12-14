@@ -1289,6 +1289,17 @@ BAD_INSTRUCTIONS = "# Team rules\n"  # host.copilot.instructions-apply-to, line 
       "rules/go/x.instructions.md": BAD_INSTRUCTIONS, "team/x.instructions.md": BAD_INSTRUCTIONS},
      {"team/a/SKILL.md", "vendor/kit/a/SKILL.md", "rules/x.instructions.md",
       "rules/go/x.instructions.md"}),
+    # A copy of ~/.agents/skills in a folder of the root: a skill directly in it, or one folder
+    # deeper than <name>/SKILL.md, is not where the docs put one.
+    ({"~/.agents/skills": ["installed"]},
+     {"installed/a/SKILL.md": BAD_SKILL, "installed/SKILL.md": BAD_SKILL,
+      "installed/group/a/SKILL.md": BAD_SKILL},
+     {"installed/a/SKILL.md"}),
+    # A folder glob matches whole folders: `vendor**` does not stand for `vendor*/` plus the
+    # skill's own folder, so a SKILL.md directly in vendorabc is no skill there.
+    ({"$COPILOT_SKILLS_DIRS": ["vendor**"]},
+     {"vendorabc/SKILL.md": BAD_SKILL, "vendorabc/a/SKILL.md": BAD_SKILL},
+     {"vendorabc/a/SKILL.md"}),
 ])
 def test_a_folder_the_config_names_a_copilot_user_location_is_loaded_as_one(tree, user_dirs, files,
                                                                            loaded):
@@ -1329,6 +1340,21 @@ def test_a_user_location_is_matched_from_the_lint_root_only(tree):
     assert found(run(root / "skills", ["copilot"], root / "lint.yaml")) == [
         ("host.copilot.field-value", "a/SKILL.md", 4),
         ("host.copilot.not-in-root", "SKILL.md", None)]
+
+
+@pytest.mark.parametrize("folder", ["vendor/*", "vendor/cache"])
+def test_a_scan_that_skips_folders_starts_at_the_user_location(tree, folder):
+    # A folder named `cache` that the scan skips: the location itself, however the config
+    # names it, is where the scan starts, so only a `cache` folder inside it is skipped.
+    rule = {"id": "repo.placed", "kinds": ["skill"], "severity": "warning", "message": "m",
+            "source": "https://example.test",
+            "check": {"type": "in-root", "roots": ["placed/**"], "skip-dirs": ["cache"],
+                      "user-roots": {"~/.copilot/skills": ["**/SKILL.md"]}}}
+    root = tree({"vendor/cache/a/SKILL.md": skill("a"), "vendor/cache/cache/b/SKILL.md": skill("b"),
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule],
+                                        "user-dirs": {"~/.copilot/skills": [folder]}}})
+    assert found(run(root, ["spec"])) == [
+        ("repo.placed", "vendor/cache/cache/b/SKILL.md", None)]
 
 
 # --- claude-code subagents ------------------------------------------------------------------
