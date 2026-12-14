@@ -884,16 +884,20 @@ def test_copilot_and_vscode_read_an_instructions_header_alike(tree):
     assert got == [("repo.frontmatter-unchecked", fails, "copilot, vscode)")]
 
 
-@pytest.mark.parametrize("hosts", [["copilot"], ["vscode"], ["copilot", "vscode"],
-                                   ["copilot", "copilot"]])
-def test_a_host_that_reads_a_file_as_two_kinds_is_named_once_for_its_parse_error(tree, hosts):
+@pytest.mark.parametrize("hosts, named", [
+    (["copilot"], "copilot"), (["vscode"], "vscode"), (["copilot", "vscode"], "copilot, vscode"),
+    (["vscode", "copilot"], "vscode, copilot"), (["copilot", "copilot"], "copilot")])
+def test_a_host_that_reads_a_file_as_two_kinds_is_named_once_for_its_parse_error(tree, hosts,
+                                                                                 named):
     # A skill folder inside an agent folder: each host reads the file as a skill and as an
     # agent, and loses its checks in both roles (#324).
     rel = ".github/agents/.github/skills/a/SKILL.md"
     root = tree({rel: "---\nname: a\ndescription: [unclosed\n---\nBody.\n"})
     [finding] = run(root, hosts)
-    assert (finding.id, finding.message.rsplit(" (", 1)[-1], finding.fingerprint) == (
-        "repo.frontmatter-unchecked", f"{', '.join(dict.fromkeys(hosts))})",
+    assert (finding.id, finding.message, finding.fingerprint) == (
+        "repo.frontmatter-unchecked",
+        "frontmatter does not parse, so these checks did not run: expected ',' or ']', but got "
+        f"'<stream end>' ({named})",
         v2("repo.frontmatter-unchecked", rel, "repo", "frontmatter not checked"))
 
 
