@@ -18,12 +18,15 @@ that 0.12.1 passed can fail. A finding that stays keeps its 16 hex digits:
 
 - **Findings that go:** `host.copilot.not-in-root` on such a `SKILL.md`, and
   `host.copilot.agent-not-in-root` on such an `*.agent.md`. A baseline entry for one, with a
-  reason, is reported as `repo.baseline-unused`. A `host-roots` entry written for such files
-  keeps working; for the documented layouts it is no longer needed.
+  reason, is reported as `repo.baseline-unused`, unless another lint root that shares the
+  baseline still has the finding. A `host-roots` entry written for such files keeps working; for
+  the documented layouts it is no longer needed.
 - **Findings that come:** the `copilot` findings for the file's kind, such as
-  `host.copilot.required-field` on a skill without a `description`, and, on a frontmatter that
-  does not parse, `repo.frontmatter-unchecked` for the `copilot` host, unless a selected rule
-  reports the error, such as `spec.unclosed-frontmatter`.
+  `host.copilot.required-field` on a skill without a `description`, and
+  `repo.frontmatter-unchecked` for the `copilot` host on a frontmatter that does not parse, or
+  on a file that is not UTF-8 text even with a valid header, unless a selected rule reports the
+  same error, as `spec.unclosed-frontmatter` does for a frontmatter without a closing `---`.
+  `spec.frontmatter-yaml` reads the frontmatter with another parser, so it does not count.
 - **`repo.frontmatter-unchecked`:** where such a finding already reports the error for another
   host, it now names `copilot` too, so its message changes, such as from `(codex)` to
   `(codex, copilot)`. All the `repo.frontmatter-unchecked` findings of a file share their 16 hex
