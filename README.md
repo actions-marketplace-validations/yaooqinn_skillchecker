@@ -339,7 +339,7 @@ each finding as a code scanning alert on its line, with the file path resolved f
 |---|---|
 | `spec` | The [Agent Skills specification](https://agentskills.io/specification) at agentskills/agentskills@83021e2: required fields, field types and lengths, name format, name equal to the directory, known fields only, under 500 lines. Like the reference parser (strictyaml), it reads every YAML scalar as a string and rejects flow style, anchors, aliases, tags, sibling mappings indented differently and a BOM before the frontmatter. |
 | `claude-code` | The [Claude Code skills docs](https://code.claude.com/docs/en/skills): the `.claude/skills` root, plugin skills and the frontmatter reference. The [subagents docs](https://code.claude.com/docs/en/sub-agents): the `.claude/agents` root and its subfolders, the subagent files Claude Code skips (no name or description, a bad name, frontmatter that is not closed or does not parse), and the frontmatter fields and values. The [plugin components docs](https://code.claude.com/docs/en/plugins/components#agents): the subagents a plugin loads (its `agents/` folder, or the files its manifest's `agents` key lists), with the fields a plugin subagent ignores, unknown fields, a name over 256 characters or with `:`, and frontmatter that is not closed or does not parse. |
-| `copilot` | [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills) 1.0.121: skill roots, and custom agent roots and fields. The [CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference): the skills and agents a plugin loads ([design](docs/copilot-plugins.md)). The [CLI command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-frontmatter-fields): required string `name` and `description`, name format and length, description length, the types of the other skill fields. The [custom instructions docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions): `*.instructions.md` locations, a required `applyTo` and the `excludeAgent` values ([sources](docs/copilot-rules.md)). |
+| `copilot` | [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills) 1.0.121: skill roots, custom agent roots and fields, and the user-level locations of skills, agents and instructions files that the config names (`user-dirs`). The [CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference): the skills and agents a plugin loads ([design](docs/copilot-plugins.md)). The [CLI command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-frontmatter-fields): required string `name` and `description`, name format and length, description length, the types of the other skill fields. The [custom instructions docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions): `*.instructions.md` locations, a required `applyTo` and the `excludeAgent` values ([sources](docs/copilot-rules.md)). |
 | `vscode` | GitHub Copilot in VS Code: the [Agent Skills reference](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference) (skill roots and skills an extension lists in `chatSkills`, required non-empty string `name` and `description`, name format and length, name equal to the directory, description length) and the [custom agent file reference](https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference) (agent roots, field types and values, the `github` toolsets array and permissions map, the server definitions in `mcp-servers` for `target: github-copilot`, the event names and action arrays in `hooks` by target, `description` for `target: github-copilot` (info without a `target`), the deprecated `infer`, fields an explicit `target` does not accept; in `.claude/agents`, the Claude agent format: its required `name` and `description` and its own fields) and the [custom instructions reference](https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference) (`*.instructions.md` locations and fields, and the anchors, aliases and tags that VS Code's YAML parser reads as text). |
 | `codex` | OpenAI Codex CLI 0.166.0, as recorded in the [NVIDIA SkillEvaluator](https://github.com/NVIDIA/SkillEvaluator) v1.3.1 Codex profile: roots, BOM, repeated keys, description rules, ignored fields. For `AGENTS.md`, the Codex 0.174.0 source and the [AGENTS.md guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md): the 32 KiB default size budget, empty files, and an `AGENTS.override.md` in the same folder. |
 | `hermes` | [Hermes Agent](https://github.com/NousResearch/hermes-agent) at caafe5389a: roots, the write-path validator and the advisory linter. |
@@ -527,7 +527,9 @@ exclude: [".venv/**"]    # paths no kind includes, see "Files it checks"
 allowed-keys:            # extra keys the hosts' unknown-key rules accept
   skill: [owner]
 host-roots:              # more roots the hosts' in-root rules accept, see below
-  copilot: [".copilot/skills/*/SKILL.md"]
+  hermes: ["staged/*/SKILL.md"]
+user-dirs:               # folders that are a host's user locations, see below
+  "~/.copilot/skills": [".copilot/skills"]
 host-dirs: [lint/hosts]  # more host profiles, see "Add a host"
 baseline: lint/baseline.yaml
 rule-packs: [security]   # shipped rule packs, see "Security rule pack"
@@ -541,18 +543,38 @@ for that.
 `host-roots` maps a host to more roots for its `in-root` rules (the location warnings, such as
 `host.copilot.not-in-root`): globs written and matched as an `in-root` check's `roots`. Use it
 for a folder that no host loads in the repository but that a setup step installs where a host
-loads files for the user. For example, the
-[Copilot CLI skills docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills)
-say: "For personal skills, shared across projects, create a `~/.copilot/skills` or
-`~/.agents/skills` directory in your local home directory." A repository that keeps its skills
-in `.copilot/skills/<name>/SKILL.md` and copies that folder to `~/.copilot/skills` declares
-`copilot: [".copilot/skills/*/SKILL.md"]`. Then the `copilot` in-root rules accept those skills,
-and the other `copilot` rules check them.
+loads files for the user, when `user-dirs` has no key for that place. Then the host's in-root
+rules accept the files there, and its other rules check them.
 The globs match the path from the lint root and from each directory above it up to the Git
 root, as `in-root` roots do, not the path from the config's directory. Other hosts' findings
 do not change, and a file that matches no root gets the same finding as without the key,
 fingerprint included. A host that is not a known profile, or a glob that is absolute, names a
 drive or has a `..` name, is a config error.
+
+`user-dirs` says which folders of the lint root are user locations: folders outside any
+repository where a host loads files for the user, named as the host's docs name them.
+skillchecker does not read your home folder or environment variables, so the config states
+this. Each key is a location, and its value lists the folders that are that location, as globs
+that match a whole folder path below the lint root (`.` is the root itself). A repository that
+keeps its skills in `.copilot/skills/<name>/SKILL.md` and copies that folder to
+`~/.copilot/skills` declares `"~/.copilot/skills": [".copilot/skills"]`; a CI job that lints a
+copy of `~/.copilot/skills` as the root declares `"~/.copilot/skills": ["."]`, and one that
+lints a home folder that a setup script filled declares `"~": ["."]`. Then each `in-root` rule
+that lists the location under `user-roots` accepts the files of its layout there, matched from
+the lint root only, and the host's other rules check them. The keys only add locations: the
+project roots still match in any folder. The `copilot` host lists these
+([sources](docs/copilot-rules.md#user-level-locations)):
+
+| Key | Files Copilot CLI loads there |
+|---|---|
+| `~/.copilot/skills`, `~/.agents/skills`, `$COPILOT_SKILLS_DIRS` (a folder of that list) | `<name>/SKILL.md` |
+| `~/.copilot/agents` | any agent file, at any depth |
+| `~/.copilot/instructions`, `$COPILOT_CUSTOM_INSTRUCTIONS_DIRS` (a folder of that list) | `*.instructions.md`, at any depth |
+
+A key may also be a folder above these: `~` for a home folder, and `~/.copilot` for that
+folder or the one `COPILOT_HOME` names. A key that is none of these for any loaded host profile
+or repository rule, or a folder that is absolute, names a drive or has a `..`, `.` or empty name
+(but `.` alone), is a config error. Other hosts' findings do not change.
 
 ## Add a repository rule
 
@@ -594,7 +616,7 @@ Check types:
 | `schema` | Frontmatter that fails an inline JSON Schema (draft 2020-12). |
 | `text-absent` | Lines that match a regular expression. With `redact: true`, a finding shows only `***` and the match length, plus the first 4 characters when the match has 12 or more, such as `'skc_***' (30 characters)`: use it when a match can hold a credential. Other checks mask the frontmatter text they quote this way ([Frontmatter text in findings](#frontmatter-text-in-findings)). |
 | `max-lines` | Files longer than `max` lines. |
-| `in-root` | Files whose path matches none of the `roots` globs. The globs are matched against the path from the root and from each directory above it, up to the nearest directory that holds `.git` (the root included), so linting `.agents/skills` or a single skill directory keeps the location, and a checkout inside another tree's folder does not count as inside it. Outside a Git checkout (no `.git` at or above the root, nor above the folder a linked root leads to), only the path from the root counts, as a host outside a repository reads only its working directory, so a tree such as a `git archive` export is judged by its own folders wherever it sits. An optional `plugin-roots` also accepts a file at one of those globs below a Claude Code plugin of the lint root: a directory that holds a plugin manifest, `.claude-plugin/plugin.json`, as a regular file inside the root (of any size: it is not read), or that a marketplace entry adds (see `{claude-plugin: agents}` above), unless Claude Code scans no `skills/` folder of that plugin. An optional `extension-contributes: chatSkills` also accepts a file that a VS Code extension lists (below). An optional `settings`, the name of a VS Code setting, also accepts a file in a location that setting adds in workspace settings (below). With `plugin-skills` or `plugin-agents` set to a plugin format, `claude-code` or `copilot`, it also accepts a `SKILL.md` or an agent that such a plugin loads (see below); `plugin-skills: true` means `claude-code`. An optional `skip-dirs` lists folder names, as globs (`.*` for every hidden folder), that the host's scan skips: a file below such a folder between the start of a root, the folders before the glob's first wildcard, and the file is not loaded from that root. A glob with no folder before its first wildcard, such as `**/SKILL.md`, may match from several of these directories; when the root's own path is inside a Git checkout, it is then judged from the outermost, so linting a folder keeps the skipped folders above it. An optional `support-dirs` lists folders the scan skips only directly inside a folder that holds a `SKILL.md` (any entry of that name but a folder, also one above the lint root). Both apply to `host-roots` too. |
+| `in-root` | Files whose path matches none of the `roots` globs. The globs are matched against the path from the root and from each directory above it, up to the nearest directory that holds `.git` (the root included), so linting `.agents/skills` or a single skill directory keeps the location, and a checkout inside another tree's folder does not count as inside it. Outside a Git checkout (no `.git` at or above the root, nor above the folder a linked root leads to), only the path from the root counts, as a host outside a repository reads only its working directory, so a tree such as a `git archive` export is judged by its own folders wherever it sits. An optional `plugin-roots` also accepts a file at one of those globs below a Claude Code plugin of the lint root: a directory that holds a plugin manifest, `.claude-plugin/plugin.json`, as a regular file inside the root (of any size: it is not read), or that a marketplace entry adds (see `{claude-plugin: agents}` above), unless Claude Code scans no `skills/` folder of that plugin. An optional `extension-contributes: chatSkills` also accepts a file that a VS Code extension lists (below). An optional `settings`, the name of a VS Code setting, also accepts a file in a location that setting adds in workspace settings (below). With `plugin-skills` or `plugin-agents` set to a plugin format, `claude-code` or `copilot`, it also accepts a `SKILL.md` or an agent that such a plugin loads (see below); `plugin-skills: true` means `claude-code`. An optional `skip-dirs` lists folder names, as globs (`.*` for every hidden folder), that the host's scan skips: a file below such a folder between the start of a root, the folders before the glob's first wildcard, and the file is not loaded from that root. A glob with no folder before its first wildcard, such as `**/SKILL.md`, may match from several of these directories; when the root's own path is inside a Git checkout, it is then judged from the outermost, so linting a folder keeps the skipped folders above it. An optional `support-dirs` lists folders the scan skips only directly inside a folder that holds a `SKILL.md` (any entry of that name but a folder, also one above the lint root). Both apply to `host-roots` too. An optional `user-roots` maps a user location, `~/...` or `$NAME`, to globs from it: it also accepts a file at one of those globs in a folder that the config's `user-dirs` names that location or a folder above it, matched from the lint root only (see [Configure a repository](#configure-a-repository)). |
 | `name-matches-dir` | A `field` (default `name`) not equal to the parent directory (the root's name for a file at the root). An empty value is skipped. |
 | `field-pattern` | A `field` that does not match `pattern` (a Python regular expression, searched). |
 | `field-max-length` | A `field` longer than `max` characters. |
@@ -1114,10 +1136,14 @@ keeps the old values.
 - In an instructions header, the `vscode` host reports each anchor, alias and tag, but checks
   the values as YAML builds them, not as the text VS Code reads: `applyTo: &a` then an
   indented list is a list for the checks, and the string `&a - ...` for VS Code.
-- Not covered yet: Copilot in the cloud agent and in code review, and the skills and
-  instructions Copilot CLI reads from user home directories (`~/.copilot/skills`,
-  `~/.agents/skills`, `~/.copilot/instructions`), from the folders `COPILOT_SKILLS_DIRS` and
-  `COPILOT_CUSTOM_INSTRUCTIONS_DIRS` list, and from folders added with `--add-dir`.
+- Not covered yet: Copilot in the cloud agent and in code review. The `copilot` host checks
+  files in Copilot CLI's user-level locations only where `user-dirs` names their folder, and
+  only in the layouts the docs give: a `SKILL.md` directly in a `COPILOT_SKILLS_DIRS` folder, or
+  more than one folder below it, keeps the location warning. It does not model
+  `~/.claude/skills` as a user location (in a copy of a home folder, its skills match the
+  project root `.claude/skills` all the same), a plain `*.md` agent in `~/.copilot/agents`, or
+  folders added with `copilot skill add <directory>` or the `skillDirectories` setting
+  ([sources](docs/copilot-rules.md#user-level-locations)).
 - The `copilot` host checks only what GitHub's docs state ([sources](docs/copilot-rules.md)).
   It has no rule for `AGENTS.md`, whose `@` imports are not checked, nor for
   `.github/copilot-instructions.md`, `CLAUDE.md`, `GEMINI.md` or `.claude/rules`. It does not
