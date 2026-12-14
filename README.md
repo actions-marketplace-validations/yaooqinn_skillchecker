@@ -555,13 +555,13 @@ drive or has a `..` name, is a config error.
 repository where a host loads files for the user, named as the host's docs name them.
 skillchecker does not read your home folder or environment variables, so the config states
 this. Each key is a location, and its value lists the folders that are that location, as globs
-that match a whole folder path from the lint root (`.` is the root). A repository that keeps
-its skills in `.copilot/skills/<name>/SKILL.md` and copies that folder to `~/.copilot/skills`
-declares `"~/.copilot/skills": [".copilot/skills"]`; a CI job that lints a copy of
-`~/.copilot/skills` as the root declares `"~/.copilot/skills": ["."]`, and one that lints a
-home folder that a setup script filled declares `"~": ["."]`. Then each `in-root` rule that
-lists the location under `user-roots` accepts the files of its layout there, matched from the
-lint root only, and the host's other rules check them. The keys only add locations: the
+that match a whole folder path below the lint root (`.` is the root itself). A repository that
+keeps its skills in `.copilot/skills/<name>/SKILL.md` and copies that folder to
+`~/.copilot/skills` declares `"~/.copilot/skills": [".copilot/skills"]`; a CI job that lints a
+copy of `~/.copilot/skills` as the root declares `"~/.copilot/skills": ["."]`, and one that
+lints a home folder that a setup script filled declares `"~": ["."]`. Then each `in-root` rule
+that lists the location under `user-roots` accepts the files of its layout there, matched from
+the lint root only, and the host's other rules check them. The keys only add locations: the
 project roots still match in any folder. The `copilot` host lists these
 ([sources](docs/copilot-rules.md#user-level-locations)):
 

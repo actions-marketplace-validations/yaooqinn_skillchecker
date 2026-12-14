@@ -244,6 +244,7 @@ def test_a_host_root_must_be_a_known_host_and_a_glob_inside_the_lint_root(tree, 
     ({"~": ["../home"]}, "user-dirs: ~: '../home' has a '..' name"),
     ({"~": ["/home/u"]}, "user-dirs: ~: '/home/u' is absolute or names a drive"),
     ({"~": ["./home"]}, "user-dirs: ~: './home' has a '.' name"),
+    ({"~": ["home/"]}, "user-dirs: ~: 'home/' has an empty name"),
     ({".copilot/skills": ["."]}, "$.user-dirs"),
     ({"~/../x": ["."]}, "$.user-dirs"),
     # A location is a name, not a glob.

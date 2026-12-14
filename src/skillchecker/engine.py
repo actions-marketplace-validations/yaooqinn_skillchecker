@@ -1138,12 +1138,11 @@ def _directory_of(ctx: Context, prefix: str) -> Path:
     return directory
 
 
-def _skipped_folder(check: dict, ctx: Context, prefix: str, glob: str) -> str | None:
-    """Why the host does not load the file at `prefix` + its path, which the root `glob`
-    matches: a folder between the scan's start and the file that the scan skips, by its name
-    (`skip-dirs`), or as a support folder (`support-dirs`) directly in a folder that holds a
-    SKILL.md; or None."""
-    start = _scanned_from(glob)
+def _skipped_folder(check: dict, ctx: Context, prefix: str, start: str) -> str | None:
+    """Why the host does not load the file at `prefix` + its path, which a root matches whose
+    scan starts at the folders `start` ('' or ending in '/'): a folder between that start and
+    the file that the scan skips, by its name (`skip-dirs`), or as a support folder
+    (`support-dirs`) directly in a folder that holds a SKILL.md; or None."""
     names = (prefix + ctx.path)[len(start):].split("/")[:-1]
     folder = start.rstrip("/")
     for name in names:
@@ -1181,7 +1180,7 @@ def check_in_root(check: dict, ctx: Context) -> Iterator[Hit]:
                 if from_git_root and not _scanned_from(glob) and any(
                         glob_match(glob, above + ctx.path) for above in ctx.above[i + 1:]):
                     continue
-                why = _skipped_folder(check, ctx, prefix, glob)
+                why = _skipped_folder(check, ctx, prefix, _scanned_from(glob))
                 if why is None:
                     return
                 skipped = skipped or why
@@ -1189,8 +1188,10 @@ def check_in_root(check: dict, ctx: Context) -> Iterator[Hit]:
     # only: from a folder above, `*/SKILL.md` would take a SKILL.md at its top for a skill.
     if ctx.user_dirs and "user-roots" in check:
         for location, glob in _user_locations_of(ctx.path, check["user-roots"], ctx.user_dirs):
-            # The host scans from the location, so a skipped folder counts only inside it.
-            why = _skipped_folder(check, ctx, "", f"{location}/{glob}" if location else glob)
+            # The host scans from the location, a folder name and no glob, so a skipped folder
+            # counts only inside it.
+            start = f"{location}/{_scanned_from(glob)}" if location else _scanned_from(glob)
+            why = _skipped_folder(check, ctx, "", start)
             if why is None:
                 return
             skipped = skipped or why
@@ -1245,7 +1246,9 @@ def _user_locations_of(path: str, roots: dict[str, list[str]],
                 continue
             for i in range(len(names) + 1):
                 top = "/".join(names[:i])
-                if not any(top == "" if f == "." else glob_match(f, top) for f in folders):
+                # `.` is the root; a folder glob names a folder below it, as `*` names `team`.
+                if not any(f == "." if i == 0 else f != "." and glob_match(f, top)
+                           for f in folders):
                     continue
                 at = "/".join(part for part in (top, between) if part)
                 if at and not path.startswith(at + "/"):

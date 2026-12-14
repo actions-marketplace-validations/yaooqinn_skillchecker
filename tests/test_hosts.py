@@ -1251,10 +1251,13 @@ def test_host_roots_for_a_copilot_plugin_keep_working(tree):
 
 
 # A skill, an agent and an instructions file that each break one copilot rule other than the
-# location rule, so a test sees whether the copilot host loads them.
-BAD_SKILL = skill("a", "user-invocable: maybe")  # host.copilot.field-value, line 4
-BAD_AGENT = "---\nname: r\n---\nBody\n"  # host.copilot.agent-required-field, line 1
-BAD_INSTRUCTIONS = "# Team rules\n"  # host.copilot.instructions-apply-to, line 1
+# location rule, so a test sees whether the copilot host loads them; and that rule's finding.
+BAD_SKILL = skill("a", "user-invocable: maybe")
+BAD_AGENT = "---\nname: r\n---\nBody\n"
+BAD_INSTRUCTIONS = "# Team rules\n"
+LOADED_FINDING = {BAD_SKILL: ("host.copilot.field-value", 4),
+                  BAD_AGENT: ("host.copilot.agent-required-field", 1),
+                  BAD_INSTRUCTIONS: ("host.copilot.instructions-apply-to", 1)}
 
 
 @pytest.mark.parametrize("user_dirs, files, loaded", [
@@ -1300,6 +1303,10 @@ BAD_INSTRUCTIONS = "# Team rules\n"  # host.copilot.instructions-apply-to, line 
     ({"$COPILOT_SKILLS_DIRS": ["vendor**"]},
      {"vendorabc/SKILL.md": BAD_SKILL, "vendorabc/a/SKILL.md": BAD_SKILL},
      {"vendorabc/a/SKILL.md"}),
+    # A folder glob names folders below the root, not the root itself, which is `.`.
+    ({"$COPILOT_SKILLS_DIRS": ["*"]},
+     {"team/SKILL.md": BAD_SKILL, "team/a/SKILL.md": BAD_SKILL},
+     {"team/a/SKILL.md"}),
 ])
 def test_a_folder_the_config_names_a_copilot_user_location_is_loaded_as_one(tree, user_dirs, files,
                                                                            loaded):
@@ -1317,7 +1324,8 @@ def test_a_folder_the_config_names_a_copilot_user_location_is_loaded_as_one(tree
     assert {f.path for f in after if f.id in location} == set(files) - loaded
     assert {f for f in after if f.path not in loaded or f.host != "copilot"} == {
         f for f in before if f.path not in loaded or f.host != "copilot"}
-    assert {f.path for f in after if f.host == "copilot" and f.id not in location} == loaded
+    assert found(f for f in after if f.host == "copilot" and f.id not in location) == sorted(
+        (rule, path, line) for path in loaded for rule, line in [LOADED_FINDING[files[path]]])
 
 
 def test_a_user_location_replaces_the_host_roots_its_layout_needed(tree):
@@ -1355,6 +1363,22 @@ def test_a_scan_that_skips_folders_starts_at_the_user_location(tree, folder):
                                         "user-dirs": {"~/.copilot/skills": [folder]}}})
     assert found(run(root, ["spec"])) == [
         ("repo.placed", "vendor/cache/cache/b/SKILL.md", None)]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows takes no '*' in a file name")
+def test_a_user_location_whose_name_holds_a_star_is_scanned_from_that_folder(tree):
+    # The folder `vendor/*` matches is a name, not a glob: its `*` does not move the scan's
+    # start up to vendor/, so the location itself is not taken for a skipped folder.
+    rule = {"id": "repo.placed", "kinds": ["skill"], "severity": "warning", "message": "m",
+            "source": "https://example.test",
+            "check": {"type": "in-root", "roots": ["placed/**"], "skip-dirs": ["cache*"],
+                      "user-roots": {"~/.copilot/skills": ["**/SKILL.md"]}}}
+    root = tree({"vendor/cache*/a/SKILL.md": skill("a"),
+                 "vendor/cache*/cache-old/b/SKILL.md": skill("b"),
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule],
+                                        "user-dirs": {"~/.copilot/skills": ["vendor/*"]}}})
+    assert found(run(root, ["spec"])) == [
+        ("repo.placed", "vendor/cache*/cache-old/b/SKILL.md", None)]
 
 
 # --- claude-code subagents ------------------------------------------------------------------

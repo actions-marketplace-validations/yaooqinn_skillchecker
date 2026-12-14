@@ -221,7 +221,7 @@ skillchecker does not read the home folder or the environment while it lints, so
 the same findings on every machine. The config says which folder of the lint root is which
 location, with `user-dirs`: each key is a location as the docs write it, and its value lists
 the folders of the lint root that are that location, as globs that match a whole folder path
-from the root (`.` is the root):
+below the root (`.` is the root itself):
 
 ```yaml
 user-dirs:
