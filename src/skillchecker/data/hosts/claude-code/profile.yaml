@@ -15,7 +15,7 @@ kinds:
           type: in-root
           roots: ["**/.claude/skills/*/SKILL.md"]
           plugin-roots: ["skills/*/SKILL.md"]
-          plugin-skills: true
+          plugin-skills: claude-code
       - id: host.claude-code.unknown-key
         severity: info
         message: key not in the Claude Code frontmatter reference; ignored

@@ -75,14 +75,14 @@
       {
        "id": "host.copilot.agent-not-in-root",
        "shortDescription": {
-        "text": "Copilot CLI does not load an agent outside .github/agents or .claude/agents"
+        "text": "Copilot CLI does not load an agent outside .github/agents, .claude/agents or a plugin's agents"
        },
        "defaultConfiguration": {
         "level": "warning"
        },
        "properties": {
         "host": "copilot",
-        "source": "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#custom-agent-locations (project agents: .github/agents and .claude/agents, from the working directory up to the Git root)"
+        "source": "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#custom-agent-locations (project agents: .github/agents and .claude/agents, from the working directory up to the Git root; plugin agents: <plugin>/agents/); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference#legacy-manifest-fields (agents: path(s) to agent directories of .agent.md files, default agents/); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference#components (Agent Plugins 1.0 plugins: custom agents in com.github.copilot/agents/; these locations apply only to 1.0); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference#file-locations (the plugin manifest and its order, as for skills)"
        }
       },
       {
@@ -1564,7 +1564,7 @@
      "ruleIndex": 5,
      "level": "warning",
      "message": {
-      "text": "[copilot] Copilot CLI does not load an agent outside .github/agents or .claude/agents: roots **/.github/agents/**, **/.claude/agents/**"
+      "text": "[copilot] Copilot CLI does not load an agent outside .github/agents, .claude/agents or a plugin's agents: roots **/.github/agents/**, **/.claude/agents/**"
      },
      "locations": [
       {

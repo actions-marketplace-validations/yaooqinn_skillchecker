@@ -1,6 +1,8 @@
 # Copilot CLI plugins: design
 
-Status: proposed. Tracks issue #319. The pages below were read on 2026-12-14, from
+Status: implemented in the `copilot` host profile
+([`profile.yaml`](../src/skillchecker/data/hosts/copilot/profile.yaml)) and `engine.Plugins`.
+Tracks issue #319. The pages below were read on 2026-12-14, from
 [github/docs](https://github.com/github/docs) at `cdd66a4` and
 [agentplugins/agent-plugins-spec](https://github.com/agentplugins/agent-plugins-spec) at
 `a22c493`.
