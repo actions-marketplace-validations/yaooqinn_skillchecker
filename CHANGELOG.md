@@ -10,8 +10,8 @@ All notable changes to this project are listed here. The format follows
 
 ### Upgrading from 0.13.0
 
-This minor release adds findings and removes some, so a run that 0.13.0 passed can fail and a
-baseline entry can be reported unused. In short:
+This minor release adds findings and removes some, so a run that 0.13.0 passed can fail, one
+that it failed can pass, and a baseline entry can be reported unused. In short:
 
 - **Findings that come:**
   - `spec.second-frontmatter`, a warning, on a skill whose body opens with a second
@@ -22,25 +22,30 @@ baseline entry can be reported unused. In short:
   - From a `links-exist` rule (#327, under Changed): on a target that is missing once its
     character references are decoded, on a link that crosses a lazy continuation line, on a
     reference link whose definition is now read, on a link that a code span opened in indented
-    code hid, and on a link whose bare destination now starts with a no-break space.
-  - On a `.json` file that a rule reads (#320, "JSON files" below).
+    code hid, on a link whose bare destination now starts with a no-break space, and on a
+    reference link that a no-break space before `)` makes of an inline one.
+  - On a `.json` file that a rule reads (#320, "JSON files" below), and on the files of a
+    plugin that a manifest or marketplace file with a very long integer names (#320, below).
 - **Findings that go:** `links-exist` findings on a link in indented code, and the others that
   #327 lists under Changed, such as on a target that decodes to an empty path (`&quest;x`);
-  and those that reading a `.json` file as YAML gave. A baseline entry for one, with a reason,
-  is reported as `repo.baseline-unused`, unless another lint root that shares the baseline
-  still has the finding, or a later finding of the file with the same 16 hex digits takes its
-  `-N`: the entry then accepts that finding. Check the entries of each file whose findings
-  change.
+  those that reading a `.json` file as YAML gave; and the findings of a repository rule on a
+  malformed `.json` file whose parse error another rule reports (below). A baseline entry for
+  one, with a reason, is reported as `repo.baseline-unused`, unless another lint root that
+  shares the baseline still has the finding, or a later finding of the file with the same 16
+  hex digits takes its `-N`: the entry then accepts that finding. Check the entries of each file
+  whose findings change.
 - **Findings that change rule:** a `links-exist` finding on a target that decodes to a rooted
   path, a path that leaves the root or an address on another machine is now
   `repo.link-outside-root` (info), and a `repo.link-outside-root` on a bare destination that
   now starts with a no-break space, such as `/out` after one, is now a `links-exist` finding
-  (#327). On a `.json` file that is not a JSON object, `repo.frontmatter-unchecked` (error)
-  comes in place of the findings of a repository rule that reads its frontmatter (#320).
+  (#327). On a `.json` file that is not a JSON object, a repository rule that reads its
+  frontmatter gives way to `repo.frontmatter-unchecked` (error), or to the finding of another
+  selected rule that reports the parse error, such as `host.copilot.plugin-manifest-json` (a
+  warning) on a manifest (#320).
 - **Messages:** `repo.frontmatter-unchecked` names each host once (#324); its fingerprint
   stays. A `links-exist` finding can show another text, and then has other 16 hex digits
-  (#327, under Changed, "Fingerprints"). A host's parse error on a `.json` file shows the JSON
-  error, which can be at another line (#320).
+  (#327, under Changed, "Fingerprints"). A parse error on a `.json` file shows the JSON error,
+  which can be at another line, and so has other 16 hex digits (#320).
 - **Sources:** the `source` of `host.copilot.not-in-root`, `host.copilot.agent-not-in-root` and
   `host.copilot.instructions-not-in-root` cites the user-level locations and `COPILOT_HOME`
   (#326), and that of `spec.frontmatter-yaml`, `spec.missing-frontmatter`,
@@ -56,10 +61,11 @@ baseline entry can be reported unused. In short:
 
 The `copilot` host now checks the `plugin.json` that Copilot CLI reads as a plugin's manifest
 (#320), a file of the new default `plugin-manifest` kind. So a run may add findings, and one
-that 0.13.0 passed can fail. Which skills and agents a plugin loads does not change, but for a
-manifest that holds an integer of more than 4,300 digits: 0.13.0 could not read it, and now its
-plugin loads its skills and agents, so their location findings go and the host's other findings
-come:
+that 0.13.0 passed can fail. Which skills and agents a plugin loads does not change, but for one
+case: a JSON file that skillchecker reads to find plugins (a Copilot CLI or Claude Code plugin
+manifest, or a Claude Code marketplace file) that holds an integer of more than 4,300 digits.
+0.13.0 could not read such a file; now the plugins it names load their skills and agents, so
+their location findings go and the hosts' other findings come:
 
 - **Findings that come:** one for each field or value that breaks a rule, by format:
   - Agent Plugins: `host.copilot.plugin-manifest-rejected` (error) where it breaks the
@@ -79,19 +85,21 @@ come:
 - **Kinds:** the JSON summary and the SARIF run properties count `plugin-manifest` files under
   `files` (`0` where there are none), and the text summary counts them among the files
   checked; as for any kind, a file counts only when a selected host or rule checks it. A
-  config whose `kinds` map replaces the defaults gets no `plugin-manifest` files, nor that
-  count, unless it lists `plugin-manifest: [{copilot-plugin: manifest}]`. 0.13.0 rejects a
-  config with that item (exit `2`). A config that already maps a kind named `plugin-manifest`
-  to its own globs now gets the `copilot` manifest checks on the files they match, whatever
-  their name: the kind's name selects the rules.
+  config whose `kinds` map replaces the defaults and names no `plugin-manifest` kind gets no
+  such files and no such count; to have manifests checked, it lists
+  `plugin-manifest: [{copilot-plugin: manifest}]`, which 0.13.0 rejects (exit `2`). A config
+  that already maps a kind named `plugin-manifest` to its own globs keeps its files and count,
+  and now gets the `copilot` manifest checks on them, whatever their name: the kind's name
+  selects the rules.
 - **JSON files:** a file whose name ends in `.json`, of any kind, is read as one JSON value,
   not as Markdown with YAML frontmatter. A rule that reads the frontmatter, such as a
   repository `schema` rule on a kind that matches such files, now checks its object rather
   than what 0.13.0 read as frontmatter (nothing, for a file that does not start with `---`),
-  so its findings can come or go. Where the file is not a JSON object, a host's parse error
-  shows the JSON error, and a repository rule's findings give way to
-  `repo.frontmatter-unchecked` (error). A rule that reads the body, such as `links-exist`,
-  reads the whole file.
+  so its findings can come or go. Where the file is not a JSON object, such a rule reports
+  nothing: a host's parse error shows the JSON error, and `repo.frontmatter-unchecked` (error)
+  comes unless a selected rule reports that error, as `host.copilot.plugin-manifest-json`, a
+  warning, does on a manifest. So a run that 0.13.0 failed on a repository rule's error can
+  pass. A rule that reads the body, such as `links-exist`, reads the whole file.
 
 ### Added
 
@@ -136,24 +144,30 @@ come:
     or indented code.
   - Only spaces and tabs make a line blank and may follow a closing code fence. Only they and
     one line ending separate the parts of an inline link. A no-break space does not: in a bare
-    destination it is part of it, and before the closing `)` it makes the text no link.
+    destination it is part of it, and before the closing `)` it makes the text no inline link,
+    so `[x]` can then be a reference link to the target of a definition of `x`.
   - It decodes entity and numeric character references in a target before the lookup: `&amp;`
     is `&`, and `&#35;` is `#`.
 
   What this does to findings:
   - **Findings that go:** a link in indented code, in a code span that now crosses a lazy line,
     or whose definition now follows paragraph text on a lazy line; links in a code fence that a
-    no-break space after it no longer closes; and a target that exists once decoded, or that
-    decodes to an anchor, a URL or an empty path (`&quest;x`).
+    no-break space after it no longer closes, or that a tab now keeps in a list item; and a
+    target that exists once decoded, or that decodes to an anchor, a URL or an empty path
+    (`&quest;x`).
   - **Findings that come:** a decoded target that is missing; a link that crosses a lazy line;
     a reference link whose definition is now read, after indented code or a tab; a link that a
-    code span opened in indented code hid; and a link whose bare destination now starts with a
-    no-break space, which is part of it, so `#x` or `/x` after one names a relative path.
+    code span opened in indented code hid; a link whose bare destination now starts with a
+    no-break space, which is part of it, so `#x` or `/x` after one names a relative path; and a
+    reference link that a no-break space before `)` makes of an inline one, whose definition
+    names a missing target.
   - **Findings that change:** a target that decodes to a rooted path, a path that leaves the
     root or an address on another machine (`&sol;&sol;host/x`) gets `repo.link-outside-root`
     (info) in place of a `links-exist` finding, and a bare destination that a no-break space
     now starts gets a `links-exist` finding in place of `repo.link-outside-root`. Where another
-    definition of a label now comes first, its reference links take that one's target.
+    definition of a label now comes first, its reference links take that one's target, and
+    where a no-break space before `)` now makes an inline link a reference link, its finding
+    names the definition's target, so it shows another text.
   - **Fingerprints:** a link finding hashes its rule and what it shows: the target up to `?` or
     `#` as written, or `link N on its line` when it hides the target, as it does when that part
     holds a reference or a no-break space. So a finding keeps its 16 hex digits while it keeps
