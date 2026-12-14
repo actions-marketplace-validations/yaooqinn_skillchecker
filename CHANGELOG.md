@@ -106,6 +106,13 @@ that 0.13.0 passed can fail. Which skills and agents a plugin loads does not cha
     or goes and it hides its target, or where a no-break space now starts its destination. Its
     `-N` changes when a finding with the same digits earlier in the file comes or goes.
 
+### Fixed
+
+- The `source` of `spec.frontmatter-yaml`, `spec.missing-frontmatter`,
+  `spec.unclosed-frontmatter` and `spec.duplicate-key` cites line 21 of the specification, the
+  sentence that a `SKILL.md` must contain YAML frontmatter, not the blank line 20 above it
+  (#335).
+
 ## [0.13.0] - 2026-12-14
 
 ### Upgrading from 0.12.1
