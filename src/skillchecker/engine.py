@@ -1624,7 +1624,7 @@ def _item(text: str, column: int, interrupts: bool) -> tuple[str, int] | None:
     if not match:
         return None
     rest = _expand(text[match.end():], column + match.end())
-    blank = not rest.strip()
+    blank = not rest.strip(" \t")  # spaces and tabs only (2.1)
     if interrupts and (blank or int(match.group(1) or 1) != 1):
         return None
     spaces = len(rest) - len(rest.lstrip(" "))
@@ -1647,7 +1647,7 @@ def _continued(line: str, containers: list[str | int]) -> tuple[int, str, int]:
             if not (quoted := _quote(text, column)):
                 return count, text, column
             text, column = quoted
-        elif text.strip():
+        elif text.strip(" \t"):
             if text[:container].strip(" "):
                 return count, text, column
             text, column = text[container:], column + container

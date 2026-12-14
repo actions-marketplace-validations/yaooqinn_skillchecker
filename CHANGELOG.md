@@ -8,21 +8,27 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
-- `links-exist` reads more Markdown as CommonMark 0.31.2 does (#327): it skips indented code
-  blocks, also in block quotes and list items, and an indented line right after a paragraph
-  stays paragraph text; it continues a paragraph in a block quote or list item on a lazy
-  continuation line, which no link reference definition can start; it counts a tab to the next
-  multiple of 4 columns where it decides a block quote, a list item or indented code; and it
-  decodes entity and numeric character references in a target (`&amp;` to `&`, `&#35;` to
-  `#`) before the lookup. This may remove findings: a link in indented code, and a link to a
-  target that exists once decoded. It may add findings: a decoded target that is missing, a
-  link that crosses a lazy line, and a reference link whose definition is now read, after
-  indented code or a tab. A target that decodes to an address on another machine, such as
-  `&sol;&sol;host/x`, now gets `repo.link-outside-root` (info) in place of a `links-exist`
-  finding. A finding that stays keeps its 16 hex digits: the fingerprint still hashes the
-  target as written. Only where a link before it on its line comes or goes does a finding that
-  hides its target show another `link N on its line`, and a `repo.link-outside-root` finding,
-  which hashes that place, get other digits.
+- `links-exist` reads more Markdown as CommonMark 0.31.2 does (#327):
+  - It skips indented code blocks, also in block quotes and list items. An indented line right
+    after a paragraph is still paragraph text.
+  - A line without the marker of a block quote or the indentation of a list item continues the
+    paragraph in it when it starts no other block: a lazy continuation line. A link reference
+    definition on it cannot interrupt the paragraph's text.
+  - A tab counts to the next multiple of 4 columns where it decides a block quote, a list item
+    or indented code. Only spaces and tabs make a line blank.
+  - It decodes entity and numeric character references in a target before the lookup: `&amp;`
+    is `&`, and `&#35;` is `#`.
+
+  Findings may go: a link in indented code, in a code span that now crosses a lazy line, or
+  whose definition now follows paragraph text on a lazy line; and a target that exists once
+  decoded, or that decodes to an anchor or a URL. Findings may come: a decoded target that is
+  missing, a link that crosses a lazy line, and a reference link whose definition is now read,
+  after indented code or a tab. A target that decodes to a rooted path, a path that leaves the
+  root or an address on another machine (`&sol;&sol;host/x`) gets `repo.link-outside-root`
+  (info) in place of a `links-exist` finding. A finding that stays keeps its 16 hex digits: the
+  fingerprint still hashes the target as written. Only where a link before it on its line comes
+  or goes does a finding that hides its target show another `link N on its line`, and a
+  `repo.link-outside-root` finding, which hashes that place, get other digits.
 
 ## [0.13.0] - 2026-12-14
 

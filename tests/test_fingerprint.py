@@ -334,8 +334,7 @@ def test_identical_links_on_one_line_are_one_finding(tree):
 
 
 def test_a_link_finding_keeps_the_fingerprint_of_0_13_0_when_its_target_holds_a_reference(tree):
-    # The lookup decodes '&amp;', and 'missing&.md' is missing too: the finding stays, and its
-    # fingerprint still hashes the target as written. Both values are 0.13.0's.
+    # Both values are 0.13.0's; the lookup now reads 'missing&.md', which is missing too.
     root = tree({**_skill(body="[x](missing&amp;.md) [y](missing.md)\n"),
                  ".skillchecker.yaml": {"version": 1, "rules": [_LINK_RULE]}})
     assert sorted(_prints(root, "repo.links")) == [(5, "954296b4094c158c-1"),
