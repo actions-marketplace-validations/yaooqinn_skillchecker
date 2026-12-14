@@ -1,0 +1,15 @@
+# The differences of the 0.13.0 release trials against 0.12.1 that the changelog explains.
+# The copilot location findings go away on the skills and agents a Copilot CLI plugin loads
+# (#319), here those of tests/fixtures/copilot-marketplace, and the summary counts with them.
+- {target: fixtures/copilot-marketplace, rule: host.copilot.not-in-root}
+- {target: fixtures/copilot-marketplace, rule: host.copilot.agent-not-in-root}
+- {target: fixtures/copilot-marketplace, rule: summary}
+- {target: archive, rule: host.copilot.not-in-root}
+- {target: archive, rule: summary}
+- {target: checkout, rule: host.copilot.not-in-root}
+- {target: checkout, rule: summary}
+# The message of host.copilot.agent-not-in-root names a plugin's agents: in fixtures/repo the
+# finding on misc/agents/foo.agent.md keeps its fingerprint with the new message. In the
+# archive both changes come: that message, and the findings on the fixture's plugin agents.
+- {target: fixtures/repo, rule: host.copilot.agent-not-in-root}
+- {target: archive, rule: host.copilot.agent-not-in-root}

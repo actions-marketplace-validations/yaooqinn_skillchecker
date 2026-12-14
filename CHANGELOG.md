@@ -6,23 +6,42 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-14
+
 ### Upgrading from 0.12.1
 
-This minor release removes findings, so a baseline entry can be reported unused, and changes two
-messages. No finding is added, and a finding that stays keeps its fingerprint:
+This minor release changes which files the `copilot` host loads (#319): a `SKILL.md` or an
+`*.agent.md` that a Copilot CLI plugin inside the lint root loads. On such a file the host no
+longer reports its location finding and runs its other checks instead, as on a file in one of
+its roots. So findings go, and a baseline entry can be reported unused; findings come, and a run
+that 0.12.1 passed can fail. A finding that stays keeps its 16 hex digits:
 
-- **Findings that go:** `host.copilot.not-in-root` on a `SKILL.md`, and
-  `host.copilot.agent-not-in-root` on an `*.agent.md`, that a Copilot CLI plugin inside the lint
-  root loads (#319). A baseline entry for one, with a reason, is reported as
-  `repo.baseline-unused`. A `host-roots` entry written for such files keeps working; for the
-  documented layouts it is no longer needed.
+- **Findings that go:** `host.copilot.not-in-root` on such a `SKILL.md`, and
+  `host.copilot.agent-not-in-root` on such an `*.agent.md`. A baseline entry for one, with a
+  reason, is reported as `repo.baseline-unused`, unless another lint root that shares the
+  baseline still has the finding. A `host-roots` entry written for such files keeps working; for
+  the documented layouts it is no longer needed.
+- **Findings that come:** the `copilot` findings for the file's kind, such as
+  `host.copilot.required-field` on a skill without a `description`, and
+  `repo.frontmatter-unchecked` for the `copilot` host on a frontmatter that does not parse, or
+  on a file that is not UTF-8 text even with a valid header, unless a selected rule reports the
+  same error at the same line, as `spec.unclosed-frontmatter` does for a frontmatter without a
+  closing `---`.
+- **`repo.frontmatter-unchecked`:** where such a finding already reports the error for another
+  host, it now names `copilot` too, so its message changes, such as from `(codex)` to
+  `(codex, copilot)`. All the `repo.frontmatter-unchecked` findings of a file share their 16 hex
+  digits and are numbered in order, so where the `copilot` parser reports another error, the new
+  finding can take the `-N` of an existing one, and a baseline entry that accepted the finding at
+  that `-N` then accepts the new one. Check the entries of each file whose findings change
+  (`docs/multi-role-files.md`, Baselines).
 - **Messages:** `host.copilot.not-in-root` now reads "Copilot CLI does not load a skill outside
   .github/skills, .agents/skills, .claude/skills or a plugin's skills", and
   `host.copilot.agent-not-in-root` "Copilot CLI does not load an agent outside .github/agents,
   .claude/agents or a plugin's agents". The fingerprint of an `in-root` finding hashes neither.
-- A host profile from `host-dirs` may name a plugin format in an `in-root` check:
-  `plugin-skills: claude-code` or `copilot`, and `plugin-agents: claude-code` or `copilot`.
-  `plugin-skills: true` keeps meaning `claude-code`.
+- A host profile from `host-dirs`, and a repository rule, may name a plugin format in an
+  `in-root` check: `plugin-skills: claude-code` or `copilot`, and `plugin-agents: claude-code`
+  or `copilot`. 0.12.1 rejects such a config (exit `2`). `plugin-skills: true` keeps meaning
+  `claude-code`.
 
 ### Added
 
@@ -31,8 +50,9 @@ messages. No finding is added, and a finding that stays keeps its fingerprint:
   documents them: a folder with `.plugin/plugin.json`, `plugin.json`,
   `.github/plugin/plugin.json` or `.claude-plugin/plugin.json`, legacy or Agent Plugins 1.0.0 and
   1.1.0 manifests, the skills and agents each loads by default or by its `skills` and `agents`
-  paths, and the root `SKILL.md` of a legacy plugin without skills. Behaviour the docs leave open
-  keeps the warning; [docs/copilot-plugins.md](docs/copilot-plugins.md) lists it (#319).
+  paths, and the root `SKILL.md` of a legacy plugin with neither a `skills` key nor a `skills/`
+  folder. Behaviour the docs leave open keeps the warning;
+  [docs/copilot-plugins.md](docs/copilot-plugins.md) lists it (#319).
 
 ## [0.12.1] - 2026-12-13
 
@@ -1841,7 +1861,8 @@ First preview release.
 - A GitHub Action that prints findings as annotations and sets an `exit-code` output.
 - Runs on Linux and macOS with Python 3.10 or later. Windows is not supported.
 
-[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.12.1...HEAD
+[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/yaooqinn/skillchecker/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/yaooqinn/skillchecker/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/yaooqinn/skillchecker/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/yaooqinn/skillchecker/compare/v0.11.0...v0.11.1
