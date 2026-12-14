@@ -14,8 +14,40 @@ All notable changes to this project are listed here. The format follows
 - **Messages:** `repo.frontmatter-unchecked` names each host once (#324). Its fingerprint
   stays.
 
+The `copilot` host now checks the `plugin.json` that Copilot CLI reads as a plugin's manifest
+(#320), a file of the new default `plugin-manifest` kind. So a run may add findings, and one
+that 0.13.0 passed can fail. Which skills and agents a plugin loads does not change:
+
+- **Findings that come:** one per rule the manifest breaks, by format:
+  - Agent Plugins: `host.copilot.plugin-manifest-rejected` (error) where it breaks the
+    specification or names a version Copilot CLI does not support, so Copilot CLI rejects the
+    plugin; `host.copilot.plugin-manifest-schema` (warning) where its `$schema` names no
+    version; `host.copilot.plugin-manifest-ignored-field` (warning) on a field Copilot CLI
+    reports and ignores.
+  - Legacy: `host.copilot.plugin-manifest-name` and `host.copilot.plugin-manifest-field-value`
+    (warnings) where it fails the reference's field tables.
+  - Either: `host.copilot.plugin-manifest-json` (warning) on a manifest that is not a JSON
+    object.
+
+  The README, under `plugin-skills: copilot`, lists what each finds. A `plugin.json` that is
+  not meant as a Copilot CLI plugin's manifest, but sits where one would, gets them too:
+  exclude it, or accept the findings in the baseline.
+- **Kinds:** the JSON summary and the SARIF run properties count `plugin-manifest` files under
+  `files`. A config whose `kinds` map replaces the defaults gets no `plugin-manifest` files
+  unless it lists `plugin-manifest: [{copilot-plugin: manifest}]`. 0.13.0 rejects a config with
+  that item (exit `2`).
+- **JSON files:** a file whose name ends in `.json`, of any kind, is read as one JSON value. A
+  rule that reads the frontmatter, such as a repository `schema` rule on a kind that matches
+  such files, now checks its object rather than an empty frontmatter, so its findings can come
+  or go, and gets a parse error where the file is not a JSON object.
+
 ### Added
 
+- The `copilot` host checks Copilot CLI plugin manifests against the
+  [CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference)
+  and the [Agent Plugins specification](https://github.com/agentplugins/agent-plugins-spec):
+  one JSON Schema gives both these findings and the rules by which the host decides whether
+  Copilot CLI installs a plugin ([docs/copilot-plugins.md](docs/copilot-plugins.md), #320).
 - `user-dirs` in the config names the folders of the lint root that are a host's user-level
   locations, as the host's docs name them, such as `"~/.copilot/skills": ["."]` for a copy of
   `~/.copilot/skills` linted as the root, or `"~": ["."]` for a copy of a home folder (#326).

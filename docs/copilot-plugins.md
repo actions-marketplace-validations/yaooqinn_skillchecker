@@ -1,7 +1,9 @@
 # Copilot CLI plugins: design
 
 Status: implemented in the `copilot` host profile
-([`profile.yaml`](../src/skillchecker/data/hosts/copilot/profile.yaml)) and `engine.Plugins`.
+([`profile.yaml`](../src/skillchecker/data/hosts/copilot/profile.yaml)) and `engine.Plugins`;
+the manifest checks of issue #320 in the profile's `plugin-manifest` kind and
+[`plugin-manifest.schema.json`](../src/skillchecker/data/hosts/copilot/plugin-manifest.schema.json).
 Tracks issue #319. The pages below were read on 2026-12-14, from
 [github/docs](https://github.com/github/docs) at `cdd66a4` and
 [agentplugins/agent-plugins-spec](https://github.com/agentplugins/agent-plugins-spec) at
@@ -159,7 +161,8 @@ host loads as one package. Its format says:
 5. for a manifest, the agent files it loads.
 
 `engine.Plugins` keeps its walk and its caches (each folder looked at once, each manifest read
-once per run) and takes a format; a run keeps one `Plugins` per format, as the same
+once per run for all formats, as `JsonFiles`; a `plugin-manifest` file is read once more to be
+checked) and takes a format; a run keeps one `Plugins` per format, as the same
 `.claude-plugin/plugin.json` can load different files in each host. The Claude Code format is
 today's behaviour, unchanged, and `plugin-roots`, `{claude-plugin: agents}`, `skip-in-plugin`
 and `plugin-skills: true` keep naming it. The Copilot CLI format is new:
@@ -209,6 +212,45 @@ documented layouts.
 The rules only stop warning where a page says Copilot CLI loads the file. Where the pages are
 silent, a skill or agent keeps the warning it gets in 0.12.1. Fingerprints do not change: an
 `in-root` finding hashes a fixed anchor, not its message.
+
+## Manifest checks
+
+Issue #320. The pages are those of [Sources](#sources), at the same commits; the reference's
+"`plugin.json`" section is unchanged on `main` as of 2026-12-14.
+
+**Which file.** The `plugin-manifest` kind, `{copilot-plugin: manifest}`, is the one file per
+plugin folder that the model above reads as its manifest: a root `plugin.json` that targets
+Agent Plugins or cannot be read as JSON, else the first manifest location present. A
+`plugin.json` that an earlier location shadows, and an Agent Plugins manifest outside the plugin
+root (question 8), get no finding: Copilot CLI does not read them as the plugin's manifest.
+
+**One schema.** [`plugin-manifest.schema.json`](../src/skillchecker/data/hosts/copilot/plugin-manifest.schema.json)
+holds the rules. The profile reports each break of it; `engine.Plugins` installs a plugin only
+when its manifest breaks none of the `rejected`, `schema` and `name` rules, so a finding and
+whether the plugin's files load cannot disagree. This replaces the code that checked an Agent
+Plugins manifest and a legacy name for the model.
+
+**Levels.** An error where a page says Copilot CLI rejects the plugin, a warning otherwise:
+
+| Rule (`host.copilot.plugin-manifest-`) | Level | Finds | Source |
+|---|---|---|---|
+| `rejected` | error | A `$schema` of another version, such as `.../schemas/2.0.0/plugin.schema.json`. In a 1.0.0 or 1.1.0 manifest: a `name` that is missing or breaks the name constraints, a `version`, `description`, `homepage`, `repository` or `license` that is not a string, an `author` that is not an object of string `name`, `email` and `url`, `keywords` that is not an array of strings, an `extensions` member that is not an object (question 12), or, in 1.1.0, an `extensions` that is not an object | The reference: "Unsupported Agent Plugins versions are rejected." 1.0.0 section 5.2: "Any schema violation other than an unknown top-level field or a non-object `extensions` field is fatal: the client MUST reject the plugin"; 1.1.0 drops the `extensions` exception |
+| `schema` | warning | A `$schema` under `https://agent-plugins.org/schemas/` that names no version (no `<n>.<n>.<n>/plugin.schema.json`) | The reference rejects a plugin that "declares an Agent Plugins version" it does not support, and reads one "without one of these exact values" as legacy; which one applies is not documented (question 7) |
+| `ignored-field` | warning | A top-level field outside the version's fields, such as `skills`, or, in 1.0.0, an `extensions` that is not an object | The reference: "Unknown top-level fields are reported and ignored." 1.0.0 section 8.1: "If `extensions` is not an object, the client MUST report and ignore the field and continue loading components." |
+| `name` | warning | A legacy manifest whose `name` is missing, not a string, not lowercase kebab-case, or over 64 characters | The reference, "Required field": "Kebab-case plugin name (letters, numbers, and hyphens only). Maximum 64 characters." No page says what the CLI does with one that fails (question 6) |
+| `field-value` | warning | A legacy field of another type than the tables give, an `author` without a `name`, a `description` over 1,024 characters, a `version` that is no semantic version | The reference, "Optional metadata fields" ("Semantic version (e.g., `1.0.0`)") and "Component path fields"; no load behaviour |
+| `json` | warning | A manifest that is not a JSON object | "All plugins consist of a plugin directory containing a manifest file named `plugin.json`". 1.0.0 section 5.2, "The manifest MUST be JSON and MUST contain a top-level object", binds only a manifest whose `$schema` targets Agent Plugins, which one that does not parse does not show |
+
+The `schema` and `name` warnings keep their plugin from loading here, as the model above does
+for questions 7 and 6, though no page says Copilot CLI rejects the plugin. A legacy field
+outside the tables gets no finding: the reference calls the Agent Plugins schema closed and
+says no such thing of the legacy tables. Nor do the types of a legacy author's `name`, `email`
+and `url`, which the tables do not give, the shape of a legacy `extensions` object, given only
+as an example (`{ paths: [...], exclusive: true }`), or an `extensions` key: section 8 asks for
+a "reverse-domain namespace" but gives no grammar, and a client ignores a namespace it does not
+implement. The `claude-code` host keeps its own install check (an object with a non-empty
+string `name`) and reports nothing on a manifest; the `copilot` host checks a
+`.claude-plugin/plugin.json` that Copilot CLI reads.
 
 ## Open questions
 
@@ -267,11 +309,10 @@ case; the other options would need a page, or a decision to follow observed beha
 
 ## Not covered
 
-- **Manifest checks.** The reference gives the legacy field table and the specification a
-  schema, so `plugin.json` could get rules of its own (a missing or malformed `name`, an
-  Agent Plugins field of the wrong type, which the CLI rejects). skillchecker has no kind for
-  JSON files, and `plugin.json` is a common name outside plugins, so which files to check needs
-  its own design. Tracked in #320.
+- **Manifest checks beyond the field tables** ([Manifest checks](#manifest-checks)): that a
+  legacy component path leaves the plugin (it is dropped, question 9), what an inline `hooks`,
+  `mcpServers` or `lspServers` object holds, and that a manifest which resolves outside its
+  plugin through a link rejects it.
 - Hooks, MCP and LSP servers, commands, rules and extensions of a plugin.
 - Plugins outside the lint root: those in `~/.copilot/installed-plugins` when a project is
   linted, `--plugin-dir`, `enabledPlugins` and marketplaces in `.github/copilot/settings.json`
@@ -288,3 +329,6 @@ case; the other options would need a page, or a decision to follow observed beha
    format, `plugin-skills: copilot` and `plugin-agents: copilot` in the profile and meta schema,
    the README (`in-root`, the plugin model, Limitations) and CHANGELOG \[Unreleased\]
    "Upgrading from 0.12.1".
+3. The manifest checks (#320), one pull request, test-first: the `plugin-manifest` kind, JSON
+   files read as JSON, the schema that the profile and `engine.Plugins` share, the README and
+   CHANGELOG \[Unreleased\] "Upgrading from 0.13.0".

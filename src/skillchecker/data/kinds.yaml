@@ -28,3 +28,6 @@ instructions: {globs: ["**/*.instructions.md"], exclude: ["**/.claude/rules/**"]
 # {claude-plugin: agents} is not a glob: it stands for the files a Claude Code plugin inside the
 # lint root loads as subagents, whatever other kinds they have.
 plugin-agent: [{claude-plugin: agents}]
+# {copilot-plugin: manifest} is not a glob either: it stands for the plugin.json that Copilot CLI
+# reads as the manifest of a plugin inside the lint root, one per plugin, read as JSON.
+plugin-manifest: [{copilot-plugin: manifest}]

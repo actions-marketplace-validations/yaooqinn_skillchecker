@@ -496,12 +496,14 @@ def load_pack(name: str) -> list[dict]:
 def _kind_globs(value: list | dict, everywhere: tuple[str, ...]) -> KindGlobs:
     """A `kinds` entry: a list of globs, or {globs, exclude}, that also excludes the config's
     top-level `exclude` (`everywhere`). An item {claude-plugin: agents} of the globs stands for
-    the files a Claude Code plugin loads as subagents, and {skill-folder: files} for the files
-    in or below a folder of the lint root that holds a SKILL.md."""
+    the files a Claude Code plugin loads as subagents, {skill-folder: files} for the files
+    in or below a folder of the lint root that holds a SKILL.md, and {copilot-plugin: manifest}
+    for the plugin.json Copilot CLI reads as the manifest of a plugin."""
     globs = value if isinstance(value, list) else value["globs"]
     exclude = () if isinstance(value, list) else tuple(value.get("exclude", ()))
     return KindGlobs(tuple(g for g in globs if isinstance(g, str)), exclude + everywhere,
-                     {"claude-plugin": "agents"} in globs, {"skill-folder": "files"} in globs)
+                     {"claude-plugin": "agents"} in globs, {"skill-folder": "files"} in globs,
+                     {"copilot-plugin": "manifest"} in globs)
 
 
 def _from_root(globs: list[str], where: str) -> tuple[str, ...]:
