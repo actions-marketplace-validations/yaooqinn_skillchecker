@@ -56,9 +56,10 @@ def _entry(name: str) -> bool:
 
 def plain(path: str) -> str:
     """`path` without the prefix of a Windows extended-length or substitute name: \\\\?\\C:\\x
-    is C:\\x and \\\\?\\UNC\\host\\share\\x is \\\\host\\share\\x. Elsewhere `path` itself."""
+    is C:\\x and \\\\?\\UNC\\host\\share\\x, 'UNC' in any case, is \\\\host\\share\\x. Elsewhere
+    `path` itself."""
     if os.name == "nt":
-        if path.startswith("\\\\?\\UNC\\"):
+        if path[:8].upper() == "\\\\?\\UNC\\":
             return "\\" + path[7:]
         if path.startswith("\\\\?\\") and path[5:6] == ":":
             return path[4:]
