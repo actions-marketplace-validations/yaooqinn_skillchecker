@@ -28,21 +28,26 @@ accept the same configs. In short:
     `plugin-agent`, kinds that the default kinds give no `.json` file, the findings of the
     rules that read it as Markdown with YAML frontmatter, as on a Markdown file of its kind
     (#339): such as the frontmatter findings that 0.13.0 gave, `repo.frontmatter-unchecked`
-    where the frontmatter does not parse, and `spec.second-frontmatter` (#325).
+    where the frontmatter does not parse, `spec.second-frontmatter` (#325), and those of a
+    repository `schema` rule on a file without frontmatter, which it reads as an empty mapping,
+    such as a `required` key that is missing.
   - On a JSON integer with more digits than Python converts (4,300 by default), from a
     `schema` rule that the integer breaks and `inf` did not, such as one with
     `not: {type: integer}`, and from a rule that reads it as text, such as a `field-max-length`
-    or `field-pattern` rule with `coerce: str`, which reads its digits, not `inf` (#337).
+    or `field-pattern` rule with `coerce: str`, which reads its digits, not `inf` (#337). Where
+    the value decides which part of a schema applies, such as an `if`, findings can come, go or
+    show other details on other fields too.
 - **Findings that go:**
   - From a `links-exist` rule, wherever the end of such an item puts a link in code (#331):
     such as `[x](missing.md)` four spaces in after `-` and a blank line, which is indented
     code, or a link after a fence line two spaces in, whose fence no longer ends where the item
     did.
   - On a `.json` file of those five kinds, those that only reading it as JSON gave (#339): on a
-    file that starts with `---`, the parse error `not JSON` and "line 1 is not '---'"; those of
-    a rule that read a JSON object as the frontmatter; and the `links-exist` findings on links
-    in a closed frontmatter, which 0.14.0 read as body. Without a closing `---` the whole file
-    is still the body.
+    file that starts with `---`, the parse error `not JSON` and "line 1 is not '---'"; on a
+    file that is no JSON object, `repo.frontmatter-unchecked` (`not JSON`), unless its YAML
+    frontmatter does not parse either; those of a rule that read a JSON object as the
+    frontmatter; and the `links-exist` findings on links in a closed frontmatter, which 0.14.0
+    read as body. Without a closing `---` the whole file is still the body.
   - On a blank `.json` file, those of a `chain-max-bytes` rule, which skips a blank file unless
     a cut inside one of its characters makes the host load it, `repo.not-checked` on a file it
     looks up included (#338).
@@ -58,10 +63,11 @@ accept the same configs. In short:
 - **Findings that change:**
   - A `links-exist` reference link takes the target of the first definition of its label that
     this release reads, which can be another one, before or after it, or is no link where none
-    is left (#331). Its finding can then go, show another target, or become
-    `repo.link-outside-root` (info) on a target outside the root, so a run that failed can
-    pass; one that hides its target can keep its message and 16 hex digits while the target
-    changes. Check the reference links near each such item.
+    is left (#331). Its finding can then go, show another target, or change between a
+    `links-exist` finding and `repo.link-outside-root` (info) either way, so a run that failed
+    can pass and one that passed can fail; one that hides its target can keep its message and
+    16 hex digits while the target changes. Check the uses of each label that such an item
+    holds a definition of, anywhere in the file.
   - On a `.json` file of those five kinds with a closed frontmatter, `links-exist` reads the
     body only, so a link reference definition or a code fence in the frontmatter no longer
     changes the links of the body (#339).
@@ -74,14 +80,15 @@ accept the same configs. In short:
   finding that hides its target, the link's number on its line, which moves when a link before
   it on that line comes or goes (#331, #339); a frontmatter detail that changed (#339), such as
   a parse error, which `repo.frontmatter-unchecked` and a finding that hides the error do not
-  hash; or another length or text of a long integer that a rule reads as text (#337). A
-  finding's `-N` is its place, from 1, among the findings of the file with the same 16 hex
-  digits, so it can change when such a finding before it comes or goes (#331, #337, #339).
-  Check the entries of each file whose findings change.
-- **Speed:** `links-exist` makes what the findings on a missing target, or on a target outside
-  the lint root, show, and for a missing target what tells them apart, once per target, not
-  once per use, so a file where many reference links use one long such target is checked
-  faster; no finding, message or fingerprint changes (#333).
+  hash; or another length or text of a long integer that a rule reads as text, or a `schema`
+  detail that another part of the schema now gives (#337). A finding's `-N` is its place, from
+  1, among the findings of the file with the same 16 hex digits, so it can change when such a
+  finding before it comes or goes (#331, #337, #339). Check the entries of each file whose
+  findings change.
+- **Speed:** `links-exist` works out what its findings show of a missing target, or of a
+  target outside the lint root, and for a missing target what tells them apart, once per
+  target, not once per use, so a file where many reference links use one long such target is
+  checked faster; no finding, message or fingerprint changes (#333).
 
 ### Fixed
 
@@ -89,12 +96,14 @@ accept the same configs. In short:
   integer it is, so a `schema` rule checks its type and bounds as written (#337). 0.14.0 read it
   as a float, `inf` when too large for one, so a rule that wants an integer there reported a
   type error; that finding goes. A finding on such a value for another reason, such as a
-  `minimum` it breaks, keeps its 16 hex digits. A rule that reads the value as text, such as a
+  `minimum` it breaks, keeps its 16 hex digits while it shows the same; where the value
+  decides which part of a schema applies, such as an `if`, findings can come or go, also on
+  other fields, and show other details. A rule that reads the value as text, such as a
   `field-max-length` rule with `coerce: str`, reads its digits instead of `inf`, so its finding
   can come or go, or show another length and then have other 16 hex digits. A finding's `-N`
   is its place among the findings of the file with its 16 hex digits, so where findings that
-  go shared them with later ones, the later ones take lower numbers, and a baseline entry for
-  a number that a finding still has matches that finding.
+  go shared them with later ones, the later ones can take lower numbers, and a baseline entry
+  for a number that a finding still has matches that finding.
 - An empty or blank `.json` file that a `text-present` rule checks gets its finding again, as in
   0.13.0 and with the same fingerprint (#338). Since 0.14.0 such a file is no JSON value, and
   the check took the parse error for bytes that are not text, so it reported nothing; a
@@ -106,13 +115,14 @@ accept the same configs. In short:
   again, as 0.13.0 read it and as the hosts read such a file whatever its name (#339). 0.14.0
   read it as JSON, so on a file that starts with `---` a frontmatter rule reported "line 1 is
   not '---'" and a parse error, `not JSON`, and a rule read a JSON object as its frontmatter.
-  Its frontmatter findings come back as 0.13.0 gave them, fingerprints included, and those
-  that only the JSON reading gave go. Where findings that go shared their 16 hex digits with
-  later ones of the file, such as a `links-exist` finding on a link in the frontmatter and one
-  on the same link in the body, the later ones take lower `-N` again, and a baseline entry for
-  a number that a finding still has matches that finding. A `.json` file none of whose kinds
-  is one of these five, such as a `plugin-manifest` file or a file of a kind of the config's
-  own, is still read as JSON.
+  The findings that 0.13.0 gave on its frontmatter come back with their fingerprints, checks
+  added since, such as `spec.second-frontmatter` (#325), read it too, and those that only the
+  JSON reading gave go. Where findings that go shared their 16 hex digits with later ones of
+  the file, such as a `links-exist` finding on a link in the frontmatter and one on the same
+  link in the body, the later ones can take lower `-N` again, and a baseline entry for a
+  number that a finding still has matches that finding. A `.json` file none of whose kinds is
+  one of these five, such as a `plugin-manifest` file or a file of a kind of the config's own,
+  is still read as JSON.
 - `links-exist` ends a list item whose first line is blank when the line after it is blank
   too, as CommonMark 0.31.2 does: "A list item can begin with at most one blank line" (5.2,
   example 280). 0.14.0 kept such an item open, so it read the lines after that blank line as
@@ -121,7 +131,7 @@ accept the same configs. In short:
   line such as `2. b` there, which no longer starts an item, and get one. A finding that shows
   the same keeps its 16 hex digits. A finding that hides its target shows the link's number on
   its line, which moves when a link before it on that line goes or comes, such as a reference
-  link whose definition is now read as code; and `-N` moves when a finding with the same 16
+  link whose definition is now read as code; and `-N` can move when a finding with the same 16
   hex digits above it goes or comes (#331).
 - `links-exist` reads a link target that many reference links use once, not once per use.
   0.14.0 and earlier made what each finding shows, and for a missing target what tells its
