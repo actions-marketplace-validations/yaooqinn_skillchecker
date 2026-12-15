@@ -18,19 +18,19 @@ All notable changes to this project are listed here. The format follows
   for the exit code, as the `vscode` warnings do with `--fail-on warning`, a run that 0.15.0
   passed can fail and one that it failed can pass, such as:
   - Findings come after where PyYAML's scanner stopped: a directive line (`%TAG`) after the
-    first field, an escape it cannot read (`"bad\q"`, or `"\u1` and fewer than four hex
-    digits, which VS Code counts in UTF-16 units over the file's own line ends), a control
-    character, a line nested deeper than 100 levels, or a directive line that holds a NEL,
-    after which PyYAML read other lines. A header that PyYAML cannot load keeps its
+    first field, a key without `:`, an escape it cannot read (`"bad\q"`, or `"\u1` and fewer
+    than four hex digits, which VS Code counts in UTF-16 units over the file's own line ends),
+    a control character, a line nested deeper than 100 levels, or a directive line that holds
+    a NEL, after which PyYAML read other lines. A header that PyYAML cannot load keeps its
     `repo.frontmatter-unchecked`.
   - Findings go where VS Code reads a comment: the `*a` of `[&a "x # comment", *a`, where
     PyYAML reads a quoted scalar, and a marker after a U+2028 in a comment, where PyYAML starts
     a line.
-  - Every anchor of a file has the same 16 hex digits, as has every alias and every tag, and
-    `-N` is a finding's place among them, so it changes where one before it comes or goes, such
-    as an anchor after one that VS Code reads in a comment, whose number falls by one. A baseline
-    entry for its old number can be reported unused (`repo.baseline-unused`) or match another
-    finding.
+  - The findings of a rule on a file have the same 16 hex digits for every anchor, for every
+    alias and for every tag, and `-N` is a finding's place among them, so it changes where one
+    before it comes or goes, such as an anchor after one that VS Code reads in a comment, whose
+    number falls by one. A baseline entry for its old number can be reported unused
+    (`repo.baseline-unused`) or match another finding.
 
 ### Fixed
 
