@@ -42,6 +42,55 @@ spec,claude-code,codex,copilot,hermes,vscode --format <format> --fail-on never` 
 Write the test first. Show that it fails for the reason in the bug report, then fix the code
 and show that it passes.
 
+## Changelog
+
+A pull request that changes what a user can see writes its own entry under `## [Unreleased]`
+in [CHANGELOG.md](CHANGELOG.md), and verifies it. The release only moves the entries; it adds
+no claim of its own.
+
+Write the entry under `Added`, `Changed`, `Fixed` or `Removed`. Where the change can change the
+findings of an existing tree, their fingerprints, the exit code or the configs that load, also
+write its upgrade effects under `### Upgrading from <last release>`, as one rule followed by
+examples. The rule says:
+
+- what changes, and for whom: which files, kinds, hosts, checks or config keys;
+- which findings can come, go or change, by rule id, and whether a run that passed can fail or
+  one that failed can pass;
+- which fingerprints can move, the 16 hex digits or the `-N`, and what that does to a
+  baseline entry.
+
+Cases after "such as" are examples, and the entry says so; a bare list reads as complete. A
+claim that something does not change, such as "no finding is added", is a claim too. For
+example, the 0.13.0 entry for #319 first said "No finding is added"; the release found that
+the `copilot` host now runs its other checks on the files that a plugin loads, so findings
+come. It became:
+
+> On such a file the host no longer reports its location finding and runs its other checks
+> instead, as on a file in one of its roots. So findings go, and a baseline entry can be
+> reported unused; findings come, and a run that 0.12.1 passed can fail.
+
+Verify each claim in the same pull request: with a test, or with a
+[release trials](#release-trials) run against the last release whose differences the entry
+explains. Quote the test names or the output under Tests.
+
+The release pull request moves the entries under the version, then may reorder them, group
+them under headings, and update the compare links. It adds, rewords and drops no line of text.
+Where its review finds a claim wrong or missing, fix the entry in a pull request of its own,
+with its evidence, and merge it before the release.
+
+`scripts/check_changelog.py` checks the mechanical part on each pull request, and you can run
+it before you push:
+
+```bash
+.venv/bin/python scripts/check_changelog.py --base origin/main
+```
+
+It fails a pull request that changes a file under `src/` but no text line of `[Unreleased]`,
+and a pull request that changes the version in `pyproject.toml`, a release, and changes the
+text of `CHANGELOG.md` beyond its headings, blank lines and link definitions. A change under
+`src/` that no user can see, such as a comment or a refactor, takes the `no-changelog` label
+instead of an entry; the label does not exempt a release.
+
 ## Release trials
 
 Before a release, lint the same trees with the last release and with `HEAD`, and read each
