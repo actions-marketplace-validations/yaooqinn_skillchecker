@@ -3,8 +3,9 @@ for a JSON file, into its lines and its object."""
 import json
 import re
 from bisect import bisect_right
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Iterator
 from dataclasses import dataclass, field
+from itertools import islice
 from typing import Any
 
 import yaml
@@ -421,46 +422,397 @@ def _shown_error(exc: Exception, block: str) -> tuple[str, int, str]:
     return f"YAML error at {at}", line, problem
 
 
-_PROPERTIES = {yaml.AnchorToken: "an anchor", yaml.AliasToken: "an alias", yaml.TagToken: "a tag"}
+# What JavaScript's String.prototype.trim and parseInt skip as white space.
+JS_SPACE = ("\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008"
+            "\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff")
+
+# The kinds of token of VS Code's YAML scanner.
+(_SCALAR, _COLON, _DASH, _COMMA, _FLOW_START, _FLOW_END, _NEWLINE, _INDENT, _COMMENT, _DOC_START,
+ _DOC_END) = range(11)
+_ENDS = ("", " ", "\t", "\n", "\r")  # what may follow a '-' entry indicator, a ':' or '---'
 
 
-def anchors_aliases_tags(doc: Document) -> list[tuple[int, str]]:
-    """(file line, "an anchor", "an alias" or "a tag") of each anchor, alias and tag token in
-    the frontmatter, each at its own line. Only the YAML scanner runs, so it reads on where a
-    parse stops (an undefined alias or tag handle), up to an error of the scanner itself or
-    nesting deeper than MAX_DEPTH. The
-    directive lines that open the frontmatter are read as blank, as VS Code skips them: after
-    a directive with no '---', the scanner reads no key."""
-    if not doc.present or doc.unclosed:
-        return []
-    lines = doc.lines[1:doc.body_line - 2]
-    # VS Code skips only spaces and tabs before a '%' (yaml.ts, scanLine).
-    opening = next((i for i, line in enumerate(lines)
-                    if not line.lstrip(" \t").startswith(("%", "#")) and line.strip(" \t")),
-                   len(lines))
-    block = "\n".join(["" if line.lstrip(" \t").startswith("%") else line
-                       for line in lines[:opening]] + lines[opening:])
-    line_in_block, found = line_numbers(block), []
-    try:
-        scanner = _TextScalarLoader(block)  # its reader rejects a control character at once
-    except yaml.YAMLError:
-        return found
-    try:
-        while not scanner.check_token(yaml.StreamEndToken):
-            # A bound on the scan: on a dedent the scanner queues one token per block level it
-            # ends and takes each from the front of a list. Past MAX_DEPTH open collections the
-            # load fails too (it counts at least one node for each).
-            if len(scanner.indents) + scanner.flow_level > MAX_DEPTH:
+@dataclass(frozen=True)
+class _Token:
+    kind: int
+    start: int
+    end: int
+    plain: bool = False  # a scalar without quotes or a block indicator
+
+
+def _js_hex(digits: str) -> bool:
+    """JavaScript's parseInt(digits, 16) is a number: it reads a hex digit after any space, a
+    sign and a '0x'."""
+    rest = digits.lstrip(JS_SPACE)
+    rest = rest[1:] if rest[:1] in ("+", "-") else rest
+    rest = rest[2:] if rest[:2] in ("0x", "0X") else rest
+    return rest[:1] != "" and rest[0] in "0123456789abcdefABCDEF"
+
+
+def _last_significant(tokens: list[_Token], before: int) -> int | None:
+    """The index of the last token before `before` that is no line break, indent or comment."""
+    return next((i for i in range(before - 1, -1, -1)
+                 if tokens[i].kind not in (_NEWLINE, _COMMENT, _INDENT)), None)
+
+
+def _utf16(text: str) -> str:
+    """`text` as JavaScript indexes it: a character past U+FFFF as its two UTF-16 surrogates."""
+    if not _ASTRAL.search(text):
+        return text
+    return "".join(chr(0xD800 + ((ord(c) - 0x10000) >> 10)) + chr(0xDC00 + (ord(c) & 0x3FF))
+                   if c > "\uffff" else c for c in text)
+
+
+_ASTRAL = re.compile("[\U00010000-\U0010ffff]")
+
+
+class _VSCodeScanner:
+    """The tokens of VS Code's YAML scanner (YamlScanner in
+    https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/base/common/yaml.ts#L216-L945),
+    where each starts and ends, without the values of the scalars, over `text` in UTF-16 units
+    (_utf16). Its lines end at CR and LF only; it has no error: a directive line is skipped and
+    any other text is a scalar."""
+
+    def __init__(self, text: str):
+        self.text, self.pos, self.tokens = text, 0, []
+        self.flow, self.colon, self.documents = 0, False, 0
+        self.directives: list[tuple[int, int]] = []  # (start, end) of each line it skips
+        self.starts = [0] + [m.end() for m in _LINE_BREAK.finditer(text)]  # of each line
+
+    def scan(self) -> list[_Token]:
+        while self.pos < len(self.text) and self.documents <= 1:
+            self._line()
+        return self.tokens
+
+    def _emit(self, kind: int, start: int, end: int, **extra) -> None:
+        self.tokens.append(_Token(kind, start, end, **extra))
+
+    def _at(self, offset: int = 0) -> str:
+        return self.text[self.pos + offset:self.pos + offset + 1]  # "" past the end
+
+    def _line(self) -> None:  # scanLine
+        self.colon = False
+        start = self.pos
+        while self._at() in (" ", "\t"):
+            self.pos += 1
+        if self.pos > start:
+            self._emit(_INDENT, start, self.pos)
+        if self._at() in ("", "\n", "\r"):
+            self._newline()
+            return
+        marker = self.text[self.pos:self.pos + 3]
+        if self.pos == start and marker in ("---", "...") and self._at(3) in _ENDS:
+            self._emit(_DOC_START if marker == "---" else _DOC_END, self.pos, self.pos + 3)
+            self.pos += 3
+            self._content()
+            self._newline()
+            self.documents += marker == "---"
+        elif self._at() == "#":
+            self._comment()
+            self._newline()
+        elif self._at() == "%":  # a directive line
+            self._to_line_end()
+            self.directives.append((start, self.pos))
+            self._newline()
+        else:
+            self._content()
+            self._newline()
+
+    def _content(self) -> None:  # scanLineContent
+        while self._at() not in ("", "\n", "\r"):
+            while self._at() in (" ", "\t"):
+                self.pos += 1
+            ch = self._at()
+            if ch in ("", "\n", "\r"):
                 break
-            token = scanner.get_token()
-            if type(token) in _PROPERTIES:
-                # The block starts on file line 2.
-                found.append((line_in_block(token.start_mark.index) + 1, _PROPERTIES[type(token)]))
-    except yaml.YAMLError:
-        pass  # the scanner cannot read past its error
-    finally:
-        scanner.dispose()
-    return found
+            if ch == "#":
+                self._comment()
+                break
+            if ch in ("{", "["):
+                self.flow += 1
+                self._single(_FLOW_START)
+            elif ch in ("}", "]") and self.flow:
+                self.flow -= 1
+                self._single(_FLOW_END)
+            elif ch == "," and self.flow:
+                self._single(_COMMA)
+            elif ch == "-" and self._at(1) in _ENDS:
+                self._single(_DASH)
+            elif ch == ":" and self._value_colon():
+                self._single(_COLON)
+                self.colon = self.colon or not self.flow
+            elif ch == ":" and self.flow and self._after_json():
+                self._single(_COLON)
+            elif ch in ("'", '"'):
+                self._quoted(ch)
+            elif ch in ("|", ">") and not self.flow and self._block_header():
+                self._block_scalar()
+                break
+            else:
+                self._plain()
+
+    def _single(self, kind: int) -> None:
+        self._emit(kind, self.pos, self.pos + 1)
+        self.pos += 1
+
+    def _value_colon(self) -> bool:  # isBlockColon
+        if self.colon and not self.flow:  # after the first ': ' of a line, one is text
+            return False
+        return self._at(1) in _ENDS or (self.flow > 0 and self._at(1) in (",", "}", "]"))
+
+    def _after_json(self) -> bool:  # lastTokenIsJsonLike
+        last = next((t for t in reversed(self.tokens)
+                     if t.kind not in (_NEWLINE, _INDENT, _COMMENT)), None)
+        return last is not None and ((last.kind == _SCALAR and not last.plain)
+                                     or last.kind == _FLOW_END)
+
+    def _quoted(self, quote: str) -> None:  # scanQuotedScalar
+        start, self.pos = self.pos, self.pos + 1
+        while self.pos < len(self.text):
+            ch = self._at()
+            if ch == quote and quote == "'" and self._at(1) == "'":
+                self.pos += 2
+            elif ch == quote:
+                self.pos += 1
+                break
+            elif ch == "\\" and quote == '"' and self._at(1) in ("\n", "\r"):
+                self.pos += 1
+                self._consume_newline()
+                while self._at() in (" ", "\t"):
+                    self.pos += 1
+            elif ch == "\\" and quote == '"' and self._at(1) in ("x", "u", "U"):
+                width = {"x": 2, "u": 4, "U": 8}[self._at(1)]
+                digits = self.text[self.pos + 2:self.pos + 2 + width]
+                self.pos += 2 + width if len(digits) == width and _js_hex(digits) else 2
+            elif ch == "\\" and quote == '"':
+                self.pos += 2
+            elif ch in ("\n", "\r"):
+                self._consume_newline()
+                while True:  # and every blank line after it
+                    while self._at() in (" ", "\t"):
+                        self.pos += 1
+                    if not self._consume_newline():
+                        break
+            else:
+                self.pos += 1
+        self._emit(_SCALAR, start, self.pos)  # an unclosed one runs to the end
+
+    def _plain(self) -> None:  # scanUnquotedScalar
+        start = end = self.pos
+        while self.pos < len(self.text):
+            ch = self._at()
+            if (ch in ("\n", "\r") or (self.flow and ch in (",", "}", "]", "{", "["))
+                    or (ch == ":" and self._value_colon())
+                    or (ch == "#" and self.pos > start and self.text[self.pos - 1] in (" ", "\t"))):
+                break
+            self.pos += 1
+            if ch not in (" ", "\t"):
+                end = self.pos
+        self._emit(_SCALAR, start, end, plain=True)
+
+    def _block_header(self) -> bool:  # isBlockScalarStart
+        p = self.pos + 1
+        while self.text[p:p + 1] in tuple("123456789+-"):
+            p += 1
+        while self.text[p:p + 1] in (" ", "\t"):
+            p += 1
+        return self.text[p:p + 1] in ("", "\n", "\r", "#")
+
+    def _block_scalar(self) -> None:  # scanBlockScalar
+        start, self.pos = self.pos, self.pos + 1
+        explicit, chomping = 0, ""
+        for _ in range(2):
+            c = self._at()
+            if c in tuple("123456789") and not explicit:
+                explicit = int(c)
+                self.pos += 1
+            elif c in ("+", "-") and not chomping:
+                chomping = c
+                self.pos += 1
+        while self._at() in (" ", "\t"):
+            self.pos += 1
+        if self._at() == "#":
+            self._to_line_end()
+        self._consume_newline()
+        parent = self._parent_indent()
+        content = parent + explicit if explicit else 0
+        while self.pos < len(self.text):
+            line_start = self.pos
+            while self._at() == " ":
+                self.pos += 1
+            indent = self.pos - line_start
+            if self._at() in ("", "\n", "\r"):
+                self._consume_newline()
+                continue
+            if (not indent and self.text[self.pos:self.pos + 3] in ("---", "...")
+                    and self._at(3) in _ENDS):
+                self.pos = line_start
+                break
+            if not content:
+                if indent <= parent:
+                    self.pos = line_start
+                    break
+                content = indent
+            if indent < content:
+                self.pos = line_start
+                break
+            self._to_line_end()
+            self._consume_newline()
+        self._emit(_SCALAR, start, self.pos)
+
+    def _parent_indent(self) -> int:  # getParentBlockIndent
+        last = _last_significant(self.tokens, len(self.tokens))
+        if last is None:
+            return 0
+        if self.tokens[last].kind == _COLON:
+            key = _last_significant(self.tokens, last)
+            return 0 if key is None else self._column(self.tokens[key].start)
+        if self.tokens[last].kind == _DASH:
+            return self._column(self.tokens[last].start)
+        return -1 if self.tokens[last].kind == _DOC_START else 0
+
+    def _column(self, offset: int) -> int:  # getColumnAt
+        return offset - self.starts[bisect_right(self.starts, offset) - 1]
+
+    def _comment(self) -> None:
+        start = self.pos
+        self._to_line_end()
+        self._emit(_COMMENT, start, self.pos)
+
+    def _to_line_end(self) -> None:
+        while self._at() not in ("", "\n", "\r"):
+            self.pos += 1
+
+    def _newline(self) -> None:  # scanNewline
+        start = self.pos
+        if self._consume_newline():
+            self._emit(_NEWLINE, start, self.pos)
+
+    def _consume_newline(self) -> bool:
+        width = 2 if self.text[self.pos:self.pos + 2] == "\r\n" else self._at() in ("\n", "\r")
+        self.pos += width
+        return bool(width)
+
+
+_PROPERTIES = {yaml.AnchorToken: "an anchor", yaml.AliasToken: "an alias", yaml.TagToken: "a tag"}
+# A character that PyYAML's reader refuses, which stops a scan before its first token; one
+# half of a UTF-16 surrogate pair is one. It becomes U+FFFD, which no name holds either.
+_UNREADABLE = re.compile("[^\t\n\r\x20-\x7e\x85\xa0-\ud7ff\ue000-\ufffd]")
+_YAML_BREAKS = ("\r", "\n", "\x85", "\u2028", "\u2029")
+
+
+def _yaml_view(header: str) -> tuple[str, list[tuple[int, int]]]:
+    """`header` as PyYAML's scanner is to read it, and the sorted (start, end) of each span where
+    VS Code's scanner reads no text of a key or a value: a comment, a quoted or block scalar, a
+    directive line, and what follows a second '---'. Both count UTF-16 units, as VS Code does.
+    The view is the header as written, so YAML reads it as before, but where PyYAML would stop
+    at an error that VS Code does not have or read on where VS Code does not: each escape in a
+    double-quoted scalar becomes 'x', a character PyYAML's reader refuses U+FFFD, a line break
+    other than CR or LF in a comment a space, and the '%' of a directive line a '#', which is
+    a comment to YAML where it starts a line or follows a space and text in a quoted scalar."""
+    units = _utf16(header)
+    scanner = _VSCodeScanner(units)
+    view, spans = list(units), []
+    for token in scanner.scan():
+        if token.kind == _COMMENT:
+            for i in range(token.start, token.end):
+                if view[i] in _YAML_BREAKS:
+                    view[i] = " "
+        elif token.kind != _SCALAR or token.plain:
+            continue
+        elif units[token.start] == '"':
+            i = token.start + 1
+            while i < token.end - 1:  # an escape is '\' and the character after it
+                if units[i] == "\\":
+                    view[i] = "x"
+                    if units[i + 1] not in ("\r", "\n"):
+                        view[i + 1] = "x"
+                    i += 1
+                i += 1
+        spans.append((token.start, token.end))
+    spans += scanner.directives + [(scanner.pos, len(units))]
+    for start, end in scanner.directives:  # its '%' a '#', so YAML reads no directive either
+        view[units.index("%", start, end)] = "#"
+    return _UNREADABLE.sub("\ufffd", "".join(view)), sorted(spans)
+
+
+def _yaml_markers(view: str, spans: list[tuple[int, int]]) -> Iterator[tuple[int, str]]:
+    """(index, "an anchor", "an alias" or "a tag") of each such token PyYAML's scanner reads in
+    `view` outside the sorted `spans`. Where the scanner stops, at its error or past MAX_DEPTH
+    open collections, a new one goes on from the next line."""
+    starts = [span[0] for span in spans]
+
+    def outside(index: int) -> bool:
+        i = bisect_right(starts, index) - 1
+        return i < 0 or index >= spans[i][1]
+
+    buffer, start = view + "\0", 0
+    while start < len(view):
+        # Each scanner reads the one buffer from `start`, which begins a line, so a restart
+        # copies no text. One after a stop reads as inside the header's mapping: a line at
+        # column 0 goes on no scalar.
+        scanner = _TextScalarLoader("")
+        scanner.buffer, scanner.pointer, scanner.index = buffer, start, start
+        if start:
+            scanner.indents, scanner.indent = [-1], 0
+        stop, retry = None, False
+        try:
+            while not scanner.check_token(yaml.StreamEndToken):
+                # On a dedent the scanner queues one token per block level it ends and takes
+                # each from the front of a list: past MAX_DEPTH levels that is too slow.
+                if len(scanner.indents) + scanner.flow_level > MAX_DEPTH:
+                    stop = scanner.get_mark().index
+                    break
+                token = scanner.get_token()
+                if type(token) in _PROPERTIES and outside(token.start_mark.index):
+                    yield token.start_mark.index, _PROPERTIES[type(token)]
+        except yaml.YAMLError as exc:
+            problem = getattr(exc, "problem_mark", None)
+            context = getattr(exc, "context_mark", None)
+            mark = problem or context
+            stop = mark.index if mark is not None else len(view)
+            # A key without ':' is found stale only at the first token of a later line, which
+            # is not read yet: go on from that line.
+            retry = (getattr(exc, "problem", None) == "could not find expected ':'"
+                     and problem is not None and context is not None
+                     and problem.line > context.line)
+        finally:
+            # The tokens the scanner holds back, until it knows whether a key starts at one of
+            # them, come before where it stopped.
+            held = list(scanner.tokens)
+            scanner.dispose()
+        if stop is None:
+            return
+        for token in held:
+            if type(token) in _PROPERTIES and outside(token.start_mark.index):
+                yield token.start_mark.index, _PROPERTIES[type(token)]
+        line_start = stop
+        while retry and line_start > start and view[line_start - 1] not in _YAML_BREAKS:
+            line_start -= 1
+        if retry and line_start > start:
+            start = line_start
+            continue
+        after = _LINE_BREAK.search(view, stop)
+        if after is None:
+            return
+        start = after.end()
+
+
+def anchors_aliases_tags(doc: Document, data: bytes) -> list[tuple[int, str]]:
+    """(file line, "an anchor", "an alias" or "a tag") of each anchor, alias and tag that YAML
+    reads in the frontmatter where VS Code's YAML parser reads text of a key or a value. `data`
+    is the file that `doc` was parsed from. VS Code's scanner tells that text from its quoted
+    and block scalars, comments and directive lines (_yaml_view); PyYAML's scanner finds the
+    markers in it, and goes on from the next line where it stops."""
+    if not doc.present or doc.unclosed or not doc.text:
+        return []
+    text = data.decode("utf-8")
+    ends = [m.end() for m in islice(_LINE_BREAK.finditer(text), doc.body_line - 2)]
+    # The header as VS Code takes it: its lines with their own line ends (promptFileParser.ts).
+    view, spans = _yaml_view(text[ends[0]:ends[-1]])
+    line_in_view = line_numbers(view)
+    # The header starts on file line 2.
+    return [(line_in_view(index) + 1, what) for index, what in _yaml_markers(view, spans)]
 
 
 def parse_bytes(data: bytes, parser: str = "pyyaml") -> Document:

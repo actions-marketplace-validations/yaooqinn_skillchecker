@@ -6,6 +6,39 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.15.0
+
+- **Anchors, aliases and tags (#307):** `anchors-aliases-tags`, the check of
+  `host.vscode.instructions-anchor-alias-tag` on the `vscode` host's `instructions` files and
+  of any repository rule of that type, reports each anchor, alias and tag that PyYAML's scanner
+  reads where VS Code's YAML scanner reads text of a key or a value: none in what VS Code reads
+  as a comment, a quoted or block scalar or a directive line. Where PyYAML's scanner stops, it
+  goes on from the next line; 0.15.0 stopped there.
+
+  So its findings come and go, and where they count for the exit code, as the `vscode`
+  warnings do with `--fail-on warning`, a run that 0.15.0 passed can fail and one that it
+  failed can pass, such as:
+  - Findings come after where PyYAML's scanner stopped: a directive line (`%TAG`) after the
+    first field, a key without `:`, an escape it cannot read (`"bad\q"`, or `"\u1` and fewer
+    than four hex digits, which VS Code counts in UTF-16 units over the file's own line ends),
+    a control character, a line nested deeper than 100 levels, or a directive line that holds
+    a NEL, after which PyYAML read other lines. A header that PyYAML cannot load keeps its
+    `repo.frontmatter-unchecked`.
+  - Findings go where VS Code reads a comment: the `*a` of `[&a "x # comment", *a`, where
+    PyYAML reads a quoted scalar, and a marker after a U+2028 in a comment, where PyYAML starts
+    a line.
+  - The findings of a rule on a file have the same 16 hex digits for every anchor, for every
+    alias and for every tag, and `-N` is a finding's place among them, so it changes where one
+    before it comes or goes, such as an anchor after one that VS Code reads in a comment, whose
+    number falls by one. A baseline entry for its old number can be reported unused
+    (`repo.baseline-unused`) or match another finding.
+
+### Fixed
+
+- `anchors-aliases-tags` no longer stops at the first error of PyYAML's scanner, which VS Code's
+  YAML parser does not have, and no longer reports a marker that VS Code reads in a comment
+  (#307).
+
 ## [0.15.0] - 2026-12-15
 
 ### Upgrading from 0.14.0
