@@ -94,8 +94,8 @@ All notable changes to this project are listed here. The format follows
   whose root `plugin.json` has the Agent Plugins 1.0.0 `$schema` and passes that version's
   manifest rules loads the skills one folder below `skills/`. A folder without a root
   `plugin.json` that targets Agent Plugins loads them by its `.codex-plugin/plugin.json`, a
-  JSON object with a `name`, no `$schema`, and its other fields as OpenAI's field tables give
-  them where it has them: the skills one folder below each `./` path its `skills` key lists. A
+  JSON object with a `name` of 1 to 64 characters and no `$schema`, whatever its listing and
+  review metadata: the skills one folder below each `./` path its `skills` key lists. A
   root `plugin.json` that targets another version, fails the rules or cannot be read loads
   none, and the `.codex-plugin/plugin.json` beside it does not stand in.
   In all cases a skill folder whose name starts with `.` and a skill that resolves outside its
@@ -163,8 +163,8 @@ All notable changes to this project are listed here. The format follows
 - The `codex` host recognises Codex plugins inside the lint root, by a root `plugin.json` that
   targets Agent Plugins 1.0.0 or by `.codex-plugin/plugin.json`, and checks the skills they
   load that it reported as `host.codex.not-in-root`, skipping its other checks. Behaviour the
-  docs leave open keeps the warning, but for a compatibility manifest without `version`,
-  `description`, `author` or `interface`, which loads;
+  docs leave open keeps the warning, but a compatibility manifest's listing and review
+  metadata, missing or not, does not stop its skills from loading;
   [docs/codex-plugins.md](docs/codex-plugins.md) lists it (#349).
 - A regular expression with a repeat count too large for Python, such as `x{4294967296}`, in a
   rule's `pattern` is a config error; it stopped the run with a traceback.

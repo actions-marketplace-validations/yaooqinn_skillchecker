@@ -81,8 +81,8 @@ The Codex source agrees: a plugin's skill roots are its manifest's `skills` path
 ([`loader.rs#L1113-L1141`](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/core-plugins/src/loader.rs#L1113-L1141)),
 and they are added to the host's skill roots
 ([`host_roots.rs#L88-L93`](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/ext/skills/src/host_roots.rs#L88-L93));
-a `skills` path that does not start with `./`, is `./` itself, has `..` or leaves the plugin
-root is ignored
+a `skills` path that does not start with `./`, is `./` itself, or has a `..` name is ignored,
+by a check of its text, not of where a link leads
 ([`manifest.rs#L607-L658`](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/core-plugins/src/manifest.rs#L607-L658)).
 
 ### The manifest
@@ -117,7 +117,7 @@ The plugin format `codex` in `engine.PLUGIN_FORMATS`, beside `claude-code` and `
 | | Compatibility plugin | Portable plugin |
 |---|---|---|
 | Manifest | `.codex-plugin/plugin.json`, when the root `plugin.json` does not target Agent Plugins | A root `plugin.json` whose `$schema` targets Agent Plugins; it comes first |
-| Installed when | It is a JSON object with a `name` that [its schema](../src/skillchecker/data/hosts/codex/plugin-manifest.schema.json) takes: no `$schema`, and each field of the docs' field tables that it has of the type and value form the tables give, within the size limits they do not tie to submission (open question 4); it resolves inside the plugin | Its `$schema` is the 1.0.0 identifier and it passes the specification's 1.0.0 manifest rules |
+| Installed when | It is a JSON object without `$schema`, with a string `name` of 1 to 64 characters, whatever its listing and review metadata (open question 4), and resolves inside the plugin | Its `$schema` is the 1.0.0 identifier and it passes the specification's 1.0.0 manifest rules |
 | Skills | `<path>/<name>/SKILL.md` for each path of `skills`, a string or a list of strings, that starts with `./` and names a folder inside the plugin | `skills/<name>/SKILL.md`; a `skills` key, in either manifest, adds nothing |
 | Without a `skills` key | No skill (open question 1) | As above |
 | A skill folder whose name starts with `.` | Not loaded (open question 5) | Not loaded |
@@ -154,8 +154,8 @@ The finding's fingerprint does not change: an `in-root` finding hashes a fixed a
 message.
 
 The rules stop warning only where a page says Codex loads the file. Where the pages are silent,
-a skill keeps the warning it gets in 0.15.0, with one exception: a compatibility manifest may
-lack `version`, `description`, `author` and `interface` (open question 4).
+a skill keeps the warning it gets in 0.15.0, with one exception: a compatibility manifest's
+listing and review metadata does not decide whether its skills load (open question 4).
 
 ## Open questions
 
@@ -177,27 +177,29 @@ question 4; the other would need a page, or a decision to follow the source.
    manifests" names no file. Options: (a) only `.codex-plugin/plugin.json` and a portable root
    `plugin.json` are manifests (chosen); (b) `.claude-plugin/plugin.json` too.
 4. **The fields of a compatibility manifest.** No page says what Codex does with a
-   `.codex-plugin/plugin.json` that is not JSON, or that breaks the field table. The table
-   calls `version`, `description`, `author` and `interface` "Required for Codex", yet Build
-   skills shows a manifest without `author` and `interface`, and the plugin creator's, which
-   Codex tests with, is not shown. Options: (a) a JSON object without `$schema` (the table:
-   "Omit it"), with a string `name`, whose fields of the field tables of "Upload and submit
-   your plugin" (Package identity and components, Listing metadata, and Configure onboarding,
-   review, and publication, with Translate listing text) have the type and the value form the
-   tables give, such as an HTTPS URL, a `#RRGGBB` color, or a path that starts with `./` by the
-   path rules, and the size limits the tables do not tie to submission, installs, whatever its
-   other fields (chosen); the Listing metadata table's sizes sit in a column headed "Value and
-   submission limit", so they do not apply. (b) any object that the source can read as its
-   manifest type, which names a plugin without `name` after its folder
+   `.codex-plugin/plugin.json` that is not JSON, or whose fields break the field tables of
+   "Upload and submit your plugin". Those tables give the format's requirements, and the page
+   says it "distinguishes package-format requirements from submission requirements": they call
+   `version`, `description`, `author` and `interface` "Required for Codex", and give value
+   forms and limits for listing text, links, icons, review cases and publication settings. No
+   page says that a break stops Codex from loading the plugin's skills, and Build skills shows
+   a manifest without `author` and `interface`; the plugin creator's, which Codex tests with,
+   is not shown. Options: (a) only what tells the
+   loader which plugin it is installs it: a JSON object without `$schema` (the table: "Omit
+   it", and a `$schema` is what marks the portable format) with a string `name` of at most 64
+   characters, the "Required stable identifier"; the listing and review metadata, missing or
+   not, is not looked at (chosen); (b) any object that the source can read as its manifest
+   type, which names a plugin without `name` after its folder
    ([`manifest.rs#L296-L299`](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/core-plugins/src/manifest.rs#L296-L299))
    and reads the other fields as optional
    ([`#L48-L58`](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/core-plugins/src/manifest.rs#L48-L58));
-   (c) only one with every field the tables require. A missing field is the one place where
-   option (a) goes past the pages: it follows the source there, so that a manifest such as
-   `{"name": "demo", "skills": "./skills/"}` loads. A field of the tables with another value
-   keeps the warning; a field they do not give is not checked. Option (c) would keep it on
-   skills that the source loads, such as those of wshobson/agents, whose manifests have no
-   `interface.capabilities`.
+   (c) only one that meets every requirement of the tables. Option (a) is the one place where
+   the model goes past the pages: it follows the source in not tying loading to metadata, so
+   that a manifest such as `{"name": "demo", "skills": "./skills/"}` loads. Option (c) would
+   keep the warning on skills that the source loads, such as those of wshobson/agents, whose
+   manifests have no `interface.capabilities`, and on any plugin with one slip in its listing
+   text, the false positive this model removes. Checking that metadata is a question for a
+   manifest rule, not for where skills load.
 5. **Skill depth and hidden folders.** The pages show `skills/<skill-name>/SKILL.md` and say
    "a relative directory path [...] containing skills". Options: (a) only a `SKILL.md` one folder
    below a listed path, in a folder whose name does not start with `.` (chosen); (b) as the

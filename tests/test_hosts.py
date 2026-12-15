@@ -2192,50 +2192,23 @@ def test_codex_loads_no_skill_from_a_path_the_path_rules_drop_or_without_skills(
         + ["control/a/SKILL.md", "nokey/skills/a/SKILL.md"])
 
 
-def test_codex_loads_no_skill_of_a_manifest_that_breaks_the_field_table(tree):
-    # A missing field but name is no break: no page says what Codex does then
-    # (docs/codex-plugins.md, question 4).
+def test_codex_loads_no_skill_of_a_manifest_without_a_valid_name(tree):
     full = compat("x", skills="./skills/")
     manifests = {"broken": "{\n", "array": "[]\n",
                  "noname": {k: v for k, v in full.items() if k != "name"},
                  "empty": {**full, "name": ""}, "number": {**full, "name": 5},
-                 "long": {**full, "name": "a" * 65}, "intversion": {**full, "version": 1},
-                 "longdescription": {**full, "description": "d" * 4001},
-                 "author": {**full, "author": 42},
-                 "authorname": {**full, "author": {"name": "a" * 121}},
-                 "authorurl": {**full, "author": {"name": "A", "url": "http://a.test"}},
-                 "keywords": {**full, "keywords": "k"},
-                 "interface": {**full, "interface": False},
-                 "capabilities": {**full, "interface": {"capabilities": [1]}},
-                 "onboarding": {**full, "extensions": {"com.openai": {"onboardingSkill": 1}}},
-                 "mcp": {**full, "mcpServers": "/tmp/mcp.json"},
-                 "homepage": {**full, "homepage": "https://"},
-                 "repository": {**full, "repository": "not a URL"},
-                 "color": {**full, "interface": {"brandColor": "red"}},
-                 "notes": {**full, "extensions": {"com.openai": {"publication": {
-                     "release_notes": 1}}}},
-                 "locale": {**full, "extensions": {"com.openai": {"publication": {
-                     "translations": {"fr-FR": None}}}}},
-                 "nolocale": {**full, "extensions": {"com.openai": {"publication": {
-                     "translations": {"": {}}}}}},
+                 "long": {**full, "name": "a" * 65},
                  "schema": {"$schema": "https://example.test/s.json", **full}}
     files = {}
-    for folder, manifest in {**manifests, "control": {
-            **full, "name": "a" * 64, "description": "d" * 4000,
-            "author": {"name": "a" * 120, "url": "https://a.test"}, "keywords": [],
-            "homepage": "https://a.test/p", "repository": "git://a.test/p.git",
-            "mcpServers": "./.mcp.json",
-            "interface": {"capabilities": [], "displayName": "d" * 31, "brandColor": "#F59E0B",
-                          "logo": "./assets/logo.png"},
-            "extensions": {"com.openai": {
-                "onboardingSkill": "./skills/a/SKILL.md",
-                "review": {"test_cases": None, "demo_recording_url": None, "commerce": None,
-                           "commerce_description": None},
-                "publication": {"release_notes": None, "countries": ["US"],
-                                "translations": {"fr-FR": {"subtitle": None}}}}}}}.items():
+    for folder, manifest in manifests.items():
         files.update(codex_plugin(folder, manifest))
-    files.update(codex_plugin("minimal", {"name": "minimal", "skills": "./skills/"}))
-    files.update(codex_plugin("noauthorname", {**full, "author": {}}))
+    # Listing and review metadata, missing or against the field tables, does not decide
+    # whether Codex loads the plugin (docs/codex-plugins.md, question 4).
+    files.update(codex_plugin("minimal", {"name": "a" * 64, "skills": "./skills/"}))
+    files.update(codex_plugin("metadata", {
+        **full, "version": 1, "description": "d" * 4001, "author": 42, "keywords": "k",
+        "homepage": "https://", "interface": {"capabilities": [1]},
+        "extensions": {"com.openai": {"publication": {"countries": ["NOTACOUNTRY"]}}}}))
     assert codex_locations(tree(files)) == [f"{folder}/skills/a/SKILL.md"
                                             for folder in sorted(manifests)]
 
