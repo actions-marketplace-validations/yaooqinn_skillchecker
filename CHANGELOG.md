@@ -10,15 +10,18 @@ All notable changes to this project are listed here. The format follows
 
 - **Anchors, aliases and tags (#307):** `anchors-aliases-tags`, the check of
   `host.vscode.instructions-anchor-alias-tag` on the `vscode` host's `instructions` files and
-  of any repository rule of that type, reads the frontmatter with VS Code's YAML scanner instead
-  of PyYAML's. It reports a word that PyYAML's scanner reads as an anchor, an alias or a tag
-  where VS Code reads it as text of a key or a value, and reads to the end of the frontmatter,
-  where 0.15.0 stopped at PyYAML's first scanner error. So its findings come and go, and where
-  they count for the exit code, as the `vscode` warnings do with `--fail-on warning`, a run that
-  0.15.0 passed can fail and one that it failed can pass, such as:
+  of any repository rule of that type, reads the frontmatter as VS Code's YAML scanner splits
+  it: it reports each anchor, alias and tag that PyYAML's scanner reads where VS Code reads text
+  of a key or a value, none in what VS Code reads as a comment, a quoted or block scalar or a
+  directive line, and where PyYAML's scanner stops, it goes on from the next line; 0.15.0 ran
+  PyYAML's scanner alone and stopped there. So its findings come and go, and where they count
+  for the exit code, as the `vscode` warnings do with `--fail-on warning`, a run that 0.15.0
+  passed can fail and one that it failed can pass, such as:
   - Findings come after where PyYAML's scanner stopped: a directive line (`%TAG`) after the
-    first field, an unknown escape (`"bad\q"`), a control character, or a directive line that
-    holds a NEL, after which PyYAML reads other lines. Such a header keeps its
+    first field, an escape it cannot read (`"bad\q"`, or `"\u1` and fewer than four hex
+    digits, which VS Code counts in UTF-16 units over the file's own line ends), a control
+    character, a line nested deeper than 100 levels, or a directive line that holds a NEL,
+    after which PyYAML read other lines. A header that PyYAML cannot load keeps its
     `repo.frontmatter-unchecked`.
   - Findings go where VS Code reads a comment: the `*a` of `[&a "x # comment", *a`, where
     PyYAML reads a quoted scalar, and a marker after a U+2028 in a comment, where PyYAML starts

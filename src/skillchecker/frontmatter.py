@@ -1,10 +1,12 @@
 """Parse a file into its lines and its YAML frontmatter, with the file line of every key; or,
 for a JSON file, into its lines and its object."""
+import io
 import json
 import re
 from bisect import bisect_right
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Iterator
 from dataclasses import dataclass, field
+from itertools import islice
 from typing import Any
 
 import yaml
@@ -437,7 +439,6 @@ class _Token:
     start: int
     end: int
     plain: bool = False  # a scalar without quotes or a block indicator
-    indent: int = 0  # the width of an _INDENT
 
 
 def _js_hex(digits: str) -> bool:
@@ -455,19 +456,29 @@ def _last_significant(tokens: list[_Token], before: int) -> int | None:
                  if tokens[i].kind not in (_NEWLINE, _COMMENT, _INDENT)), None)
 
 
-def _column(text: str, offset: int) -> int:  # getColumnAt
-    return offset - max(text.rfind("\n", 0, offset), text.rfind("\r", 0, offset)) - 1
+def _utf16(text: str) -> str:
+    """`text` as JavaScript indexes it: a character past U+FFFF as its two UTF-16 surrogates."""
+    if not _ASTRAL.search(text):
+        return text
+    return "".join(chr(0xD800 + ((ord(c) - 0x10000) >> 10)) + chr(0xDC00 + (ord(c) & 0x3FF))
+                   if c > "\uffff" else c for c in text)
+
+
+_ASTRAL = re.compile("[\U00010000-\U0010ffff]")
 
 
 class _VSCodeScanner:
     """The tokens of VS Code's YAML scanner (YamlScanner in
     https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/base/common/yaml.ts#L216-L945),
-    where each starts and ends, without the values of the scalars. Its lines end at CR and LF
-    only; it has no error: a directive line is skipped and any other text is a scalar."""
+    where each starts and ends, without the values of the scalars, over `text` in UTF-16 units
+    (_utf16). Its lines end at CR and LF only; it has no error: a directive line is skipped and
+    any other text is a scalar."""
 
     def __init__(self, text: str):
         self.text, self.pos, self.tokens = text, 0, []
         self.flow, self.colon, self.documents = 0, False, 0
+        self.directives: list[tuple[int, int]] = []  # (start, end) of each line it skips
+        self.starts = [0] + [m.end() for m in _LINE_BREAK.finditer(text)]  # of each line
 
     def scan(self) -> list[_Token]:
         while self.pos < len(self.text) and self.documents <= 1:
@@ -486,7 +497,7 @@ class _VSCodeScanner:
         while self._at() in (" ", "\t"):
             self.pos += 1
         if self.pos > start:
-            self._emit(_INDENT, start, self.pos, indent=self.pos - start)
+            self._emit(_INDENT, start, self.pos)
         if self._at() in ("", "\n", "\r"):
             self._newline()
             return
@@ -502,6 +513,7 @@ class _VSCodeScanner:
             self._newline()
         elif self._at() == "%":  # a directive line: skipped
             self._to_line_end()
+            self.directives.append((start, self.pos))
             self._newline()
         else:
             self._content()
@@ -655,10 +667,13 @@ class _VSCodeScanner:
             return 0
         if self.tokens[last].kind == _COLON:
             key = _last_significant(self.tokens, last)
-            return 0 if key is None else _column(self.text, self.tokens[key].start)
+            return 0 if key is None else self._column(self.tokens[key].start)
         if self.tokens[last].kind == _DASH:
-            return _column(self.text, self.tokens[last].start)
+            return self._column(self.tokens[last].start)
         return -1 if self.tokens[last].kind == _DOC_START else 0
+
+    def _column(self, offset: int) -> int:  # getColumnAt
+        return offset - self.starts[bisect_right(self.starts, offset) - 1]
 
     def _comment(self) -> None:
         start = self.pos
@@ -680,87 +695,98 @@ class _VSCodeScanner:
         return bool(width)
 
 
-_MARKERS = {"&": "an anchor", "*": "an alias", "!": "a tag"}
-# A word that PyYAML's scanner reads as an anchor, an alias or a tag: a name of letters, digits,
-# '-' and '_'; a tag of URI characters, or one between '<' and '>'. Others, such as the
-# '**' of Markdown bold, are text to YAML too.
-_MARKER = re.compile(r"[&*][0-9A-Za-z_-]+|!(?:<[\w;/?:@&=+$,.!~*'()\[\]%-]+>|"
-                     r"[\w;/?:@&=+$,.!~*'()\[\]%-]*)", re.ASCII)
+_PROPERTIES = {yaml.AnchorToken: "an anchor", yaml.AliasToken: "an alias", yaml.TagToken: "a tag"}
+# A character that PyYAML's reader refuses, which stops a scan before its first token.
+_UNREADABLE = re.compile("[^\t\n\r\x20-\x7e\x85\xa0-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+_BLOCK_INDICATORS = re.compile(r"[|>][1-9+-]*")
 
 
-def anchors_aliases_tags(doc: Document) -> list[tuple[int, str]]:
-    """(file line, "an anchor", "an alias" or "a tag") of each anchor, alias and tag in the
-    frontmatter that VS Code's YAML parser reads as text. The header is read with VS Code's
-    scanner, which has no error and skips a directive line anywhere: a marker is a word that
-    starts with '&' or '*' and a name, or with '!', at the start of a scalar or after other
-    markers there, as YAML reads node properties and aliases. A line that VS Code folds into
-    the plain scalar above it (yaml.ts, parsePlainMultiline and parseFlowScalar) goes on with
-    that scalar, as in YAML: it holds markers only while the scalar holds nothing else."""
+def _yaml_view(header: str) -> str:
+    """`header` with what VS Code's scanner reads as no text of a key or a value made neutral,
+    so that YAML finds no anchor, alias or tag there and stops at no error in it: a comment after
+    its '#' and a directive line become spaces; the text of a quoted scalar, the content of a
+    block scalar (its indentation kept) and a quote in a plain scalar become 'x'. Every CR and
+    LF stays where it is, so a line keeps its number; a character PyYAML's reader refuses
+    becomes 'x' too."""
+    units = _utf16(header)
+    scanner = _VSCodeScanner(units)
+    view = list(units)
+
+    def fill(start: int, end: int, char: str, keep: tuple[str, ...] = ("\r", "\n")) -> None:
+        for i in range(start, end):
+            if view[i] not in keep:
+                view[i] = char
+
+    for token in scanner.scan():
+        first = units[token.start:token.start + 1]
+        if token.kind == _COMMENT:  # its '#' stays, as a comment ends a plain scalar
+            fill(token.start + 1, token.end, " ")
+        elif token.kind == _SCALAR and token.plain:
+            for i in range(token.start, token.end):
+                if view[i] in ("'", '"'):
+                    view[i] = "x"
+        elif token.kind == _SCALAR and first in ("'", '"'):
+            closed = token.end - token.start > 1 and units[token.end - 1] == first
+            fill(token.start + 1, token.end - closed, "x")
+        elif token.kind == _SCALAR:  # a block scalar, from its '|' or '>' to its last line
+            header_end = _LINE_BREAK.search(units, token.start, token.end)
+            indicators = _BLOCK_INDICATORS.match(units, token.start).end()
+            fill(indicators, header_end.start() if header_end else token.end, " ")
+            if header_end:
+                fill(header_end.end(), token.end, "x", keep=("\r", "\n", " "))
+    for start, end in scanner.directives:
+        fill(start, end, " ")
+    text = "".join(view).encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
+    return _UNREADABLE.sub("x", text)
+
+
+def _yaml_markers(view: str) -> Iterator[tuple[int, str]]:
+    """(index, "an anchor", "an alias" or "a tag") of each such token PyYAML's scanner reads in
+    `view`. Where the scanner stops, at its error or past MAX_DEPTH open collections, a new one
+    goes on from the next line. Each reads `view` as a stream, so it reads only as far as it
+    scans."""
+    stream, start = io.StringIO(view), 0
+    while start < len(view):
+        stream.seek(start)
+        scanner = _TextScalarLoader(stream)
+        try:
+            while not scanner.check_token(yaml.StreamEndToken):
+                # On a dedent the scanner queues one token per block level it ends and takes
+                # each from the front of a list: past MAX_DEPTH levels that is too slow.
+                if len(scanner.indents) + scanner.flow_level > MAX_DEPTH:
+                    stop = scanner.get_mark().index
+                    break
+                token = scanner.get_token()
+                if type(token) in _PROPERTIES:
+                    yield start + token.start_mark.index, _PROPERTIES[type(token)]
+            else:
+                return
+        except yaml.YAMLError as exc:
+            mark = getattr(exc, "problem_mark", None) or getattr(exc, "context_mark", None)
+            stop = mark.index if mark else len(view) - start
+        finally:
+            scanner.dispose()
+        after = _LINE_BREAK.search(view, start + stop)
+        if after is None:
+            return
+        start = after.end()
+
+
+def anchors_aliases_tags(doc: Document, data: bytes) -> list[tuple[int, str]]:
+    """(file line, "an anchor", "an alias" or "a tag") of each anchor, alias and tag that YAML
+    reads in the frontmatter where VS Code's YAML parser reads text of a key or a value. `data`
+    is the file that `doc` was parsed from. VS Code's scanner tells that text from its quoted
+    and block scalars, comments and directive lines (_yaml_view); PyYAML's scanner finds the
+    markers in it, and goes on from the next line where it stops."""
     if not doc.present or doc.unclosed:
         return []
-    block = "\n".join(doc.lines[1:doc.body_line - 2])
-    tokens, line_in_block = _VSCodeScanner(block).scan(), line_numbers(block)
-    found: list[tuple[int, str]] = []
-    # The plain scalar that the next line can go on: [the indent a line must exceed to go on,
-    # None in a flow collection; it holds only markers so far].
-    run: list | None = None
-    flow, on_new_line, indent, after_dash = 0, True, 0, False
-
-    def markers(token: _Token) -> bool:
-        """Report the markers that start `token`; True if it holds nothing else."""
-        words = re.findall(r"[^ \t]+", block[token.start:token.end])
-        if words[:1] == ["?"]:  # an explicit key, as in '? &a key'
-            words = words[1:]
-        for word in words:
-            if not _MARKER.fullmatch(word):
-                return False
-            found.append((line_in_block(token.start) + 1, _MARKERS[word[0]]))  # from line 2
-        return True
-
-    for i, token in enumerate(tokens):
-        if token.kind in (_NEWLINE, _INDENT):
-            on_new_line, indent = True, token.indent
-            continue
-        new_line, on_new_line = on_new_line, False
-        dash_item, after_dash = after_dash, False
-        follows = tokens[i + 1].kind if i + 1 < len(tokens) else None
-        if run is not None and dash_item:  # the text after a '-' that goes on
-            goes_on = token.kind == _SCALAR
-        elif run is not None and new_line and run[0] is None:
-            goes_on = token.kind == _SCALAR and token.plain  # parseFlowScalar
-        elif run is not None and new_line:  # parsePlainMultiline: a deeper '-', or scalar
-            goes_on = indent > run[0] and (                # that is no key
-                token.kind == _DASH or (token.kind == _SCALAR and follows != _COLON))
-        else:
-            goes_on = False
-        if goes_on:
-            after_dash = token.kind == _DASH
-            if token.kind == _SCALAR and run[1]:
-                run[1] = token.plain and markers(token)
-            continue
-        if token.kind == _COMMENT:  # it ends a plain scalar, but not one in a flow collection
-            run = run if flow else None
-            continue
-        run = None
-        flow += (token.kind == _FLOW_START) - (token.kind == _FLOW_END)
-        if token.kind != _SCALAR:
-            continue
-        only_markers = markers(token)
-        if token.plain and flow:
-            run = [None, only_markers]
-        elif token.plain and follows != _COLON:
-            # A value goes on deeper than its key, or its '-' (parseMappingValue,
-            # parseSequenceItemValue); one with neither, deeper than -1 (parseValue).
-            last = _last_significant(tokens, i)
-            owner = None if last is None else tokens[last]
-            if owner is not None and owner.kind == _COLON:
-                key = _last_significant(tokens, last)
-                run = [_column(block, tokens[key].start) if key is not None else -1, only_markers]
-            elif owner is not None and owner.kind == _DASH:
-                run = [_column(block, owner.start), only_markers]
-            elif owner is None or owner.kind == _DOC_START:
-                run = [-1, only_markers]
-    return found
+    text = data.decode("utf-8")
+    ends = [m.end() for m in islice(_LINE_BREAK.finditer(text), doc.body_line - 2)]
+    # The header as VS Code takes it: its lines with their own line ends (promptFileParser.ts).
+    view = _yaml_view(text[ends[0]:ends[-1]])
+    line_in_view = line_numbers(view)
+    # The header starts on file line 2.
+    return [(line_in_view(index) + 1, what) for index, what in _yaml_markers(view)]
 
 
 def parse_bytes(data: bytes, parser: str = "pyyaml") -> Document:

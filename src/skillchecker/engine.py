@@ -1643,7 +1643,7 @@ def check_duplicate_keys(check: dict, ctx: Context) -> Iterator[Hit]:
 
 def check_anchors_aliases_tags(check: dict, ctx: Context) -> Iterator[Hit]:
     seen: Counter[tuple[int, str]] = Counter()
-    for line, what in anchors_aliases_tags(ctx.doc):
+    for line, what in anchors_aliases_tags(ctx.doc, ctx.data):
         seen[line, what] += 1
         # Two of a kind on one line are two findings, numbered on that line.
         yield line, what, Unmasked(f"{what} {seen[line, what]}")

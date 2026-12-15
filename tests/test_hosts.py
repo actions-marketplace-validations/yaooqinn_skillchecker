@@ -2966,22 +2966,61 @@ def test_vscode_reports_an_anchor_next_to_a_control_character_in_instructions(tr
         ("repo.frontmatter-unchecked", 2), ("host.vscode.instructions-anchor-alias-tag", 2)]
 
 
-@pytest.mark.parametrize("header", [
+@pytest.mark.parametrize("header, unchecked", [
     # VS Code skips a directive line anywhere in the header, not only at its top.
-    ("name: x", "%TAG !e! tag:example.com,2026:"),
+    (("name: x", "%TAG !e! tag:example.com,2026:"), True),
     # It keeps an unknown escape or a control character as written.
-    ('name: "bad\\q"', "description: x"),
-    ("name: \"a\x07b\"", "description: x"),
+    (('name: "bad\\q"', "description: x"), True),
+    (("name: \"a\x07b\"", "description: x"), True),
     # Its lines end at CR and LF only: the first line is one directive line, so the dashes
-    # after it are 101 sequence entries, not 101 nested sequences.
-    ("%FOO\x85---\x85description: |", "  " + "- " * 101),
-], ids=["directive-after-a-field", "unknown-escape", "control-character", "nel"])
-def test_vscode_reports_the_markers_after_where_yaml_stops_in_instructions(tree, header):
+    # after it are 101 sequence entries, not 101 nested sequences. YAML loads this header.
+    (("%FOO\x85---\x85description: |", "  " + "- " * 101), False),
+    # Past 100 levels of nesting the scan goes on from the next line.
+    (("name:", "  " + "- " * 150 + "y"), True),
+], ids=["directive-after-a-field", "unknown-escape", "control-character", "nel", "deep"])
+def test_vscode_reports_the_markers_after_where_yaml_stops_in_instructions(tree, header,
+                                                                          unchecked):
     root = tree({".github/instructions/a.instructions.md": vsc_agent(
         *header, "applyTo: &a '**/*.py'", "excludeAgent: *a")})
-    got = [(f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["vscode"])
+    findings = run(root, ["vscode"])
+    got = [(f.line, f.message.rsplit(": ", 1)[1]) for f in findings
            if f.id == "host.vscode.instructions-anchor-alias-tag"]
     assert got == [(len(header) + 2, "an anchor"), (len(header) + 3, "an alias")]
+    assert ("repo.frontmatter-unchecked" in [f.id for f in findings]) == unchecked
+
+
+@pytest.mark.parametrize("header, expected", [
+    # YAML reads a property before a collection, and the ones inside it.
+    (("applyTo: &list [&a x, *a]",), [(2, "an alias"), (2, "an anchor"), (2, "an anchor")]),
+    # A verbatim tag holds a comma; '!!' with no suffix and a bad '%' escape are no tags.
+    (("applyTo: [!<tag:example.com,2026:agent> x]", "name: !! x", "description: !bad%zz x"),
+     [(2, "a tag")]),
+    # An anchor or alias ends before a ']', a ',' or a line break that VS Code reads as text.
+    (("name: &a]", "description: *a,", "applyTo: &b\x85tail", "x: &c\u2028tail"),
+     [(2, "an anchor"), (3, "an alias"), (4, "an anchor"), (5, "an anchor")]),
+    # A folded line is text to YAML, quotes and brackets included; a dash that folds ends there.
+    (("description: first", '  "example" &a', "  [&b x, *b]", "  -", "&c name: text"),
+     [(6, "an anchor")]),
+    # VS Code counts an escape's digits in UTF-16 units, so the quote after them closes.
+    (('name: "\\u1\U0001f600Z"', "applyTo: &z x"), [(3, "an anchor")]),
+], ids=["collection", "tags", "terminators", "folded", "utf16"])
+def test_vscode_reports_the_markers_yaml_reads_where_vscode_reads_text(tree, header, expected):
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(*header)})
+    got = [(f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["vscode"])
+           if f.id == "host.vscode.instructions-anchor-alias-tag"]
+    assert got == expected
+
+
+def test_vscode_reads_an_instructions_header_with_its_own_line_ends(tree):
+    # With CRLF the escape's four units are '1', CR, LF and 'Z', so the quote after them
+    # closes the scalar; with LF alone they would take the quote.
+    root = tree({})
+    path = root / ".github/instructions/a.instructions.md"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b'---\r\nname: "\\u1\r\nZ"\r\napplyTo: &a x\r\n---\r\nUse it.\r\n')
+    got = [(f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["vscode"])
+           if f.id == "host.vscode.instructions-anchor-alias-tag"]
+    assert got == [(4, "an anchor")]
 
 
 @pytest.mark.parametrize("header, expected", [
