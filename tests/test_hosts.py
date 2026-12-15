@@ -1541,6 +1541,23 @@ def test_a_blank_json_file_is_blank_to_a_text_present_rule(tree):
                                           ("repo.data-text", "data/empty.json", None)]
 
 
+def test_a_json_file_of_a_markdown_kind_is_read_as_markdown(tree):
+    # A host reads a skill as Markdown with YAML frontmatter, whatever the file's name, and so
+    # do the repository rules on it.
+    rule = {"id": "repo.skill-description", "kinds": ["skill"], "severity": "warning",
+            "message": "no description", "source": "https://example.com/data",
+            "check": {"type": "schema", "schema": {"required": ["description"]}}}
+    root = tree({"skills/a/skill.json": skill("a"),
+                 "skills/b/skill.json": '{"name": "b", "description": "d"}\n',
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule], "kinds": {
+                     "skill": ["**/skill.json"], "skill-file": ["**/skills/*/**"]}}})
+    assert found(run(root, ["spec", "copilot"])) == [
+        ("host.copilot.not-in-root", "skills/a/skill.json", None),
+        ("host.copilot.not-in-root", "skills/b/skill.json", None),
+        ("repo.skill-description", "skills/b/skill.json", 1),
+        ("spec.missing-frontmatter", "skills/b/skill.json", 1)]
+
+
 # A skill, an agent and an instructions file that each break one copilot rule other than the
 # location rule, so a test sees whether the copilot host loads them; and that rule's finding.
 BAD_SKILL = skill("a", "user-invocable: maybe")
