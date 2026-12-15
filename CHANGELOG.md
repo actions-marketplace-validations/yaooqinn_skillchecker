@@ -8,6 +8,15 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- A JSON integer with more digits than Python converts (4,300 by default) is read as the
+  integer it is, so a `schema` rule checks its type and bounds as written (#337). 0.14.0 read it
+  as a float, `inf` when too large for one, so a rule that wants an integer there reported a
+  type error; that finding goes. A finding on such a value for another reason, such as a
+  `minimum` it breaks, keeps its fingerprint. A rule that reads the value as text, such as a
+  `field-max-length` rule with `coerce: str`, reads its digits instead of `inf`, so its finding
+  can come or go, or show another length and then have other 16 hex digits. Where a finding
+  that goes shared its 16 hex digits with a later one of the file, the later one takes its
+  `-N`, and a baseline entry for the one that went then accepts it.
 - An empty or blank `.json` file that a `text-present` rule checks gets its finding again, as in
   0.13.0 and with the same fingerprint (#338). Since 0.14.0 such a file is no JSON value, and
   the check took the parse error for bytes that are not text, so it reported nothing; a

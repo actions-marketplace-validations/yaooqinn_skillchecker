@@ -512,13 +512,25 @@ def not_json(constant: str) -> object:
     raise ValueError(f"{constant} is not JSON")
 
 
-def _json_int(text: str) -> int | float:
-    """A JSON integer; one with more digits than Python converts (sys.get_int_max_str_digits)
-    as a float, so a valid document still reads as JSON."""
+def _digits_int(digits: str) -> int:
+    """The int of a run of decimal digits of any length. int() refuses more digits than
+    sys.get_int_max_str_digits, which is never set below 640; each half is converted alone."""
+    if len(digits) <= 640:
+        return int(digits)
+    half = len(digits) // 2
+    return _digits_int(digits[:half]) * 10 ** (len(digits) - half) + _digits_int(digits[half:])
+
+
+def _json_int(text: str) -> int:
+    """A JSON integer, of its exact value; one with more digits than Python converts prints as
+    written (_WrittenInt), so a schema check still sees an integer and its message can name it."""
     try:
         return int(text)
     except ValueError:
-        return float(text)
+        magnitude = _digits_int(text.removeprefix("-"))
+        value = _WrittenInt(-magnitude if text.startswith("-") else magnitude)
+        value.text = text
+        return value
 
 
 def loads_json(text: str) -> Any:

@@ -1528,6 +1528,32 @@ def test_a_json_file_of_any_kind_is_read_as_one_json_value(tree):
         ("repo.json-version", "data/a.json", 1)]
 
 
+def test_a_json_integer_past_the_digit_limit_is_checked_as_an_integer(
+        tree, default_int_digit_limit):
+    rule = {"id": "repo.data-n", "kinds": ["data"], "severity": "warning",
+            "message": "bad n", "source": "https://example.com/data",
+            "check": {"type": "schema", "schema": {
+                "properties": {"n": {"type": "integer", "minimum": 0}}}}}
+    digits = "1" * 5000
+    root = tree({"data/big.json": '{"n": ' + digits + "}\n",
+                 "data/negative.json": '{"n": -' + digits + "}\n",
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule],
+                                        "kinds": {"data": ["data/*.json"]}}})
+    assert [(f.path, f.message) for f in run(root, ["spec"])] == [
+        ("data/negative.json", "bad n: n (minimum)")]
+
+
+def test_a_rule_that_reads_a_long_json_integer_as_text_reads_its_digits(
+        tree, default_int_digit_limit):
+    rule = {"id": "repo.data-n-length", "kinds": ["data"], "severity": "warning",
+            "message": "n too long", "source": "https://example.com/data",
+            "check": {"type": "field-max-length", "field": "n", "max": 4999, "coerce": "str"}}
+    root = tree({"data/a.json": '{"n": ' + "1" * 5000 + "}\n",
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule],
+                                        "kinds": {"data": ["data/*.json"]}}})
+    assert found(run(root, ["spec"])) == [("repo.data-n-length", "data/a.json", 1)]
+
+
 def test_a_blank_json_file_is_blank_to_a_text_present_rule(tree):
     # It is no JSON value, but its text is blank; a NUL byte is no text, so not blank.
     rule = {"id": "repo.data-text", "kinds": ["data"], "severity": "warning",
