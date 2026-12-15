@@ -421,45 +421,345 @@ def _shown_error(exc: Exception, block: str) -> tuple[str, int, str]:
     return f"YAML error at {at}", line, problem
 
 
-_PROPERTIES = {yaml.AnchorToken: "an anchor", yaml.AliasToken: "an alias", yaml.TagToken: "a tag"}
+# What JavaScript's String.prototype.trim and parseInt skip as white space.
+JS_SPACE = ("\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008"
+            "\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff")
+
+# The kinds of token of VS Code's YAML scanner.
+(_SCALAR, _COLON, _DASH, _COMMA, _FLOW_START, _FLOW_END, _NEWLINE, _INDENT, _COMMENT, _DOC_START,
+ _DOC_END) = range(11)
+_ENDS = ("", " ", "\t", "\n", "\r")  # what may follow a '-' entry indicator, a ':' or '---'
+
+
+@dataclass(frozen=True)
+class _Token:
+    kind: int
+    start: int
+    end: int
+    plain: bool = False  # a scalar without quotes or a block indicator
+    indent: int = 0  # the width of an _INDENT
+
+
+def _js_hex(digits: str) -> bool:
+    """JavaScript's parseInt(digits, 16) is a number: it reads a hex digit after any space, a
+    sign and a '0x'."""
+    rest = digits.lstrip(JS_SPACE)
+    rest = rest[1:] if rest[:1] in ("+", "-") else rest
+    rest = rest[2:] if rest[:2] in ("0x", "0X") else rest
+    return rest[:1] != "" and rest[0] in "0123456789abcdefABCDEF"
+
+
+def _last_significant(tokens: list[_Token], before: int) -> int | None:
+    """The index of the last token before `before` that is no line break, indent or comment."""
+    return next((i for i in range(before - 1, -1, -1)
+                 if tokens[i].kind not in (_NEWLINE, _COMMENT, _INDENT)), None)
+
+
+def _column(text: str, offset: int) -> int:  # getColumnAt
+    return offset - max(text.rfind("\n", 0, offset), text.rfind("\r", 0, offset)) - 1
+
+
+class _VSCodeScanner:
+    """The tokens of VS Code's YAML scanner (YamlScanner in
+    https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/base/common/yaml.ts#L216-L945),
+    where each starts and ends, without the values of the scalars. Its lines end at CR and LF
+    only; it has no error: a directive line is skipped and any other text is a scalar."""
+
+    def __init__(self, text: str):
+        self.text, self.pos, self.tokens = text, 0, []
+        self.flow, self.colon, self.documents = 0, False, 0
+
+    def scan(self) -> list[_Token]:
+        while self.pos < len(self.text) and self.documents <= 1:
+            self._line()
+        return self.tokens
+
+    def _emit(self, kind: int, start: int, end: int, **extra) -> None:
+        self.tokens.append(_Token(kind, start, end, **extra))
+
+    def _at(self, offset: int = 0) -> str:
+        return self.text[self.pos + offset:self.pos + offset + 1]  # "" past the end
+
+    def _line(self) -> None:  # scanLine
+        self.colon = False
+        start = self.pos
+        while self._at() in (" ", "\t"):
+            self.pos += 1
+        if self.pos > start:
+            self._emit(_INDENT, start, self.pos, indent=self.pos - start)
+        if self._at() in ("", "\n", "\r"):
+            self._newline()
+            return
+        marker = self.text[self.pos:self.pos + 3]
+        if self.pos == start and marker in ("---", "...") and self._at(3) in _ENDS:
+            self._emit(_DOC_START if marker == "---" else _DOC_END, self.pos, self.pos + 3)
+            self.pos += 3
+            self._content()
+            self._newline()
+            self.documents += marker == "---"
+        elif self._at() == "#":
+            self._comment()
+            self._newline()
+        elif self._at() == "%":  # a directive line: skipped
+            self._to_line_end()
+            self._newline()
+        else:
+            self._content()
+            self._newline()
+
+    def _content(self) -> None:  # scanLineContent
+        while self._at() not in ("", "\n", "\r"):
+            while self._at() in (" ", "\t"):
+                self.pos += 1
+            ch = self._at()
+            if ch in ("", "\n", "\r"):
+                break
+            if ch == "#":
+                self._comment()
+                break
+            if ch in ("{", "["):
+                self.flow += 1
+                self._single(_FLOW_START)
+            elif ch in ("}", "]") and self.flow:
+                self.flow -= 1
+                self._single(_FLOW_END)
+            elif ch == "," and self.flow:
+                self._single(_COMMA)
+            elif ch == "-" and self._at(1) in _ENDS:
+                self._single(_DASH)
+            elif ch == ":" and self._value_colon():
+                self._single(_COLON)
+                self.colon = self.colon or not self.flow
+            elif ch == ":" and self.flow and self._after_json():
+                self._single(_COLON)
+            elif ch in ("'", '"'):
+                self._quoted(ch)
+            elif ch in ("|", ">") and not self.flow and self._block_header():
+                self._block_scalar()
+                break
+            else:
+                self._plain()
+
+    def _single(self, kind: int) -> None:
+        self._emit(kind, self.pos, self.pos + 1)
+        self.pos += 1
+
+    def _value_colon(self) -> bool:  # isBlockColon
+        if self.colon and not self.flow:  # after the first ': ' of a line, one is text
+            return False
+        return self._at(1) in _ENDS or (self.flow > 0 and self._at(1) in (",", "}", "]"))
+
+    def _after_json(self) -> bool:  # lastTokenIsJsonLike
+        last = next((t for t in reversed(self.tokens)
+                     if t.kind not in (_NEWLINE, _INDENT, _COMMENT)), None)
+        return last is not None and ((last.kind == _SCALAR and not last.plain)
+                                     or last.kind == _FLOW_END)
+
+    def _quoted(self, quote: str) -> None:  # scanQuotedScalar
+        start, self.pos = self.pos, self.pos + 1
+        while self.pos < len(self.text):
+            ch = self._at()
+            if ch == quote and quote == "'" and self._at(1) == "'":
+                self.pos += 2
+            elif ch == quote:
+                self.pos += 1
+                break
+            elif ch == "\\" and quote == '"' and self._at(1) in ("\n", "\r"):
+                self.pos += 1
+                self._consume_newline()
+                while self._at() in (" ", "\t"):
+                    self.pos += 1
+            elif ch == "\\" and quote == '"' and self._at(1) in ("x", "u", "U"):
+                width = {"x": 2, "u": 4, "U": 8}[self._at(1)]
+                digits = self.text[self.pos + 2:self.pos + 2 + width]
+                self.pos += 2 + width if len(digits) == width and _js_hex(digits) else 2
+            elif ch == "\\" and quote == '"':
+                self.pos += 2
+            elif ch in ("\n", "\r"):
+                self._consume_newline()
+                while True:  # and every blank line after it
+                    while self._at() in (" ", "\t"):
+                        self.pos += 1
+                    if not self._consume_newline():
+                        break
+            else:
+                self.pos += 1
+        self._emit(_SCALAR, start, self.pos)  # an unclosed one runs to the end
+
+    def _plain(self) -> None:  # scanUnquotedScalar
+        start = end = self.pos
+        while self.pos < len(self.text):
+            ch = self._at()
+            if (ch in ("\n", "\r") or (self.flow and ch in (",", "}", "]", "{", "["))
+                    or (ch == ":" and self._value_colon())
+                    or (ch == "#" and self.pos > start and self.text[self.pos - 1] in (" ", "\t"))):
+                break
+            self.pos += 1
+            if ch not in (" ", "\t"):
+                end = self.pos
+        self._emit(_SCALAR, start, end, plain=True)
+
+    def _block_header(self) -> bool:  # isBlockScalarStart
+        p = self.pos + 1
+        while self.text[p:p + 1] in tuple("123456789+-"):
+            p += 1
+        while self.text[p:p + 1] in (" ", "\t"):
+            p += 1
+        return self.text[p:p + 1] in ("", "\n", "\r", "#")
+
+    def _block_scalar(self) -> None:  # scanBlockScalar
+        start, self.pos = self.pos, self.pos + 1
+        explicit, chomping = 0, ""
+        for _ in range(2):
+            c = self._at()
+            if c in tuple("123456789") and not explicit:
+                explicit = int(c)
+                self.pos += 1
+            elif c in ("+", "-") and not chomping:
+                chomping = c
+                self.pos += 1
+        while self._at() in (" ", "\t"):
+            self.pos += 1
+        if self._at() == "#":
+            self._to_line_end()
+        self._consume_newline()
+        parent = self._parent_indent()
+        content = parent + explicit if explicit else 0
+        while self.pos < len(self.text):
+            line_start = self.pos
+            while self._at() == " ":
+                self.pos += 1
+            indent = self.pos - line_start
+            if self._at() in ("", "\n", "\r"):
+                self._consume_newline()
+                continue
+            if (not indent and self.text[self.pos:self.pos + 3] in ("---", "...")
+                    and self._at(3) in _ENDS):
+                self.pos = line_start
+                break
+            if not content:
+                if indent <= parent:
+                    self.pos = line_start
+                    break
+                content = indent
+            if indent < content:
+                self.pos = line_start
+                break
+            self._to_line_end()
+            self._consume_newline()
+        self._emit(_SCALAR, start, self.pos)
+
+    def _parent_indent(self) -> int:  # getParentBlockIndent
+        last = _last_significant(self.tokens, len(self.tokens))
+        if last is None:
+            return 0
+        if self.tokens[last].kind == _COLON:
+            key = _last_significant(self.tokens, last)
+            return 0 if key is None else _column(self.text, self.tokens[key].start)
+        if self.tokens[last].kind == _DASH:
+            return _column(self.text, self.tokens[last].start)
+        return -1 if self.tokens[last].kind == _DOC_START else 0
+
+    def _comment(self) -> None:
+        start = self.pos
+        self._to_line_end()
+        self._emit(_COMMENT, start, self.pos)
+
+    def _to_line_end(self) -> None:
+        while self._at() not in ("", "\n", "\r"):
+            self.pos += 1
+
+    def _newline(self) -> None:  # scanNewline
+        start = self.pos
+        if self._consume_newline():
+            self._emit(_NEWLINE, start, self.pos)
+
+    def _consume_newline(self) -> bool:
+        width = 2 if self.text[self.pos:self.pos + 2] == "\r\n" else self._at() in ("\n", "\r")
+        self.pos += width
+        return bool(width)
+
+
+_MARKERS = {"&": "an anchor", "*": "an alias", "!": "a tag"}
+# A word that PyYAML's scanner reads as an anchor, an alias or a tag: a name of letters, digits,
+# '-' and '_'; a tag of URI characters, or one between '<' and '>'. Others, such as the
+# '**' of Markdown bold, are text to YAML too.
+_MARKER = re.compile(r"[&*][0-9A-Za-z_-]+|!(?:<[\w;/?:@&=+$,.!~*'()\[\]%-]+>|"
+                     r"[\w;/?:@&=+$,.!~*'()\[\]%-]*)", re.ASCII)
 
 
 def anchors_aliases_tags(doc: Document) -> list[tuple[int, str]]:
-    """(file line, "an anchor", "an alias" or "a tag") of each anchor, alias and tag token in
-    the frontmatter, each at its own line. Only the YAML scanner runs, so it reads on where a
-    parse stops (an undefined alias or tag handle), up to an error of the scanner itself or
-    nesting deeper than MAX_DEPTH. The
-    directive lines that open the frontmatter are read as blank, as VS Code skips them: after
-    a directive with no '---', the scanner reads no key."""
+    """(file line, "an anchor", "an alias" or "a tag") of each anchor, alias and tag in the
+    frontmatter that VS Code's YAML parser reads as text. The header is read with VS Code's
+    scanner, which has no error and skips a directive line anywhere: a marker is a word that
+    starts with '&' or '*' and a name, or with '!', at the start of a scalar or after other
+    markers there, as YAML reads node properties and aliases. A line that VS Code folds into
+    the plain scalar above it (yaml.ts, parsePlainMultiline and parseFlowScalar) goes on with
+    that scalar, as in YAML: it holds markers only while the scalar holds nothing else."""
     if not doc.present or doc.unclosed:
         return []
-    lines = doc.lines[1:doc.body_line - 2]
-    # VS Code skips only spaces and tabs before a '%' (yaml.ts, scanLine).
-    opening = next((i for i, line in enumerate(lines)
-                    if not line.lstrip(" \t").startswith(("%", "#")) and line.strip(" \t")),
-                   len(lines))
-    block = "\n".join(["" if line.lstrip(" \t").startswith("%") else line
-                       for line in lines[:opening]] + lines[opening:])
-    line_in_block, found = line_numbers(block), []
-    try:
-        scanner = _TextScalarLoader(block)  # its reader rejects a control character at once
-    except yaml.YAMLError:
-        return found
-    try:
-        while not scanner.check_token(yaml.StreamEndToken):
-            # A bound on the scan: on a dedent the scanner queues one token per block level it
-            # ends and takes each from the front of a list. Past MAX_DEPTH open collections the
-            # load fails too (it counts at least one node for each).
-            if len(scanner.indents) + scanner.flow_level > MAX_DEPTH:
-                break
-            token = scanner.get_token()
-            if type(token) in _PROPERTIES:
-                # The block starts on file line 2.
-                found.append((line_in_block(token.start_mark.index) + 1, _PROPERTIES[type(token)]))
-    except yaml.YAMLError:
-        pass  # the scanner cannot read past its error
-    finally:
-        scanner.dispose()
+    block = "\n".join(doc.lines[1:doc.body_line - 2])
+    tokens, line_in_block = _VSCodeScanner(block).scan(), line_numbers(block)
+    found: list[tuple[int, str]] = []
+    # The plain scalar that the next line can go on: [the indent a line must exceed to go on,
+    # None in a flow collection; it holds only markers so far].
+    run: list | None = None
+    flow, on_new_line, indent, after_dash = 0, True, 0, False
+
+    def markers(token: _Token) -> bool:
+        """Report the markers that start `token`; True if it holds nothing else."""
+        words = re.findall(r"[^ \t]+", block[token.start:token.end])
+        if words[:1] == ["?"]:  # an explicit key, as in '? &a key'
+            words = words[1:]
+        for word in words:
+            if not _MARKER.fullmatch(word):
+                return False
+            found.append((line_in_block(token.start) + 1, _MARKERS[word[0]]))  # from line 2
+        return True
+
+    for i, token in enumerate(tokens):
+        if token.kind in (_NEWLINE, _INDENT):
+            on_new_line, indent = True, token.indent
+            continue
+        new_line, on_new_line = on_new_line, False
+        dash_item, after_dash = after_dash, False
+        follows = tokens[i + 1].kind if i + 1 < len(tokens) else None
+        if run is not None and dash_item:  # the text after a '-' that goes on
+            goes_on = token.kind == _SCALAR
+        elif run is not None and new_line and run[0] is None:
+            goes_on = token.kind == _SCALAR and token.plain  # parseFlowScalar
+        elif run is not None and new_line:  # parsePlainMultiline: a deeper '-', or scalar
+            goes_on = indent > run[0] and (                # that is no key
+                token.kind == _DASH or (token.kind == _SCALAR and follows != _COLON))
+        else:
+            goes_on = False
+        if goes_on:
+            after_dash = token.kind == _DASH
+            if token.kind == _SCALAR and run[1]:
+                run[1] = token.plain and markers(token)
+            continue
+        if token.kind == _COMMENT:  # it ends a plain scalar, but not one in a flow collection
+            run = run if flow else None
+            continue
+        run = None
+        flow += (token.kind == _FLOW_START) - (token.kind == _FLOW_END)
+        if token.kind != _SCALAR:
+            continue
+        only_markers = markers(token)
+        if token.plain and flow:
+            run = [None, only_markers]
+        elif token.plain and follows != _COLON:
+            # A value goes on deeper than its key, or its '-' (parseMappingValue,
+            # parseSequenceItemValue); one with neither, deeper than -1 (parseValue).
+            last = _last_significant(tokens, i)
+            owner = None if last is None else tokens[last]
+            if owner is not None and owner.kind == _COLON:
+                key = _last_significant(tokens, last)
+                run = [_column(block, tokens[key].start) if key is not None else -1, only_markers]
+            elif owner is not None and owner.kind == _DASH:
+                run = [_column(block, owner.start), only_markers]
+            elif owner is None or owner.kind == _DOC_START:
+                run = [-1, only_markers]
     return found
 
 

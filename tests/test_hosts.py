@@ -2958,11 +2958,55 @@ def test_vscode_reads_a_percent_line_inside_a_quoted_instructions_value_as_text(
                    ("host.vscode.instructions-anchor-alias-tag", 5)]
 
 
-def test_vscode_keeps_the_unchecked_finding_for_a_control_character_in_instructions(tree):
-    # The YAML reader rejects the character before any token, which keeps the unchecked
-    # finding and gives no other.
+def test_vscode_reports_an_anchor_next_to_a_control_character_in_instructions(tree):
+    # The YAML reader rejects the character, which keeps the unchecked finding; VS Code reads
+    # it as text, so the anchor is reported too.
     root = tree({".github/instructions/a.instructions.md": vsc_agent("name: &a x\x01")})
-    assert [f.id for f in run(root, ["vscode"])] == ["repo.frontmatter-unchecked"]
+    assert [(f.id, f.line) for f in run(root, ["vscode"])] == [
+        ("repo.frontmatter-unchecked", 2), ("host.vscode.instructions-anchor-alias-tag", 2)]
+
+
+@pytest.mark.parametrize("header", [
+    # VS Code skips a directive line anywhere in the header, not only at its top.
+    ("name: x", "%TAG !e! tag:example.com,2026:"),
+    # It keeps an unknown escape or a control character as written.
+    ('name: "bad\\q"', "description: x"),
+    ("name: \"a\x07b\"", "description: x"),
+    # Its lines end at CR and LF only: the first line is one directive line, so the dashes
+    # after it are 101 sequence entries, not 101 nested sequences.
+    ("%FOO\x85---\x85description: |", "  " + "- " * 101),
+], ids=["directive-after-a-field", "unknown-escape", "control-character", "nel"])
+def test_vscode_reports_the_markers_after_where_yaml_stops_in_instructions(tree, header):
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        *header, "applyTo: &a '**/*.py'", "excludeAgent: *a")})
+    got = [(f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["vscode"])
+           if f.id == "host.vscode.instructions-anchor-alias-tag"]
+    assert got == [(len(header) + 2, "an anchor"), (len(header) + 3, "an alias")]
+
+
+@pytest.mark.parametrize("header, expected", [
+    # VS Code reads '&a "x' as text and the rest of the line as a comment.
+    (('applyTo: [&a "x # comment", *a', "  ]"), [(2, "an anchor")]),
+    # A comment runs to CR or LF, past a U+2028.
+    (("# note\u2028name: !!str hidden",), []),
+    # Each line folds into the value above it, as in YAML.
+    (("description: first", "  &b *c !d"), []),
+    (("applyTo: [first", "  &b *c !d]"), []),
+], ids=["comment-after-a-quote", "u2028-in-a-comment", "block-continuation", "flow-continuation"])
+def test_vscode_reports_no_marker_it_reads_in_a_comment_or_a_folded_line(tree, header, expected):
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(*header)})
+    got = [(f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["vscode"])
+           if f.id == "host.vscode.instructions-anchor-alias-tag"]
+    assert got == expected
+
+
+def test_vscode_renumbers_an_anchor_after_one_it_reads_in_a_comment(tree):
+    # All anchors of a file share their 16 hex digits; -N is the place among them.
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        "# note\u2028applyTo: &a '**/*.py'", "name: &b Python")})
+    got = [(f.line, f.fingerprint[16:]) for f in run(root, ["vscode"])
+           if f.id == "host.vscode.instructions-anchor-alias-tag"]
+    assert got == [(3, "-1")]
 
 
 def test_only_the_vscode_instructions_rule_reports_an_anchor(tree):

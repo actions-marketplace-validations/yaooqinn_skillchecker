@@ -20,7 +20,8 @@ from jsonschema.protocols import Validator
 
 from .files import discover, exists_inside, file_state, inside, read, resolve_inside
 from .formats import FORMATS, SchemaValidator, strip_nfkc
-from .frontmatter import Document, anchors_aliases_tags, loads_json, not_json, parse, parse_bytes
+from .frontmatter import (JS_SPACE, Document, anchors_aliases_tags, loads_json, not_json, parse,
+                          parse_bytes)
 from .model import (Finding, HostProfile, KindGlobs, RepoConfig, Rule, Severity, Unmasked)
 from .model import number as number_findings
 
@@ -464,9 +465,6 @@ _STRING = r'"(?:[^"\\]|\\.)*"?'
 _JSONC_COMMENTS = re.compile(_STRING + r'|//[^\r\n]*|/\*.*?\*/|/\*|[^"/]+|/', re.S)
 _JSONC_COMMAS = re.compile(_STRING + r'|,|[^",]+', re.S)
 _CLOSES = re.compile(r"[ \t\r\n]*[}\]]")
-# What JavaScript's String.prototype.trim removes, which VS Code uses on a location's path.
-_JS_SPACE = ("\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008"
-             "\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff")
 
 
 def _jsonc(text: str) -> str:
@@ -553,7 +551,8 @@ def workspace_settings(root: Path, files: Iterable[str]) -> SettingsLocations:
             continue
         for setting in SETTING_FILES:
             entries = value.get(setting)
-            paths = {k.strip(_JS_SPACE): v for k, v in entries.items() if isinstance(v, bool)
+            # VS Code trims a location's path with String.prototype.trim.
+            paths = {k.strip(JS_SPACE): v for k, v in entries.items() if isinstance(v, bool)
                      } if isinstance(entries, dict) else {}
             for key in (k for k, v in paths.items() if k and v):
                 reason = _unread_reason(key)
