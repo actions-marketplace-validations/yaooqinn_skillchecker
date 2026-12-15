@@ -8,32 +8,35 @@ All notable changes to this project are listed here. The format follows
 
 ### Upgrading from 0.15.0
 
-- **VS Code settings locations on Windows (#309):** on Windows, the `vscode` host joins a
-  location that a `.vscode/settings.json` inside the lint root adds (`chat.agentSkillsLocations`,
-  `chat.agentFilesLocations`, `chat.instructionsFilesLocations`) to the folder that holds
-  `.vscode` as VS Code does there, by Windows' rules: `..` stops at a drive's root or the top
-  of a share, and a name matches the lint root's without case. So a location that leaves the
-  lint root and comes back with the root's name in other case, or that steps above the top of
-  a share or a drive that is the lint root, is read where 0.15.0 did not read it, such as
-  `../repo/skills` in a root named `Repo`:
-  - its `repo.settings-location-ignored` (info) "outside the lint root" goes, unless another
-    location of that setting in that file is outside the lint root too;
-  - a file in it loses its location warning (`host.vscode.not-in-root`,
-    `host.vscode.agent-not-in-root` or `host.vscode.instructions-not-in-root`) and gets the
-    other `vscode` checks of a file VS Code loads, so findings of those can come, such as
-    `host.vscode.name-matches-dir` (error). So a run that 0.15.0 passed can fail, and with
-    `--fail-on warning` one that it failed can pass.
+- **VS Code settings locations on Windows (#309):** on Windows, a location that a
+  `.vscode/settings.json` inside the lint root adds (`chat.agentSkillsLocations`,
+  `chat.agentFilesLocations`, `chat.instructionsFilesLocations`), as the `vscode` host and any
+  repository `in-root` rule with `settings:` read them, is joined to the folder that holds
+  `.vscode` as VS Code joins it there, by Windows' rules: `..` stops at a drive's root or the
+  top of a share, and a name matches the lint root's without case. So a location can name
+  another folder than in 0.15.0, from any lint root on a drive or share:
+  - It can be read where 0.15.0 did not read it, such as `../repo/skills` in a root named
+    `Repo`, or `../my-skills` from the top of a share, which is the top's own `my-skills`. Its
+    `repo.settings-location-ignored` (info) "outside the lint root" goes, unless another
+    location of that setting in that file is outside the lint root too, and a file in it loses
+    its location finding (`host.vscode.not-in-root`, `host.vscode.agent-not-in-root` or
+    `host.vscode.instructions-not-in-root`) and gets the checks of a file VS Code loads, so
+    their findings can come, such as `host.vscode.name-matches-dir` (error).
+  - It can name another folder below the root, or one outside it, where 0.15.0 read it: from
+    a folder `Repo` at the top of a share `s`, `../../s/Repo/skills` was `Repo/skills` and is
+    now `s/Repo/skills` at the top, outside the root. Then the other way: the note comes, and
+    the files lose those checks and get their location finding.
 
-  A finding that stays keeps its fingerprint: each that goes is the only one of its rule on
-  its file, or of its setting and reason on its settings file, so no `-N` moves. A baseline
-  entry for one that goes can be reported unused (`repo.baseline-unused`). On Linux and macOS
-  nothing changes.
+  So a run can fail where 0.15.0 passed, or pass where it failed. A finding of each check
+  keeps its 16 hex digits; its `-N` changes where one before it with the same 16 hex digits
+  comes or goes, and a baseline entry for a finding that goes, or for an old `-N`, can be
+  reported unused (`repo.baseline-unused`). On Linux and macOS nothing changes.
 
 ### Fixed
 
-- On Windows, a VS Code settings location that leaves the lint root and comes back with other
-  case, or that steps above the top of a share or a drive that is the lint root, is read as
-  VS Code reads it, not reported as outside the lint root (#309).
+- On Windows, a VS Code settings location is joined and compared as VS Code does there: a
+  `..` stops at a drive's root or the top of a share, and a name matches without case; it was
+  joined and compared as a POSIX path (#309).
 
 ## [0.15.0] - 2026-12-15
 

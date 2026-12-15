@@ -550,7 +550,7 @@ def workspace_settings(root: Path, files: Iterable[str]) -> SettingsLocations:
     entry whose value is not a boolean is dropped; a later one of the same path wins, and only
     `true` adds it. A relative path is joined to the folder that holds `.vscode`, as VS Code
     resolves it from the workspace folder, with the system's rules (on Windows, VS Code joins it
-    with win32.join: uri.ts#L360-L371); one that leaves the lint root by name is not read."""
+    with win32.join: URI.joinPath); one that leaves the lint root by name is not read."""
     top = os.path.abspath(root)
     folders = sorted({"/".join(parts[:i]) for parts in (f.split("/") for f in files)
                       for i in range(len(parts))})

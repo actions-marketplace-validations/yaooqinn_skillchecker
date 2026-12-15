@@ -2827,8 +2827,8 @@ def test_vscode_reads_settings_paths_as_vscode_does(tree, text, read):
 
 def test_vscode_compares_a_settings_location_without_case_on_windows(tree):
     # A path that leaves the lint root and comes back with the root's name in other case names
-    # the root on Windows, whose file system matches names without case; elsewhere, another
-    # folder, outside the root. A loaded skill gets the checks of one.
+    # the root on Windows, where names compare without case; elsewhere they compare with case,
+    # so it names another folder, outside the root.
     root = tree({"my-skills/a/SKILL.md": skill("b")})
     (root / ".vscode").mkdir()
     (root / ".vscode/settings.json").write_text(
