@@ -69,8 +69,8 @@ All notable changes to this project are listed here. The format follows
     a `%TAG` line after the first field, now parses: its `repo.frontmatter-unchecked` (an
     error) goes, and the host's other checks of the header run, so their findings can come,
     such as `host.vscode.instructions-field-value` or
-    `host.copilot.instructions-exclude-agent`. A run that 0.15.0 failed on the error can pass,
-    or fail on one of those.
+    `host.copilot.instructions-exclude-agent`, both warnings. A run that 0.15.0 failed on the
+    error can pass, or, with `--fail-on warning`, fail on one of those.
   - Where a repository rule reads the same file, with PyYAML, which still stops there, its
     `repo.frontmatter-unchecked` stays with the same fingerprint and names only `repo`, where
     it also named the hosts.
