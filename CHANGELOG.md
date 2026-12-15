@@ -6,6 +6,35 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.15.0
+
+- **VS Code settings locations on Windows (#309):** on Windows, the `vscode` host joins a
+  location that a `.vscode/settings.json` inside the lint root adds (`chat.agentSkillsLocations`,
+  `chat.agentFilesLocations`, `chat.instructionsFilesLocations`) to the folder that holds
+  `.vscode` as VS Code does there, by Windows' rules: `..` stops at a drive's root or the top
+  of a share, and a name matches the lint root's without case. So a location that leaves the
+  lint root and comes back with the root's name in other case, or that steps above the top of
+  a share or a drive that is the lint root, is read where 0.15.0 did not read it, such as
+  `../repo/skills` in a root named `Repo`:
+  - its `repo.settings-location-ignored` (info) "outside the lint root" goes, unless another
+    location of that setting in that file is outside the lint root too;
+  - a file in it loses its location warning (`host.vscode.not-in-root`,
+    `host.vscode.agent-not-in-root` or `host.vscode.instructions-not-in-root`) and gets the
+    other `vscode` checks of a file VS Code loads, so findings of those can come, such as
+    `host.vscode.name-matches-dir` (error). So a run that 0.15.0 passed can fail, and with
+    `--fail-on warning` one that it failed can pass.
+
+  A finding that stays keeps its fingerprint: each that goes is the only one of its rule on
+  its file, or of its setting and reason on its settings file, so no `-N` moves. A baseline
+  entry for one that goes can be reported unused (`repo.baseline-unused`). On Linux and macOS
+  nothing changes.
+
+### Fixed
+
+- On Windows, a VS Code settings location that leaves the lint root and comes back with other
+  case, or that steps above the top of a share or a drive that is the lint root, is read as
+  VS Code reads it, not reported as outside the lint root (#309).
+
 ## [0.15.0] - 2026-12-15
 
 ### Upgrading from 0.14.0

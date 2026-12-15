@@ -532,13 +532,26 @@ def _settings_value(root: Path, rel: str) -> dict | str | None:
     return "not JSON with comments, so no location in it is read"
 
 
+def _below(top: str, path: str) -> tuple[str, ...] | None:
+    """The names of `path`, normalised, below the folder `top`, which is absolute and normal;
+    None when it is not at or below `top`. As the system's paths: on Windows, '..' stops at a
+    drive or a share, and a name compares without case."""
+    try:
+        rel = os.path.relpath(os.path.normpath(path), top)
+    except ValueError:  # on another drive
+        return None
+    names = () if rel == os.curdir else tuple(rel.split(os.sep))
+    return None if names[:1] == (os.pardir,) else names
+
+
 def workspace_settings(root: Path, files: Iterable[str]) -> SettingsLocations:
     """The locations that the VS Code workspace settings in each folder of the lint root at or
     above one of `files` add. As VS Code reads a setting (config.ts), a path is trimmed and an
     entry whose value is not a boolean is dropped; a later one of the same path wins, and only
     `true` adds it. A relative path is joined to the folder that holds `.vscode`, as VS Code
-    resolves it from the workspace folder; one that leaves the lint root by name is not read."""
-    top = PurePosixPath(Path(os.path.abspath(root)).as_posix())
+    resolves it from the workspace folder, with the system's rules (on Windows, VS Code joins it
+    with win32.join: uri.ts#L360-L371); one that leaves the lint root by name is not read."""
+    top = os.path.abspath(root)
     folders = sorted({"/".join(parts[:i]) for parts in (f.split("/") for f in files)
                       for i in range(len(parts))})
     locations: dict[str, list[tuple[tuple[str, ...], tuple[str, ...]]]] = {
@@ -557,16 +570,11 @@ def workspace_settings(root: Path, files: Iterable[str]) -> SettingsLocations:
                      } if isinstance(entries, dict) else {}
             for key in (k for k, v in paths.items() if k and v):
                 reason = _unread_reason(key)
-                if reason is None:
-                    try:
-                        names = PurePosixPath(posixpath.normpath(
-                            posixpath.join(top.as_posix(), folder, key))).relative_to(top).parts
-                    except ValueError:
-                        reason = "outside the lint root"
-                if reason is None:
+                names = None if reason else _below(top, os.path.join(top, folder, key))
+                if names is not None:
                     locations[setting].append((names, tuple(folder.split("/")) if folder else ()))
                 else:
-                    notes.append((rel, f"{setting}, {reason}"))
+                    notes.append((rel, f"{setting}, {reason or 'outside the lint root'}"))
     return SettingsLocations({k: tuple(v) for k, v in locations.items()}, tuple(notes))
 
 
