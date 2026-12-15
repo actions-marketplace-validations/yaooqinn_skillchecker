@@ -535,15 +535,21 @@ def _settings_value(root: Path, rel: str) -> dict | str | None:
 def _below(top: str, path: str) -> tuple[str, ...] | None:
     """The names of `path`, normalised, below the folder `top`, which is absolute and normal;
     None when it is not at or below `top`. As the system's paths: on Windows, '..' stops at a
-    drive or a share, and a name compares without case. The part after the drive is normalised
-    on its own, as Python 3.10 normalises nothing under a \\\\?\\ prefix."""
+    drive or a share, and a drive and a name compare without case. The part after the drive is
+    normalised and compared on its own: Python 3.10 normalises nothing under a \\\\?\\ prefix,
+    and its relpath reads a name such as 'D:x' as a drive."""
     drive, rest = os.path.splitdrive(path)
-    try:
-        rel = os.path.relpath(drive + os.path.normpath(rest), top)
-    except ValueError:  # on another drive
+    top_drive, top_rest = os.path.splitdrive(top)
+
+    def split(part: str) -> list[str]:
+        return [name for name in os.path.normpath(part or os.sep).split(os.sep) if name]
+
+    names, top_names = split(rest), split(top_rest)
+    if (os.path.normcase(drive) != os.path.normcase(top_drive)
+            or [os.path.normcase(n) for n in names[:len(top_names)]]
+            != [os.path.normcase(n) for n in top_names]):
         return None
-    names = () if rel == os.curdir else tuple(rel.split(os.sep))
-    return None if names[:1] == (os.pardir,) else names
+    return tuple(names[len(top_names):])
 
 
 def workspace_settings(root: Path, files: Iterable[str]) -> SettingsLocations:
@@ -573,7 +579,10 @@ def workspace_settings(root: Path, files: Iterable[str]) -> SettingsLocations:
                      } if isinstance(entries, dict) else {}
             for key in (k for k, v in paths.items() if k and v):
                 reason = _unread_reason(key)
-                names = None if reason else _below(top, os.path.join(top, folder, key))
+                # After './', so that Windows reads no drive in it, such as '1:', which VS Code
+                # reads as a name.
+                names = None if reason else _below(
+                    top, os.path.join(top, folder, os.curdir + os.sep + key))
                 if names is not None:
                     locations[setting].append((names, tuple(folder.split("/")) if folder else ()))
                 else:
