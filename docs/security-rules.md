@@ -716,6 +716,11 @@ Anything that needs a model, the network or execution:
   repeat the start of a match, either never completing it or completing it at the end of the
   line, checks each line's findings and exit status, and requires each lint to finish within
   2 seconds.
+- Each rule has a `prefilter`, text that every line it reports holds, so most lines are not
+  searched with the pattern: one of the characters the rule reports for `invisible-unicode`,
+  `://` for `download-and-run`, and `64` or `(` for `decode-and-run`. The test suite checks, on
+  the positive and negative controls and many edits of them, that each line the pattern
+  matches holds the prefilter.
 - Recall is low: 1.9% of the malicious test skills. Most of the malicious skills of this test
   split (728 of 839) are harmful requests in prose. The test split had been read before the
   last changes to every rule, so this is not an independent estimate.

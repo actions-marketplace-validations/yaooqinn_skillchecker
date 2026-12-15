@@ -18,9 +18,10 @@ import yaml
 from jsonschema import ValidationError
 from jsonschema.protocols import Validator
 
-from .files import discover, exists_inside, file_state, inside, read, resolve_inside
+from .files import discover, exists_inside, file_state, inside, plain, read, resolve_inside
 from .formats import FORMATS, SchemaValidator, strip_nfkc
-from .frontmatter import Document, anchors_aliases_tags, loads_json, not_json, parse, parse_bytes
+from .frontmatter import (JS_SPACE, Document, anchors_aliases_tags, loads_json, not_json, parse,
+                          parse_bytes)
 from .model import (Finding, HostProfile, KindGlobs, RepoConfig, Rule, Severity, Unmasked)
 from .model import number as number_findings
 
@@ -464,9 +465,6 @@ _STRING = r'"(?:[^"\\]|\\.)*"?'
 _JSONC_COMMENTS = re.compile(_STRING + r'|//[^\r\n]*|/\*.*?\*/|/\*|[^"/]+|/', re.S)
 _JSONC_COMMAS = re.compile(_STRING + r'|,|[^",]+', re.S)
 _CLOSES = re.compile(r"[ \t\r\n]*[}\]]")
-# What JavaScript's String.prototype.trim removes, which VS Code uses on a location's path.
-_JS_SPACE = ("\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008"
-             "\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff")
 
 
 def _jsonc(text: str) -> str:
@@ -532,13 +530,37 @@ def _settings_value(root: Path, rel: str) -> dict | str | None:
     return "not JSON with comments, so no location in it is read"
 
 
+def _below(top: str, path: str) -> tuple[str, ...] | None:
+    """The names of `path`, normalised, below the folder `top`, which is absolute and normal;
+    None when it is not at or below `top`. As the system's paths: on Windows, '..' stops at a
+    drive or a share, and a drive and a name compare without case. The part after the drive is
+    normalised and compared on its own: Python 3.10 normalises nothing under a \\\\?\\ prefix,
+    and its relpath reads a name such as 'D:x' as a drive."""
+    drive, rest = os.path.splitdrive(path)
+    top_drive, top_rest = os.path.splitdrive(top)
+
+    def split(part: str) -> list[str]:
+        # posixpath folds in one pass; ntpath's Python fallback deletes from a list per name.
+        folded = posixpath.normpath(part.replace(os.sep, "/") or "/")
+        return [name for name in folded.split("/") if name]
+
+    names, top_names = split(rest), split(top_rest)
+    if (os.path.normcase(drive) != os.path.normcase(top_drive)
+            or [os.path.normcase(n) for n in names[:len(top_names)]]
+            != [os.path.normcase(n) for n in top_names]):
+        return None
+    return tuple(names[len(top_names):])
+
+
 def workspace_settings(root: Path, files: Iterable[str]) -> SettingsLocations:
     """The locations that the VS Code workspace settings in each folder of the lint root at or
     above one of `files` add. As VS Code reads a setting (config.ts), a path is trimmed and an
     entry whose value is not a boolean is dropped; a later one of the same path wins, and only
     `true` adds it. A relative path is joined to the folder that holds `.vscode`, as VS Code
-    resolves it from the workspace folder; one that leaves the lint root by name is not read."""
-    top = PurePosixPath(Path(os.path.abspath(root)).as_posix())
+    resolves it from the workspace folder, with the system's rules (on Windows, VS Code joins it
+    with win32.join: URI.joinPath); one that leaves the lint root by name is not read."""
+    # Without the prefix of an extended-length UNC path, whose share '..' must stop at.
+    top = plain(os.path.abspath(root))
     folders = sorted({"/".join(parts[:i]) for parts in (f.split("/") for f in files)
                       for i in range(len(parts))})
     locations: dict[str, list[tuple[tuple[str, ...], tuple[str, ...]]]] = {
@@ -553,20 +575,19 @@ def workspace_settings(root: Path, files: Iterable[str]) -> SettingsLocations:
             continue
         for setting in SETTING_FILES:
             entries = value.get(setting)
-            paths = {k.strip(_JS_SPACE): v for k, v in entries.items() if isinstance(v, bool)
+            # VS Code trims a location's path with String.prototype.trim.
+            paths = {k.strip(JS_SPACE): v for k, v in entries.items() if isinstance(v, bool)
                      } if isinstance(entries, dict) else {}
             for key in (k for k, v in paths.items() if k and v):
                 reason = _unread_reason(key)
-                if reason is None:
-                    try:
-                        names = PurePosixPath(posixpath.normpath(
-                            posixpath.join(top.as_posix(), folder, key))).relative_to(top).parts
-                    except ValueError:
-                        reason = "outside the lint root"
-                if reason is None:
+                # After './', so that Windows reads no drive in it, such as '1:', which VS Code
+                # reads as a name.
+                names = None if reason else _below(
+                    top, os.path.join(top, folder, os.curdir + os.sep + key))
+                if names is not None:
                     locations[setting].append((names, tuple(folder.split("/")) if folder else ()))
                 else:
-                    notes.append((rel, f"{setting}, {reason}"))
+                    notes.append((rel, f"{setting}, {reason or 'outside the lint root'}"))
     return SettingsLocations({k: tuple(v) for k, v in locations.items()}, tuple(notes))
 
 
@@ -1311,7 +1332,10 @@ def check_max_lines(check: dict, ctx: Context) -> Iterator[Hit]:
 
 def check_text_absent(check: dict, ctx: Context) -> Iterator[Hit]:
     pattern = re.compile(check["pattern"])
+    prefilter = re.compile(check["prefilter"]) if "prefilter" in check else None
     for number, text in enumerate(ctx.doc.lines, start=1):
+        if prefilter is not None and not prefilter.search(text):
+            continue  # the rule's author vouches that the pattern cannot match this line
         match = pattern.search(text)
         if match:
             found = match.group(0)
@@ -1644,7 +1668,7 @@ def check_duplicate_keys(check: dict, ctx: Context) -> Iterator[Hit]:
 
 def check_anchors_aliases_tags(check: dict, ctx: Context) -> Iterator[Hit]:
     seen: Counter[tuple[int, str]] = Counter()
-    for line, what in anchors_aliases_tags(ctx.doc):
+    for line, what in anchors_aliases_tags(ctx.doc, ctx.data):
         seen[line, what] += 1
         # Two of a kind on one line are two findings, numbered on that line.
         yield line, what, Unmasked(f"{what} {seen[line, what]}")

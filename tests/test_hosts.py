@@ -884,6 +884,41 @@ def test_copilot_and_vscode_read_an_instructions_header_alike(tree):
     assert got == [("repo.frontmatter-unchecked", fails, "copilot, vscode)")]
 
 
+@pytest.mark.parametrize("header, found", [
+    # VS Code reads this applyTo as '**/*.py'.
+    (("%YAML 1.1", "applyTo: '**/*.py'"), []),
+    # A directive line after a field, indented or not, is skipped too; the other checks run.
+    (("applyTo: '**/*.py'", "  %TAG ! tag:example.com,2026:", "name: [x]"),
+     [("host.vscode.instructions-field-value", 4)]),
+], ids=["opening", "after-a-field"])
+def test_vscode_skips_a_directive_line_in_an_instructions_header(tree, header, found):
+    root = tree({".github/instructions/py.instructions.md": vsc_agent(*header)})
+    assert [(f.id, f.line) for f in run(root, ["vscode"])] == found
+
+
+def test_copilot_skips_a_directive_line_in_an_instructions_header_as_vscode_does(tree):
+    root = tree({".github/instructions/a.instructions.md":
+                 "---\n%YAML 1.2\napplyTo: '**'\nexcludeAgent: x\n---\nUse strict.\n"})
+    got = [(f.id, f.line) for f in run(root, ["copilot"])]
+    assert got == [("host.copilot.instructions-exclude-agent", 4)]
+
+
+def test_a_repository_rule_still_reports_a_directive_line_it_cannot_parse(tree):
+    # A repository rule reads the header with PyYAML, which stops at the directive: the
+    # unchecked finding stays, with its fingerprint, and no longer names the vscode host.
+    rule = {"id": "repo.apply-to", "kinds": ["instructions"], "severity": "warning",
+            "message": "long applyTo", "source": "https://example.test",
+            "check": {"type": "field-max-length", "field": "applyTo", "max": 100}}
+    rel = ".github/instructions/a.instructions.md"
+    root = tree({rel: vsc_agent("%YAML 1.1", "applyTo: x"),
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule]}})
+    got = [(f.id, f.line, f.fingerprint, f.message.rsplit("(", 1)[-1])
+           for f in run(root, ["vscode"])]
+    assert got == [("repo.frontmatter-unchecked", 3,
+                    v2("repo.frontmatter-unchecked", rel, "repo", "frontmatter not checked"),
+                    "repo)")]
+
+
 @pytest.mark.parametrize("hosts, named", [
     (["copilot"], "copilot"), (["vscode"], "vscode"), (["copilot", "vscode"], "copilot, vscode"),
     (["vscode", "copilot"], "vscode, copilot"), (["copilot", "copilot"], "copilot")])
@@ -1897,6 +1932,37 @@ def test_claude_code_does_not_quote_frontmatter_values_when_plugin_yaml_does_not
     assert "SECRETMARKER" not in finding.message
 
 
+@pytest.mark.parametrize("data, detail", [
+    # A message of the fixed safe set is shown as it is.
+    (agent("a", "description: Use it. Context: a colon here").encode(),
+     "mapping values are not allowed here"),
+    # Any other shows only where the error is.
+    (agent("a", "initialPrompt: !!int SECRETMARKER").encode(), "YAML error at line 4, column 16"),
+    # A file that is not text shows the byte that stops it.
+    (b"---\nname: \xff\n---\n", "not UTF-8: byte 0xff"),
+    (b"---\nname: \xff\n---\n\x00", "not text: NUL byte")])
+def test_claude_code_shows_where_plugin_subagent_yaml_does_not_parse(tree, data, detail):
+    root = tree(PLUGIN)
+    for path in ("plug/agents/a.md", ".claude/agents/a.md"):
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_bytes(data)
+    found = run(root, ["claude-code"])
+    assert sorted(f.id for f in found) == ["host.claude-code.agent-frontmatter-yaml",
+                                           "host.claude-code.plugin-agent-frontmatter-yaml"]
+    assert [f.message[-len(detail) - 2:] for f in found] == [f": {detail}"] * 2
+
+
+def test_a_plugin_subagent_yaml_fingerprint_hashes_the_shown_error_only(tree):
+    # The first two differ only in text the finding hides; the third in where the error is.
+    fingerprints = []
+    for value in ("!!int SECRETMARKER", "!!int OTHERMARKER!", " !!int SECRETMARKER"):
+        root = tree({**PLUGIN, "plug/agents/a.md": agent("a", f"initialPrompt: {value}")})
+        [finding] = run(root, ["claude-code"])
+        assert "MARKER" not in finding.message
+        fingerprints.append(finding.fingerprint)
+    assert fingerprints[0] == fingerprints[1] != fingerprints[2]
+
+
 def test_plugin_subagents_keep_the_findings_other_hosts_and_packs_have(tree):
     # A file of another kind keeps that kind's findings, and also gets the plugin subagent rules.
     root = tree({**PLUGIN, ".skillchecker.yaml": {"version": 1, "rule-packs": ["security"]},
@@ -2825,6 +2891,53 @@ def test_vscode_reads_settings_paths_as_vscode_does(tree, text, read):
     assert got == ([] if read else ["host.vscode.not-in-root"])
 
 
+def test_vscode_compares_a_settings_location_without_case_on_windows(tree):
+    root = tree({"my-skills/a/SKILL.md": skill("b")})
+    (root / ".vscode").mkdir()
+    (root / ".vscode/settings.json").write_text(
+        '{"chat.agentSkillsLocations": {"../' + root.name.swapcase() + '/my-skills": true}}',
+        "utf-8")
+    got = [f.id for f in run(root, ["vscode"])]
+    assert got == (["host.vscode.name-matches-dir"] if os.name == "nt" else
+                   ["repo.settings-location-ignored", "host.vscode.not-in-root"])
+
+
+@pytest.mark.parametrize("key, found", [
+    # VS Code reads a drive only at the start of a path, and only a letter as one; Python's
+    # Windows paths read any character and a ':' as one at the start of each part joined.
+    ("1:/../my-skills", ["host.vscode.name-matches-dir"]),
+    ("../else/D:skills", ["repo.settings-location-ignored", "host.vscode.not-in-root"]),
+], ids=["digit-and-colon", "letter-and-colon-inside"])
+def test_vscode_reads_a_colon_in_a_settings_location_as_part_of_a_name(tree, key, found):
+    root = tree({"my-skills/a/SKILL.md": skill("b")})
+    (root / ".vscode").mkdir()
+    (root / ".vscode/settings.json").write_text(
+        '{"chat.agentSkillsLocations": {"' + key + '": true}}', "utf-8")
+    assert [f.id for f in run(root, ["vscode"])] == found
+
+
+@pytest.mark.skipif(os.name != "nt", reason="a Windows extended-length path")
+@pytest.mark.parametrize("volume", [False, True], ids=["drive", "volume-name"])
+def test_vscode_folds_a_settings_location_from_an_extended_length_root(tree, volume):
+    # The '.' segments make the joined path longer than Windows takes, so it is folded only by
+    # name, which Python 3.10 does under no \\?\ prefix of its own.
+    root = tree({"my-skills/a/SKILL.md": skill("b")})
+    (root / ".vscode").mkdir()
+    # The '..' go one above the drive's root, where they stop.
+    key = ("./" * 16384 + "../" * len(root.parts) + root.relative_to(root.anchor).as_posix()
+           + "/my-skills")
+    (root / ".vscode/settings.json").write_text(
+        json.dumps({"chat.agentSkillsLocations": {key: True}}), "utf-8")
+    prefix = "\\\\?\\" + root.anchor
+    if volume:  # \\?\Volume{GUID}\ for the drive
+        import ctypes
+        name = ctypes.create_unicode_buffer(64)
+        assert ctypes.windll.kernel32.GetVolumeNameForVolumeMountPointW(root.anchor, name, 64)
+        prefix = name.value
+    got = [f.id for f in run(Path(prefix + str(root)[len(root.anchor):]), ["vscode"])]
+    assert got == ["host.vscode.name-matches-dir"]
+
+
 @pytest.mark.parametrize("text", ['{"x": [,], "chat.agentSkillsLocations": {"my-skills": true}}',
                                   '{"x": {,}, "chat.agentSkillsLocations": {"my-skills": true}}'])
 def test_vscode_does_not_read_settings_with_a_comma_after_no_value(tree, text):
@@ -2949,8 +3062,7 @@ def test_vscode_reports_no_anchor_alias_or_tag_in_text_or_a_comment(tree):
 
 
 def test_vscode_reads_a_percent_line_inside_a_quoted_instructions_value_as_text(tree):
-    # Only the directives that open the header are skipped; a no-break space before a '%' is
-    # not one VS Code skips.
+    # A no-break space before a '%' does not make a directive line either.
     root = tree({".github/instructions/a.instructions.md": vsc_agent(
         "\u00a0%key: &a hi", "description: \"first", "%end\"", "name: &b hi")})
     got = [(f.id, f.line) for f in run(root, ["vscode"]) if "anchor" in f.id]
@@ -2958,11 +3070,139 @@ def test_vscode_reads_a_percent_line_inside_a_quoted_instructions_value_as_text(
                    ("host.vscode.instructions-anchor-alias-tag", 5)]
 
 
-def test_vscode_keeps_the_unchecked_finding_for_a_control_character_in_instructions(tree):
-    # The YAML reader rejects the character before any token, which keeps the unchecked
-    # finding and gives no other.
+def test_vscode_reports_an_anchor_next_to_a_control_character_in_instructions(tree):
+    # The YAML reader rejects the character, which keeps the unchecked finding; VS Code reads
+    # it as text, so the anchor is reported too.
     root = tree({".github/instructions/a.instructions.md": vsc_agent("name: &a x\x01")})
+    assert [(f.id, f.line) for f in run(root, ["vscode"])] == [
+        ("repo.frontmatter-unchecked", 2), ("host.vscode.instructions-anchor-alias-tag", 2)]
+
+
+@pytest.mark.parametrize("header, unchecked", [
+    # VS Code skips a directive line anywhere in the header, not only at its top.
+    (("name: x", "%TAG !e! tag:example.com,2026:"), False),
+    # It keeps an unknown escape or a control character as written.
+    (('name: "bad\\q"', "description: x"), True),
+    (("name: \"a\x07b\"", "description: x"), True),
+    # Its lines end at CR and LF only: the first line is one directive line, which YAML reads
+    # as a directive, a '---' and a block scalar that holds the dashes; to VS Code the dashes
+    # are 101 nested sequences, past the scan's bound. YAML loads this header.
+    (("%FOO\x85---\x85description: |", "  " + "- " * 101), False),
+    # Past 100 levels of nesting the scan goes on from the next line.
+    (("name:", "  " + "- " * 150 + "y"), True),
+], ids=["directive-after-a-field", "unknown-escape", "control-character", "nel", "deep"])
+def test_vscode_reports_the_markers_after_where_yaml_stops_in_instructions(tree, header,
+                                                                          unchecked):
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        *header, "applyTo: &a '**/*.py'", "excludeAgent: *a")})
+    findings = run(root, ["vscode"])
+    got = [(f.line, f.message.rsplit(": ", 1)[1]) for f in findings
+           if f.id == "host.vscode.instructions-anchor-alias-tag"]
+    assert got == [(len(header) + 2, "an anchor"), (len(header) + 3, "an alias")]
+    assert ("repo.frontmatter-unchecked" in [f.id for f in findings]) == unchecked
+
+
+@pytest.mark.parametrize("header, expected", [
+    # YAML reads a property before a collection, and the ones inside it.
+    (("applyTo: &list [&a x, *a]",), [(2, "an alias"), (2, "an anchor"), (2, "an anchor")]),
+    # A verbatim tag holds a comma; '!!' with no suffix and a bad '%' escape are no tags.
+    (("applyTo: [!<tag:example.com,2026:agent> x]",), [(2, "a tag")]),
+    (("name: !! x", "applyTo: &a x"), [(3, "an anchor")]),
+    (("name: !bad%zz x", "applyTo: &a x"), [(3, "an anchor")]),
+    # An anchor or alias ends before a ']', a ',' or a line break that VS Code reads as text.
+    (("name: &a]", "description: *a,", "applyTo: &b\x85tail", "x: &c\u2028tail"),
+     [(2, "an anchor"), (3, "an alias"), (4, "an anchor"), (5, "an anchor")]),
+    # A folded line is text to YAML, quotes and brackets included; a dash that folds ends there.
+    (("description: first", '  "example" &a', "  [&b x, *b]", "  -", "&c name: text"),
+     [(6, "an anchor")]),
+    # VS Code counts an escape's digits in UTF-16 units, so the quote after them closes.
+    (('name: "\\u1\U0001f600Z"', "applyTo: &z x"), [(3, "an anchor")]),
+    # YAML reads a quoted value where VS Code reads text, so what it holds is no marker.
+    (('applyTo: [&a "x, &b y", *a]',), [(2, "an alias"), (2, "an anchor")]),
+    (('applyTo: [&a "x, @home", *a]',), [(2, "an alias"), (2, "an anchor")]),
+    # A key without ':', found only at the next line, comment or not, which is read.
+    (("name: x", "broken", "applyTo: &a x", "excludeAgent: *a"),
+     [(4, "an anchor"), (5, "an alias")]),
+    (("name: x", "broken", "# note", "applyTo: &a x"), [(5, "an anchor")]),
+    (("name: x", "broken", "broken", "applyTo: &a x"), [(5, "an anchor")]),
+    # A key of more than 1024 characters is stale on its own line: read on from the next.
+    (("name: x", "&k " + "a" * 1025 + ": y", "applyTo: &a x"),
+     [(3, "an anchor"), (4, "an anchor")]),
+    # A quote that VS Code reads as text and YAML as the start of a quoted value.
+    (('name: &a "x # comment"', "applyTo: *a"), [(2, "an anchor"), (3, "an alias")]),
+    # A flow mapping at the top, over lines.
+    (("{", "  name: x, applyTo: &a y", "}"), [(3, "an anchor")]),
+    # VS Code reads `'docs", '` as quoted; YAML reads `"src, 'docs"` and `'tests'`.
+    (("applyTo: [&a \"src, 'docs\", 'tests', *a]",), [(2, "an alias"), (2, "an anchor")]),
+    # A key without ':' that YAML ends at a U+2028, which VS Code reads as text.
+    (("name: &x hi", "broken\u2028applyTo: &a x"), [(2, "an anchor"), (3, "an anchor")]),
+    # VS Code skips an indented '%' line, which YAML reads in a quoted value.
+    (('description: &path "Install under', '  %USERPROFILE%/tools"', "name: *path"),
+     [(2, "an anchor"), (4, "an alias")]),
+    # A name of a character past U+FFFF is none to YAML.
+    (("name: &\U0001f680 hello", "applyTo: &a x"), [(3, "an anchor")]),
+    # An escape PyYAML cannot read, on the line of the markers.
+    (('applyTo: ["bad\\q", &a x, *a]',), [(2, "an alias"), (2, "an anchor")]),
+    # VS Code reads a block scalar's header to the end of its line, past a U+2028.
+    (("description: | # note\u2028hidden: &a x", "  text", "name: &b ok"), [(4, "an anchor")]),
+], ids=["collection", "verbatim-tag", "empty-tag", "bad-tag-escape", "terminators", "folded",
+        "utf16", "quoted-comma", "quoted-at", "no-colon", "no-colon-comment", "no-colon-twice",
+        "long-key", "quote-in-text", "top-flow-mapping", "mixed-quotes", "no-colon-u2028",
+        "percent-in-quoted", "astral-name", "escape-in-line", "block-header-u2028"])
+def test_vscode_reports_the_markers_yaml_reads_where_vscode_reads_text(tree, header, expected):
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(*header)})
+    got = [(f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["vscode"])
+           if f.id == "host.vscode.instructions-anchor-alias-tag"]
+    assert got == expected
+
+
+def test_vscode_reads_an_instructions_header_with_its_own_line_ends(tree):
+    # With CRLF the escape's four units are '1', CR, LF and 'Z', so the quote after them
+    # closes the scalar; with LF alone they would take the quote.
+    root = tree({})
+    path = root / ".github/instructions/a.instructions.md"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b'---\r\nname: "\\u1\r\nZ"\r\napplyTo: &a x\r\n---\r\nUse it.\r\n')
+    got = [(f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["vscode"])
+           if f.id == "host.vscode.instructions-anchor-alias-tag"]
+    assert got == [(4, "an anchor")]
+
+
+@pytest.mark.parametrize("header, expected", [
+    # VS Code reads '&a "x' as text and the rest of the line as a comment.
+    (('applyTo: [&a "x # comment", *a', "  ]"), [(2, "an anchor")]),
+    # A comment runs to CR or LF, past a U+2028.
+    (("# note\u2028name: !!str hidden",), []),
+    # Each line folds into the value above it, as in YAML.
+    (("description: first", "  &b *c !d"), []),
+    (("applyTo: [first", "  &b *c !d]"), []),
+    # VS Code reads nothing after a second '---' line in the header.
+    (("name: &a x", "--- first", "--- second", "excludeAgent: *a"), [(2, "an anchor")]),
+], ids=["comment-after-a-quote", "u2028-in-a-comment", "block-continuation", "flow-continuation",
+        "second-document"])
+def test_vscode_reports_no_marker_it_reads_in_a_comment_or_a_folded_line(tree, header, expected):
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(*header)})
+    got = [(f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["vscode"])
+           if f.id == "host.vscode.instructions-anchor-alias-tag"]
+    assert got == expected
+
+
+@pytest.mark.parametrize("bad", [b"\x00", b"\xff"], ids=["nul", "not-utf8"])
+def test_vscode_reports_no_marker_in_a_header_that_is_not_text(tree, bad):
+    root = tree({})
+    path = root / ".github/instructions/a.instructions.md"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"---\napplyTo: &a x" + bad + b"\n---\nUse it.\n")
     assert [f.id for f in run(root, ["vscode"])] == ["repo.frontmatter-unchecked"]
+
+
+def test_vscode_renumbers_an_anchor_after_one_it_reads_in_a_comment(tree):
+    # All anchors of a file share their 16 hex digits; -N is the place among them.
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        "# note\u2028applyTo: &a '**/*.py'", "name: &b Python")})
+    got = [(f.line, f.fingerprint[16:]) for f in run(root, ["vscode"])
+           if f.id == "host.vscode.instructions-anchor-alias-tag"]
+    assert got == [(3, "-1")]
 
 
 def test_only_the_vscode_instructions_rule_reports_an_anchor(tree):

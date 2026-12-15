@@ -516,7 +516,8 @@ the text. A YAML error is shown only when its message is one that holds no text 
 but a single character or one of PyYAML's names, such as `found character '\t' that cannot
 start any token` or `expected ',' or ']', but got '<stream end>'`. Any other, such as an
 undefined alias, an unknown tag or a value Python cannot convert, shows only where it is, such
-as `YAML error at line 4, column 10`. A finding's fingerprint hashes its text as masked
+as `YAML error at line 4, column 10`; a `frontmatter-parses` repository rule with
+`redact: true` shows neither. A finding's fingerprint hashes its text as masked
 ([Baseline](#baseline)).
 
 A schema finding does not quote the value it rejects: it names the field and the keyword, such
@@ -637,7 +638,7 @@ Check types:
 | Type | Finds |
 |---|---|
 | `schema` | Frontmatter that fails an inline JSON Schema (draft 2020-12). |
-| `text-absent` | Lines that match a regular expression. With `redact: true`, a finding shows only `***` and the match length, plus the first 4 characters when the match has 12 or more, such as `'skc_***' (30 characters)`: use it when a match can hold a credential. Other checks mask the frontmatter text they quote this way ([Frontmatter text in findings](#frontmatter-text-in-findings)). |
+| `text-absent` | Lines that match a regular expression. With `redact: true`, a finding shows only `***` and the match length, plus the first 4 characters when the match has 12 or more, such as `'skc_***' (30 characters)`: use it when a match can hold a credential. Other checks mask the frontmatter text they quote this way ([Frontmatter text in findings](#frontmatter-text-in-findings)). An optional `prefilter`, a regular expression, limits the search to the lines it matches: it loses no finding when it matches every line `pattern` matches, such as text that each match holds, and can save time when it costs less than `pattern` and leaves out most lines. A line that `pattern` matches and `prefilter` does not is not reported. |
 | `max-lines` | Files longer than `max` lines. |
 | `in-root` | Files whose path matches none of the `roots` globs. The globs are matched against the path from the root and from each directory above it, up to the nearest directory that holds `.git` (the root included), so linting `.agents/skills` or a single skill directory keeps the location, and a checkout inside another tree's folder does not count as inside it. Outside a Git checkout (no `.git` at or above the root, nor above the folder a linked root leads to), only the path from the root counts, as a host outside a repository reads only its working directory, so a tree such as a `git archive` export is judged by its own folders wherever it sits. An optional `plugin-roots` also accepts a file at one of those globs below a Claude Code plugin of the lint root: a directory that holds a plugin manifest, `.claude-plugin/plugin.json`, as a regular file inside the root (of any size: it is not read), or that a marketplace entry adds (see `{claude-plugin: agents}` above), unless Claude Code scans no `skills/` folder of that plugin. An optional `extension-contributes: chatSkills` also accepts a file that a VS Code extension lists (below). An optional `settings`, the name of a VS Code setting, also accepts a file in a location that setting adds in workspace settings (below). With `plugin-skills` or `plugin-agents` set to a plugin format, `claude-code` or `copilot`, it also accepts a `SKILL.md` or an agent that such a plugin loads (see below); `plugin-skills: true` means `claude-code`. An optional `skip-dirs` lists folder names, as globs (`.*` for every hidden folder), that the host's scan skips: a file below such a folder between the start of a root, the folders before the glob's first wildcard, and the file is not loaded from that root. A glob with no folder before its first wildcard, such as `**/SKILL.md`, may match from several of these directories; when the root's own path is inside a Git checkout, it is then judged from the outermost, so linting a folder keeps the skipped folders above it. An optional `support-dirs` lists folders the scan skips only directly inside a folder that holds a `SKILL.md` (any entry of that name but a folder, also one above the lint root). Both apply to `host-roots` too. An optional `user-roots` maps a user location, `~/...` or `$NAME`, to globs from it: it also accepts a file at one of those globs in a folder that the config's `user-dirs` names that location or a folder above it, matched from the lint root only (see [Configure a repository](#configure-a-repository)). |
 | `name-matches-dir` | A `field` (default `name`) not equal to the parent directory (the root's name for a file at the root). An empty value is skipped. |
@@ -646,9 +647,9 @@ Check types:
 | `field-true` | A `field` that is `true` or the string `true`, unless the YAML file `unless.file` next to the file holds `unless.equals` at `unless.path`. `unless.file` is a path from the file's folder with names joined by `/`, such as `agents/openai.yaml`: not rooted, and with no `\` or `:`. |
 | `frontmatter-present` | A file whose first line is not `---`. With `allow-bom: false`, also a UTF-8 BOM before the `---`. |
 | `frontmatter-closed` | Frontmatter with no closing `---`. |
-| `frontmatter-parses` | Frontmatter that is not a valid YAML mapping. With `redact: true`, the finding leaves out the parser's message, which can quote a field value. |
+| `frontmatter-parses` | Frontmatter that is not a valid YAML mapping. The finding adds the parser's message or the error's line and column to its message, masked as [Frontmatter text in findings](#frontmatter-text-in-findings) says, or for a file that is not text, the byte that stops it, such as `not UTF-8: byte 0xff` or `not text: NUL byte`; with `redact: true`, it adds none of these, and only its line number tells where the error is. |
 | `duplicate-keys` | A frontmatter key that appears twice in one mapping. |
-| `anchors-aliases-tags` | Each anchor (`&a`), alias (`*a`) and tag (`!t`, `!!str`) in the frontmatter, at its own line, for a host whose YAML parser has none of them. Only the YAML scanner reads the frontmatter, so they are found also where a parse stops, such as at an undefined alias or tag handle, up to an error of the scanner. The directive lines (`%`) that open the frontmatter are skipped, as VS Code skips them. |
+| `anchors-aliases-tags` | Each anchor (`&a`), alias (`*a`) and tag (`!t`, `!!str`) in the frontmatter, at its own line, for a host whose YAML parser has none of them: each that PyYAML's scanner reads where VS Code's scanner ([yaml.ts](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/base/common/yaml.ts#L216-L945)) reads text of a key or a value, not a comment, a quoted or block scalar, a directive line or what follows a second `---`. Where PyYAML's scanner stops, at an error or past 100 levels of nesting, it goes on from the next line. |
 | `links-exist` | Relative Markdown links in the body, outside code blocks (fenced or indented) and code spans, whose target inside the lint root does not exist. It reads the blocks of the body as CommonMark 0.31.2 does, lazy continuation lines and tab stops included, with the exceptions under [Limitations](#limitations), and decodes a target's backslash escapes and entity and numeric character references (`&amp;`, `&#35;`) before the lookup. Inline links (`[text](target)`) and reference links (`[text][label]`, `[label][]`, `[label]`) count, and images too. A reference link takes the target of the first link reference definition (`[label]: target`) with its label anywhere in the body, labels compared as CommonMark 0.31.2 compares them (case-folded, runs of spaces as one). It is reported at the line of the `]` that closes its text. A target outside the root is not looked up and gets one `repo.link-outside-root` finding (info) per link: one that leaves the root by `..` or through a link in the root, or that is rooted on Linux, macOS or Windows (`/x`, `\x`, `c:x`, `\\server\share`), even once decoded. |
 | `bom` | A file that starts with a UTF-8 byte order mark. |
 | `symlink` | A file that is itself a symbolic link (a linked folder on its path does not count). |
@@ -761,7 +762,11 @@ As the settings' descriptions in VS Code say (microsoft/vscode at a0a27bd, chat.
   reads it ([config.ts](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/workbench/contrib/chat/common/promptSyntax/config/config.ts#L150-L166)),
   the path is trimmed, and a later boolean entry for the same path wins;
 - "Relative paths are resolved from the root folder(s) of your workspace": the path is joined
-  to the folder that holds `.vscode`, and `..` may lead to another folder of the lint root;
+  to the folder that holds `.vscode`, and `..` may lead to another folder of the lint root.
+  It is joined by the system's rules, as VS Code joins it on Windows with `win32.join`
+  ([uri.ts](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/base/common/uri.ts#L360-L371)):
+  there `..` stops at a drive or the top of a share, and a name matches the lint root's
+  without case, as Windows file names do;
 - a skills location holds skill folders, each with a `SKILL.md` ("add `my-skills` if you have
   `my-skills/skillA/SKILL.md`"); an agents location holds `*.agent.md` files; an instructions
   location holds `*.instructions.md` files, also in its subfolders, as
@@ -900,7 +905,10 @@ strictyaml builds it as a tagged scalar. An empty frontmatter, or one that holds
 is not a mapping: strictyaml reads it as a string. A second document end marker (`...`) starts
 another document, which is an error, and a `:` where a key should be has an empty key, unless
 the frontmatter declares `%YAML 1.1`. `text` keeps every scalar's text as a string and ignores
-tags. A kind's own `yaml` overrides the profile's for that kind.
+tags; where YAML cannot load a frontmatter, it loads it once more without the directive lines
+(`%`) that VS Code's parser skips anywhere outside a quoted or block scalar
+([yaml.ts](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/base/common/yaml.ts#L308-L315)).
+A kind's own `yaml` overrides the profile's for that kind.
 
 Rule ids start with `host.<host>.`. A rule's source cites a URL, or a file by its path from the
 profile's directory, as a repository rule's does. A rule with a `check` runs that check. A rule
