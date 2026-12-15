@@ -37,12 +37,12 @@ are examples, not a list.
   `agents-md`, `instructions` or `plugin-agent`, kinds that the default kinds give no `.json`
   file, is read as Markdown with YAML frontmatter again, by every rule that checks it, as on a
   Markdown file of its kind. Any finding on such a file can come, go or change, such as:
-  - On a text file that starts with `---`, the parse error `not JSON` and "line 1 is not
-    '---'" go; where a UTF-8 BOM comes before the `---`, `spec.missing-frontmatter` names it.
-    A frontmatter that does not parse gets the YAML parser's error at its line, and
-    `repo.frontmatter-unchecked`, which 0.14.0 gave with the JSON error on a file that is no
-    JSON object, can come or go. An error that comes before either parser, such as a NUL byte,
-    does not change.
+  - On a text file whose first line is `---`, trailing spaces aside, the parse error
+    `not JSON` and "line 1 is not '---'" go; where a UTF-8 BOM comes before that `---`,
+    `spec.missing-frontmatter` names the BOM instead. A frontmatter that does not parse gets
+    the YAML parser's error at its line. `repo.frontmatter-unchecked`, which a parse error that
+    stops a check gets where no other selected rule reports that error, can come or go. An
+    error that comes before either parser, such as a NUL byte, does not change.
   - A rule that read a JSON object as the frontmatter, such as a repository `schema` rule or,
     on a file that is also a `plugin-manifest`, a `copilot` manifest check, reads the YAML
     frontmatter, or an empty mapping where there is none, so a required key can be missing;
@@ -68,11 +68,11 @@ are examples, not a list.
   hides the error, hash a fixed text. A finding's `-N` is its place, from 1, among the findings
   of the file with the same 16 hex digits, so it can change when such a finding before it
   comes or goes, or when the links on one line to one shown target split into more findings or
-  merge, as where their targets now differ only after `?` or `#`. A baseline entry whose
-  finding went is reported as `repo.baseline-unused`, unless another lint root that shares the
-  baseline still has the finding, or another finding now has its 16 hex digits and `-N`: the
-  entry then matches that finding, and hides it as it hides any finding (with a `size`, only a
-  size limit within it). Check the entries of each file whose findings change.
+  merge, as where their targets now differ only after `?` or `#`. A baseline entry with a
+  reason whose finding went is reported as `repo.baseline-unused`, unless another lint root
+  that shares the baseline still has the finding, or another finding now has its 16 hex digits
+  and `-N`: the entry then matches that finding, and hides it as it hides any finding (with a
+  `size`, only a size limit within it). Check the entries of each file whose findings change.
 - **Speed:** `links-exist` works out what its findings show of a missing target, or of a
   target outside the lint root, and for a missing target what tells them apart, once per
   target, not once per use, so a file where many reference links use one long such target is
@@ -90,8 +90,8 @@ are examples, not a list.
   `field-max-length` rule with `coerce: str`, reads its digits instead of `inf`, so its finding
   can come or go, or show another length and then have other 16 hex digits. A finding's `-N`
   is its place among the findings of the file with its 16 hex digits, so where findings that
-  go shared them with later ones, the later ones can take lower numbers, and a baseline entry
-  for a number that a finding still has matches that finding.
+  go shared them with later ones, the later ones can take lower numbers, and a baseline entry,
+  with a reason, for a number that a finding still has matches that finding.
 - An empty or blank `.json` file that a `text-present` rule checks gets its finding again, as in
   0.13.0 and with the same fingerprint (#338). Since 0.14.0 such a file is no JSON value, and
   the check took the parse error for bytes that are not text, so it reported nothing; a
@@ -101,17 +101,18 @@ are examples, not a list.
 - A `.json` file of the kind `skill`, `agent`, `agents-md`, `instructions` or `plugin-agent`,
   such as one that a config's `kinds` makes a skill, is read as Markdown with YAML frontmatter
   again, as 0.13.0 read it and as the hosts read such a file whatever its name (#339). 0.14.0
-  read it as JSON, so on a text file that starts with `---` a frontmatter rule reported "line 1
-  is not '---'" and a parse error, `not JSON`, and a rule read a JSON object as its
+  read it as JSON, so on a text file whose first line is `---` a frontmatter rule reported
+  "line 1 is not '---'" and a parse error, `not JSON`, and a rule read a JSON object as its
   frontmatter. Its frontmatter is read as 0.13.0 read it, by every rule that checks the file,
   so the findings 0.13.0 gave on it can come back, with their fingerprints; checks added since,
   such as `spec.second-frontmatter` (#325) and, on a file that is also a `plugin-manifest`, the
   `copilot` manifest checks, read that frontmatter too; and those that only the JSON reading
   gave go. Where findings that go shared their 16 hex digits with later ones of the file, such
   as a `links-exist` finding on a link in the frontmatter and one on the same link in the body,
-  the later ones can take lower `-N` again, and a baseline entry for a number that a finding
-  still has matches that finding. A `.json` file none of whose kinds is one of these five, such
-  as a `plugin-manifest` file or a file of a kind of the config's own, is still read as JSON.
+  the later ones can take lower `-N` again, and a baseline entry, with a reason, for a number
+  that a finding still has matches that finding. A `.json` file none of whose kinds is one of
+  these five, such as a `plugin-manifest` file or a file of a kind of the config's own, is
+  still read as JSON.
 - `links-exist` ends a list item whose first line is blank when the line after it is blank
   too, as CommonMark 0.31.2 does: "A list item can begin with at most one blank line" (5.2,
   example 280). 0.14.0 kept such an item open, so it read the lines after that blank line as
