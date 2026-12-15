@@ -10,83 +10,69 @@ All notable changes to this project are listed here. The format follows
 
 ### Upgrading from 0.14.0
 
-This minor release fixes how `links-exist` reads a list item that starts with a blank line, and
-how a `.json` file is read, so findings come and go: a run that 0.14.0 passed can fail, one
-that it failed can pass, and a baseline entry can be reported unused. 0.14.0 and this release
-accept the same configs. In short:
+This minor release changes how `links-exist` reads a list item that starts with a blank line,
+and how a `.json` file of a Markdown kind, a blank `.json` file and a long JSON integer are
+read. So findings come, go and change: a run that 0.14.0 passed can fail, one that it failed
+can pass, and a baseline entry can be reported unused or match another finding. 0.14.0 and this
+release accept the same configs. Each item below states the rule; the cases after "such as"
+are examples, not a list.
 
-- **Findings that come:**
-  - From a `links-exist` rule (#331): a list item whose first line and the line after it are
-    blank now ends there, so the lines after them are no longer its own. Wherever that takes a
-    link out of code or into a paragraph, a finding can come: such as on a link that crosses a
-    line such as `2. b`, which no longer starts an item, or on one after a fence line four
-    spaces in, which is now indented code, not a fence.
-  - From a `text-present` rule, on an empty or blank `.json` file, where 0.13.0 gave it and
-    with the same fingerprint, or `repo.not-checked` on a file that the rule cannot look up or
-    read, such as a sibling or a file of its byte budget in a folder above (#338).
-  - On a `.json` file of the kind `skill`, `agent`, `agents-md`, `instructions` or
-    `plugin-agent`, kinds that the default kinds give no `.json` file, the findings of the
-    rules that read it as Markdown with YAML frontmatter, as on a Markdown file of its kind
-    (#339): such as frontmatter findings that 0.13.0 gave, `repo.frontmatter-unchecked`
-    where the frontmatter does not parse, `spec.second-frontmatter` (#325), and those of a
-    repository `schema` rule on a file without frontmatter, which it reads as an empty mapping,
-    such as a `required` key that is missing.
-  - On a JSON integer with more digits than Python converts (4,300 by default), from a
-    `schema` rule that the integer breaks and `inf` did not, such as one with
-    `not: {type: integer}`, and from a rule that reads it as text, such as a `field-max-length`
-    or `field-pattern` rule with `coerce: str`, which reads its digits, not `inf` (#337). Where
-    the value decides which part of a schema applies, such as an `if`, findings can come, go or
-    show other details on other fields too.
-- **Findings that go:**
-  - From a `links-exist` rule, wherever the end of such an item puts a link in code (#331):
-    such as `[x](missing.md)` four spaces in after `-` and a blank line, which is indented
-    code, or a link after a fence line two spaces in, whose fence no longer ends where the item
-    did.
-  - On a `.json` file of those five kinds, those that only reading it as JSON gave (#339): on a
-    file that starts with `---`, the parse error `not JSON` and "line 1 is not '---'"; on a
-    file that is no JSON object, `repo.frontmatter-unchecked` with its JSON error (`not JSON`,
-    or `not a JSON object` for valid JSON such as `[]`), unless its YAML frontmatter does not
-    parse either; those of a rule that read a JSON object as the frontmatter; and the
-    `links-exist` findings on links in a closed frontmatter, which 0.14.0 read as body.
-    Without a closing `---` the whole file is still the body.
-  - On a blank `.json` file, the findings of a `chain-max-bytes` rule, which skips a blank file
-    unless a cut inside one of its characters makes the host load it, and `repo.not-checked`
-    on a file that it no longer looks up, as for a blank file of ASCII whitespace (#338).
-  - On a JSON integer with more digits than Python converts, a `schema` finding that `inf`
-    gave and the integer does not, such as a type error where the rule wants an integer or a
-    `multipleOf` that `inf` broke, and a finding of a rule that reads it as text (#337).
+- **List items (#331):** a list item whose first line and the line after it are blank now
+  ends there, so the lines after them are no longer its own. Wherever that puts text in or
+  out of code, a paragraph, a link, a link's title or a link reference definition, a
+  `links-exist` finding can come, go or change, such as:
+  - `[x](missing.md)` four spaces in after `-` and a blank line is indented code and loses
+    its finding; a link that crosses a line such as `2. b`, which no longer starts an item,
+    gets one; and a fence line in the item can become indented code, or a fence that no
+    longer ends where the item did, so links after it come or go.
+  - A reference link takes the target of the first definition of its label that this release
+    reads, which can be another one, before or after it, or is no link where none is left, and
+    a link next to it or around it can start or stop being one. Its finding can then go, show
+    another target, or change between `links-exist` and `repo.link-outside-root` (info)
+    either way; one that hides its target can keep its message and 16 hex digits while the
+    target changes.
 
-  A baseline entry for one, with a reason, is reported as `repo.baseline-unused`, unless
-  another lint root that shares the baseline still has the finding, or another finding of the
-  file, earlier or later, now has the same 16 hex digits and `-N`: the entry then matches that
-  finding instead, and hides it as it hides any finding (with a `size`, only a size limit
-  within it).
-- **Findings that change:**
-  - A `links-exist` reference link takes the target of the first definition of its label that
-    this release reads, which can be another one, before or after it, or is no link where none
-    is left (#331). Its finding can then go, show another target, or change between a
-    `links-exist` finding and `repo.link-outside-root` (info) either way, so a run that failed
-    can pass and one that passed can fail; one that hides its target can keep its message and
-    16 hex digits while the target changes. Where a reference link becomes a link or stops
-    being one, a link around it can stop or start being one too. Check the uses of each label
-    that such an item holds a definition of, anywhere in the file.
-  - On a `.json` file of those five kinds with a closed frontmatter, `links-exist` reads the
-    body only, so a link reference definition or a code fence in the frontmatter no longer
-    changes the links of the body (#339).
-  - On such a file, a frontmatter finding can show another detail, the one a Markdown file of
-    its kind gets: where the frontmatter does not parse, the YAML parser's error at its own
-    line, or that the frontmatter is not closed; and where a UTF-8 BOM comes before the `---`,
-    `spec.missing-frontmatter` names the BOM, not "line 1 is not '---'" (#339).
-- **Fingerprints:** the 16 hex digits hash what a finding shows, so a finding that stays keeps
-  them unless it now shows another text: a link target that changed, or, for a `links-exist`
-  finding that hides its target, the link's number on its line, which moves when a link before
-  it on that line comes or goes (#331, #339); a frontmatter detail that changed (#339), such as
-  a parse error, which `repo.frontmatter-unchecked` and a finding that hides the error do not
-  hash; or another length or text of a long integer that a rule reads as text, or a `schema`
-  detail that another part of the schema now gives (#337). A finding's `-N` is its place, from
-  1, among the findings of the file with the same 16 hex digits, so it can change when such a
-  finding before it comes or goes (#331, #337, #339). Check the entries of each file whose
-  findings change.
+  Check the links of each file that holds such an item.
+- **`.json` files of a Markdown kind (#339):** a `.json` file of the kind `skill`, `agent`,
+  `agents-md`, `instructions` or `plugin-agent`, kinds that the default kinds give no `.json`
+  file, is read as Markdown with YAML frontmatter again, by every rule that checks it, as on a
+  Markdown file of its kind. Any finding on such a file can come, go or change, such as:
+  - On a text file that starts with `---`, the parse error `not JSON` and "line 1 is not
+    '---'" go; where a UTF-8 BOM comes before the `---`, `spec.missing-frontmatter` names it.
+    A frontmatter that does not parse gets the YAML parser's error at its line, and
+    `repo.frontmatter-unchecked`, which 0.14.0 gave with the JSON error on a file that is no
+    JSON object, can come or go. An error that comes before either parser, such as a NUL byte,
+    does not change.
+  - A rule that read a JSON object as the frontmatter, such as a repository `schema` rule or,
+    on a file that is also a `plugin-manifest`, a `copilot` manifest check, reads the YAML
+    frontmatter, or an empty mapping where there is none, so a required key can be missing;
+    and `spec.second-frontmatter` (#325) reads the body.
+  - `links-exist` reads only what follows a closed frontmatter: links in the frontmatter lose
+    their findings, and its definitions and fences no longer change the links of the body.
+- **Blank `.json` files (#338):** an empty or blank `.json` file is blank again to the rules
+  that check it, as in 0.13.0: a `text-present` rule reports it again where 0.13.0 did, with the
+  same fingerprint, and a `chain-max-bytes` rule skips it again unless a cut inside one of its
+  characters makes the host load it. The `repo.not-checked` findings on files that such a rule
+  looks up, such as a sibling or a file of the byte budget in a folder above, can come or go
+  with them.
+- **Long JSON integers (#337):** an integer with more digits than Python converts (4,300 by
+  default) in a `.json` file is the integer it is, not `inf`, to every rule that reads it. Its
+  findings can come, go or change, such as: a `schema` type error where the rule wants an
+  integer, or a `multipleOf` that `inf` broke, goes; one with `not: {type: integer}` comes;
+  where the value decides which part of a schema applies (`if`), findings on other fields can
+  come, go or show other details; and a rule that reads the value as text, such as
+  `field-max-length` or `field-pattern` with `coerce: str`, reads its digits.
+- **Fingerprints and baselines:** the 16 hex digits hash what a finding shows, so a finding
+  that stays keeps them while it shows the same text, and has others where it shows another
+  target, link number, parse error or detail. `repo.frontmatter-unchecked`, and a finding that
+  hides the error, hash a fixed text. A finding's `-N` is its place, from 1, among the findings
+  of the file with the same 16 hex digits, so it can change when such a finding before it
+  comes or goes, or when the links on one line to one shown target split into more findings or
+  merge, as where their targets now differ only after `?` or `#`. A baseline entry whose
+  finding went is reported as `repo.baseline-unused`, unless another lint root that shares the
+  baseline still has the finding, or another finding now has its 16 hex digits and `-N`: the
+  entry then matches that finding, and hides it as it hides any finding (with a `size`, only a
+  size limit within it). Check the entries of each file whose findings change.
 - **Speed:** `links-exist` works out what its findings show of a missing target, or of a
   target outside the lint root, and for a missing target what tells them apart, once per
   target, not once per use, so a file where many reference links use one long such target is
@@ -115,17 +101,17 @@ accept the same configs. In short:
 - A `.json` file of the kind `skill`, `agent`, `agents-md`, `instructions` or `plugin-agent`,
   such as one that a config's `kinds` makes a skill, is read as Markdown with YAML frontmatter
   again, as 0.13.0 read it and as the hosts read such a file whatever its name (#339). 0.14.0
-  read it as JSON, so on a file that starts with `---` a frontmatter rule reported "line 1 is
-  not '---'" and a parse error, `not JSON`, and a rule read a JSON object as its frontmatter.
-  Its frontmatter is read as 0.13.0 read it, so the findings 0.13.0 gave on it can come back,
-  with their fingerprints, unless a check added since, such as the `copilot` manifest check on
-  a file that is also a `plugin-manifest`, reports the same; checks added since, such as
-  `spec.second-frontmatter` (#325), read it too, and those that only the JSON reading gave go.
-  Where findings that go shared their 16 hex digits with later ones of the file, such as a
-  `links-exist` finding on a link in the frontmatter and one on the same link in the body, the
-  later ones can take lower `-N` again, and a baseline entry for a number that a finding still
-  has matches that finding. A `.json` file none of whose kinds is one of these five, such as a
-  `plugin-manifest` file or a file of a kind of the config's own, is still read as JSON.
+  read it as JSON, so on a text file that starts with `---` a frontmatter rule reported "line 1
+  is not '---'" and a parse error, `not JSON`, and a rule read a JSON object as its
+  frontmatter. Its frontmatter is read as 0.13.0 read it, by every rule that checks the file,
+  so the findings 0.13.0 gave on it can come back, with their fingerprints; checks added since,
+  such as `spec.second-frontmatter` (#325) and, on a file that is also a `plugin-manifest`, the
+  `copilot` manifest checks, read that frontmatter too; and those that only the JSON reading
+  gave go. Where findings that go shared their 16 hex digits with later ones of the file, such
+  as a `links-exist` finding on a link in the frontmatter and one on the same link in the body,
+  the later ones can take lower `-N` again, and a baseline entry for a number that a finding
+  still has matches that finding. A `.json` file none of whose kinds is one of these five, such
+  as a `plugin-manifest` file or a file of a kind of the config's own, is still read as JSON.
 - `links-exist` ends a list item whose first line is blank when the line after it is blank
   too, as CommonMark 0.31.2 does: "A list item can begin with at most one blank line" (5.2,
   example 280). 0.14.0 kept such an item open, so it read the lines after that blank line as
