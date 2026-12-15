@@ -39,8 +39,10 @@ are examples, not a list.
   Markdown file of its kind. Any finding on such a file can come, go or change, such as:
   - On a text file whose first line is `---`, trailing spaces aside, the parse error
     `not JSON` and "line 1 is not '---'" go; where a UTF-8 BOM comes before that `---`,
-    `spec.missing-frontmatter` names the BOM instead. A frontmatter that does not parse gets
-    the YAML parser's error at its line. `repo.frontmatter-unchecked`, which a parse error that
+    `spec.missing-frontmatter` names the BOM instead. A closed frontmatter that does not parse
+    gets the YAML parser's error at its line; one without a closing `---` is a finding of a
+    `frontmatter-closed` check, such as `spec.unclosed-frontmatter`, so a `frontmatter-parses`
+    rule alone no longer reports it. `repo.frontmatter-unchecked`, which a parse error that
     stops a check gets where no other selected rule reports that error, can come or go. An
     error that comes before either parser, such as a NUL byte, does not change.
   - A rule that read a JSON object as the frontmatter, such as a repository `schema` rule or,
@@ -56,17 +58,19 @@ are examples, not a list.
   looks up, such as a sibling or a file of the byte budget in a folder above, can come or go
   with them.
 - **Long JSON integers (#337):** an integer with more digits than Python converts (4,300 by
-  default) in a `.json` file is the integer it is, not `inf`, to every rule that reads it. Its
-  findings can come, go or change, such as: a `schema` type error where the rule wants an
-  integer, or a `multipleOf` that `inf` broke, goes; one with `not: {type: integer}` comes;
+  default) in a `.json` file read as JSON, one of no Markdown kind (#339), is the integer it
+  is, not `inf`, to every rule that reads it. Its findings can come, go or change, such as: a
+  `schema` type error where the rule wants an integer, or a `multipleOf` that `inf` broke,
+  goes; one with `not: {type: integer}` comes;
   where the value decides which part of a schema applies (`if`), findings on other fields can
   come, go or show other details; and a rule that reads the value as text, such as
   `field-max-length` or `field-pattern` with `coerce: str`, reads its digits.
-- **Fingerprints and baselines:** the 16 hex digits hash a finding's detail as it shows it, so
-  a finding that stays keeps them while that detail stays, and has others where it now shows
-  another target, link number, parse error or other detail. `repo.frontmatter-unchecked` and a
-  finding that hides the error hash a fixed text, and `repo.baseline-size` hashes its entry,
-  whose suggested `size` can fall when a finding of that entry goes. A finding's `-N` is its
+- **Fingerprints and baselines:** the 16 hex digits hash the part of a finding's detail that
+  the README names (Baseline), so a finding that stays keeps them while that part stays, and
+  has others where it now shows another target, link number, parse error, length or other
+  detail that it hashes. `repo.frontmatter-unchecked`, a finding that hides the error and a
+  line or byte limit hash no such detail, and `repo.baseline-size` hashes its entry, whose
+  suggested `size` can fall when a finding of that entry goes. A finding's `-N` is its
   place, from 1, among the findings of the file with the same 16 hex digits, so it can change
   when such a finding before it comes or goes, or when the links on one line to one shown
   target split into more findings or merge, as where their targets now differ only after `?`
@@ -82,18 +86,19 @@ are examples, not a list.
 
 ### Fixed
 
-- A JSON integer with more digits than Python converts (4,300 by default) is read as the
-  integer it is, so a `schema` rule checks its type and bounds as written (#337). 0.14.0 read it
-  as a float, `inf` when too large for one, so a rule that wants an integer there reported a
-  type error; that finding goes. A finding on such a value for another reason, such as a
-  `minimum` it breaks, keeps its 16 hex digits while it shows the same; where the value
-  decides which part of a schema applies, such as an `if`, findings can come or go, also on
-  other fields, and show other details. A rule that reads the value as text, such as a
-  `field-max-length` rule with `coerce: str`, reads its digits instead of `inf`, so its finding
-  can come or go, or show another length and then have other 16 hex digits. A finding's `-N`
-  is its place among the findings of the file with its 16 hex digits, so where findings that
-  go shared them with later ones, the later ones can take lower numbers, and a baseline entry,
-  with a reason, for a number that a finding still has matches that finding.
+- A JSON integer with more digits than Python converts (4,300 by default), in a `.json` file
+  read as JSON, is read as the integer it is, so a `schema` rule checks its type and bounds as
+  written (#337). 0.14.0 read it as a float, `inf` when too large for one, so a rule that wants
+  an integer there reported a type error; that finding goes. A finding on such a value for
+  another reason, such as a `minimum` it breaks, keeps its 16 hex digits while it shows the
+  same; where the value decides which part of a schema applies, such as an `if`, findings can
+  come or go, also on other fields, and show other details. A rule that reads the value as
+  text, such as a `field-max-length` rule with `coerce: str`, reads its digits instead of
+  `inf`, so its finding can come or go, or show another length and then have other 16 hex
+  digits. A finding's `-N` is its place among the findings of the file with its 16 hex digits,
+  so where findings that go shared them with later ones, the later ones can take lower
+  numbers, and a baseline entry, with a reason, for a number that a finding still has matches
+  that finding.
 - An empty or blank `.json` file that a `text-present` rule checks gets its finding again, as in
   0.13.0 and with the same fingerprint (#338). Since 0.14.0 such a file is no JSON value, and
   the check took the parse error for bytes that are not text, so it reported nothing; a
