@@ -542,7 +542,9 @@ def _below(top: str, path: str) -> tuple[str, ...] | None:
     top_drive, top_rest = os.path.splitdrive(top)
 
     def split(part: str) -> list[str]:
-        return [name for name in os.path.normpath(part or os.sep).split(os.sep) if name]
+        # posixpath folds in one pass; ntpath's Python fallback deletes from a list per name.
+        folded = posixpath.normpath(part.replace(os.sep, "/") or "/")
+        return [name for name in folded.split("/") if name]
 
     names, top_names = split(rest), split(top_rest)
     if (os.path.normcase(drive) != os.path.normcase(top_drive)
@@ -559,7 +561,7 @@ def workspace_settings(root: Path, files: Iterable[str]) -> SettingsLocations:
     `true` adds it. A relative path is joined to the folder that holds `.vscode`, as VS Code
     resolves it from the workspace folder, with the system's rules (on Windows, VS Code joins it
     with win32.join: URI.joinPath); one that leaves the lint root by name is not read."""
-    # Without the prefix of an extended-length path, under which Python 3.10 folds no '..'.
+    # Without the prefix of an extended-length UNC path, whose share '..' must stop at.
     top = plain(os.path.abspath(root))
     folders = sorted({"/".join(parts[:i]) for parts in (f.split("/") for f in files)
                       for i in range(len(parts))})
