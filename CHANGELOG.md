@@ -8,24 +8,26 @@ All notable changes to this project are listed here. The format follows
 
 ### Upgrading from 0.15.0
 
-- **VS Code settings locations on Windows (#309):** on Windows, a location that a
+- **VS Code settings locations on Windows (#309):** the locations that a
   `.vscode/settings.json` inside the lint root adds (`chat.agentSkillsLocations`,
-  `chat.agentFilesLocations`, `chat.instructionsFilesLocations`), as the `vscode` host and any
-  repository `in-root` rule with `settings:` read them, is joined to the folder that holds
-  `.vscode` as VS Code joins it there, by Windows' rules: `..` stops at a drive's root or the
-  top of a share, and a name matches the lint root's without case. So a location can name
-  another folder than in 0.15.0, from any lint root on a drive or share:
+  `chat.agentFilesLocations`, `chat.instructionsFilesLocations`) are read by the `vscode` host
+  and by any repository `in-root` rule with `settings:`. On Windows, such a location is now
+  joined to the folder that holds `.vscode` as VS Code joins it there, by Windows' rules: `..`
+  stops at a drive's root or the top of a share, and a name matches the lint root's without
+  case. So a location can name another folder than in 0.15.0, from any lint root on a drive
+  or share. Where it crosses the lint root's edge:
   - It can be read where 0.15.0 did not read it, such as `../repo/skills` in a root named
     `Repo`, or `../my-skills` from the top of a share, which is the top's own `my-skills`. Its
     `repo.settings-location-ignored` (info) "outside the lint root" goes, unless another
-    location of that setting in that file is outside the lint root too, and a file in it loses
-    its location finding (`host.vscode.not-in-root`, `host.vscode.agent-not-in-root` or
-    `host.vscode.instructions-not-in-root`) and gets the checks of a file VS Code loads, so
-    their findings can come, such as `host.vscode.name-matches-dir` (error).
-  - It can name another folder below the root, or one outside it, where 0.15.0 read it: from
-    a folder `Repo` at the top of a share `s`, `../../s/Repo/skills` was `Repo/skills` and is
-    now `s/Repo/skills` at the top, outside the root. Then the other way: the note comes, and
-    the files lose those checks and get their location finding.
+    location of that setting in that file is outside the lint root too, and a file in it that
+    no other location holds loses its location finding (`host.vscode.not-in-root`,
+    `host.vscode.agent-not-in-root` or `host.vscode.instructions-not-in-root`) and gets the
+    checks of a file VS Code loads, so their findings can come, such as
+    `host.vscode.name-matches-dir` (error).
+  - It can name a folder outside the root where 0.15.0 read one inside: from a folder `Repo`
+    at the top of a share `s`, `../../s/Repo/skills` was `Repo/skills` and is now
+    `s/Repo/skills` at the top, outside the root. Then the other way: the note comes, and the
+    files that no other location holds lose those checks and get their location finding.
 
   So a run can fail where 0.15.0 passed, or pass where it failed. A finding of each check
   keeps its 16 hex digits; its `-N` changes where one before it with the same 16 hex digits

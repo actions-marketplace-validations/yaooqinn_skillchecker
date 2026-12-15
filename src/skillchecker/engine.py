@@ -544,6 +544,15 @@ def _below(top: str, path: str) -> tuple[str, ...] | None:
     return None if names[:1] == (os.pardir,) else names
 
 
+def _plain(path: str) -> str:
+    r"""`path` without the prefix of a Windows extended-length path (`\\?\C:\...`,
+    `\\?\UNC\host\share\...`), which keeps the system, and os.path.normpath before Python
+    3.12, from folding its '..'."""
+    if path.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + path[8:]
+    return path[4:] if path.startswith("\\\\?\\") else path
+
+
 def workspace_settings(root: Path, files: Iterable[str]) -> SettingsLocations:
     """The locations that the VS Code workspace settings in each folder of the lint root at or
     above one of `files` add. As VS Code reads a setting (config.ts), a path is trimmed and an
@@ -551,7 +560,7 @@ def workspace_settings(root: Path, files: Iterable[str]) -> SettingsLocations:
     `true` adds it. A relative path is joined to the folder that holds `.vscode`, as VS Code
     resolves it from the workspace folder, with the system's rules (on Windows, VS Code joins it
     with win32.join: URI.joinPath); one that leaves the lint root by name is not read."""
-    top = os.path.abspath(root)
+    top = _plain(os.path.abspath(root))
     folders = sorted({"/".join(parts[:i]) for parts in (f.split("/") for f in files)
                       for i in range(len(parts))})
     locations: dict[str, list[tuple[tuple[str, ...], tuple[str, ...]]]] = {

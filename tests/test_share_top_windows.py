@@ -106,7 +106,6 @@ def test_lint_checks_the_top_of_a_share(share, capsys):
      ["repo.settings-location-ignored", "host.vscode.not-in-root"]),
 ], ids=["from-the-top", "from-below-the-top"])
 def test_vscode_stops_a_settings_location_at_the_top_of_a_share(share, capsys, below, key, found):
-    # Windows does not go above the top of a share, as above a drive's root.
     folder, unc = share
     key = key.format(share=unc.rsplit("\\", 1)[1])
     write_tree(folder / below, {".vscode/settings.json":

@@ -2839,6 +2839,17 @@ def test_vscode_compares_a_settings_location_without_case_on_windows(tree):
                    ["repo.settings-location-ignored", "host.vscode.not-in-root"])
 
 
+@pytest.mark.skipif(os.name != "nt", reason="a Windows extended-length path")
+def test_vscode_folds_a_settings_location_from_an_extended_length_root(tree):
+    # '\\?\' keeps Windows, and os.path.normpath before Python 3.12, from folding a '..'.
+    root = tree({"my-skills/a/SKILL.md": skill("b")})
+    (root / ".vscode").mkdir()
+    (root / ".vscode/settings.json").write_text(
+        '{"chat.agentSkillsLocations": {"../' + root.name + '/my-skills": true}}', "utf-8")
+    got = [f.id for f in run(Path("\\\\?\\" + str(root)), ["vscode"])]
+    assert got == ["host.vscode.name-matches-dir"]
+
+
 @pytest.mark.parametrize("text", ['{"x": [,], "chat.agentSkillsLocations": {"my-skills": true}}',
                                   '{"x": {,}, "chat.agentSkillsLocations": {"my-skills": true}}'])
 def test_vscode_does_not_read_settings_with_a_comma_after_no_value(tree, text):
