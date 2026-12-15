@@ -27,7 +27,7 @@ accept the same configs. In short:
   - On a `.json` file of the kind `skill`, `agent`, `agents-md`, `instructions` or
     `plugin-agent`, kinds that the default kinds give no `.json` file, the findings of the
     rules that read it as Markdown with YAML frontmatter, as on a Markdown file of its kind
-    (#339): such as the frontmatter findings that 0.13.0 gave, `repo.frontmatter-unchecked`
+    (#339): such as frontmatter findings that 0.13.0 gave, `repo.frontmatter-unchecked`
     where the frontmatter does not parse, `spec.second-frontmatter` (#325), and those of a
     repository `schema` rule on a file without frontmatter, which it reads as an empty mapping,
     such as a `required` key that is missing.
@@ -44,13 +44,14 @@ accept the same configs. In short:
     did.
   - On a `.json` file of those five kinds, those that only reading it as JSON gave (#339): on a
     file that starts with `---`, the parse error `not JSON` and "line 1 is not '---'"; on a
-    file that is no JSON object, `repo.frontmatter-unchecked` (`not JSON`), unless its YAML
-    frontmatter does not parse either; those of a rule that read a JSON object as the
-    frontmatter; and the `links-exist` findings on links in a closed frontmatter, which 0.14.0
-    read as body. Without a closing `---` the whole file is still the body.
-  - On a blank `.json` file, those of a `chain-max-bytes` rule, which skips a blank file unless
-    a cut inside one of its characters makes the host load it, `repo.not-checked` on a file it
-    looks up included (#338).
+    file that is no JSON object, `repo.frontmatter-unchecked` with its JSON error (`not JSON`,
+    or `not a JSON object` for valid JSON such as `[]`), unless its YAML frontmatter does not
+    parse either; those of a rule that read a JSON object as the frontmatter; and the
+    `links-exist` findings on links in a closed frontmatter, which 0.14.0 read as body.
+    Without a closing `---` the whole file is still the body.
+  - On a blank `.json` file, the findings of a `chain-max-bytes` rule, which skips a blank file
+    unless a cut inside one of its characters makes the host load it, and `repo.not-checked`
+    on a file that it no longer looks up, as for a blank file of ASCII whitespace (#338).
   - On a JSON integer with more digits than Python converts, a `schema` finding that `inf`
     gave and the integer does not, such as a type error where the rule wants an integer or a
     `multipleOf` that `inf` broke, and a finding of a rule that reads it as text (#337).
@@ -66,8 +67,9 @@ accept the same configs. In short:
     is left (#331). Its finding can then go, show another target, or change between a
     `links-exist` finding and `repo.link-outside-root` (info) either way, so a run that failed
     can pass and one that passed can fail; one that hides its target can keep its message and
-    16 hex digits while the target changes. Check the uses of each label that such an item
-    holds a definition of, anywhere in the file.
+    16 hex digits while the target changes. Where a reference link becomes a link or stops
+    being one, a link around it can stop or start being one too. Check the uses of each label
+    that such an item holds a definition of, anywhere in the file.
   - On a `.json` file of those five kinds with a closed frontmatter, `links-exist` reads the
     body only, so a link reference definition or a code fence in the frontmatter no longer
     changes the links of the body (#339).
@@ -115,14 +117,15 @@ accept the same configs. In short:
   again, as 0.13.0 read it and as the hosts read such a file whatever its name (#339). 0.14.0
   read it as JSON, so on a file that starts with `---` a frontmatter rule reported "line 1 is
   not '---'" and a parse error, `not JSON`, and a rule read a JSON object as its frontmatter.
-  The findings that 0.13.0 gave on its frontmatter come back with their fingerprints, checks
-  added since, such as `spec.second-frontmatter` (#325), read it too, and those that only the
-  JSON reading gave go. Where findings that go shared their 16 hex digits with later ones of
-  the file, such as a `links-exist` finding on a link in the frontmatter and one on the same
-  link in the body, the later ones can take lower `-N` again, and a baseline entry for a
-  number that a finding still has matches that finding. A `.json` file none of whose kinds is
-  one of these five, such as a `plugin-manifest` file or a file of a kind of the config's own,
-  is still read as JSON.
+  Its frontmatter is read as 0.13.0 read it, so the findings 0.13.0 gave on it can come back,
+  with their fingerprints, unless a check added since, such as the `copilot` manifest check on
+  a file that is also a `plugin-manifest`, reports the same; checks added since, such as
+  `spec.second-frontmatter` (#325), read it too, and those that only the JSON reading gave go.
+  Where findings that go shared their 16 hex digits with later ones of the file, such as a
+  `links-exist` finding on a link in the frontmatter and one on the same link in the body, the
+  later ones can take lower `-N` again, and a baseline entry for a number that a finding still
+  has matches that finding. A `.json` file none of whose kinds is one of these five, such as a
+  `plugin-manifest` file or a file of a kind of the config's own, is still read as JSON.
 - `links-exist` ends a list item whose first line is blank when the line after it is blank
   too, as CommonMark 0.31.2 does: "A list item can begin with at most one blank line" (5.2,
   example 280). 0.14.0 kept such an item open, so it read the lines after that blank line as
