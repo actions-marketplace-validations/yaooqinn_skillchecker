@@ -372,8 +372,8 @@ def test_codex_skips_a_skill_in_a_hidden_folder_below_its_root(tree):
                                ("host.codex.not-in-root", grouped, None),
                                ("host.codex.not-in-root", codex, None)]
     assert [f.message for f in findings if f.path == hidden] == [
-        "Codex does not load a project skill outside .agents/skills or .codex/skills, or in a "
-        "hidden folder there: it skips the folder .agents/skills/.drafts"]
+        "Codex does not load a project skill outside .agents/skills, .codex/skills or a plugin's "
+        "skills, or in a hidden folder there: it skips the folder .agents/skills/.drafts"]
     # Linting the hidden folder itself keeps its place below the root.
     assert [(f.path, f.message.rpartition(": ")[2])
             for f in run(root / ".agents/skills/.drafts", ["codex"])] == [
@@ -2085,6 +2085,129 @@ def test_claude_code_warns_on_an_mcp_server_entry_that_is_not_a_name_or_one_inli
                             "  - 5", "  - {a: {}, b: {}}", "  - c: x")})
     got = sorted((f.id, f.line) for f in run(root, ["claude-code"]))
     assert got == [("host.claude-code.agent-field-value", line) for line in (7, 8, 9)]
+
+
+# --- codex plugins ---------------------------------------------------------------------------
+
+CODEX_MANIFEST = ".codex-plugin/plugin.json"
+
+
+def codex_plugin(folder: str, manifest: dict | str, at: str = CODEX_MANIFEST,
+                 skills=("skills/a",)) -> dict:
+    """A plugin folder: the manifest at `at` and a SKILL.md in each skill folder, from the
+    folder."""
+    text = manifest if isinstance(manifest, str) else json.dumps(manifest) + "\n"
+    files = {f"{folder}/{at}": text}
+    files.update({f"{folder}/{s}/SKILL.md": skill(s.rsplit("/", 1)[-1]) for s in skills})
+    return files
+
+
+def codex_locations(root) -> list:
+    return [path for rule, path, _ in found(run(root, ["codex"]))
+            if rule == "host.codex.not-in-root"]
+
+
+def test_codex_loads_and_checks_the_skills_of_a_codex_plugin(tree):
+    # The layout the plugin creator writes (#349): no location finding, and the other codex
+    # rules check the skill.
+    root = tree({**codex_plugin(".", {"name": "demo", "skills": "./skills/"}),
+                 "skills/bare/SKILL.md": "---\nname: bare\n---\nBody.\n"})
+    assert found(run(root, ["codex"])) == [
+        ("host.codex.description-required", "skills/bare/SKILL.md", 1)]
+
+
+def test_codex_and_claude_code_both_load_a_plugin_with_both_manifests(tree):
+    root = tree({**codex_plugin(".", {"name": "demo", "skills": "./skills/"}),
+                 ".claude-plugin/plugin.json": '{"name": "demo"}\n'})
+    assert run(root, ["codex", "claude-code"]) == []
+
+
+def test_codex_names_itself_for_a_plugin_skill_whose_frontmatter_does_not_parse(tree):
+    # Claude Code loads the skill too, by .claude-plugin/plugin.json; 0.15.0 named only it.
+    rel = "skills/a/SKILL.md"
+    root = tree({**codex_plugin(".", {"name": "demo", "skills": "./skills/"}, skills=()),
+                 ".claude-plugin/plugin.json": '{"name": "demo"}\n',
+                 rel: "---\nname: a\ndescription: [unclosed\n---\nBody.\n"})
+    assert [(f.id, f.path, f.message.rpartition(" (")[2])
+            for f in run(root, ["claude-code", "codex"])] == [
+        ("repo.frontmatter-unchecked", rel, "claude-code, codex)")]
+
+
+def test_codex_loads_a_skill_one_folder_below_each_listed_path(tree):
+    root = tree(codex_plugin("plugins/p", {"name": "p", "skills": ["./skills", "./more/"]},
+                             skills=("skills/a", "more/b", "skills/group/c", "skills",
+                                     "skills/.drafts", "other/d")))
+    assert codex_locations(root) == [
+        "plugins/p/other/d/SKILL.md", "plugins/p/skills/.drafts/SKILL.md",
+        "plugins/p/skills/SKILL.md", "plugins/p/skills/group/c/SKILL.md"]
+
+
+def test_codex_loads_no_skill_from_a_path_the_path_rules_drop_or_without_skills(tree):
+    # Paths start with ./ and stay below the plugin root; no page gives a default folder.
+    cases = {"bare": "skills", "dot": "./", "self": "./.", "up": "./x/../skills",
+             "abs": "/skills", "back": ".\\skills", "number": 7, "items": [7, None]}
+    files = {}
+    for folder, listed in cases.items():
+        files.update(codex_plugin(folder, {"name": folder, "skills": listed},
+                                  skills=("skills/a", "a")))
+    files.update(codex_plugin("nokey", {"name": "nokey"}))
+    assert codex_locations(tree(files)) == sorted(
+        [path for folder in cases for path in (f"{folder}/a/SKILL.md",
+                                               f"{folder}/skills/a/SKILL.md")]
+        + ["nokey/skills/a/SKILL.md"])
+
+
+def test_codex_loads_no_skill_of_a_manifest_without_a_name(tree):
+    manifests = {"broken": "{\n", "array": "[]\n", "noname": {"skills": "./skills/"},
+                 "empty": {"name": "", "skills": "./skills/"},
+                 "number": {"name": 5, "skills": "./skills/"}}
+    files = {}
+    for folder, manifest in manifests.items():
+        files.update(codex_plugin(folder, manifest))
+    assert codex_locations(tree(files)) == [f"{folder}/skills/a/SKILL.md"
+                                            for folder in sorted(manifests)]
+
+
+def test_codex_loads_the_skills_folder_of_a_portable_plugin(tree):
+    # A root plugin.json that targets Agent Plugins 1.0.0 comes first, and its skills come
+    # from skills/ only; a skills key in either manifest adds nothing.
+    files = {**codex_plugin("ap", {"$schema": AP_1_0, "name": "ap", "skills": "./extra/"},
+                            "plugin.json", skills=("skills/a", "extra/b", "skills/g/c")),
+             "ap/.codex-plugin/plugin.json": '{"name": "ap", "skills": "./extra/"}\n'}
+    # Another Agent Plugins version, a manifest that breaks the specification, or a root
+    # plugin.json that is not JSON: no plugin, and the compatibility manifest does not stand in.
+    for folder, top in (("v11", json.dumps({"$schema": AP_1_1, "name": "v11"})),
+                        ("upper", json.dumps({"$schema": AP_1_0, "name": "Upper"})),
+                        ("broken", "{")):
+        files.update(codex_plugin(folder, {"name": folder, "skills": "./skills/"}))
+        files[f"{folder}/plugin.json"] = top + "\n"
+    # A root plugin.json without an Agent Plugins $schema is no Codex manifest.
+    files.update(codex_plugin("plain", {"name": "plain", "skills": "./skills/"}))
+    files["plain/plugin.json"] = '{"name": "plain"}\n'
+    files.update(codex_plugin("alone", {"name": "alone", "skills": "./skills/"}, "plugin.json"))
+    # The .codex-plugin folder is part of the plugin above it.
+    files.update(codex_plugin("meta", {"$schema": AP_1_0, "name": "meta"}, CODEX_MANIFEST,
+                              skills=("skills/a", ".codex-plugin/skills/b")))
+    assert codex_locations(tree(files)) == [
+        "alone/skills/a/SKILL.md", "ap/extra/b/SKILL.md", "ap/skills/g/c/SKILL.md",
+        "broken/skills/a/SKILL.md", "meta/.codex-plugin/skills/b/SKILL.md",
+        "meta/skills/a/SKILL.md", "upper/skills/a/SKILL.md", "v11/skills/a/SKILL.md"]
+
+
+@needs_symlinks
+def test_codex_loads_no_plugin_skill_that_resolves_outside_the_plugin(tree):
+    root = tree({"shared/a/SKILL.md": skill("a"), "shared/b/SKILL.md": skill("b"),
+                 "shared/m.json": '{"name": "m", "skills": "./skills/"}\n',
+                 "m/skills/c/SKILL.md": skill("c"),
+                 **codex_plugin("p", {"name": "p", "skills": ["./extra", "./skills"]},
+                                skills=("skills/in",))})
+    os.symlink(os.path.normpath("../shared"), root / "p/extra", target_is_directory=True)
+    os.symlink(os.path.normpath("../../shared/b"), root / "p/skills/b", target_is_directory=True)
+    (root / "m/.codex-plugin").mkdir()
+    os.symlink(os.path.normpath("../../shared/m.json"), root / "m" / CODEX_MANIFEST)
+    assert codex_locations(root) == [
+        "m/skills/c/SKILL.md", "p/extra/a/SKILL.md", "p/extra/b/SKILL.md",
+        "p/skills/b/SKILL.md", "shared/a/SKILL.md", "shared/b/SKILL.md"]
 
 
 # --- codex: AGENTS.md ------------------------------------------------------------------------

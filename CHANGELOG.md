@@ -78,6 +78,32 @@ All notable changes to this project are listed here. The format follows
   A finding's `-N` changes where one before it with the same 16 hex digits comes or goes, and
   a baseline entry for a finding that goes, or for an old `-N`, can be reported unused
   (`repo.baseline-unused`).
+- **Codex plugin skills (#349):** the `codex` host loads a `SKILL.md` that a Codex plugin inside
+  the lint root loads, as OpenAI's plugin docs describe it: a folder with a root `plugin.json`
+  whose `$schema` is the Agent Plugins 1.0.0 identifier loads the skills one folder below
+  `skills/`; one with `.codex-plugin/plugin.json` instead, the skills one folder below each
+  `./` path its `skills` key lists. On such a file the host no longer reports
+  `host.codex.not-in-root` and runs its other checks instead, as on a skill in
+  `.agents/skills`. So findings go and come, for example:
+  - `host.codex.not-in-root` goes from each `skills/<name>/SKILL.md` of a plugin whose
+    `.codex-plugin/plugin.json` has `"skills": "./skills/"`. A baseline entry for it, with a
+    reason, is reported as `repo.baseline-unused`, unless another lint root that shares the
+    baseline still has the finding.
+  - The host's other findings come on such a skill, such as `host.codex.description-required`
+    (error) on a skill without a description, or `host.codex.allowed-tools-ignored` (info) on
+    one with `allowed-tools`; and `repo.frontmatter-unchecked` (error) names `codex` too for a
+    frontmatter that does not parse, so its message changes, such as from `(claude-code)` to
+    `(claude-code, codex)`, and where it is new for the file, it comes.
+
+  So a run that 0.15.0 passed can fail on an error that comes, and, with `--fail-on warning`,
+  one that it failed only on these warnings can pass. A finding that stays keeps its 16 hex
+  digits. All the `repo.frontmatter-unchecked` findings of a file share their 16 hex digits and
+  are numbered in order, so a new one can take the `-N` of an existing one, and a baseline
+  entry for that `-N` then accepts the new one. `host.codex.not-in-root` now reads "Codex does
+  not load a project skill outside .agents/skills, .codex/skills or a plugin's skills, or in a
+  hidden folder there"; its fingerprint does not hash the message. A host profile from
+  `host-dirs`, and a repository rule, may name `plugin-skills: codex` in an `in-root` check,
+  which 0.15.0 rejects (exit `2`).
 
 ### Fixed
 
@@ -90,6 +116,11 @@ All notable changes to this project are listed here. The format follows
 - The `vscode` and `copilot` hosts read an `instructions` header that YAML stops at a directive
   line, such as `%YAML 1.1`, as VS Code does, which skips the line; they reported it as a
   frontmatter that does not parse (#302).
+- The `codex` host recognises Codex plugins inside the lint root, by a root `plugin.json` that
+  targets Agent Plugins 1.0.0 or by `.codex-plugin/plugin.json`, and checks the skills they
+  load; it reported each as `host.codex.not-in-root` and skipped its other checks. Behaviour
+  the docs leave open keeps the warning; [docs/codex-plugins.md](docs/codex-plugins.md) lists
+  it (#349).
 
 ## [0.15.0] - 2026-12-15
 

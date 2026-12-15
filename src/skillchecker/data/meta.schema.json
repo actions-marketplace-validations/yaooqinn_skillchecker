@@ -4,7 +4,7 @@
   "$defs": {
     "severity": {"enum": ["error", "warning", "info"]},
     "yaml": {"enum": ["pyyaml", "strictyaml", "text"]},
-    "plugin-format": {"enum": ["claude-code", "copilot"],
+    "plugin-format": {"enum": ["claude-code", "copilot", "codex"],
                       "$comment": "A plugin format of engine.PLUGIN_FORMATS: where a host finds its plugins and what each loads."},
     "coerce": {"enum": ["none", "str", "str-strip", "str-strip-quotes", "strip-nfkc"]},
     "globs": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},

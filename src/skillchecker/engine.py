@@ -749,8 +749,6 @@ def _plugin_agents(plugin: Path, manifest: dict, root: Path) -> PluginAgents:
 # Where Copilot CLI looks for a plugin's manifest, from the plugin root, in its order.
 COPILOT_MANIFESTS = (".plugin/plugin.json", "plugin.json", ".github/plugin/plugin.json",
                      PLUGIN_MANIFEST)
-_COPILOT_MANIFEST_FOLDERS = tuple(f"/{posixpath.dirname(at)}" for at in COPILOT_MANIFESTS
-                                  if posixpath.dirname(at))
 # The Agent Plugins `$schema` identifiers Copilot CLI recognises, by specification version.
 AGENT_PLUGINS = {"https://agent-plugins.org/schemas/1.0.0/plugin.schema.json": "1.0.0",
                  "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json": "1.1.0"}
@@ -768,30 +766,43 @@ _COPILOT_REFUSING = frozenset({"host.copilot.plugin-manifest-rejected",
                                "host.copilot.plugin-manifest-name"})
 
 
-def _copilot_manifest(plugin: Path, root: Path, json_of: JsonFiles) -> tuple[str, object] | None:
-    """The manifest file Copilot CLI reads for `plugin`: its path from the plugin and its JSON
-    value, _UNREAD when it cannot be read as JSON; None when it reads none. A root plugin.json
-    whose `$schema` is an Agent Plugins identifier comes first, and so does one that cannot be
-    read as JSON, as it might be one. Otherwise the first of COPILOT_MANIFESTS that is a
-    regular file inside the root, unless it targets Agent Plugins outside the plugin root."""
+def _agent_plugins_first(locations: tuple[str, ...]) -> Callable[
+        [Path, Path, JsonFiles], tuple[str, object] | None]:
+    """The PluginFormat.reads of a host that reads a root plugin.json that targets Agent
+    Plugins before its own manifest `locations`, in their order."""
     # A manifest location's folder, such as .plugin/, belongs to the plugin above it.
-    if f"/{plugin.relative_to(root).as_posix()}".endswith(_COPILOT_MANIFEST_FOLDERS):
-        return None
-    # A root plugin.json that cannot be looked at might target Agent Plugins too, so no other
-    # manifest stands in for it.
-    top_state = file_state(plugin / "plugin.json", root)
-    if isinstance(top_state, str):
-        return None
-    top = json_of(plugin / "plugin.json") if top_state is True else None
-    if top is _UNREAD or isinstance(top, dict) and _agent_plugins_schema(top):
-        return "plugin.json", top
-    present = next((at for at in COPILOT_MANIFESTS if (
-        top_state if at == "plugin.json" else file_state(plugin / at, root)) is True), None)
-    if present is None:
-        return None
-    first = top if present == "plugin.json" else json_of(plugin / present)
-    # An Agent Plugins manifest anywhere but the plugin root is no manifest Copilot CLI reads.
-    return None if isinstance(first, dict) and _agent_plugins_schema(first) else (present, first)
+    folders = tuple(f"/{posixpath.dirname(at)}" for at in locations if posixpath.dirname(at))
+
+    def reads(plugin: Path, root: Path, json_of: JsonFiles) -> tuple[str, object] | None:
+        """The manifest file the host reads for `plugin`: its path from the plugin and its JSON
+        value, _UNREAD when it cannot be read as JSON; None when it reads none. A root
+        plugin.json whose `$schema` is an Agent Plugins identifier comes first, and so does one
+        that cannot be read as JSON, as it might be one. Otherwise the first of `locations`
+        that is a regular file inside the root, unless it targets Agent Plugins outside the
+        plugin root."""
+        if f"/{plugin.relative_to(root).as_posix()}".endswith(folders):
+            return None
+        # A root plugin.json that cannot be looked at might target Agent Plugins too, so no
+        # other manifest stands in for it.
+        top_state = file_state(plugin / "plugin.json", root)
+        if isinstance(top_state, str):
+            return None
+        top = json_of(plugin / "plugin.json") if top_state is True else None
+        if top is _UNREAD or isinstance(top, dict) and _agent_plugins_schema(top):
+            return "plugin.json", top
+        present = next((at for at in locations if (
+            top_state if at == "plugin.json" else file_state(plugin / at, root)) is True), None)
+        if present is None:
+            return None
+        first = top if present == "plugin.json" else json_of(plugin / present)
+        # An Agent Plugins manifest anywhere but the plugin root is no manifest the host reads.
+        return (None if isinstance(first, dict) and _agent_plugins_schema(first)
+                else (present, first))
+
+    return reads
+
+
+_copilot_manifest = _agent_plugins_first(COPILOT_MANIFESTS)
 
 
 def _copilot_installs(plugin: Path, at: str, manifest: object, root: Path) -> bool:
@@ -859,6 +870,42 @@ def _copilot_agents(plugin: Path, manifest: dict, root: Path) -> PluginAgents:
     if "agents" in manifest:
         return PluginAgents(folders=_copilot_folders(plugin, manifest["agents"], root))
     return PluginAgents(folders=frozenset({"agents"}))
+
+
+# Codex's compatibility manifest, read when the plugin root has no Agent Plugins plugin.json.
+CODEX_MANIFEST = ".codex-plugin/plugin.json"
+_codex_manifest = _agent_plugins_first((CODEX_MANIFEST,))
+
+
+def _codex_installs(plugin: Path, at: str, manifest: object, root: Path) -> bool:
+    """Whether Codex installs `plugin` by `manifest`, its file at `at`, which resolves inside
+    the plugin: a root plugin.json that targets Agent Plugins 1.0.0, the one version the OpenAI
+    docs give, and breaks none of its rules (the copilot schema holds them, see
+    _copilot_installs); or a .codex-plugin/plugin.json object with a non-empty string `name`,
+    the one field both formats require (docs/codex-plugins.md, question 4)."""
+    if at == "plugin.json":
+        return (isinstance(manifest, dict) and _agent_plugins_version(manifest) == "1.0.0"
+                and _copilot_installs(plugin, at, manifest, root))
+    return (_claude_installs(plugin, at, manifest, root)
+            and _resolves_inside(plugin / at, plugin, root))
+
+
+def _codex_skills(plugin: Path, manifest: dict, root: Path) -> PluginSkills:
+    """The skills Codex loads by `manifest`, a manifest of `plugin`: in an Agent Plugins plugin,
+    those one folder below skills/; in a compatibility one, those one folder below each folder
+    its `skills` key lists by a path that starts with './' and names a folder below the plugin
+    root, and none without the key (docs/codex-plugins.md, questions 1 and 5)."""
+    if _agent_plugins_version(manifest) is not None:
+        return PluginSkills(parents=frozenset({"skills"}))
+    listed = manifest.get("skills")
+    listed = [listed] if isinstance(listed, str) else listed if isinstance(listed, list) else []
+    return PluginSkills(parents=_copilot_folders(
+        plugin, [p for p in listed if isinstance(p, str) and p.startswith("./")], root)
+        - {"."})
+
+
+def _no_agents(plugin: Path, manifest: dict, root: Path) -> PluginAgents:
+    return PluginAgents()
 
 
 def _entry_path(source: object, base: object) -> str | None:
@@ -972,6 +1019,7 @@ class PluginFormat:
     skills: Callable[[Path, dict, Path], PluginSkills]  # (plugin, manifest, root)
     agents: Callable[[Path, dict, Path], PluginAgents]  # (plugin, manifest, root)
     contained: bool  # a skill or agent loads only if it resolves inside its plugin
+    hidden: bool = True  # a skill loads from a folder whose name starts with '.'
 
 
 # Claude Code's default skills/ folder is a profile's `plugin-roots`, which needs no manifest.
@@ -979,7 +1027,9 @@ PLUGIN_FORMATS = {
     "claude-code": PluginFormat((PLUGIN_MANIFEST,), True, _claude_manifest, _claude_installs,
                                 _plugin_skills, _plugin_agents, False),
     "copilot": PluginFormat(COPILOT_MANIFESTS, False, _copilot_manifest, _copilot_installs,
-                            _copilot_skills, _copilot_agents, True)}
+                            _copilot_skills, _copilot_agents, True),
+    "codex": PluginFormat(("plugin.json", CODEX_MANIFEST), False, _codex_manifest,
+                          _codex_installs, _codex_skills, _no_agents, True, hidden=False)}
 
 
 class Plugins:
@@ -1099,8 +1149,9 @@ class Plugins:
             skills = self.skills(plugin)
             folder = posixpath.dirname(rel[len(plugin) + 1:] if plugin else rel) or "."
             # A listed folder holds skill folders: the plugin root is never one below it.
-            if ((folder in skills.direct
-                 or folder != "." and (posixpath.dirname(folder) or ".") in skills.parents)
+            below = folder != "." and (posixpath.dirname(folder) or ".") in skills.parents
+            if ((folder in skills.direct or below and (
+                    self.format.hidden or not posixpath.basename(folder).startswith(".")))
                     and self._inside(rel, plugin)):
                 return True
         return False
