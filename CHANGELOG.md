@@ -79,11 +79,12 @@ All notable changes to this project are listed here. The format follows
   a baseline entry for a finding that goes, or for an old `-N`, can be reported unused
   (`repo.baseline-unused`).
 - **The YAML error of a plugin subagent (#350):** `host.claude-code.plugin-agent-frontmatter-yaml`
-  (warning) now adds the YAML error to its message as `host.claude-code.agent-frontmatter-yaml`
+  (warning) now adds the same detail to its message as `host.claude-code.agent-frontmatter-yaml`
   does for a file in `.claude/agents`: the parser's message when it is one of the fixed set
   that [Frontmatter text in findings](README.md#frontmatter-text-in-findings) describes, such
-  as `mapping values are not allowed here`, and otherwise where the error is, such as
-  `YAML error at line 4, column 16`. The rule reports the same warnings at the same lines, but
+  as `mapping values are not allowed here`, otherwise where the error is, such as
+  `YAML error at line 4, column 16`, and for a file that is not UTF-8 its first bad byte, such
+  as `not UTF-8: byte 0xff`. The rule reports the same warnings at the same lines, but
   each one's message and its 16 hex digits change, since they hash that shown text. A reviewed
   baseline entry that hid one no longer matches it: the entry is reported unused
   (`repo.baseline-unused`, info) and the warning shows, so a run that 0.15.0 passed with
@@ -101,7 +102,8 @@ All notable changes to this project are listed here. The format follows
   line, such as `%YAML 1.1`, as VS Code does, which skips the line; they reported it as a
   frontmatter that does not parse (#302).
 - `host.claude-code.plugin-agent-frontmatter-yaml` shows the parser's message or the error's
-  line and column, as the other frontmatter parse rules do; it showed only the line (#350).
+  line and column, or the bad byte of a file that is not UTF-8, as the other frontmatter parse
+  rules do; it showed only the line (#350).
 
 ## [0.15.0] - 2026-12-15
 

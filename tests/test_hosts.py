@@ -1932,18 +1932,23 @@ def test_claude_code_does_not_quote_frontmatter_values_when_plugin_yaml_does_not
     assert "SECRETMARKER" not in finding.message
 
 
-@pytest.mark.parametrize("line, detail", [
+@pytest.mark.parametrize("data, detail", [
     # A message of the fixed safe set is shown as it is.
-    ("description: Use it. Context: a colon here", "mapping values are not allowed here"),
+    (agent("a", "description: Use it. Context: a colon here").encode(),
+     "mapping values are not allowed here"),
     # Any other shows only where the error is.
-    ("initialPrompt: !!int SECRETMARKER", "YAML error at line 4, column 16")])
-def test_claude_code_shows_where_plugin_subagent_yaml_does_not_parse(tree, line, detail):
-    text = agent("a", line)
-    root = tree({**PLUGIN, "plug/agents/a.md": text, ".claude/agents/a.md": text})
-    details = {(f.id, f.message.rpartition(": ")[2] if ": " in f.message else "")
-               for f in run(root, ["claude-code"])}
-    assert details == {("host.claude-code.agent-frontmatter-yaml", detail),
-                       ("host.claude-code.plugin-agent-frontmatter-yaml", detail)}
+    (agent("a", "initialPrompt: !!int SECRETMARKER").encode(), "YAML error at line 4, column 16"),
+    # A file that is not UTF-8 shows its first bad byte.
+    (b"---\nname: \xff\n---\n", "not UTF-8: byte 0xff")])
+def test_claude_code_shows_where_plugin_subagent_yaml_does_not_parse(tree, data, detail):
+    root = tree(PLUGIN)
+    for path in ("plug/agents/a.md", ".claude/agents/a.md"):
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_bytes(data)
+    found = run(root, ["claude-code"])
+    assert sorted(f.id for f in found) == ["host.claude-code.agent-frontmatter-yaml",
+                                           "host.claude-code.plugin-agent-frontmatter-yaml"]
+    assert [f.message[-len(detail) - 2:] for f in found] == [f": {detail}"] * 2
 
 
 def test_a_plugin_subagent_yaml_fingerprint_hashes_the_shown_error_only(tree):
