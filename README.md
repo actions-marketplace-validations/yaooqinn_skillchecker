@@ -764,8 +764,9 @@ manifest, read up to 1 MiB and once per run for all plugin formats:
 - otherwise, when the root `plugin.json` is missing or does not target Agent Plugins,
   `.codex-plugin/plugin.json` is the manifest if it is a JSON object without `$schema`, which
   the docs say to omit, with a string `name` of 1 to 64 characters, and, where it has them, a
-  string `version` and a string `description` of at most 4,000 characters; other fields are not
-  checked. The plugin loads the `SKILL.md` one folder below each folder its `skills` key lists:
+  string `version`, a string `description` of at most 4,000 characters, an `author` object with
+  a string `name` and an `interface` object; other fields are not checked. The plugin loads the
+  `SKILL.md` one folder below each folder its `skills` key lists:
   a string or a list of strings, each a path that starts with `./` and names a folder below the
   plugin root. A path that is `./` itself, starts with `.//`, has a `..` name or a backslash, or
   resolves outside the plugin, is dropped, and any other value, a list with a non-string item
@@ -1147,12 +1148,12 @@ keeps the old values.
   OpenAI's docs leave Codex's behaviour open, its skills keep the location warning
   ([open questions](docs/codex-plugins.md#open-questions)), though the Codex source may load
   some of them: those of a `.codex-plugin/plugin.json` without a `skills` key; those more than
-  one folder below a listed path; those that only
-  a marketplace entry, such as one in `.agents/plugins/marketplace.json`, lists; those of a
-  `.claude-plugin/plugin.json` alone; those of a compatibility manifest with a `$schema`, or a
-  `name`, `version` or `description` against the docs' field table; and those of a plugin whose
-  root `plugin.json` targets another Agent Plugins version or cannot be read. One open case
-  goes the other way: a compatibility manifest without `version`, `description`, `author` or
+  one folder below a listed path; those that only a marketplace entry, such as one in
+  `.agents/plugins/marketplace.json`, lists; those of a `.claude-plugin/plugin.json` alone;
+  those of a compatibility manifest with a `$schema`, or a `name`, `version`, `description`,
+  `author` or `interface` against the docs' field table; and those of a plugin whose root
+  `plugin.json` targets another Agent Plugins version or cannot be read. One open case goes the
+  other way: a compatibility manifest without `version`, `description`, `author` or
   `interface`, which the field table calls required for Codex, still loads its skills, as the
   Codex source loads it. Plugins outside the lint root, such as those in `~/.codex/plugins`, are
   not looked at, nor whether a plugin is enabled.

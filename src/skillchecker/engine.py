@@ -881,9 +881,9 @@ def _codex_installs(plugin: Path, at: str, manifest: object, root: Path) -> bool
     """Whether Codex installs `plugin` by `manifest`, its file at `at`, which resolves inside
     the plugin: a root plugin.json that targets Agent Plugins 1.0.0, the one version the OpenAI
     docs give, and breaks none of its rules (the copilot schema holds them, see
-    _copilot_installs); or a .codex-plugin/plugin.json object without `$schema` whose `name` is
-    a string of 1 to 64 characters and whose `version` and `description`, where present, are
-    strings, the description of at most 4,000 characters (docs/codex-plugins.md, question 4)."""
+    _copilot_installs); or a .codex-plugin/plugin.json object whose fields of the docs' field
+    table that it has are as the table gives them, a missing one aside but `name`
+    (docs/codex-plugins.md, question 4)."""
     if at == "plugin.json":
         return (isinstance(manifest, dict) and _agent_plugins_version(manifest) == "1.0.0"
                 and _copilot_installs(plugin, at, manifest, root))
@@ -891,9 +891,11 @@ def _codex_installs(plugin: Path, at: str, manifest: object, root: Path) -> bool
         return False
     name, version, description = (manifest.get(key, "")
                                   for key in ("name", "version", "description"))
+    author, interface = manifest.get("author", {"name": ""}), manifest.get("interface", {})
     return (isinstance(name, str) and 0 < len(name) <= 64 and isinstance(version, str)
             and isinstance(description, str) and len(description) <= 4000
-            and _resolves_inside(plugin / at, plugin, root))
+            and isinstance(author, dict) and isinstance(author.get("name"), str)
+            and isinstance(interface, dict) and _resolves_inside(plugin / at, plugin, root))
 
 
 def _codex_skills(plugin: Path, manifest: dict, root: Path) -> PluginSkills:

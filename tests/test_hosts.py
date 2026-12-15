@@ -2203,10 +2203,14 @@ def test_codex_loads_no_skill_of_a_manifest_that_breaks_the_field_table(tree):
                  "empty": {**full, "name": ""}, "number": {**full, "name": 5},
                  "long": {**full, "name": "a" * 65}, "intversion": {**full, "version": 1},
                  "longdescription": {**full, "description": "d" * 4001},
+                 "author": {**full, "author": 42}, "authorname": {**full, "author": {}},
+                 "interface": {**full, "interface": False},
                  "schema": {"$schema": "https://example.test/s.json", **full}}
     files = {}
     for folder, manifest in {**manifests, "control": {**full, "name": "a" * 64,
-                                                      "description": "d" * 4000}}.items():
+                                                      "description": "d" * 4000,
+                                                      "author": {"name": "A"},
+                                                      "interface": {}}}.items():
         files.update(codex_plugin(folder, manifest))
     files.update(codex_plugin("minimal", {"name": "minimal", "skills": "./skills/"}))
     assert codex_locations(tree(files)) == [f"{folder}/skills/a/SKILL.md"

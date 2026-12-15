@@ -117,7 +117,7 @@ The plugin format `codex` in `engine.PLUGIN_FORMATS`, beside `claude-code` and `
 | | Compatibility plugin | Portable plugin |
 |---|---|---|
 | Manifest | `.codex-plugin/plugin.json`, when the root `plugin.json` does not target Agent Plugins | A root `plugin.json` whose `$schema` targets Agent Plugins; it comes first |
-| Installed when | It is a JSON object without `$schema`, with a string `name` of 1 to 64 characters, and with a string `version` and a string `description` of at most 4,000 characters where it has them (open question 4); it resolves inside the plugin | Its `$schema` is the 1.0.0 identifier and it passes the specification's 1.0.0 manifest rules |
+| Installed when | It is a JSON object without `$schema`, with a string `name` of 1 to 64 characters; where it has them, a string `version`, a string `description` of at most 4,000 characters, an `author` object with a string `name` and an `interface` object (open question 4); it resolves inside the plugin | Its `$schema` is the 1.0.0 identifier and it passes the specification's 1.0.0 manifest rules |
 | Skills | `<path>/<name>/SKILL.md` for each path of `skills`, a string or a list of strings, that starts with `./` and names a folder inside the plugin | `skills/<name>/SKILL.md`; a `skills` key, in either manifest, adds nothing |
 | Without a `skills` key | No skill (open question 1) | As above |
 | A skill folder whose name starts with `.` | Not loaded (open question 5) | Not loaded |
@@ -182,17 +182,19 @@ question 4; the other would need a page, or a decision to follow the source.
    skills shows a manifest without `author` and `interface`, and the plugin creator's, which
    Codex tests with, is not shown. Options: (a) a JSON object without `$schema` (the table:
    "Omit it"), with a string `name` of at most 64 characters, and where present a string
-   `version` and a string `description` of at most 4,000 characters, installs, whatever its
-   other fields (chosen); (b) any JSON object, as in the source, which names a plugin without
+   `version`, a string `description` of at most 4,000 characters, an `author` object with a
+   string `name` and an `interface` object, installs, whatever its other fields (chosen); (b)
+   any object that the source can read as its manifest type, which names a plugin without
    `name` after its folder
    ([`manifest.rs#L296-L299`](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/core-plugins/src/manifest.rs#L296-L299))
    and reads the other fields as optional
    ([`#L48-L58`](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/core-plugins/src/manifest.rs#L48-L58));
    (c) only one with every field the table requires. A missing field is the one place where
    option (a) goes past the pages: it follows the source there, so that a manifest such as
-   `{"name": "demo", "skills": "./skills/"}` loads. A value against the table keeps the
-   warning. Option (c) would keep it on skills that the source loads, such as those of
-   wshobson/agents, whose manifests have no `interface.capabilities`.
+   `{"name": "demo", "skills": "./skills/"}` loads. A value of those fields against the table
+   keeps the warning; other fields are not checked. Option (c) would keep it on skills that
+   the source loads, such as those of wshobson/agents, whose manifests have no
+   `interface.capabilities`.
 5. **Skill depth and hidden folders.** The pages show `skills/<skill-name>/SKILL.md` and say
    "a relative directory path [...] containing skills". Options: (a) only a `SKILL.md` one folder
    below a listed path, in a folder whose name does not start with `.` (chosen); (b) as the

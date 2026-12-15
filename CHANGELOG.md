@@ -109,8 +109,10 @@ All notable changes to this project are listed here. The format follows
   - The host's other findings come on such a skill, such as `host.codex.description-required`
     (error) on a skill without a description, or `host.codex.allowed-tools-ignored` (info) on
     one with `allowed-tools`; and `repo.frontmatter-unchecked` (error) names `codex` too for a
-    frontmatter that does not parse, so its message changes, such as from `(claude-code)` to
-    `(claude-code, codex)`, and where it is new for the file, it comes.
+    frontmatter that does not parse, unless a selected rule reports the same error at the same
+    line, as `spec.unclosed-frontmatter` does for a frontmatter without a closing `---`. So its
+    message changes, such as from `(claude-code)` to `(claude-code, codex)`, or it comes where
+    it is new for the file.
 
   So a run that 0.15.0 passed can fail on an error that comes, and, with `--fail-on warning`,
   one that it failed only on these warnings can pass. A finding that stays keeps its 16 hex
@@ -138,9 +140,10 @@ All notable changes to this project are listed here. The format follows
   parse rules do; it showed only the line (#350).
 - The `codex` host recognises Codex plugins inside the lint root, by a root `plugin.json` that
   targets Agent Plugins 1.0.0 or by `.codex-plugin/plugin.json`, and checks the skills they
-  load; it reported each as `host.codex.not-in-root` and skipped its other checks. Behaviour
-  the docs leave open keeps the warning; [docs/codex-plugins.md](docs/codex-plugins.md) lists
-  it (#349).
+  load that it reported as `host.codex.not-in-root`, skipping its other checks. Behaviour the
+  docs leave open keeps the warning, but for a compatibility manifest without `version`,
+  `description`, `author` or `interface`, which loads;
+  [docs/codex-plugins.md](docs/codex-plugins.md) lists it (#349).
 
 ## [0.15.0] - 2026-12-15
 
