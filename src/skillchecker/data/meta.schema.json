@@ -49,6 +49,7 @@
         {"properties": {"type": {"const": "max-lines"}, "max": {"type": "integer", "minimum": 1}},
          "required": ["max"], "additionalProperties": false},
         {"properties": {"type": {"const": "text-absent"}, "pattern": {"type": "string", "format": "regex"},
+                        "prefilter": {"type": "string", "format": "regex"},
                         "redact": {"type": "boolean"}},
          "required": ["pattern"], "additionalProperties": false},
         {"properties": {"type": {"const": "name-matches-dir"}, "field": {"type": "string"},

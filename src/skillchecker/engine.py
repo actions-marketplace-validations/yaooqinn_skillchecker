@@ -1389,7 +1389,10 @@ def check_max_lines(check: dict, ctx: Context) -> Iterator[Hit]:
 
 def check_text_absent(check: dict, ctx: Context) -> Iterator[Hit]:
     pattern = re.compile(check["pattern"])
+    prefilter = re.compile(check["prefilter"]) if "prefilter" in check else None
     for number, text in enumerate(ctx.doc.lines, start=1):
+        if prefilter is not None and not prefilter.search(text):
+            continue  # the rule's author vouches that the pattern cannot match this line
         match = pattern.search(text)
         if match:
             found = match.group(0)
