@@ -6,6 +6,144 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-15
+
+### Upgrading from 0.14.0
+
+This minor release changes how `links-exist` reads a list item that starts with a blank line,
+and how a `.json` file of a Markdown kind, a blank `.json` file and a long JSON integer are
+read. So findings come, go and change: a run that 0.14.0 passed can fail, one that it failed
+can pass, and a baseline entry can be reported unused or match another finding. 0.14.0 and this
+release accept the same configs. Each item below states the rule; the cases after "such as"
+are examples, not a list.
+
+- **List items (#331):** a list item whose first line and the line after it are blank now
+  ends there, so the lines after them are no longer its own. Wherever that puts text in or
+  out of code, a paragraph, a link, a link's title or a link reference definition, a
+  `links-exist` finding can come, go or change, such as:
+  - `[x](missing.md)` four spaces in after `-` and a blank line is indented code and loses
+    its finding; a link that crosses a line such as `2. b`, which no longer starts an item,
+    gets one; and a fence line in the item can become indented code, or a fence that no
+    longer ends where the item did, so links after it come or go.
+  - A reference link takes the target of the first definition of its label that this release
+    reads, which can be another one, before or after it, or is no link where none is left, and
+    a link next to it or around it can start or stop being one. Its finding can then go, show
+    another target, or change between `links-exist` and `repo.link-outside-root` (info)
+    either way; one that hides its target can keep its message and 16 hex digits while the
+    target changes.
+
+  Check the links of each file that holds such an item.
+- **`.json` files of a Markdown kind (#339):** a `.json` file of the kind `skill`, `agent`,
+  `agents-md`, `instructions` or `plugin-agent`, kinds that the default kinds give no `.json`
+  file, is read as Markdown with YAML frontmatter again, by every check that reads the file's
+  text, as on a Markdown file of its kind; the lookup of VS Code extensions, which reads a
+  `package.json` on its own, still reads it as JSON. Any finding on such a file can come, go or
+  change, such as:
+  - On a text file whose first line is `---`, trailing spaces aside, the parse error
+    `not JSON` and "line 1 is not '---'" go; where a UTF-8 BOM comes before that `---`,
+    `spec.missing-frontmatter` names the BOM instead. A closed frontmatter that does not parse
+    gets the YAML parser's error at its line; one without a closing `---` is a finding of a
+    `frontmatter-closed` check, such as `spec.unclosed-frontmatter`, so a `frontmatter-parses`
+    rule alone no longer reports it. `repo.frontmatter-unchecked`, which a parse error that
+    stops a check gets where no other selected rule reports that error, can come or go. An
+    error that comes before either parser, such as a NUL byte, does not change.
+  - A rule that read a JSON object as the frontmatter, such as a repository `schema` rule or,
+    on a file that is also a `plugin-manifest`, a `copilot` manifest check, reads the YAML
+    frontmatter, or an empty mapping where there is none, so a required key can be missing;
+    and `spec.second-frontmatter` (#325) reads the body.
+  - `links-exist` reads only what follows a closed frontmatter: links in the frontmatter lose
+    their findings, and its definitions and fences no longer change the links of the body.
+- **Blank `.json` files (#338):** an empty or blank `.json` file is blank again to the rules
+  that check it, as in 0.13.0: a `text-present` rule reports it again where 0.13.0 did, with the
+  same fingerprint, and a `chain-max-bytes` rule skips it again unless a cut inside one of its
+  characters makes the host load it. The `repo.not-checked` findings on files that such a rule
+  looks up, such as a sibling or a file of the byte budget in a folder above, can come or go
+  with them.
+- **Long JSON integers (#337):** an integer with more digits than Python converts (4,300 by
+  default) in a `.json` file read as JSON, one of no Markdown kind (#339), is the integer it
+  is, not `inf` or `-inf`, to every check that reads the file's text; the lookup of VS Code
+  extensions, which reads a `package.json` on its own, does not change. Its
+  findings can come, go or change, such as: a `schema` type error where the rule wants an
+  integer, or a `multipleOf` that `inf` broke and the integer does not, goes; one with
+  `not: {type: integer}` comes; where the value decides which part of a schema applies (`if`),
+  findings on other fields can come, go or show other details; and a rule that reads the value
+  as text, such as `field-max-length` or `field-pattern` with `coerce: str`, reads the integer
+  as written, minus sign included, not `inf` or `-inf`.
+- **Fingerprints and baselines:** the 16 hex digits hash the part of a finding's detail that
+  the README names (Baseline), so a finding that stays keeps them while that part stays, and
+  has others where it now shows another target, link number, parse error, length or other
+  detail that it hashes. `repo.frontmatter-unchecked`, a finding that hides the error and a
+  line or byte limit hash no such detail, and `repo.baseline-size` hashes its entry, whose
+  suggested `size` can fall when a finding of that entry goes. A finding's `-N` is its
+  place, from 1, among the findings of the file with the same 16 hex digits, so it can change
+  when such a finding before it comes or goes, or when the links on one line to one shown
+  target split into more findings or merge, as where their targets now differ only after `?`
+  or `#`. A baseline entry with a reason whose finding went is reported as
+  `repo.baseline-unused`, unless another lint root that shares the baseline still has the
+  finding, or another finding now has its 16 hex digits and `-N`: the entry then matches that
+  finding, and hides it as it hides any finding (with a `size`, only a size limit within it).
+  Check the entries of each file whose findings change.
+- **Speed:** `links-exist` works out what its findings show of a missing target, or of a
+  target outside the lint root, and for a missing target what tells them apart, once per
+  target, not once per use, so a file where many reference links use one long such target is
+  checked faster; no finding, message or fingerprint changes (#333).
+
+### Fixed
+
+- A JSON integer with more digits than Python converts (4,300 by default), in a `.json` file
+  read as JSON, is read as the integer it is, so a `schema` rule checks its type and bounds as
+  written (#337). 0.14.0 read it as a float, `inf` when too large for one, so a rule that wants
+  an integer there reported a type error; that finding goes. A finding on such a value for
+  another reason, such as a `minimum` it breaks, keeps its 16 hex digits while it shows the
+  same; where the value decides which part of a schema applies, such as an `if`, findings can
+  come or go, also on other fields, and show other details. A rule that reads the value as
+  text, such as a `field-max-length` rule with `coerce: str`, reads the integer as written,
+  minus sign included, instead of `inf` or `-inf`, so its finding can come or go, or show
+  another length and then have other 16 hex digits. A finding's `-N` is its place among the
+  findings of the file with its 16 hex digits, so where findings that go shared them with later
+  ones, the later ones can take lower numbers, and a baseline entry, with a reason, for a
+  number that a finding still has matches that finding.
+- An empty or blank `.json` file that a `text-present` rule checks gets its finding again where
+  0.13.0 gave it, with the same fingerprint (#338). Since 0.14.0 such a file is no JSON value,
+  and the check took the parse error for bytes that are not text, so it reported nothing; a
+  `chain-max-bytes` rule, which skips a blank file unless a cut inside one of its characters
+  makes the host load it, now skips it again too. Bytes that are not text, such as a NUL byte,
+  are still not blank.
+- A `.json` file of the kind `skill`, `agent`, `agents-md`, `instructions` or `plugin-agent`,
+  such as one that a config's `kinds` makes a skill, is read as Markdown with YAML frontmatter
+  again, as 0.13.0 read it and as the hosts read such a file whatever its name (#339). 0.14.0
+  read it as JSON, so on a text file whose first line is `---` a frontmatter rule reported
+  "line 1 is not '---'" and a parse error, `not JSON`, and a rule read a JSON object as its
+  frontmatter. Its frontmatter is read as 0.13.0 read it, by every check that reads the file's
+  text, so the findings 0.13.0 gave on it can come back, with their fingerprints; on a file
+  that is also a `plugin-manifest`, the `copilot` manifest checks read that frontmatter too,
+  and `spec.second-frontmatter` (#325) checks the start of the body, even after a first block
+  that does not parse; and those that only the JSON reading gave go. Where findings that go
+  shared their 16 hex digits with later ones of the file, such as a `links-exist` finding on a
+  link in the frontmatter and one on the same link in the body, the later ones can take lower
+  `-N` again, and a baseline entry, with a reason, for a number that a finding still has
+  matches that finding. A `.json` file none of whose kinds is one of these five, such as a
+  `plugin-manifest` file or a file of a kind of the config's own, is still read as JSON.
+- `links-exist` ends a list item whose first line is blank when the line after it is blank
+  too, as CommonMark 0.31.2 does: "A list item can begin with at most one blank line" (5.2,
+  example 280). 0.14.0 kept such an item open, so it read the lines after that blank line as
+  the item's. A link there that CommonMark reads as indented code, such as `[x](missing.md)`
+  four spaces in after `-` and a blank line, no longer gets a finding. A link can now cross a
+  line such as `2. b` there, which no longer starts an item, and get one. A finding that shows
+  the same keeps its 16 hex digits. A finding that hides its target shows the link's number on
+  its line, which moves when the number of links before it on that line changes, such as where
+  a reference link's definition is now read as code; and `-N` can move when a finding with the
+  same 16 hex digits above it goes or comes (#331).
+- `links-exist` reads a link target that many reference links use once, not once per use.
+  0.14.0 and earlier made what each finding shows, and for a missing target what tells its
+  findings apart, from the whole target again for each use, so `n` uses of an `n`-character
+  target that is missing or outside the lint root took time in the square of `n`: for a
+  missing target, 5 s for 8,000 uses and 19 s for 16,000, now 0.25 s. Both are made once per
+  target, and the uses on one line of a missing target that its finding shows, which give one
+  finding, make it once. A target outside the root that its finding shows is still in each
+  finding, one per link, so that report grows with the uses times the length (0.8 s for
+  16,000 uses). The findings, their messages and their fingerprints do not change (#333).
+
 ## [0.14.0] - 2026-12-14
 
 ### Upgrading from 0.13.0
@@ -2058,7 +2196,8 @@ First preview release.
 - A GitHub Action that prints findings as annotations and sets an `exit-code` output.
 - Runs on Linux and macOS with Python 3.10 or later. Windows is not supported.
 
-[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/yaooqinn/skillchecker/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/yaooqinn/skillchecker/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/yaooqinn/skillchecker/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/yaooqinn/skillchecker/compare/v0.12.0...v0.12.1

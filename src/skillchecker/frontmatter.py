@@ -57,6 +57,7 @@ class Document:
     # The parser's own message when `error` shows another: it may quote the file, so it only
     # tells findings apart (see model.Unmasked) and is never shown.
     error_text: str | None = None
+    text: bool = True  # False for bytes that are not UTF-8 text, which have no lines
 
     def line_of(self, path: tuple) -> int:
         """Line of the key at `path`, else of its nearest parent key, else line 1 (the '---')."""
@@ -477,7 +478,7 @@ def parse_bytes(data: bytes, parser: str = "pyyaml") -> Document:
         except UnicodeDecodeError as exc:
             offset, problem = exc.start, f"not UTF-8: byte 0x{data[exc.start]:02x}"
     line = len(re.findall(rb"\r\n|\r|\n", data[:offset])) + 1
-    return Document([], {}, error=(problem, line), present=first == b"---")
+    return Document([], {}, error=(problem, line), present=first == b"---", text=False)
 
 
 def parse(text: str, parser: str = "pyyaml") -> Document:
@@ -511,13 +512,25 @@ def not_json(constant: str) -> object:
     raise ValueError(f"{constant} is not JSON")
 
 
-def _json_int(text: str) -> int | float:
-    """A JSON integer; one with more digits than Python converts (sys.get_int_max_str_digits)
-    as a float, so a valid document still reads as JSON."""
+def _digits_int(digits: str) -> int:
+    """The int of a run of decimal digits of any length. int() refuses more digits than
+    sys.get_int_max_str_digits, which is never set below 640; each half is converted alone."""
+    if len(digits) <= 640:
+        return int(digits)
+    half = len(digits) // 2
+    return _digits_int(digits[:half]) * 10 ** (len(digits) - half) + _digits_int(digits[half:])
+
+
+def _json_int(text: str) -> int:
+    """A JSON integer, of its exact value; one with more digits than Python converts prints as
+    written (_WrittenInt), so a schema check still sees an integer and its message can name it."""
     try:
         return int(text)
     except ValueError:
-        return float(text)
+        magnitude = _digits_int(text.removeprefix("-"))
+        value = _WrittenInt(-magnitude if text.startswith("-") else magnitude)
+        value.text = text
+        return value
 
 
 def loads_json(text: str) -> Any:

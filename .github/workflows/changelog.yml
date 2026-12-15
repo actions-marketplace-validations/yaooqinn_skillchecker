@@ -1,0 +1,29 @@
+name: Changelog
+
+# A change writes its own changelog entry, and a release only moves the entries under its version
+# (CONTRIBUTING.md, Changelog). A label change runs the check again, so the no-changelog label
+# takes effect without a push.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  changelog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The pull request's merge commit and its first parent, the base branch it is checked against.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Check the changelog
+        env:
+          NO_CHANGELOG: ${{ contains(github.event.pull_request.labels.*.name, 'no-changelog') && '--no-changelog' || '' }}
+        run: python scripts/check_changelog.py --base HEAD^1 $NO_CHANGELOG

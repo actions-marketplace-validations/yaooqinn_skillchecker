@@ -28,6 +28,11 @@ from .model import number as number_findings
 MAPPING_CHECKS = frozenset({"schema", "name-matches-dir", "duplicate-keys", "field-pattern",
                             "field-max-length", "field-true"})
 
+# The kinds whose files the hosts read as Markdown, whatever their name: a file of one of them
+# is never read as JSON. The files of any other kind are read as JSON when their name ends in
+# .json.
+MARKDOWN_KINDS = frozenset({"skill", "agent", "agents-md", "instructions", "plugin-agent"})
+
 FRONTMATTER_UNCHECKED = Rule(
     id="repo.frontmatter-unchecked", host="repo", severity=Severity.ERROR,
     source="https://github.com/yaooqinn/skillchecker#frontmatter-that-does-not-parse (a file "
@@ -1371,9 +1376,9 @@ RUST_WHITESPACE = ("\t\n\v\f\r \x85\xa0\u1680" + "".join(map(chr, range(0x2000, 
 
 
 def _whitespace_only(doc: Document) -> bool:
-    """An empty or whitespace-only file, as Rust's str::trim() sees it. Bytes that are not text
-    have no lines but are not blank."""
-    return doc.error is None and not "".join(doc.lines).strip(RUST_WHITESPACE)
+    """An empty or whitespace-only file, as Rust's str::trim() sees it, whether or not it
+    parses. Bytes that are not text have no lines but are not blank."""
+    return doc.text and not "".join(doc.lines).strip(RUST_WHITESPACE)
 
 
 def _loads(data: bytes, left: int) -> bool:
@@ -1738,10 +1743,12 @@ def _fence(text: str) -> re.Match | None:
     return None if not match or match.group(1)[0] == "`" and "`" in match.group(2) else match
 
 
-def _continued(line: str, containers: list[str | int]) -> tuple[int, str, int]:
+def _continued(line: str, containers: list[str | int], empty: bool) -> tuple[int, str, int]:
     """(how many of the open `containers` the line continues, the text after their markers,
     the column it starts at): a block quote ('>') needs its marker, a list item (its width)
-    that many columns of indentation or a blank line."""
+    that many columns of indentation or a blank line. A list item can begin with at most one
+    blank line (5.2, example 280): a blank line does not continue the last container when it
+    is a list item that holds no block yet (`empty`)."""
     text, column = _expand(line, 0), 0
     for count, container in enumerate(containers):
         if container == ">":
@@ -1752,6 +1759,8 @@ def _continued(line: str, containers: list[str | int]) -> tuple[int, str, int]:
             if text[:container].strip(" "):
                 return count, text, column
             text, column = text[container:], column + container
+        elif empty and count == len(containers) - 1:
+            return count, text, column
     return len(containers), text, column
 
 
@@ -1769,6 +1778,7 @@ def _paragraphs(doc: Document) -> Iterator[list[tuple[int, str]]]:
     """The (line number, text) lines of each paragraph or heading in the body, which hold the
     inline content, outside code and without block quote and list item markers."""
     containers: list[str | int] = []
+    empty = False  # the last container is a list item that holds no block yet
     fence, depth = "", 0  # an open fence, and how many containers hold it
     run: list[tuple[int, str]] = []  # the open paragraph
 
@@ -1778,7 +1788,7 @@ def _paragraphs(doc: Document) -> Iterator[list[tuple[int, str]]]:
             run.clear()
 
     for number in range(doc.body_line, len(doc.lines) + 1):
-        count, text, column = _continued(doc.lines[number - 1], containers)
+        count, text, column = _continued(doc.lines[number - 1], containers, empty)
         if fence and count >= depth:
             match = _FENCE.match(text)
             if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence) \
@@ -1792,6 +1802,7 @@ def _paragraphs(doc: Document) -> Iterator[list[tuple[int, str]]]:
                 continue
             yield from paragraph()
             del containers[count:]
+        opened = len(containers)
         while len(containers) < _MAX_NESTING and not _BREAK.match(text):
             if quoted := _quote(text, column):
                 containers.append(">")
@@ -1803,6 +1814,9 @@ def _paragraphs(doc: Document) -> Iterator[list[tuple[int, str]]]:
             else:
                 break
             yield from paragraph()
+        # Any text after the markers is a block in the last container; a container opened
+        # inside another is a block of that one.
+        empty = len(containers) > opened and containers[-1] != ">" and not text.strip(" \t")
         if not text.strip(" \t") or _BREAK.match(text):  # blank: spaces and tabs only (2.1)
             yield from paragraph()
         elif not run and text.startswith("    "):
@@ -2007,15 +2021,15 @@ def _decoded(match: re.Match) -> str:
     return chr(code) if 0 < code <= 0x10FFFF and not 0xD800 <= code <= 0xDFFF else "\ufffd"
 
 
-def _shown_link(target: str, path: str, ordinal: int) -> str:
-    """What a finding quotes of the link `ordinal` on its line, whose `target` the lookup reads
-    as `path`."""
+def _shown_link(target: str, path: str) -> str | None:
+    """What a finding quotes of a link whose `target` the lookup reads as `path`, or None when
+    it hides the target and shows the link's number on its line instead."""
     end = next((m.start() for m in _PATH_END.finditer(target) if m.group()[-1] in "?#"),
                len(target))
     shown = target[:end]
     if all(_PLAIN.fullmatch(text) and text.isprintable() for text in (shown, path)):
         return f"'{shown}'"
-    return f"link {ordinal} on its line (target not shown)"
+    return None
 
 
 def _lookup(target: str, real_root: str,
@@ -2046,31 +2060,43 @@ def check_links_exist(check: dict, ctx: Context) -> Iterator[Hit]:
     # Definitions count wherever they are and are not paragraph text (4.7).
     paragraphs = list(_paragraphs(ctx.doc))
     definitions: dict[str, str] = {}
+    # One string for each target text, so a dict finds a target that many links use by the
+    # string itself, not by comparing its text with an equal one again for each use.
+    same: dict[str, str] = {}
     for k, paragraph in enumerate(paragraphs):
         found, taken = _definitions(paragraph)
         for key, target in found:
-            definitions.setdefault(key, target)
+            definitions.setdefault(key, same.setdefault(target, target))
         paragraphs[k] = paragraph[taken:]
-    # Each target looked up once: a definition's can be used any number of times.
-    lookups: dict[str, tuple[str, bool | None] | None] = {}
+    # Each target looked up once, with what its findings show of it and, for a missing one,
+    # what tells them apart: a definition's target can be used any number of times, and each
+    # use then takes time in proportion to what its finding shows, not to the target (#333).
+    targets: dict[str, tuple[bool | None, str | None, Unmasked | None] | None] = {}
+    shown_on: set[tuple[int, str]] = set()  # (line, target) of a finding that shows its target
     for paragraph in filter(None, paragraphs):
         for number, target in _links(paragraph, definitions):
+            target = same.setdefault(target, target)  # an inline link's is new text
             links[number] = links.get(number, 0) + 1
-            if target not in lookups:
-                lookups[target] = _lookup(target, ctx.real_root, folder)
-            lookup = lookups[target]
-            if lookup is None:
+            if target not in targets:
+                lookup = _lookup(target, ctx.real_root, folder)
+                targets[target] = None if lookup is None else (
+                    lookup[1], _shown_link(target, lookup[0]),
+                    Unmasked(f"'{target}'") if lookup[1] is False else None)
+            if (reported := targets[target]) is None:
                 continue
-            path, found = lookup
+            found, shown, missing = reported
+            detail = shown or f"link {links[number]} on its line (target not shown)"
             if found is None:
                 # Each link outside the root is a finding of its own, told apart by its
                 # number on its line.
-                yield Finding.make(LINK_OUTSIDE_ROOT, ctx.path, number,
-                                   _shown_link(target, path, links[number]),
+                yield Finding.make(LINK_OUTSIDE_ROOT, ctx.path, number, detail,
                                    Unmasked(str(links[number])))
-            elif not found:
-                # Links to one target on one line are one finding.
-                yield number, _shown_link(target, path, links[number]), Unmasked(f"'{target}'")
+            elif missing is not None and (number, target) not in shown_on:
+                # Links to one target on one line are one finding where it shows the target,
+                # made once; where it hides it, each shows its own number.
+                if shown:
+                    shown_on.add((number, target))
+                yield number, detail, missing
 
 
 def check_schema(check: dict, ctx: Context) -> Iterator[Hit]:
@@ -2239,7 +2265,8 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
         checked.update(roles)
         read_files += bool(roles)
         # A JSON file, such as a plugin manifest, is one JSON value, whatever YAML a host reads.
-        docs = {parser: parse_bytes(data, "json" if rel.endswith(".json") else parser)
+        json_file = rel.endswith(".json") and MARKDOWN_KINDS.isdisjoint(kinds)
+        docs = {parser: parse_bytes(data, "json" if json_file else parser)
                 for parser in {o[3] for o in by_host + repo}}
 
         def context(owner: Owner) -> Context:

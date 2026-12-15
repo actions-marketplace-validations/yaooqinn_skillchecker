@@ -6,6 +6,7 @@ import io
 import os
 import re
 import time
+from collections import Counter
 from pathlib import Path, PurePath
 
 import pytest
@@ -1018,6 +1019,24 @@ def test_links_exist_reads_reference_links_as_commonmark_does(tree, body, expect
                  id="4.5: only spaces and tabs may follow a closing fence"),
     pytest.param("-\t~~~\n    ~~~\u00a0\n    ~~~\n    [x](missing.md)\n", [(8, "missing.md")],
                  id="4.5, 2.2: a fence in a list item that a tab indents closes only at a closing fence"),
+    pytest.param("-\n\n  [x](missing.md)\n", [(7, "missing.md")],
+                 id="5.2, example 280 as written: two spaces after the blank line make a paragraph"),
+    pytest.param("-\n\n    [x](missing.md)\n", [],
+                 id="5.2, example 280: after an empty item and a blank line, four spaces make indented code"),
+    pytest.param("1.\n\n     [x](missing.md)\n", [],
+                 id="5.2, example 280: an empty ordered item ends at a blank line too"),
+    pytest.param("> -\n>\n>     [x](missing.md)\n", [],
+                 id="5.2, example 280: an empty item in a block quote ends at a blank line"),
+    pytest.param("- -\n\n      [x](missing.md)\n", [],
+                 id="5.2, example 280: a blank line ends the empty item, not the item that holds it"),
+    pytest.param("- -\n\n    [x](missing.md)\n", [(7, "missing.md")],
+                 id="5.2, example 280: the item that holds an ended empty item holds the lines after it"),
+    pytest.param("-\n\n  [a\n2. b](missing.md)\n", [(8, "missing.md")],
+                 id="5.2, example 280: '2.' cannot interrupt a paragraph after an ended empty item"),
+    pytest.param("-\n    [x](missing.md)\n", [(6, "missing.md")],
+                 id="5.2, example 278: a list item that starts with a blank line holds the line after it"),
+    pytest.param("-\n  foo\n\n    [x](missing.md)\n", [(8, "missing.md")],
+                 id="5.2, example 278: once it holds a block, a blank line continues it"),
 ])
 def test_links_exist_reads_block_structure_as_commonmark_does(tree, body, expected):
     root = _links_tree(tree, body)
@@ -1090,6 +1109,33 @@ def test_links_exist_reads_reference_links_in_linear_time(tree, body):
     start = time.perf_counter()
     assert [f for f in run(root, ["spec"]) if f.id == "repo.links"] == []
     assert time.perf_counter() - start < 2
+
+
+# A target that 50,000 reference links use, 50,000 characters long. Read again for each use,
+# it takes time in the square of that: 16,000 uses of 16,000 characters took 14 to 19 s, so
+# these would take over 130 s, ten times the bound. A target with '@' is hidden, so each of
+# its findings shows the link's number instead. An inline link with the same target first
+# gives a second string of the same text.
+@pytest.mark.parametrize("target, inline, expected", [
+    pytest.param("m", False, [("repo.links", 1)],
+                 id="a missing target: one finding for its line"),
+    pytest.param("m", True, [("repo.links", 1)],
+                 id="a missing target, inline first: one finding for its line"),
+    pytest.param("m@", False, [("repo.links", 50_000)],
+                 id="a missing hidden target: one per link"),
+    pytest.param("/@", False, [("repo.link-outside-root", 50_000)],
+                 id="a hidden target outside the root: one per link"),
+])
+def test_links_exist_reports_a_target_that_many_reference_links_use_in_linear_time(
+        tree, target, inline, expected):
+    uses = 50_000
+    target = f"{target[0]}{'x' * uses}{target[1:]}"
+    root = _links_tree(tree, f"[a]: {target}\n\n" + f"[x]({target}) " * inline + "[a] " * uses)
+    start = time.perf_counter()
+    findings = run(root, ["spec"])
+    elapsed = time.perf_counter() - start
+    assert sorted(Counter(f.id for f in findings).items()) == expected
+    assert elapsed < 10
 
 
 # Each would take time in the square of its length if a scan restarted at every opener.
