@@ -2243,8 +2243,7 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
                  or any(rules or schema for _, rules, schema, _, _ in owners)]
         checked.update(roles)
         read_files += bool(roles)
-        # A JSON file, such as a plugin manifest, is one JSON value, whatever YAML a host reads,
-        # unless one of its kinds makes it Markdown.
+        # A JSON file, such as a plugin manifest, is one JSON value, whatever YAML a host reads.
         json_file = rel.endswith(".json") and MARKDOWN_KINDS.isdisjoint(kinds)
         docs = {parser: parse_bytes(data, "json" if json_file else parser)
                 for parser in {o[3] for o in by_host + repo}}

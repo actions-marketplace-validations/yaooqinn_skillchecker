@@ -14,8 +14,11 @@ All notable changes to this project are listed here. The format follows
   read it as JSON, so on a file that starts with `---` a frontmatter rule reported "line 1 is
   not '---'" and a parse error, `not JSON`, and a rule read a JSON object as its frontmatter.
   Its frontmatter findings come back as 0.13.0 gave them, fingerprints included, and those
-  that only the JSON reading gave go. A `.json` file of any other kind, such as `plugin-manifest`,
-  `skill-file` or a kind of the config's own, is still read as JSON.
+  that only the JSON reading gave go. Where a finding that goes shared its 16 hex digits with a
+  later one of the file, such as a `links-exist` finding on a link in the frontmatter and one on
+  the same link in the body, the later one takes its `-N` again, and a baseline entry for the
+  one that went then accepts it. A `.json` file none of whose kinds is one of these five, such
+  as a `plugin-manifest` file or a file of a kind of the config's own, is still read as JSON.
 
 ## [0.14.0] - 2026-12-14
 
