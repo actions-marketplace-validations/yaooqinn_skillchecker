@@ -1543,6 +1543,17 @@ def test_a_json_integer_past_the_digit_limit_is_checked_as_an_integer(
         ("data/negative.json", "bad n: n (minimum)")]
 
 
+def test_a_rule_that_reads_a_long_json_integer_as_text_reads_its_digits(
+        tree, default_int_digit_limit):
+    rule = {"id": "repo.data-n-length", "kinds": ["data"], "severity": "warning",
+            "message": "n too long", "source": "https://example.com/data",
+            "check": {"type": "field-max-length", "field": "n", "max": 4999, "coerce": "str"}}
+    root = tree({"data/a.json": '{"n": ' + "1" * 5000 + "}\n",
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule],
+                                        "kinds": {"data": ["data/*.json"]}}})
+    assert found(run(root, ["spec"])) == [("repo.data-n-length", "data/a.json", 1)]
+
+
 # A skill, an agent and an instructions file that each break one copilot rule other than the
 # location rule, so a test sees whether the copilot host loads them; and that rule's finding.
 BAD_SKILL = skill("a", "user-invocable: maybe")
