@@ -1371,9 +1371,9 @@ RUST_WHITESPACE = ("\t\n\v\f\r \x85\xa0\u1680" + "".join(map(chr, range(0x2000, 
 
 
 def _whitespace_only(doc: Document) -> bool:
-    """An empty or whitespace-only file, as Rust's str::trim() sees it. Bytes that are not text
-    have no lines but are not blank."""
-    return doc.error is None and not "".join(doc.lines).strip(RUST_WHITESPACE)
+    """An empty or whitespace-only file, as Rust's str::trim() sees it, whether or not it
+    parses. Bytes that are not text have no lines but are not blank."""
+    return doc.text and not "".join(doc.lines).strip(RUST_WHITESPACE)
 
 
 def _loads(data: bytes, left: int) -> bool:

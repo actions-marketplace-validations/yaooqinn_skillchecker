@@ -1528,6 +1528,19 @@ def test_a_json_file_of_any_kind_is_read_as_one_json_value(tree):
         ("repo.json-version", "data/a.json", 1)]
 
 
+def test_a_blank_json_file_is_blank_to_a_text_present_rule(tree):
+    # It is no JSON value, but its text is blank; a NUL byte is no text, so not blank.
+    rule = {"id": "repo.data-text", "kinds": ["data"], "severity": "warning",
+            "message": "empty", "source": "https://example.com/data",
+            "check": {"type": "text-present"}}
+    root = tree({"data/empty.json": "", "data/blank.json": " \n\t\n", "data/nul.json": "\0",
+                 "data/a.json": "{}\n",
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule],
+                                        "kinds": {"data": ["data/*.json"]}}})
+    assert found(run(root, ["spec"])) == [("repo.data-text", "data/blank.json", None),
+                                          ("repo.data-text", "data/empty.json", None)]
+
+
 # A skill, an agent and an instructions file that each break one copilot rule other than the
 # location rule, so a test sees whether the copilot host loads them; and that rule's finding.
 BAD_SKILL = skill("a", "user-invocable: maybe")

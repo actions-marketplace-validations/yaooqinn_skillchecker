@@ -6,6 +6,14 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- An empty or blank `.json` file that a `text-present` rule checks gets its finding again, as in
+  0.13.0 and with the same fingerprint (#338). Since 0.14.0 such a file is no JSON value, and
+  the check took the parse error for bytes that are not text, so it reported nothing; a
+  `chain-max-bytes` rule, which skips a blank file, now skips it again too. Bytes that are not
+  text, such as a NUL byte, are still not blank.
+
 ## [0.14.0] - 2026-12-14
 
 ### Upgrading from 0.13.0
