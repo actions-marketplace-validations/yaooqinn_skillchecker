@@ -2857,9 +2857,11 @@ def test_vscode_folds_a_settings_location_from_an_extended_length_root(tree, vol
     # name, which Python 3.10 does under no \\?\ prefix of its own.
     root = tree({"my-skills/a/SKILL.md": skill("b")})
     (root / ".vscode").mkdir()
+    # The '..' go one above the drive's root, where they stop.
+    key = ("./" * 16384 + "../" * len(root.parts) + root.relative_to(root.anchor).as_posix()
+           + "/my-skills")
     (root / ".vscode/settings.json").write_text(
-        '{"chat.agentSkillsLocations": {"' + "./" * 16384 + "../" + root.name
-        + '/my-skills": true}}', "utf-8")
+        json.dumps({"chat.agentSkillsLocations": {key: True}}), "utf-8")
     prefix = "\\\\?\\" + root.anchor
     if volume:  # \\?\Volume{GUID}\ for the drive
         import ctypes
