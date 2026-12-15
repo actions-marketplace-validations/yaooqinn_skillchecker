@@ -63,8 +63,8 @@ All notable changes to this project are listed here. The format follows
   the `vscode` and `copilot` hosts use for `instructions` files, reads a frontmatter that YAML
   cannot load once more without the directive lines (`%`) that VS Code's parser skips anywhere
   outside a quoted or block scalar; YAML reads a directive only before a `---`. A frontmatter
-  that YAML loads is read as before, and one that does not load without those lines either
-  keeps YAML's error. So, for example:
+  that YAML loads is read as before, and one that does not load as a mapping without those
+  lines either keeps YAML's error. So, for example:
   - A header that only such a line stopped, such as `%YAML 1.1` above `applyTo: '**/*.py'`, or
     a `%TAG` line after the first field, now parses: its `repo.frontmatter-unchecked` (an
     error) goes, and the host's other checks of the header run, so their findings can come,

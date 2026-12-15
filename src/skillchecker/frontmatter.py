@@ -703,7 +703,8 @@ def _load_without_directives(
         block: str) -> tuple[object, dict[KeyPath, int], list[tuple[KeyPath, int]]] | None:
     """What the text parser loads from `block` once each directive line that VS Code's scanner
     skips is made blank (yaml.ts#L308-L315), for a block that YAML cannot load as written; None
-    when it holds no such line or does not load either, so the error stays YAML's own."""
+    when it holds no such line, or does not load as a mapping without them either, so the error
+    stays YAML's own."""
     units = _utf16(block)
     scanner = _VSCodeScanner(units)
     scanner.scan()
@@ -714,9 +715,10 @@ def _load_without_directives(
         parts.append(units[at:start])
         at = end
     try:
-        return _load(_from_utf16("".join(parts) + units[at:]), "text")
+        loaded = _load(_from_utf16("".join(parts) + units[at:]), "text")
     except (yaml.YAMLError, Unwalkable):
         return None
+    return loaded if loaded[0] is None or isinstance(loaded[0], dict) else None
 
 
 _PROPERTIES = {yaml.AnchorToken: "an anchor", yaml.AliasToken: "an alias", yaml.TagToken: "a tag"}
