@@ -37,8 +37,8 @@ are examples, not a list.
   `agents-md`, `instructions` or `plugin-agent`, kinds that the default kinds give no `.json`
   file, is read as Markdown with YAML frontmatter again, by every check that reads the file's
   text, as on a Markdown file of its kind; a lookup that reads a file for another purpose, such
-  as a VS Code extension's `package.json`, still reads it as JSON. Any finding on such a file
-  can come, go or change, such as:
+  as that of VS Code extensions, which reads a `package.json` on its own, still reads it as
+  JSON. Any finding on such a file can come, go or change, such as:
   - On a text file whose first line is `---`, trailing spaces aside, the parse error
     `not JSON` and "line 1 is not '---'" go; where a UTF-8 BOM comes before that `---`,
     `spec.missing-frontmatter` names the BOM instead. A closed frontmatter that does not parse
@@ -61,8 +61,8 @@ are examples, not a list.
   with them.
 - **Long JSON integers (#337):** an integer with more digits than Python converts (4,300 by
   default) in a `.json` file read as JSON, one of no Markdown kind (#339), is the integer it
-  is, not `inf` or `-inf`, to every check that reads the file's text; a lookup that reads a
-  file for another purpose, such as a VS Code extension's `package.json`, does not change. Its
+  is, not `inf` or `-inf`, to every check that reads the file's text; the lookup of VS Code
+  extensions, which reads a `package.json` on its own, does not change. Its
   findings can come, go or change, such as: a `schema` type error where the rule wants an
   integer, or a `multipleOf` that `inf` broke and the integer does not, goes; one with
   `not: {type: integer}` comes; where the value decides which part of a schema applies (`if`),
