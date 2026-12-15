@@ -1933,12 +1933,11 @@ def test_claude_code_does_not_quote_frontmatter_values_when_plugin_yaml_does_not
 
 
 @pytest.mark.parametrize("line, detail", [
-    # A message that holds no text of the file is shown as it is.
+    # A message of the fixed safe set is shown as it is.
     ("description: Use it. Context: a colon here", "mapping values are not allowed here"),
     # Any other shows only where the error is.
     ("initialPrompt: !!int SECRETMARKER", "YAML error at line 4, column 16")])
 def test_claude_code_shows_where_plugin_subagent_yaml_does_not_parse(tree, line, detail):
-    # The plugin rule shows the YAML error as the project subagent rule does (#350).
     text = agent("a", line)
     root = tree({**PLUGIN, "plug/agents/a.md": text, ".claude/agents/a.md": text})
     details = {(f.id, f.message.rpartition(": ")[2] if ": " in f.message else "")
@@ -1947,15 +1946,15 @@ def test_claude_code_shows_where_plugin_subagent_yaml_does_not_parse(tree, line,
                        ("host.claude-code.plugin-agent-frontmatter-yaml", detail)}
 
 
-def test_a_plugin_subagent_yaml_fingerprint_hashes_no_text_it_hides(tree):
-    # Two files that differ only in text the finding does not show get one fingerprint.
+def test_a_plugin_subagent_yaml_fingerprint_hashes_the_shown_error_only(tree):
+    # The first two differ only in text the finding hides; the third in where the error is.
     fingerprints = []
-    for value in ("SECRETMARKER", "OTHERMARKER!"):
-        root = tree({**PLUGIN, "plug/agents/a.md": agent("a", f"initialPrompt: !!int {value}")})
+    for value in ("!!int SECRETMARKER", "!!int OTHERMARKER!", " !!int SECRETMARKER"):
+        root = tree({**PLUGIN, "plug/agents/a.md": agent("a", f"initialPrompt: {value}")})
         [finding] = run(root, ["claude-code"])
-        assert value not in finding.message
+        assert "MARKER" not in finding.message
         fingerprints.append(finding.fingerprint)
-    assert fingerprints[0] == fingerprints[1]
+    assert fingerprints[0] == fingerprints[1] != fingerprints[2]
 
 
 def test_plugin_subagents_keep_the_findings_other_hosts_and_packs_have(tree):
