@@ -104,8 +104,9 @@ The packaging page, "How local marketplaces work": marketplace files are read fr
 "`$REPO_ROOT/.agents/plugins/marketplace.json`", "`$REPO_ROOT/.claude-plugin/marketplace.json`"
 and "`~/.agents/plugins/marketplace.json`", and "ChatGPT installs plugins into
 `~/.codex/plugins/cache/$MARKETPLACE_NAME/$PLUGIN_NAME/$VERSION/`. [...] ChatGPT loads the
-installed copy from that cache path rather than directly from the marketplace entry." Each entry
-points `source.path` at a plugin folder; "The plugin still needs a local folder and manifest".
+installed copy from that cache path rather than directly from the marketplace entry." A local
+entry points `source.path`, or a plain string `source`, at a plugin folder. Under "Create and
+test a plugin locally with an MCP server": "The plugin still needs a local folder and manifest".
 The overview: "In Codex CLI, enter `/plugins` to open the plugin browser. Install a plugin from a
 configured marketplace, then start a new session before using its bundled skills or tools."
 
@@ -116,7 +117,7 @@ The plugin format `codex` in `engine.PLUGIN_FORMATS`, beside `claude-code` and `
 | | Compatibility plugin | Portable plugin |
 |---|---|---|
 | Manifest | `.codex-plugin/plugin.json`, when the root `plugin.json` does not target Agent Plugins | A root `plugin.json` whose `$schema` targets Agent Plugins; it comes first |
-| Installed when | It is a JSON object with a non-empty string `name` (open question 4), and resolves inside the plugin | Its `$schema` is the 1.0.0 identifier and it passes the specification's 1.0.0 manifest rules |
+| Installed when | It is a JSON object with a string `name` of 1 to 64 characters, a string `version`, a string `description` of at most 4,000 characters and no `$schema` (open question 4), and resolves inside the plugin | Its `$schema` is the 1.0.0 identifier and it passes the specification's 1.0.0 manifest rules |
 | Skills | `<path>/<name>/SKILL.md` for each path of `skills`, a string or a list of strings, that starts with `./` and names a folder inside the plugin | `skills/<name>/SKILL.md`; a `skills` key, in either manifest, adds nothing |
 | Without a `skills` key | No skill (open question 1) | As above |
 | A skill folder whose name starts with `.` | Not loaded (open question 5) | Not loaded |
@@ -152,13 +153,12 @@ The finding's fingerprint does not change: an `in-root` finding hashes a fixed a
 message.
 
 The rules stop warning only where a page says Codex loads the file. Where the pages are silent,
-a skill keeps the warning it gets in 0.15.0, with one exception, open question 4: which fields
-a compatibility manifest needs.
+a skill keeps the warning it gets in 0.15.0.
 
 ## Open questions
 
-Each is a behaviour the pages leave open. The chosen option keeps the 0.15.0 warning, except in
-question 4; the other would need a page, or a decision to follow the source.
+Each is a behaviour the pages leave open. The chosen option keeps the 0.15.0 warning; the
+other would need a page, or a decision to follow the source.
 
 1. **A compatibility manifest without `skills`.** The field table gives `skills` "For Codex
    packages with skills" and no default. Options: (a) no skill loads (chosen); (b) `skills/`
@@ -174,20 +174,23 @@ question 4; the other would need a page, or a decision to follow the source.
    `plugin.json` are manifests (chosen); (b) `.claude-plugin/plugin.json` too.
 4. **The fields of a compatibility manifest.** No page says what Codex does with a
    `.codex-plugin/plugin.json` that is not JSON, or that breaks a requirement of the field
-   table: a `version`, `description`, `author` or `interface` missing, a `name` over 64
-   characters, a `$schema`. Options: (a) a JSON object with a non-empty string `name`, the
-   field both formats require to identify the plugin, installs, whatever its other fields
-   (chosen); (b) any JSON object, as in the source, which names a plugin without `name` after
-   its folder
+   table. The pages show two such manifests: the submission page's full one, and the Build
+   skills one, with `name`, `version`, `description`, `skills` and `apps` only, though the
+   table also calls `author` and `interface` "Required for Codex". Options: (a) a manifest with
+   at least the fields of the smallest one shown, a string `name`, `version` and
+   `description`, within the limits the table gives them ("at most 64 characters", "at most
+   4000 characters") and without the `$schema` the table says to omit, installs, whatever its
+   other fields (chosen); (b) any JSON object, as in the source, which names a plugin without
+   `name` after its folder
    ([`manifest.rs#L296-L299`](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/core-plugins/src/manifest.rs#L296-L299))
    and reads the other fields as optional
    ([`#L48-L58`](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/core-plugins/src/manifest.rs#L48-L58));
-   (c) only one that meets every requirement of the table. Option (a) is the one place where
-   the model goes past the pages: it takes the table's other requirements as checks of an
-   upload, as the page they are on is about uploads, and the Build skills example has no
-   `author` or `interface`. Option (c) would keep the warning on skills that the source loads,
-   such as those of wshobson/agents, whose manifests have no `interface.capabilities`, which
-   the table calls "Required in the Codex format".
+   (c) only one that meets every requirement of the table. Option (a) keeps the warning on a
+   manifest smaller than both examples, such as one with only `name` and `skills`. Option (c)
+   would also keep it on skills that the source loads, such as those of wshobson/agents, whose
+   manifests have no `interface.capabilities`, which the table calls "Required in the Codex
+   format". A field beyond the three, present with a value the table does not allow, is not
+   checked.
 5. **Skill depth and hidden folders.** The pages show `skills/<skill-name>/SKILL.md` and say
    "a relative directory path [...] containing skills". Options: (a) only a `SKILL.md` one folder
    below a listed path, in a folder whose name does not start with `.` (chosen); (b) as the

@@ -881,12 +881,18 @@ def _codex_installs(plugin: Path, at: str, manifest: object, root: Path) -> bool
     """Whether Codex installs `plugin` by `manifest`, its file at `at`, which resolves inside
     the plugin: a root plugin.json that targets Agent Plugins 1.0.0, the one version the OpenAI
     docs give, and breaks none of its rules (the copilot schema holds them, see
-    _copilot_installs); or a .codex-plugin/plugin.json object with a non-empty string `name`,
-    the one field both formats require (docs/codex-plugins.md, question 4)."""
+    _copilot_installs); or a .codex-plugin/plugin.json object with at least the fields of the
+    smallest one the docs show, a string `name`, `version` and `description`, within the field
+    table's limits, and no `$schema` (docs/codex-plugins.md, question 4)."""
     if at == "plugin.json":
         return (isinstance(manifest, dict) and _agent_plugins_version(manifest) == "1.0.0"
                 and _copilot_installs(plugin, at, manifest, root))
-    return (_claude_installs(plugin, at, manifest, root)
+    if not isinstance(manifest, dict) or "$schema" in manifest:
+        return False
+    name, version, description = (manifest.get(key)
+                                  for key in ("name", "version", "description"))
+    return (isinstance(name, str) and 0 < len(name) <= 64 and isinstance(version, str)
+            and isinstance(description, str) and len(description) <= 4000
             and _resolves_inside(plugin / at, plugin, root))
 
 

@@ -529,7 +529,8 @@ kinds:
     # format only.
     files = {"claude/.claude-plugin/plugin.json": '{"name": "c_1", "skills": "./skills"}\n',
              "copilot/.github/plugin/plugin.json": '{"name": "p"}\n',
-             "codex/.codex-plugin/plugin.json": '{"name": "x", "skills": "./skills"}\n'}
+             "codex/.codex-plugin/plugin.json":
+                 '{"name": "x", "version": "1", "description": "d", "skills": "./skills"}\n'}
     for folder in ("claude", "copilot", "codex"):
         files[f"{folder}/skills/a/SKILL.md"] = skill("a")
         files[f"{folder}/agents/r.agent.md"] = "---\ndescription: d\n---\nBody\n"
@@ -540,19 +541,23 @@ kinds:
         rel for rel in files if rel not in loaded and not rel.endswith(".json"))
 
 
-def test_an_in_root_check_takes_no_codex_plugin_agents(tree):
+@pytest.mark.parametrize("key", ["plugin-skills", "plugin-agents"])
+def test_an_in_root_check_takes_the_codex_format_for_skills_only(tree, key):
     # A Codex plugin loads no agent here: the key would accept nothing, so it is a config error.
-    profile = """host: acme
+    profile = f"""host: acme
 title: Acme agent
 kinds:
-  agent:
+  skill:
     rules:
-      - {id: host.acme.agent-where, severity: warning, message: m, source: https://example.test, check: {type: in-root, roots: [none/*], plugin-agents: codex}}
+      - {{id: host.acme.where, severity: warning, message: m, source: https://example.test, check: {{type: in-root, roots: [none/*], {key}: codex}}}}
 """
     root = tree({"hosts/acme/profile.yaml": profile,
                  ".skillchecker.yaml": {"version": 1, "host-dirs": ["hosts"]}})
-    with pytest.raises(ConfigError, match=r"plugin-agents: 'codex' is not one of"):
-        run(root, ["acme"])
+    if key == "plugin-skills":
+        assert run(root, ["acme"]) == []
+    else:
+        with pytest.raises(ConfigError, match=r"plugin-agents: 'codex' is not one of"):
+            run(root, ["acme"])
 
 
 def _acme_inline(tree, check_schema_yaml: str, *files):

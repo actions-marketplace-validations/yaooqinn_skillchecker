@@ -81,9 +81,12 @@ All notable changes to this project are listed here. The format follows
 - **Codex plugin skills (#349):** the `codex` host loads a `SKILL.md` that a Codex plugin inside
   the lint root loads, as the README's `plugin-skills: codex` describes it. In short: a folder
   whose root `plugin.json` has the Agent Plugins 1.0.0 `$schema` and passes that version's
-  manifest rules loads the skills one folder below `skills/`. Otherwise its
-  `.codex-plugin/plugin.json`, a JSON object with a non-empty string `name`, loads the skills
-  one folder below each `./` path its `skills` key lists. In both cases a skill folder whose
+  manifest rules loads the skills one folder below `skills/`. A folder without a root
+  `plugin.json` that targets Agent Plugins loads them by its `.codex-plugin/plugin.json`, a
+  JSON object with a string `name`, `version` and `description` and no `$schema`: the skills
+  one folder below each `./` path its `skills` key lists. A root `plugin.json` that targets
+  another version, fails the rules or cannot be read loads none, and the
+  `.codex-plugin/plugin.json` beside it does not stand in. In all cases a skill folder whose
   name starts with `.` and a skill that resolves outside its plugin are left out. On such a file,
   where no `host-roots` entry already took it, the host no longer reports
   `host.codex.not-in-root` and runs its other checks instead, as on a skill in
@@ -122,8 +125,8 @@ All notable changes to this project are listed here. The format follows
 - The `codex` host recognises Codex plugins inside the lint root, by a root `plugin.json` that
   targets Agent Plugins 1.0.0 or by `.codex-plugin/plugin.json`, and checks the skills they
   load; it reported each as `host.codex.not-in-root` and skipped its other checks. Behaviour
-  the docs leave open keeps the warning, except which fields a compatibility manifest needs;
-  [docs/codex-plugins.md](docs/codex-plugins.md) lists it (#349).
+  the docs leave open keeps the warning; [docs/codex-plugins.md](docs/codex-plugins.md) lists
+  it (#349).
 
 ## [0.15.0] - 2026-12-15
 
