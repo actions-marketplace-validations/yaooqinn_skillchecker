@@ -4,7 +4,7 @@ import pytest
 import strictyaml
 
 from conftest import HAS_DIGIT_LIMIT
-from skillchecker.frontmatter import PARSERS, parse, parse_bytes, position
+from skillchecker.frontmatter import PARSERS, loads_json, parse, parse_bytes, position
 
 TEXT = """---
 name: demo
@@ -110,6 +110,15 @@ def test_a_yaml_version_past_the_digit_limit_is_an_error_at_its_line(
         default_int_digit_limit, parser):
     doc = parse("---\n%YAML 1." + "0" * 4301 + "\n---\n", parser)
     assert (doc.frontmatter, doc.error) == ({}, ("YAML error at line 2, column 9", 2))
+
+
+@pytest.mark.parametrize("text, value", [("9" * 5000, 10 ** 5000 - 1),
+                                         ("-1" + "0" * 4999, -10 ** 4999)],
+                         ids=["positive", "negative"])
+def test_a_json_integer_past_the_digit_limit_keeps_its_value_and_text(
+        default_int_digit_limit, text, value):
+    read = loads_json(text)
+    assert type(read) is not float and read == value and str(read) == text
 
 
 def test_an_alias_bomb_is_an_error():

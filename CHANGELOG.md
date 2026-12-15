@@ -6,6 +6,14 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A JSON integer with more digits than Python converts (4,300 by default) is read as the
+  integer it is, so a `schema` rule checks its type and bounds as written (#337). 0.14.0 read it
+  as a float, `inf` when too large for one, so a rule that wants an integer there reported a
+  type error; that finding goes. A finding on such a value for another reason, such as a
+  `minimum` it breaks, keeps its fingerprint.
+
 ## [0.14.0] - 2026-12-14
 
 ### Upgrading from 0.13.0

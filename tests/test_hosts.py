@@ -1528,6 +1528,21 @@ def test_a_json_file_of_any_kind_is_read_as_one_json_value(tree):
         ("repo.json-version", "data/a.json", 1)]
 
 
+def test_a_json_integer_past_the_digit_limit_is_checked_as_an_integer(
+        tree, default_int_digit_limit):
+    rule = {"id": "repo.data-n", "kinds": ["data"], "severity": "warning",
+            "message": "bad n", "source": "https://example.com/data",
+            "check": {"type": "schema", "schema": {
+                "properties": {"n": {"type": "integer", "minimum": 0}}}}}
+    digits = "1" * 5000
+    root = tree({"data/big.json": '{"n": ' + digits + "}\n",
+                 "data/negative.json": '{"n": -' + digits + "}\n",
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule],
+                                        "kinds": {"data": ["data/*.json"]}}})
+    assert [(f.path, f.message) for f in run(root, ["spec"])] == [
+        ("data/negative.json", "bad n: n (minimum)")]
+
+
 # A skill, an agent and an instructions file that each break one copilot rule other than the
 # location rule, so a test sees whether the copilot host loads them; and that rule's finding.
 BAD_SKILL = skill("a", "user-invocable: maybe")
