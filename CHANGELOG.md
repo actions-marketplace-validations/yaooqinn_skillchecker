@@ -8,6 +8,11 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- An empty or blank `.json` file that a `text-present` rule checks gets its finding again, as in
+  0.13.0 and with the same fingerprint (#338). Since 0.14.0 such a file is no JSON value, and
+  the check took the parse error for bytes that are not text, so it reported nothing; a
+  `chain-max-bytes` rule, which skips a blank file, now skips it again too. Bytes that are not
+  text, such as a NUL byte, are still not blank.
 - A `.json` file of the kind `skill`, `agent`, `agents-md`, `instructions` or `plugin-agent`,
   such as one that a config's `kinds` makes a skill, is read as Markdown with YAML frontmatter
   again, as 0.13.0 read it and as the hosts read such a file whatever its name (#339). 0.14.0

@@ -57,6 +57,7 @@ class Document:
     # The parser's own message when `error` shows another: it may quote the file, so it only
     # tells findings apart (see model.Unmasked) and is never shown.
     error_text: str | None = None
+    text: bool = True  # False for bytes that are not UTF-8 text, which have no lines
 
     def line_of(self, path: tuple) -> int:
         """Line of the key at `path`, else of its nearest parent key, else line 1 (the '---')."""
@@ -477,7 +478,7 @@ def parse_bytes(data: bytes, parser: str = "pyyaml") -> Document:
         except UnicodeDecodeError as exc:
             offset, problem = exc.start, f"not UTF-8: byte 0x{data[exc.start]:02x}"
     line = len(re.findall(rb"\r\n|\r|\n", data[:offset])) + 1
-    return Document([], {}, error=(problem, line), present=first == b"---")
+    return Document([], {}, error=(problem, line), present=first == b"---", text=False)
 
 
 def parse(text: str, parser: str = "pyyaml") -> Document:
