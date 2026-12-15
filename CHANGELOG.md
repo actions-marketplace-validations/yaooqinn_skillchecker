@@ -79,6 +79,19 @@ All notable changes to this project are listed here. The format follows
   a baseline entry for a finding that goes, or for an old `-N`, can be reported unused
   (`repo.baseline-unused`).
 
+### Added
+
+- A `text-absent` rule takes an optional `prefilter`, a regular expression: the rule searches
+  only the lines it matches, so a cheap one that every line the `pattern` matches holds saves
+  running a slow `pattern` on the others.
+
+### Changed
+
+- The `security` rule pack runs faster: each rule has a `prefilter`, so its pattern runs only
+  on lines that can match it. Its findings, their fingerprints and the exit code are the same.
+  On 12 public repositories linted one after another with all six hosts, adding the pack
+  raised the total from 12.2 s to 30.8 s before, and to 17.0 s now (one run each).
+
 ### Fixed
 
 - `anchors-aliases-tags` no longer stops at the first error of PyYAML's scanner, which VS Code's

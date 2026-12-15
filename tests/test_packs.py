@@ -1,8 +1,11 @@
 """Rule packs: `rule-packs: [security]` adds the shipped security rules to the repository rules."""
 import json
+import random
+import re
 import subprocess
 import sys
 import unicodedata
+from collections.abc import Iterator
 
 import pytest
 
@@ -242,6 +245,51 @@ def test_each_rule_reads_all_four_kinds(tree, rule):
     assert sorted((f.path, f.id) for f in _pack_findings(root)) == [
         (".agents/skills/a/SKILL.md", rule), (".agents/skills/a/scripts/install.sh", rule),
         (".github/agents/x.agent.md", rule), ("AGENTS.md", rule)]
+
+
+def _swaps(line: str, words: list[str]) -> list[str]:
+    """`line`, and `line` with one word of the pattern in it replaced by another word of the
+    pattern (`words`), in every way: a branch of the pattern that the line does not take."""
+    known = {word.lower() for word in words}
+    return [line] + [line[:m.start()] + word + line[m.end():]
+                     for m in re.finditer(r"[\w-]+", line) if m[0].lower() in known
+                     for word in words]
+
+
+def _mutations(seeds: list[str], rng: random.Random, count: int) -> Iterator[str]:
+    """`count` strings, each a seed after one to three random edits: a cut, an inserted
+    character, or a letter in another case, including the letters that only a case-insensitive
+    pattern matches ('ſ' for 's', 'ı' and 'İ' for 'i', 'K' for 'k')."""
+    folds = {"s": "S\u017f", "i": "I\u0131\u0130", "k": "K\u212a"}
+    for _ in range(count):
+        s = rng.choice(seeds)
+        for _ in range(rng.randint(1, 3)):
+            edit, at = rng.randrange(3), rng.randrange(len(s) + 1)
+            if edit == 0:
+                s = s[:at] + s[at + rng.randint(1, 3):]
+            elif edit == 1:
+                s = s[:at] + rng.choice(" -|:/()$\"'\t" + "".join(folds.values())) + s[at:]
+            elif at < len(s) and s[at].isalpha():
+                c = s[at]
+                s = s[:at] + rng.choice(folds.get(c.lower(), c.swapcase())) + s[at + 1:]
+        yield s
+
+
+@pytest.mark.parametrize("rule", list(POSITIVE))
+def test_a_pack_prefilter_matches_every_line_its_pattern_matches(rule):
+    # A line that the prefilter does not match is not searched, so a prefilter that misses a
+    # line the pattern matches loses a finding.
+    [check] = [r["check"] for r in config.load_pack("security") if r["id"] == rule]
+    pattern, prefilter = re.compile(check["pattern"]), re.compile(check["prefilter"])
+    words = sorted(set(re.findall(r"[A-Za-z][\w-]+", check["pattern"])))
+    rng, matched = random.Random(rule), 0
+    for line in POSITIVE[rule] + NEGATIVE:
+        seeds = _swaps(line, words)
+        for s in seeds + list(_mutations(seeds, rng, 300)):
+            if pattern.search(s):
+                matched += 1
+                assert prefilter.search(s), s
+    assert matched > 1000  # the edits keep many matches, so the check is not vacuous
 
 
 # Lines that repeat the start of a match, as (text, repeats, end, rules that report the line).

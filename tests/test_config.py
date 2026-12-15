@@ -138,6 +138,8 @@ def test_a_sibling_must_be_a_file_name_not_a_path(tree, check):
      "$.rules[0].check: Additional properties are not allowed ('redact' was unexpected)"),
     ({"type": "text-absent", "pattern": "x", "redact": "true"},
      "$.rules[0].check.redact: 'true' is not of type 'boolean'"),
+    ({"type": "text-absent", "pattern": "x", "prefilter": 1},
+     "$.rules[0].check.prefilter: 1 is not of type 'string'"),
 ])
 def test_a_config_error_in_a_check_names_the_bad_property(tree, check, error):
     rule = {"id": "repo.check", "kinds": ["skill"], "severity": "error", "message": "m",

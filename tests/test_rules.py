@@ -208,6 +208,17 @@ def test_a_rule_that_two_kinds_of_a_file_share_reports_each_hit_once(tree):
                    (2, v2("repo.todo", path, "repo", "'TODO'", 2))]
 
 
+def test_a_text_absent_rule_searches_only_the_lines_its_prefilter_matches(tree):
+    # The prefilter is trusted: the second TODO is on a line without '#', so it is not searched.
+    path = "skills/x/AGENTS.md"
+    rule = _repo_rule("repo.todo", ["agents-md"],
+                      {"type": "text-absent", "pattern": "TODO", "prefilter": "#"})
+    root = tree({**GIT, path: "# TODO one\nTODO two\n",
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule]}})
+    assert [(f.id, f.line, f.message) for f in run(root, ["spec"])] == [
+        ("repo.todo", 1, "repo.todo: 'TODO'")]
+
+
 def test_a_baseline_entry_still_hides_a_finding_on_a_file_that_gains_a_kind(tree):
     path = "skills/x/AGENTS.md"
     one_kind = tree({**GIT, path: " \n",
