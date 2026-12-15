@@ -56,8 +56,10 @@ def repo(tmp_path, monkeypatch):
 
 
 def check(root, *args):
-    done = subprocess.run([sys.executable, str(SCRIPT), "--base", "main", *args], cwd=root,
-                          capture_output=True, text=True, encoding="utf-8")
+    # -X utf8: the child prints a path that is not ASCII, which Windows would write in its
+    # code page.
+    done = subprocess.run([sys.executable, "-X", "utf8", str(SCRIPT), "--base", "main", *args],
+                          cwd=root, capture_output=True, text=True, encoding="utf-8")
     return done.returncode, done.stdout + done.stderr
 
 
@@ -76,6 +78,28 @@ def test_a_source_change_with_an_unreleased_entry_passes(repo):
             "CHANGELOG.md": changelog(f"### Fixed\n\n{ENTRY}{SECOND}- Set A to 2 (#4).\n")})
     code, out = check(root)
     assert code == 0, out
+
+
+def test_a_source_change_that_rewords_an_unreleased_entry_passes(repo):
+    root, _, commit = repo
+    reworded = SECOND.replace("(#3)", "(#3, #4)")
+    commit({"src/example/a.py": "A = 2\n",
+            "CHANGELOG.md": changelog(f"### Fixed\n\n{ENTRY}{reworded}")})
+    code, out = check(root)
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("unreleased", [
+    f"### Fixed\n\n{SECOND}{ENTRY}",
+    f"### Fixed\n\n{ENTRY}",
+], ids=["reordered", "dropped"])
+def test_a_source_change_that_adds_no_unreleased_line_fails(repo, unreleased):
+    """Moving or dropping the entries of other changes is no entry for this one; a revert of an
+    unreleased change takes the label."""
+    root, _, commit = repo
+    commit({"src/example/a.py": "A = 2\n", "CHANGELOG.md": changelog(unreleased)})
+    code, out = check(root)
+    assert code == 1, out
 
 
 def test_an_entry_in_a_released_section_does_not_count(repo):
@@ -176,12 +200,22 @@ def test_the_no_changelog_flag_does_not_let_a_release_add_a_claim(repo):
 
 
 def test_a_release_that_adds_a_second_copy_of_a_line_fails(repo):
-    """Lines are counted, not only looked up: a copy of a line that stays is a new line."""
     root, _, commit = repo
     commit(release(f"### Fixed\n\n{ENTRY}{SECOND}\n### Changed\n\n{SECOND}"))
     code, out = check(root)
     assert code == 1, out
     assert out.count("+ - Read a long integer as an integer (#3).") == 1
+
+
+def test_a_release_that_adds_a_second_unreleased_heading_fails(repo):
+    """An empty [Unreleased] above the old one would leave the entries under the old one."""
+    root, _, commit = repo
+    commit({"pyproject.toml": PYPROJECT.format(version="0.2.0"),
+            "CHANGELOG.md": BASE_CHANGELOG.replace("## [Unreleased]\n",
+                                                   "## [Unreleased]\n\n## [Unreleased]\n")})
+    code, out = check(root)
+    assert code == 1, out
+    assert "[Unreleased]" in out
 
 
 def test_a_release_that_leaves_the_entries_under_unreleased_fails(repo):

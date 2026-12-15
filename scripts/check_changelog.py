@@ -3,15 +3,15 @@
 Each change writes and verifies its own changelog entry, and a release only moves the entries
 under its version (CONTRIBUTING.md, Changelog). Against the commit where HEAD left BASE:
 
-- a pull request that changes a path under `src/`, a file moved out of it included, changes a
-  text line of the [Unreleased] section too, unless --no-changelog says that no user can see
-  the change (CI passes it for the `no-changelog` label);
+- a pull request that changes a path under `src/`, a file moved out of it included, adds a
+  text line to the [Unreleased] section, a new or reworded one, unless --no-changelog says
+  that no user can see the change (CI passes it for the `no-changelog` label);
 - a pull request that changes the version in pyproject.toml, a release, keeps every text line
   of the changelog, so it adds, rewords and drops no claim, and leaves no text line under
   [Unreleased]. It may move lines, and add or drop blank lines, headings and link definitions:
   it moves the entries under its version, can group them under headings, and updates the
   compare links. --no-changelog does not change this;
-- either keeps an `## [Unreleased]` heading, which the next pull request reads.
+- either keeps one `## [Unreleased]` heading, which the next pull request reads.
 
 A text line is one that is not blank, not a heading and not a link definition, trailing spaces
 aside. It reads the commits, not the working tree. It exits 0 when the changelog goes with the
@@ -46,7 +46,9 @@ class Unknown(Exception):
 
 
 def git(*args: str) -> str:
-    done = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8")
+    # errors="replace": a path or a changelog line that is not UTF-8 still counts as a change.
+    done = subprocess.run(["git", *args], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace")
     if done.returncode:
         raise Unknown(f"git {' '.join(args)}: {done.stderr.strip()}")
     return done.stdout
@@ -63,13 +65,11 @@ def version(commit: str) -> str:
     return found[1]
 
 
-def unreleased(text: str) -> list[str] | None:
-    """The lines of the [Unreleased] section, after its heading up to the next `##` one; None
-    without the heading."""
+def unreleased(text: str) -> list[str]:
+    """The lines of the first [Unreleased] section, after its heading up to the next `##` one;
+    none without the heading."""
     lines = text.splitlines()
-    start = next((i + 1 for i, line in enumerate(lines) if UNRELEASED.match(line)), None)
-    if start is None:
-        return None
+    start = next((i + 1 for i, line in enumerate(lines) if UNRELEASED.match(line)), len(lines))
     end = next((i for i in range(start, len(lines)) if SECTION.match(lines[i])), len(lines))
     return lines[start:end]
 
@@ -117,16 +117,18 @@ def check_release(old: str, new: str, left: list[str], old_version: str,
 def check(base: str, no_changelog: bool) -> int:
     fork = git("merge-base", base, "HEAD").strip()
     old, new = show(fork, CHANGELOG), show("HEAD", CHANGELOG)
-    section = unreleased(new)
-    if section is None:
-        print(f"check_changelog: {CHANGELOG} has no '## [Unreleased]' heading, which each pull "
-              f"request reads; keep it, with no entries after a release.")
+    headings = sum(1 for line in new.splitlines() if UNRELEASED.match(line))
+    if headings != 1:
+        print(f"check_changelog: {CHANGELOG} has {headings} '## [Unreleased]' headings; keep "
+              f"one, which each pull request reads, with no entries after a release.")
         return 1
+    section = unreleased(new)
     old_version, new_version = version(fork), version("HEAD")
     if old_version != new_version:
         return check_release(old, new, text_lines(section), old_version, new_version)
-    # A base without the heading reads as an empty section, so a pull request can restore it.
-    entry_changed = text_lines(unreleased(old) or []) != text_lines(section)
+    # A base without the heading has an empty section, so a pull request can restore it. Lines
+    # that only move or go are other changes' entries, not one for this change.
+    entry_added = missing(text_lines(section), text_lines(unreleased(old)))
     # Without renames, a file moved out of src/ shows under its old path; -z keeps a name that
     # is not ASCII as it is, where Git would quote it.
     sources = [path for path in git("diff", "--no-renames", "--name-only", "-z", fork, "HEAD",
@@ -134,16 +136,17 @@ def check(base: str, no_changelog: bool) -> int:
     if not sources:
         print(f"check_changelog: no file under {SOURCE} changes")
         return 0
-    if entry_changed:
-        print(f"check_changelog: {len(sources)} file(s) under {SOURCE} and the [Unreleased] "
-              f"section of {CHANGELOG} change")
+    if entry_added:
+        print(f"check_changelog: {len(sources)} file(s) under {SOURCE} change, and "
+              f"{len(entry_added)} text line(s) of the [Unreleased] section of {CHANGELOG} are "
+              f"new")
         return 0
     if no_changelog:
         print(f"check_changelog: {len(sources)} file(s) under {SOURCE} change, and "
               f"--no-changelog says no user can see it")
         return 0
-    print(f"check_changelog: these files under {SOURCE} change, but no text line of the "
-          f"[Unreleased] section of {CHANGELOG} does:")
+    print(f"check_changelog: these files under {SOURCE} change, but the [Unreleased] section "
+          f"of {CHANGELOG} has no new text line:")
     for path in sources:
         print(f"  {path}")
     print("Add the entry (CONTRIBUTING.md, Changelog), or, where no user can see the change, "
