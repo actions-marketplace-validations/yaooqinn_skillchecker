@@ -761,7 +761,11 @@ As the settings' descriptions in VS Code say (microsoft/vscode at a0a27bd, chat.
   reads it ([config.ts](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/workbench/contrib/chat/common/promptSyntax/config/config.ts#L150-L166)),
   the path is trimmed, and a later boolean entry for the same path wins;
 - "Relative paths are resolved from the root folder(s) of your workspace": the path is joined
-  to the folder that holds `.vscode`, and `..` may lead to another folder of the lint root;
+  to the folder that holds `.vscode`, and `..` may lead to another folder of the lint root.
+  It is joined by the system's rules, as VS Code joins it on Windows with `win32.join`
+  ([uri.ts](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/base/common/uri.ts#L360-L371)):
+  there `..` stops at a drive or the top of a share, and a name matches the lint root's
+  without case, as Windows file names do;
 - a skills location holds skill folders, each with a `SKILL.md` ("add `my-skills` if you have
   `my-skills/skillA/SKILL.md`"); an agents location holds `*.agent.md` files; an instructions
   location holds `*.instructions.md` files, also in its subfolders, as
@@ -900,8 +904,9 @@ strictyaml builds it as a tagged scalar. An empty frontmatter, or one that holds
 is not a mapping: strictyaml reads it as a string. A second document end marker (`...`) starts
 another document, which is an error, and a `:` where a key should be has an empty key, unless
 the frontmatter declares `%YAML 1.1`. `text` keeps every scalar's text as a string and ignores
-tags, and skips a directive line (`%`) anywhere, outside a quoted or block scalar, as VS Code's
-parser does ([yaml.ts](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/base/common/yaml.ts#L308-L315)).
+tags; a frontmatter that YAML cannot load it reads once more without the directive lines (`%`)
+that VS Code's parser skips anywhere outside a quoted or block scalar
+([yaml.ts](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/base/common/yaml.ts#L308-L315)).
 A kind's own `yaml` overrides the profile's for that kind.
 
 Rule ids start with `host.<host>.`. A rule's source cites a URL, or a file by its path from the

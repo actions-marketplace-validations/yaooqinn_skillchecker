@@ -8,6 +8,32 @@ All notable changes to this project are listed here. The format follows
 
 ### Upgrading from 0.15.0
 
+- **VS Code settings locations on Windows (#309):** the locations that a
+  `.vscode/settings.json` inside the lint root adds (`chat.agentSkillsLocations`,
+  `chat.agentFilesLocations`, `chat.instructionsFilesLocations`) are read by the `vscode` host
+  and by any repository `in-root` rule with `settings:`. On Windows, such a location is now
+  joined to the folder that holds `.vscode` as VS Code joins it there, by Windows' rules: `..`
+  stops at a drive's root or the top of a share, and a name matches the lint root's without
+  case. So a location can name another folder than in 0.15.0, from any lint root on a drive
+  or share. Where it crosses the lint root's edge:
+  - It can be read where 0.15.0 did not read it, such as `../repo/skills` in a root named
+    `Repo`, or `../my-skills` from the top of a share, which is the top's own `my-skills`. Its
+    `repo.settings-location-ignored` (info) "outside the lint root" goes, unless another
+    location of that setting in that file is outside the lint root too, and a file in it that
+    no other location holds loses its location finding (`host.vscode.not-in-root`,
+    `host.vscode.agent-not-in-root` or `host.vscode.instructions-not-in-root`) and gets the
+    checks of a file VS Code loads, so their findings can come, such as
+    `host.vscode.name-matches-dir` (error).
+  - It can name a folder outside the root where 0.15.0 read one inside: from a folder `Repo`
+    at the top of a share `s`, `../../s/Repo/skills` was `Repo/skills` and is now
+    `s/Repo/skills` at the top, outside the root. Then its `repo.settings-location-ignored`
+    comes, and a file in it that no other location holds gets its location finding and loses
+    the checks of a loaded file.
+
+  So a run can fail where 0.15.0 passed, or pass where it failed. A finding of each check
+  keeps its 16 hex digits; its `-N` changes where one before it with the same 16 hex digits
+  comes or goes, and a baseline entry for a finding that goes, or for an old `-N`, can be
+  reported unused (`repo.baseline-unused`). On Linux and macOS nothing changes.
 - **Anchors, aliases and tags (#307):** `anchors-aliases-tags`, the check of
   `host.vscode.instructions-anchor-alias-tag` on the `vscode` host's `instructions` files and
   of any repository rule of that type, reports each anchor, alias and tag that PyYAML's scanner
@@ -33,37 +59,37 @@ All notable changes to this project are listed here. The format follows
     before it comes or goes, such as an anchor after one that VS Code reads in a comment, whose
     number falls by one. A baseline entry for its old number can be reported unused
     (`repo.baseline-unused`) or match another finding.
-- **Directive lines in a header that VS Code reads (#302):** the `text` YAML parser, which the
-  `vscode` and `copilot` hosts use for `instructions` files, skips a directive line (`%`)
-  outside a quoted or block scalar, anywhere in the frontmatter, as VS Code's parser does; a
-  YAML parser stops at one that no `---` follows. So, such as:
-  - A header that only such a line stopped, such as `%YAML 1.1` above `applyTo: '**/*.py'`,
-    parses: its `repo.frontmatter-unchecked` (an error) goes, and the host's other checks of
-    the header run, so their findings come, such as `host.vscode.instructions-field-value` or
-    `host.copilot.instructions-exclude-agent`. A run that 0.15.0 failed on that finding can
-    pass, unless it fails on one of those. Where a repository rule reads the file, with
-    PyYAML, which stops there, the finding stays with its fingerprint and no longer names the
-    host.
-  - A plain value that goes on over a line that starts with `%`, such as `c: d`, `  %e`,
-    `  f`, loses that line, as in VS Code (`d` and `f` on two lines, not `d %e f`); a finding
-    on such a value can come, go, or show another detail and then have other 16 hex digits.
-  - A directive line holding a NEL, which YAML reads as a line break, is skipped whole, as
-    VS Code does: in `%FOO`, NEL, `---`, NEL, `description: |`, the `---` and `description`
-    are gone, so a header that loaded can stop loading, and `repo.frontmatter-unchecked`
-    comes.
+- **Directive lines in a header that YAML cannot load (#302):** the `text` YAML parser, which
+  the `vscode` and `copilot` hosts use for `instructions` files, reads a frontmatter that YAML
+  cannot load once more without the directive lines (`%`) that VS Code's parser skips anywhere
+  outside a quoted or block scalar; YAML reads a directive only before a `---`. A frontmatter
+  that YAML loads is read as before, and one that does not load without those lines either
+  keeps YAML's error. So, for example:
+  - A header that only such a line stopped, such as `%YAML 1.1` above `applyTo: '**/*.py'`, or
+    a `%TAG` line after the first field, now parses: its `repo.frontmatter-unchecked` (an
+    error) goes, and the host's other checks of the header run, so their findings can come,
+    such as `host.vscode.instructions-field-value` or
+    `host.copilot.instructions-exclude-agent`. A run that 0.15.0 failed on the error can pass,
+    or fail on one of those.
+  - Where a repository rule reads the same file, with PyYAML, which still stops there, its
+    `repo.frontmatter-unchecked` stays with the same fingerprint and names only `repo`, where
+    it also named the hosts.
 
-  A finding keeps its 16 hex digits unless its detail changes, as above; its `-N` changes
-  where one before it with the same 16 hex digits comes or goes. A baseline entry for a
-  finding that goes, or for an old `-N`, can be reported unused (`repo.baseline-unused`).
+  A finding's `-N` changes where one before it with the same 16 hex digits comes or goes, and
+  a baseline entry for a finding that goes, or for an old `-N`, can be reported unused
+  (`repo.baseline-unused`).
 
 ### Fixed
 
 - `anchors-aliases-tags` no longer stops at the first error of PyYAML's scanner, which VS Code's
   YAML parser does not have, and no longer reports a marker that VS Code reads in a comment
   (#307).
-- The `vscode` and `copilot` hosts read an `instructions` header that holds a directive line,
-  such as `%YAML 1.1`, as VS Code does, which skips the line; they reported it as a frontmatter
-  that does not parse (#302).
+- On Windows, a VS Code settings location is joined and compared as VS Code does there: a
+  `..` stops at a drive's root or the top of a share, and a name matches without case; it was
+  joined and compared as a POSIX path (#309).
+- The `vscode` and `copilot` hosts read an `instructions` header that YAML stops at a directive
+  line, such as `%YAML 1.1`, as VS Code does, which skips the line; they reported it as a
+  frontmatter that does not parse (#302).
 
 ## [0.15.0] - 2026-12-15
 

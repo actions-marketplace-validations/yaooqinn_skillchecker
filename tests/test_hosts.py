@@ -2860,6 +2860,53 @@ def test_vscode_reads_settings_paths_as_vscode_does(tree, text, read):
     assert got == ([] if read else ["host.vscode.not-in-root"])
 
 
+def test_vscode_compares_a_settings_location_without_case_on_windows(tree):
+    root = tree({"my-skills/a/SKILL.md": skill("b")})
+    (root / ".vscode").mkdir()
+    (root / ".vscode/settings.json").write_text(
+        '{"chat.agentSkillsLocations": {"../' + root.name.swapcase() + '/my-skills": true}}',
+        "utf-8")
+    got = [f.id for f in run(root, ["vscode"])]
+    assert got == (["host.vscode.name-matches-dir"] if os.name == "nt" else
+                   ["repo.settings-location-ignored", "host.vscode.not-in-root"])
+
+
+@pytest.mark.parametrize("key, found", [
+    # VS Code reads a drive only at the start of a path, and only a letter as one; Python's
+    # Windows paths read any character and a ':' as one at the start of each part joined.
+    ("1:/../my-skills", ["host.vscode.name-matches-dir"]),
+    ("../else/D:skills", ["repo.settings-location-ignored", "host.vscode.not-in-root"]),
+], ids=["digit-and-colon", "letter-and-colon-inside"])
+def test_vscode_reads_a_colon_in_a_settings_location_as_part_of_a_name(tree, key, found):
+    root = tree({"my-skills/a/SKILL.md": skill("b")})
+    (root / ".vscode").mkdir()
+    (root / ".vscode/settings.json").write_text(
+        '{"chat.agentSkillsLocations": {"' + key + '": true}}', "utf-8")
+    assert [f.id for f in run(root, ["vscode"])] == found
+
+
+@pytest.mark.skipif(os.name != "nt", reason="a Windows extended-length path")
+@pytest.mark.parametrize("volume", [False, True], ids=["drive", "volume-name"])
+def test_vscode_folds_a_settings_location_from_an_extended_length_root(tree, volume):
+    # The '.' segments make the joined path longer than Windows takes, so it is folded only by
+    # name, which Python 3.10 does under no \\?\ prefix of its own.
+    root = tree({"my-skills/a/SKILL.md": skill("b")})
+    (root / ".vscode").mkdir()
+    # The '..' go one above the drive's root, where they stop.
+    key = ("./" * 16384 + "../" * len(root.parts) + root.relative_to(root.anchor).as_posix()
+           + "/my-skills")
+    (root / ".vscode/settings.json").write_text(
+        json.dumps({"chat.agentSkillsLocations": {key: True}}), "utf-8")
+    prefix = "\\\\?\\" + root.anchor
+    if volume:  # \\?\Volume{GUID}\ for the drive
+        import ctypes
+        name = ctypes.create_unicode_buffer(64)
+        assert ctypes.windll.kernel32.GetVolumeNameForVolumeMountPointW(root.anchor, name, 64)
+        prefix = name.value
+    got = [f.id for f in run(Path(prefix + str(root)[len(root.anchor):]), ["vscode"])]
+    assert got == ["host.vscode.name-matches-dir"]
+
+
 @pytest.mark.parametrize("text", ['{"x": [,], "chat.agentSkillsLocations": {"my-skills": true}}',
                                   '{"x": {,}, "chat.agentSkillsLocations": {"my-skills": true}}'])
 def test_vscode_does_not_read_settings_with_a_comma_after_no_value(tree, text):
