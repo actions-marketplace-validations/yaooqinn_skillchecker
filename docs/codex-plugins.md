@@ -56,8 +56,10 @@ portable format: https://agent-plugins.org/schemas/1.0.0/plugin.schema.json. Omi
 standalone Codex compatibility manifest."
 
 "The root `plugin.json` is the portable entry point. OpenAI also accepts legacy and
-Claude-compatible manifests, but new packages should use this format." No page says where such
-a manifest is (open question 3).
+Claude-compatible manifests, but new packages should use this format." The page puts a legacy
+package's manifest at `.codex-plugin/plugin.json` ("Legacy packages can declare `hooks`
+directly in `.codex-plugin/plugin.json`"), but no page says where a Claude-compatible one is
+(open question 3).
 
 ### Where skills load from
 
@@ -173,9 +175,10 @@ question 4; the other would need a page, or a decision to follow the source.
    plugin, or changes what a plugin's manifest loads, is not documented; "The plugin still
    needs a local folder and manifest". Options: (a) marketplaces are not read (chosen); (b) an
    entry's `source.path` adds a plugin.
-3. **Legacy and Claude-compatible manifests.** "OpenAI also accepts legacy and Claude-compatible
-   manifests" names no file. Options: (a) only `.codex-plugin/plugin.json` and a portable root
-   `plugin.json` are manifests (chosen); (b) `.claude-plugin/plugin.json` too.
+3. **Claude-compatible manifests.** "OpenAI also accepts legacy and Claude-compatible
+   manifests" names no file for a Claude-compatible one. Options: (a) only
+   `.codex-plugin/plugin.json` and a portable root `plugin.json` are manifests (chosen); (b)
+   `.claude-plugin/plugin.json` too.
 4. **The fields of a compatibility manifest.** No page says what Codex does with a
    `.codex-plugin/plugin.json` that is not JSON, or whose fields break the field tables of
    "Upload and submit your plugin". Those tables give the format's requirements, and the page

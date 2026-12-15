@@ -2143,7 +2143,7 @@ def codex_locations(root) -> list:
 
 
 def test_codex_loads_and_checks_the_skills_of_a_codex_plugin(tree):
-    # The manifest of #349, as the plugin creator writes it, with no listing metadata.
+    # The minimal manifest of #349, with no listing metadata.
     root = tree({**codex_plugin(".", {"name": "demo", "skills": "./skills/"}),
                  "skills/bare/SKILL.md": "---\nname: bare\n---\nBody.\n"})
     assert found(run(root, ["codex"])) == [
