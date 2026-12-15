@@ -55,11 +55,11 @@ def repo(tmp_path, monkeypatch):
     return root, git, commit
 
 
-def check(root, *args):
+def check(root, *args, cwd=None):
     # -X utf8: the child prints a path that is not ASCII, which Windows would write in its
     # code page.
     done = subprocess.run([sys.executable, "-X", "utf8", str(SCRIPT), "--base", "main", *args],
-                          cwd=root, capture_output=True, text=True, encoding="utf-8")
+                          cwd=cwd or root, capture_output=True, text=True, encoding="utf-8")
     return done.returncode, done.stdout + done.stderr
 
 
@@ -70,6 +70,14 @@ def test_a_source_change_without_an_unreleased_entry_fails(repo):
     assert code == 1, out
     assert "src/example/a.py" in out
     assert "[Unreleased]" in out and "no-changelog" in out
+
+
+def test_the_check_reads_the_whole_repository_from_a_subdirectory(repo):
+    root, _, commit = repo
+    commit({"src/example/a.py": "A = 2\n"})
+    code, out = check(root, cwd=root / "tests")
+    assert code == 1, out
+    assert "src/example/a.py" in out
 
 
 def test_a_source_change_with_an_unreleased_entry_passes(repo):

@@ -129,9 +129,10 @@ def check(base: str, no_changelog: bool) -> int:
         return 1
     section = unreleased(new)
     # Without renames, a file moved out of src/ shows under its old path; -z keeps a name that
-    # is not ASCII as it is, where Git would quote it.
+    # is not ASCII as it is, where Git would quote it; :(top) reads src/ at the root from any
+    # directory.
     sources = [path for path in git("diff", "--no-renames", "--name-only", "-z", fork, "HEAD",
-                                    "--", SOURCE).split("\0") if path]
+                                    "--", f":(top){SOURCE}").split("\0") if path]
     old_version, new_version = version(fork), version("HEAD")
     if old_version != new_version:
         return check_release(old, new, text_lines(section), sources, old_version, new_version)
