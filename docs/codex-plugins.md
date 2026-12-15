@@ -196,7 +196,7 @@ question 4; the other would need a page, or a decision to follow the source.
    (c) only one that meets every requirement of the tables. Option (a) is the one place where
    the model goes past the pages. Where a field is missing it follows the source, so that a
    manifest such as `{"name": "demo", "skills": "./skills/"}` loads; where a field has another
-   JSON type, such as a number `version`, the source cannot read the manifest
+   JSON type, some, such as a number `version`, stop the source from reading the manifest
    ([`manifest.rs#L267-L276`](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/core-plugins/src/manifest.rs#L267-L276)),
    and loading it is this model's choice. Option (c) would
    keep the warning on skills that the source loads, such as those of wshobson/agents, whose

@@ -2143,7 +2143,7 @@ def codex_locations(root) -> list:
 
 
 def test_codex_loads_and_checks_the_skills_of_a_codex_plugin(tree):
-    # The manifest of #349.
+    # The manifest of #349, as the plugin creator writes it, with no listing metadata.
     root = tree({**codex_plugin(".", {"name": "demo", "skills": "./skills/"}),
                  "skills/bare/SKILL.md": "---\nname: bare\n---\nBody.\n"})
     assert found(run(root, ["codex"])) == [
@@ -2194,7 +2194,8 @@ def test_codex_loads_no_skill_from_a_path_the_path_rules_drop_or_without_skills(
 
 def test_codex_drops_a_listed_path_with_a_backslash_after_its_dot_slash(tree):
     # On Windows the backslash nests the folder; elsewhere it is part of its name.
-    root = tree({**codex_plugin("p", compat("p", skills="./sk\\ills"), skills=()),
+    root = tree({**codex_plugin("p", compat("p", skills=["./sk\\ills", "./good"]),
+                                skills=("good/a",)),
                  "p/sk\\ills/a/SKILL.md": skill("a")})
     assert [path.startswith("p/sk") for path in codex_locations(root)] == [True]
 

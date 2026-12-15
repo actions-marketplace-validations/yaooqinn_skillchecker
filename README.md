@@ -1155,10 +1155,10 @@ keeps the old values.
   version or cannot be read. One open case goes the other way: a compatibility manifest loads
   its skills whatever its listing and review metadata, missing or against the docs' field
   tables, such as one without the `version`, `description`, `author` or `interface` they call
-  required for Codex. The Codex source loads one with such a field missing; one with a field
-  of another JSON type, such as a number `version`, it does not read, so loading that one is
-  skillchecker's choice. Plugins outside the lint root, such as those in `~/.codex/plugins`,
-  are not looked at, nor whether a plugin is enabled.
+  required for Codex. The Codex source loads one with such a field missing; some fields of
+  another JSON type, such as a number `version`, stop it from reading the manifest, so loading
+  that one is skillchecker's choice. Plugins outside the lint root, such as those in
+  `~/.codex/plugins`, are not looked at, nor whether a plugin is enabled.
 - `links-exist` reads raw HTML, in an HTML block or inline, and autolinks as text: a Markdown
   link in them counts, and an `href` or `src` in raw HTML is not checked, as CommonMark links
   only Markdown syntax and passes raw HTML through. It reads block quotes and list items nested

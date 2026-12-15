@@ -105,8 +105,9 @@ All notable changes to this project are listed here. The format follows
   as one in a listed `./.agents/skills/`, changes nothing. So findings go and come, for example:
   - `host.codex.not-in-root` goes from each `skills/<name>/SKILL.md` of a plugin whose
     `.codex-plugin/plugin.json` has `"skills": "./skills/"`. A baseline entry for it, with a
-    reason, is reported as `repo.baseline-unused`, unless another lint root that shares the
-    baseline still has the finding.
+    reason, is reported as `repo.baseline-unused` (info), unless another lint root that shares
+    the baseline still has the finding, so a run with `--fail-on info` that 0.15.0 passed can
+    fail until the entry is removed.
   - The host's other findings come on such a skill, such as `host.codex.description-required`
     (error) on a skill without a description, or `host.codex.allowed-tools-ignored` (info) on
     one with `allowed-tools`; and `repo.frontmatter-unchecked` (error) names `codex` too for a
