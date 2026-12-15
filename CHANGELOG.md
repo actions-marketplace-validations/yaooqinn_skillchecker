@@ -78,12 +78,15 @@ All notable changes to this project are listed here. The format follows
   A finding's `-N` changes where one before it with the same 16 hex digits comes or goes, and
   a baseline entry for a finding that goes, or for an old `-N`, can be reported unused
   (`repo.baseline-unused`).
+- **`prefilter` on `text-absent`:** a repository rule's `text-absent` check may now have a
+  `prefilter` key, which 0.15.0 rejected as a config error (exit `2`). A config that 0.15.0
+  loaded loads and runs as before.
 
 ### Added
 
 - A `text-absent` rule takes an optional `prefilter`, a regular expression: the rule searches
-  only the lines it matches, so a cheap one that every line the `pattern` matches holds saves
-  running a slow `pattern` on the others.
+  only the lines it matches, so a cheap one that matches every line the `pattern` matches
+  saves time without losing findings.
 
 ### Changed
 

@@ -259,7 +259,7 @@ def _swaps(line: str, words: list[str]) -> list[str]:
 def _mutations(seeds: list[str], rng: random.Random, count: int) -> Iterator[str]:
     """`count` strings, each a seed after one to three random edits: a cut, an inserted
     character, or a letter in another case, including the letters that only a case-insensitive
-    pattern matches ('ſ' for 's', 'ı' and 'İ' for 'i', 'K' for 'k')."""
+    pattern matches (U+017F for 's', U+0131 and U+0130 for 'i', U+212A for 'k')."""
     folds = {"s": "S\u017f", "i": "I\u0131\u0130", "k": "K\u212a"}
     for _ in range(count):
         s = rng.choice(seeds)
@@ -275,13 +275,16 @@ def _mutations(seeds: list[str], rng: random.Random, count: int) -> Iterator[str
         yield s
 
 
+def _pack_check(rule: str) -> tuple[re.Pattern, re.Pattern]:
+    [check] = [r["check"] for r in config.load_pack("security") if r["id"] == rule]
+    return re.compile(check["pattern"]), re.compile(check["prefilter"])
+
+
 @pytest.mark.parametrize("rule", list(POSITIVE))
 def test_a_pack_prefilter_matches_every_line_its_pattern_matches(rule):
-    # A line that the prefilter does not match is not searched, so a prefilter that misses a
-    # line the pattern matches loses a finding.
-    [check] = [r["check"] for r in config.load_pack("security") if r["id"] == rule]
-    pattern, prefilter = re.compile(check["pattern"]), re.compile(check["prefilter"])
-    words = sorted(set(re.findall(r"[A-Za-z][\w-]+", check["pattern"])))
+    pattern, prefilter = _pack_check(rule)
+    # The pattern's words, read with its escapes (\b, \s) taken out.
+    words = sorted(set(re.findall(r"[A-Za-z][\w-]+", re.sub(r"\\.", " ", pattern.pattern))))
     rng, matched = random.Random(rule), 0
     for line in POSITIVE[rule] + NEGATIVE:
         seeds = _swaps(line, words)
@@ -290,6 +293,14 @@ def test_a_pack_prefilter_matches_every_line_its_pattern_matches(rule):
                 matched += 1
                 assert prefilter.search(s), s
     assert matched > 1000  # the edits keep many matches, so the check is not vacuous
+
+
+def test_the_invisible_unicode_prefilter_matches_each_character_the_rule_reports():
+    pattern, prefilter = _pack_check("security.invisible-unicode")
+    lines = [f"a{chr(c)}b" for c in range(sys.maxunicode + 1)]
+    reported = [line for line in lines if pattern.search(line)]
+    assert len(reported) > 100
+    assert [line for line in reported if not prefilter.search(line)] == []
 
 
 # Lines that repeat the start of a match, as (text, repeats, end, rules that report the line).
