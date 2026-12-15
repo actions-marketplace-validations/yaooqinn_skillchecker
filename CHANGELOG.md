@@ -62,17 +62,19 @@ are examples, not a list.
   where the value decides which part of a schema applies (`if`), findings on other fields can
   come, go or show other details; and a rule that reads the value as text, such as
   `field-max-length` or `field-pattern` with `coerce: str`, reads its digits.
-- **Fingerprints and baselines:** the 16 hex digits hash what a finding shows, so a finding
-  that stays keeps them while it shows the same text, and has others where it shows another
-  target, link number, parse error or detail. `repo.frontmatter-unchecked`, and a finding that
-  hides the error, hash a fixed text. A finding's `-N` is its place, from 1, among the findings
-  of the file with the same 16 hex digits, so it can change when such a finding before it
-  comes or goes, or when the links on one line to one shown target split into more findings or
-  merge, as where their targets now differ only after `?` or `#`. A baseline entry with a
-  reason whose finding went is reported as `repo.baseline-unused`, unless another lint root
-  that shares the baseline still has the finding, or another finding now has its 16 hex digits
-  and `-N`: the entry then matches that finding, and hides it as it hides any finding (with a
-  `size`, only a size limit within it). Check the entries of each file whose findings change.
+- **Fingerprints and baselines:** the 16 hex digits hash a finding's detail as it shows it, so
+  a finding that stays keeps them while that detail stays, and has others where it now shows
+  another target, link number, parse error or other detail. `repo.frontmatter-unchecked` and a
+  finding that hides the error hash a fixed text, and `repo.baseline-size` hashes its entry,
+  whose suggested `size` can fall when a finding of that entry goes. A finding's `-N` is its
+  place, from 1, among the findings of the file with the same 16 hex digits, so it can change
+  when such a finding before it comes or goes, or when the links on one line to one shown
+  target split into more findings or merge, as where their targets now differ only after `?`
+  or `#`. A baseline entry with a reason whose finding went is reported as
+  `repo.baseline-unused`, unless another lint root that shares the baseline still has the
+  finding, or another finding now has its 16 hex digits and `-N`: the entry then matches that
+  finding, and hides it as it hides any finding (with a `size`, only a size limit within it).
+  Check the entries of each file whose findings change.
 - **Speed:** `links-exist` works out what its findings show of a missing target, or of a
   target outside the lint root, and for a missing target what tells them apart, once per
   target, not once per use, so a file where many reference links use one long such target is
@@ -104,15 +106,15 @@ are examples, not a list.
   read it as JSON, so on a text file whose first line is `---` a frontmatter rule reported
   "line 1 is not '---'" and a parse error, `not JSON`, and a rule read a JSON object as its
   frontmatter. Its frontmatter is read as 0.13.0 read it, by every rule that checks the file,
-  so the findings 0.13.0 gave on it can come back, with their fingerprints; checks added since,
-  such as `spec.second-frontmatter` (#325) and, on a file that is also a `plugin-manifest`, the
-  `copilot` manifest checks, read that frontmatter too; and those that only the JSON reading
-  gave go. Where findings that go shared their 16 hex digits with later ones of the file, such
-  as a `links-exist` finding on a link in the frontmatter and one on the same link in the body,
-  the later ones can take lower `-N` again, and a baseline entry, with a reason, for a number
-  that a finding still has matches that finding. A `.json` file none of whose kinds is one of
-  these five, such as a `plugin-manifest` file or a file of a kind of the config's own, is
-  still read as JSON.
+  so the findings 0.13.0 gave on it can come back, with their fingerprints; on a file that is
+  also a `plugin-manifest`, the `copilot` manifest checks read that frontmatter too, and
+  `spec.second-frontmatter` (#325) checks the start of the body, even after a first block that
+  does not parse; and those that only the JSON reading gave go. Where findings that go shared
+  their 16 hex digits with later ones of the file, such as a `links-exist` finding on a link in
+  the frontmatter and one on the same link in the body, the later ones can take lower `-N`
+  again, and a baseline entry, with a reason, for a number that a finding still has matches
+  that finding. A `.json` file none of whose kinds is one of these five, such as a
+  `plugin-manifest` file or a file of a kind of the config's own, is still read as JSON.
 - `links-exist` ends a list item whose first line is blank when the line after it is blank
   too, as CommonMark 0.31.2 does: "A list item can begin with at most one blank line" (5.2,
   example 280). 0.14.0 kept such an item open, so it read the lines after that blank line as
