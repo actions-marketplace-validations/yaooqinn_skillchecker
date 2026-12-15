@@ -36,9 +36,9 @@ are examples, not a list.
 - **`.json` files of a Markdown kind (#339):** a `.json` file of the kind `skill`, `agent`,
   `agents-md`, `instructions` or `plugin-agent`, kinds that the default kinds give no `.json`
   file, is read as Markdown with YAML frontmatter again, by every check that reads the file's
-  text, as on a Markdown file of its kind; a lookup that reads a file for another purpose, such
-  as that of VS Code extensions, which reads a `package.json` on its own, still reads it as
-  JSON. Any finding on such a file can come, go or change, such as:
+  text, as on a Markdown file of its kind; the lookup of VS Code extensions, which reads a
+  `package.json` on its own, still reads it as JSON. Any finding on such a file can come, go or
+  change, such as:
   - On a text file whose first line is `---`, trailing spaces aside, the parse error
     `not JSON` and "line 1 is not '---'" go; where a UTF-8 BOM comes before that `---`,
     `spec.missing-frontmatter` names the BOM instead. A closed frontmatter that does not parse
@@ -103,9 +103,9 @@ are examples, not a list.
   findings of the file with its 16 hex digits, so where findings that go shared them with later
   ones, the later ones can take lower numbers, and a baseline entry, with a reason, for a
   number that a finding still has matches that finding.
-- An empty or blank `.json` file that a `text-present` rule checks gets its finding again, as in
-  0.13.0 and with the same fingerprint (#338). Since 0.14.0 such a file is no JSON value, and
-  the check took the parse error for bytes that are not text, so it reported nothing; a
+- An empty or blank `.json` file that a `text-present` rule checks gets its finding again where
+  0.13.0 gave it, with the same fingerprint (#338). Since 0.14.0 such a file is no JSON value,
+  and the check took the parse error for bytes that are not text, so it reported nothing; a
   `chain-max-bytes` rule, which skips a blank file unless a cut inside one of its characters
   makes the host load it, now skips it again too. Bytes that are not text, such as a NUL byte,
   are still not blank.
