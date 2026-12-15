@@ -2825,6 +2825,20 @@ def test_vscode_reads_settings_paths_as_vscode_does(tree, text, read):
     assert got == ([] if read else ["host.vscode.not-in-root"])
 
 
+def test_vscode_compares_a_settings_location_without_case_on_windows(tree):
+    # A path that leaves the lint root and comes back with the root's name in other case names
+    # the root on Windows, whose file system matches names without case; elsewhere, another
+    # folder, outside the root. A loaded skill gets the checks of one.
+    root = tree({"my-skills/a/SKILL.md": skill("b")})
+    (root / ".vscode").mkdir()
+    (root / ".vscode/settings.json").write_text(
+        '{"chat.agentSkillsLocations": {"../' + root.name.swapcase() + '/my-skills": true}}',
+        "utf-8")
+    got = [f.id for f in run(root, ["vscode"])]
+    assert got == (["host.vscode.name-matches-dir"] if os.name == "nt" else
+                   ["repo.settings-location-ignored", "host.vscode.not-in-root"])
+
+
 @pytest.mark.parametrize("text", ['{"x": [,], "chat.agentSkillsLocations": {"my-skills": true}}',
                                   '{"x": {,}, "chat.agentSkillsLocations": {"my-skills": true}}'])
 def test_vscode_does_not_read_settings_with_a_comma_after_no_value(tree, text):

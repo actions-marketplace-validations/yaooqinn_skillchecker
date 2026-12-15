@@ -1,6 +1,7 @@
 """Windows: the top of a share, \\\\localhost\\<share>, is a folder that holds the paths below it,
 as a trusted root, an arm root and a lint root. Its real path ends in the share's name, with no
 separator after it: Windows takes it as a drive with no root."""
+import json
 import os
 import uuid
 from collections.abc import Iterator
@@ -92,3 +93,17 @@ def test_lint_checks_the_top_of_a_share(share, capsys):
     out, err = capsys.readouterr()
     assert code == 0, (out + err)[-500:]
     assert "1 file checked (1 skill)" in out + err
+
+
+@needs_shares
+def test_vscode_reads_a_settings_location_that_steps_above_the_top_of_a_share(share, capsys):
+    # Windows does not go above the top of a share, as above a drive's root: '..' stays there,
+    # so the location is the top's own my-skills.
+    folder, unc = share
+    write_tree(folder, {".vscode/settings.json":
+                        '{"chat.agentSkillsLocations": {"../my-skills": true}}',
+                        "my-skills/a/SKILL.md": skill("a")})
+    code = main(["lint", "--hosts", "vscode", "--format", "json", unc])
+    out, err = capsys.readouterr()
+    assert code == 0, (out + err)[-500:]
+    assert json.loads(out)["findings"] == []
