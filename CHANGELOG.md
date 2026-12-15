@@ -16,26 +16,28 @@ that it failed can pass, and a baseline entry can be reported unused. 0.14.0 and
 accept the same configs. In short:
 
 - **Findings that come:**
-  - From a `links-exist` rule, on a link that the end of a list item now takes out of code or
-    into a paragraph: an item whose first line and the line after it are blank ends there, so
-    the lines after them are no longer its own (#331). Such as a link that crosses a line such
-    as `2. b`, which no longer starts an item, or one after a fence line four spaces in, which
-    is now indented code, not a fence.
+  - From a `links-exist` rule (#331): a list item whose first line and the line after it are
+    blank now ends there, so the lines after them are no longer its own. Wherever that takes a
+    link out of code or into a paragraph, a finding can come: such as on a link that crosses a
+    line such as `2. b`, which no longer starts an item, or on one after a fence line four
+    spaces in, which is now indented code, not a fence.
   - From a `text-present` rule, on an empty or blank `.json` file, where 0.13.0 gave it and
-    with the same fingerprint, or the `repo.not-checked` finding of a sibling that the rule
-    cannot look up (#338).
+    with the same fingerprint, or `repo.not-checked` on a file that the rule cannot look up or
+    read, such as a sibling or a file of its byte budget in a folder above (#338).
   - On a `.json` file of the kind `skill`, `agent`, `agents-md`, `instructions` or
     `plugin-agent`, kinds that the default kinds give no `.json` file, the findings of the
-    rules that read it as Markdown with YAML frontmatter (#339): those 0.13.0 gave,
-    fingerprints included, such as `repo.frontmatter-unchecked` where the frontmatter does not
-    parse, and `spec.second-frontmatter`, new in 0.14.0 (#325).
+    rules that read it as Markdown with YAML frontmatter, as on a Markdown file of its kind
+    (#339): such as the frontmatter findings that 0.13.0 gave, `repo.frontmatter-unchecked`
+    where the frontmatter does not parse, and `spec.second-frontmatter` (#325).
   - On a JSON integer with more digits than Python converts (4,300 by default), from a
     `schema` rule that the integer breaks and `inf` did not, such as one with
     `not: {type: integer}`, and from a rule that reads it as text, such as a `field-max-length`
     or `field-pattern` rule with `coerce: str`, which reads its digits, not `inf` (#337).
 - **Findings that go:**
-  - From a `links-exist` rule, on a link that CommonMark reads as indented code after such a
-    list item, such as `[x](missing.md)` four spaces in after `-` and a blank line (#331).
+  - From a `links-exist` rule, wherever the end of such an item puts a link in code (#331):
+    such as `[x](missing.md)` four spaces in after `-` and a blank line, which is indented
+    code, or a link after a fence line two spaces in, whose fence no longer ends where the item
+    did.
   - On a `.json` file of those five kinds, those that only reading it as JSON gave (#339): on a
     file that starts with `---`, the parse error `not JSON` and "line 1 is not '---'"; those of
     a rule that read a JSON object as the frontmatter; and the `links-exist` findings on links
@@ -51,27 +53,31 @@ accept the same configs. In short:
   A baseline entry for one, with a reason, is reported as `repo.baseline-unused`, unless
   another lint root that shares the baseline still has the finding, or another finding of the
   file, earlier or later, now has the same 16 hex digits and `-N`: the entry then matches that
-  finding, and accepts it as it would the one that went.
+  finding instead, and hides it as it hides any finding (with a `size`, only a size limit
+  within it).
 - **Findings that change:**
-  - A `links-exist` reference link whose first definition is now read as indented code takes
-    the target of a later definition of its label, or is no link (#331). Its finding can then
-    go, show another target, or become `repo.link-outside-root` (info) on a target outside the
-    root, so a run that failed can pass; one that hides its target can keep its message and 16
-    hex digits while the target changes. Check the reference links of each such item.
+  - A `links-exist` reference link takes the target of the first definition of its label that
+    this release reads, which can be another one, before or after it, or is no link where none
+    is left (#331). Its finding can then go, show another target, or become
+    `repo.link-outside-root` (info) on a target outside the root, so a run that failed can
+    pass; one that hides its target can keep its message and 16 hex digits while the target
+    changes. Check the reference links near each such item.
   - On a `.json` file of those five kinds with a closed frontmatter, `links-exist` reads the
     body only, so a link reference definition or a code fence in the frontmatter no longer
     changes the links of the body (#339).
-  - On such a file whose frontmatter does not parse, the error is again the one 0.13.0 gave,
-    such as the YAML parser's at its own line, or that the frontmatter is not closed (#339).
+  - On such a file, a frontmatter finding can show another detail, the one a Markdown file of
+    its kind gets: where the frontmatter does not parse, the YAML parser's error at its own
+    line, or that the frontmatter is not closed; and where a UTF-8 BOM comes before the `---`,
+    `spec.missing-frontmatter` names the BOM, not "line 1 is not '---'" (#339).
 - **Fingerprints:** the 16 hex digits hash what a finding shows, so a finding that stays keeps
   them unless it now shows another text: a link target that changed, or, for a `links-exist`
   finding that hides its target, the link's number on its line, which moves when a link before
-  it on that line comes or goes (#331, #339); the parser's error that changed (#339), except in
-  `repo.frontmatter-unchecked` and in a finding that hides the error, which hash a fixed text;
-  or another length or text of a long integer that a rule reads as text (#337). A finding's
-  `-N` is its place, from 1, among the findings of the file with the same 16 hex digits, so it
-  can change when such a finding before it comes or goes (#331, #337, #339). Check the entries
-  of each file whose findings change.
+  it on that line comes or goes (#331, #339); a frontmatter detail that changed (#339), such as
+  a parse error, which `repo.frontmatter-unchecked` and a finding that hides the error do not
+  hash; or another length or text of a long integer that a rule reads as text (#337). A
+  finding's `-N` is its place, from 1, among the findings of the file with the same 16 hex
+  digits, so it can change when such a finding before it comes or goes (#331, #337, #339).
+  Check the entries of each file whose findings change.
 - **Speed:** `links-exist` makes what the findings on a missing target, or on a target outside
   the lint root, show, and for a missing target what tells them apart, once per target, not
   once per use, so a file where many reference links use one long such target is checked
