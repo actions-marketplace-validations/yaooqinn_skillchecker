@@ -17,6 +17,32 @@ All notable changes to this project are listed here. The format follows
   can come or go, or show another length and then have other 16 hex digits. Where a finding
   that goes shared its 16 hex digits with a later one of the file, the later one takes its
   `-N`, and a baseline entry for the one that went then accepts it.
+- An empty or blank `.json` file that a `text-present` rule checks gets its finding again, as in
+  0.13.0 and with the same fingerprint (#338). Since 0.14.0 such a file is no JSON value, and
+  the check took the parse error for bytes that are not text, so it reported nothing; a
+  `chain-max-bytes` rule, which skips a blank file, now skips it again too. Bytes that are not
+  text, such as a NUL byte, are still not blank.
+- A `.json` file of the kind `skill`, `agent`, `agents-md`, `instructions` or `plugin-agent`,
+  such as one that a config's `kinds` makes a skill, is read as Markdown with YAML frontmatter
+  again, as 0.13.0 read it and as the hosts read such a file whatever its name (#339). 0.14.0
+  read it as JSON, so on a file that starts with `---` a frontmatter rule reported "line 1 is
+  not '---'" and a parse error, `not JSON`, and a rule read a JSON object as its frontmatter.
+  Its frontmatter findings come back as 0.13.0 gave them, fingerprints included, and those
+  that only the JSON reading gave go. Where a finding that goes shared its 16 hex digits with a
+  later one of the file, such as a `links-exist` finding on a link in the frontmatter and one on
+  the same link in the body, the later one takes its `-N` again, and a baseline entry for the
+  one that went then accepts it. A `.json` file none of whose kinds is one of these five, such
+  as a `plugin-manifest` file or a file of a kind of the config's own, is still read as JSON.
+- `links-exist` ends a list item whose first line is blank when the line after it is blank
+  too, as CommonMark 0.31.2 does: "A list item can begin with at most one blank line" (5.2,
+  example 280). 0.14.0 kept such an item open, so it read the lines after that blank line as
+  the item's. A link there that CommonMark reads as indented code, such as `[x](missing.md)`
+  four spaces in after `-` and a blank line, no longer gets a finding. A link can now cross a
+  line such as `2. b` there, which no longer starts an item, and get one. A finding that shows
+  the same keeps its 16 hex digits. A finding that hides its target shows the link's number on
+  its line, which moves when a link before it on that line goes or comes, such as a reference
+  link whose definition is now read as code; and `-N` moves when a finding with the same 16
+  hex digits above it goes or comes (#331).
 
 ## [0.14.0] - 2026-12-14
 

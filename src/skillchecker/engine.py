@@ -28,6 +28,11 @@ from .model import number as number_findings
 MAPPING_CHECKS = frozenset({"schema", "name-matches-dir", "duplicate-keys", "field-pattern",
                             "field-max-length", "field-true"})
 
+# The kinds whose files the hosts read as Markdown, whatever their name: a file of one of them
+# is never read as JSON. The files of any other kind are read as JSON when their name ends in
+# .json.
+MARKDOWN_KINDS = frozenset({"skill", "agent", "agents-md", "instructions", "plugin-agent"})
+
 FRONTMATTER_UNCHECKED = Rule(
     id="repo.frontmatter-unchecked", host="repo", severity=Severity.ERROR,
     source="https://github.com/yaooqinn/skillchecker#frontmatter-that-does-not-parse (a file "
@@ -1371,9 +1376,9 @@ RUST_WHITESPACE = ("\t\n\v\f\r \x85\xa0\u1680" + "".join(map(chr, range(0x2000, 
 
 
 def _whitespace_only(doc: Document) -> bool:
-    """An empty or whitespace-only file, as Rust's str::trim() sees it. Bytes that are not text
-    have no lines but are not blank."""
-    return doc.error is None and not "".join(doc.lines).strip(RUST_WHITESPACE)
+    """An empty or whitespace-only file, as Rust's str::trim() sees it, whether or not it
+    parses. Bytes that are not text have no lines but are not blank."""
+    return doc.text and not "".join(doc.lines).strip(RUST_WHITESPACE)
 
 
 def _loads(data: bytes, left: int) -> bool:
@@ -1738,10 +1743,12 @@ def _fence(text: str) -> re.Match | None:
     return None if not match or match.group(1)[0] == "`" and "`" in match.group(2) else match
 
 
-def _continued(line: str, containers: list[str | int]) -> tuple[int, str, int]:
+def _continued(line: str, containers: list[str | int], empty: bool) -> tuple[int, str, int]:
     """(how many of the open `containers` the line continues, the text after their markers,
     the column it starts at): a block quote ('>') needs its marker, a list item (its width)
-    that many columns of indentation or a blank line."""
+    that many columns of indentation or a blank line. A list item can begin with at most one
+    blank line (5.2, example 280): a blank line does not continue the last container when it
+    is a list item that holds no block yet (`empty`)."""
     text, column = _expand(line, 0), 0
     for count, container in enumerate(containers):
         if container == ">":
@@ -1752,6 +1759,8 @@ def _continued(line: str, containers: list[str | int]) -> tuple[int, str, int]:
             if text[:container].strip(" "):
                 return count, text, column
             text, column = text[container:], column + container
+        elif empty and count == len(containers) - 1:
+            return count, text, column
     return len(containers), text, column
 
 
@@ -1769,6 +1778,7 @@ def _paragraphs(doc: Document) -> Iterator[list[tuple[int, str]]]:
     """The (line number, text) lines of each paragraph or heading in the body, which hold the
     inline content, outside code and without block quote and list item markers."""
     containers: list[str | int] = []
+    empty = False  # the last container is a list item that holds no block yet
     fence, depth = "", 0  # an open fence, and how many containers hold it
     run: list[tuple[int, str]] = []  # the open paragraph
 
@@ -1778,7 +1788,7 @@ def _paragraphs(doc: Document) -> Iterator[list[tuple[int, str]]]:
             run.clear()
 
     for number in range(doc.body_line, len(doc.lines) + 1):
-        count, text, column = _continued(doc.lines[number - 1], containers)
+        count, text, column = _continued(doc.lines[number - 1], containers, empty)
         if fence and count >= depth:
             match = _FENCE.match(text)
             if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence) \
@@ -1792,6 +1802,7 @@ def _paragraphs(doc: Document) -> Iterator[list[tuple[int, str]]]:
                 continue
             yield from paragraph()
             del containers[count:]
+        opened = len(containers)
         while len(containers) < _MAX_NESTING and not _BREAK.match(text):
             if quoted := _quote(text, column):
                 containers.append(">")
@@ -1803,6 +1814,9 @@ def _paragraphs(doc: Document) -> Iterator[list[tuple[int, str]]]:
             else:
                 break
             yield from paragraph()
+        # Any text after the markers is a block in the last container; a container opened
+        # inside another is a block of that one.
+        empty = len(containers) > opened and containers[-1] != ">" and not text.strip(" \t")
         if not text.strip(" \t") or _BREAK.match(text):  # blank: spaces and tabs only (2.1)
             yield from paragraph()
         elif not run and text.startswith("    "):
@@ -2239,7 +2253,8 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
         checked.update(roles)
         read_files += bool(roles)
         # A JSON file, such as a plugin manifest, is one JSON value, whatever YAML a host reads.
-        docs = {parser: parse_bytes(data, "json" if rel.endswith(".json") else parser)
+        json_file = rel.endswith(".json") and MARKDOWN_KINDS.isdisjoint(kinds)
+        docs = {parser: parse_bytes(data, "json" if json_file else parser)
                 for parser in {o[3] for o in by_host + repo}}
 
         def context(owner: Owner) -> Context:

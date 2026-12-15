@@ -425,12 +425,13 @@ Copilot CLI reads as the manifest of each Copilot CLI plugin inside the lint roo
 not: the root `plugin.json` when it targets Agent Plugins or cannot be read as JSON, else the
 first of the four manifest locations it checks (see `plugin-skills: copilot` below). A
 `plugin.json` that an earlier location shadows, or an Agent Plugins manifest outside the plugin
-root, which Copilot CLI does not read as one, is none. A file whose name ends in `.json`, of any
-kind, is read as one JSON value rather than as Markdown with YAML frontmatter: its object is
-what a schema checks, a key repeated in one object keeps its last value and is what a
-`duplicate-keys` rule reports, and JSON that is not an object is a parse error, which a
-`frontmatter-parses` rule reports. A file of a kind that a plugin check gives is read to decide
-its kind only when no `exclude` of that kind leaves it out.
+root, which Copilot CLI does not read as one, is none. A file whose name ends in `.json` is read
+as one JSON value rather than as Markdown with YAML frontmatter: its object is what a schema
+checks, a key repeated in one object keeps its last value and is what a `duplicate-keys` rule
+reports, and JSON that is not an object is a parse error, which a `frontmatter-parses` rule
+reports. A file of the kind `skill`, `agent`, `agents-md`, `instructions` or `plugin-agent` is
+not: the hosts read such a file as Markdown whatever its name (#339). A file of a kind that a
+plugin check gives is read to decide its kind only when no `exclude` of that kind leaves it out.
 
 A `.claude-plugin/marketplace.json` that is a regular file inside the lint root makes its folder
 a marketplace root, and is read up to 1 MiB, once per run. Each entry of its `plugins` list adds
@@ -1108,8 +1109,7 @@ keeps the old values.
 - `links-exist` reads raw HTML, in an HTML block or inline, and autolinks as text: a Markdown
   link in them counts, and an `href` or `src` in raw HTML is not checked, as CommonMark links
   only Markdown syntax and passes raw HTML through. It reads block quotes and list items nested
-  more than 32 deep as text, and continues a list item that starts with a blank line past a
-  second blank line, where CommonMark ends it (#331).
+  more than 32 deep as text.
 - `links-exist` resolves a link one name at a time from the lint root, as Linux and macOS do on
   every OS: `..` goes to the parent of the folder reached so far, which a link in the root may
   have moved, and a name after a file fails. A target that goes above the root and back in
