@@ -1028,11 +1028,13 @@ def test_links_exist_reads_reference_links_as_commonmark_does(tree, body, expect
                  id="5.2, example 280: an empty item in a block quote ends at a blank line"),
     pytest.param("- -\n\n      [x](missing.md)\n", [],
                  id="5.2, example 280: a blank line ends the empty item, not the item that holds it"),
+    pytest.param("- -\n\n    [x](missing.md)\n", [(7, "missing.md")],
+                 id="5.2, example 280: the item that holds an ended empty item holds the lines after it"),
     pytest.param("-\n\n  [a\n2. b](missing.md)\n", [(8, "missing.md")],
                  id="5.2, example 280: '2.' cannot interrupt a paragraph after an ended empty item"),
-    pytest.param("-\n  [x](missing.md)\n", [(6, "missing.md")],
+    pytest.param("-\n    [x](missing.md)\n", [(6, "missing.md")],
                  id="5.2, example 278: a list item that starts with a blank line holds the line after it"),
-    pytest.param("-\n  foo\n\n      [x](missing.md)\n", [],
+    pytest.param("-\n  foo\n\n    [x](missing.md)\n", [(8, "missing.md")],
                  id="5.2, example 278: once it holds a block, a blank line continues it"),
 ])
 def test_links_exist_reads_block_structure_as_commonmark_does(tree, body, expected):
