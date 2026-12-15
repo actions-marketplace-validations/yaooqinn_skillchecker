@@ -6,11 +6,11 @@ under its version (CONTRIBUTING.md, Changelog). Against the commit where HEAD le
 - a pull request that changes a path under `src/`, a file moved out of it included, adds a
   text line to the [Unreleased] section, a new or reworded one, unless --no-changelog says
   that no user can see the change (CI passes it for the `no-changelog` label);
-- a pull request that changes the version in pyproject.toml, a release, keeps every text line
-  of the changelog, so it adds, rewords and drops no claim, and leaves no text line under
-  [Unreleased]. It may move lines, and add or drop blank lines, headings and link definitions:
-  it moves the entries under its version, can group them under headings, and updates the
-  compare links. --no-changelog does not change this;
+- a pull request that changes the version in pyproject.toml, a release, changes no path under
+  `src/` and keeps every text line of the changelog, so it adds, rewords and drops no claim,
+  and leaves no text line under [Unreleased]. It may move lines, and add or drop blank lines,
+  headings and link definitions: it moves the entries under its version, can group them under
+  headings, and updates the compare links. --no-changelog does not change this;
 - either keeps one `## [Unreleased]` heading, which the next pull request reads.
 
 A text line is one that is not blank, not a heading and not a link definition, trailing spaces
@@ -32,7 +32,7 @@ SOURCE = "src/"
 VERSION = re.compile(r'^version\s*=\s*"([^"]*)"', re.MULTILINE)
 # Markdown allows up to three spaces before a heading or a link definition (CommonMark 4.2, 4.7).
 SECTION = re.compile(r" {0,3}##(?:[ \t]|$)")
-UNRELEASED = re.compile(r" {0,3}##[ \t]+\[Unreleased\][ \t]*$")
+UNRELEASED = re.compile(r" {0,3}##[ \t]+\[Unreleased\](?:[ \t]+#+)?[ \t]*$")
 HEADING = r" {0,3}#{1,6}(?:[ \t]|$)"
 # A whole one-line link definition, such as a compare link: label, destination, optional title.
 # `[Note]: No finding is added.` has words after its destination, so it is text.
@@ -89,18 +89,23 @@ def missing(lines: list[str], other: list[str]) -> list[str]:
     return out
 
 
-def check_release(old: str, new: str, left: list[str], old_version: str,
+def check_release(old: str, new: str, left: list[str], sources: list[str], old_version: str,
                   new_version: str) -> int:
     before, after = text_lines(old.splitlines()), text_lines(new.splitlines())
     dropped, added = missing(before, after), missing(after, before)
-    if not dropped and not added and not left:
+    if not dropped and not added and not left and not sources:
         print(f"check_changelog: the release from {old_version} to {new_version} keeps every "
               f"text line of {CHANGELOG}")
         return 0
     print(f"check_changelog: the version changes from {old_version} to {new_version}, so this "
           f"is a release, which moves the entries out of [Unreleased] under its version and may "
-          f"group them under headings, but changes no text line of {CHANGELOG}. Fix a claim in "
-          f"its own pull request before the release.")
+          f"group them under headings, but changes no text line of {CHANGELOG} and no file "
+          f"under {SOURCE}. Make a change, or fix a claim, in its own pull request before the "
+          f"release.")
+    if sources:
+        print(f"Files under {SOURCE} that change:")
+        for path in sources:
+            print(f"  {path}")
     if left:
         print("Lines left under [Unreleased]:")
         for line in left:
@@ -123,16 +128,16 @@ def check(base: str, no_changelog: bool) -> int:
               f"one, which each pull request reads, with no entries after a release.")
         return 1
     section = unreleased(new)
-    old_version, new_version = version(fork), version("HEAD")
-    if old_version != new_version:
-        return check_release(old, new, text_lines(section), old_version, new_version)
-    # A base without the heading has an empty section, so a pull request can restore it. Lines
-    # that only move or go are other changes' entries, not one for this change.
-    entry_added = missing(text_lines(section), text_lines(unreleased(old)))
     # Without renames, a file moved out of src/ shows under its old path; -z keeps a name that
     # is not ASCII as it is, where Git would quote it.
     sources = [path for path in git("diff", "--no-renames", "--name-only", "-z", fork, "HEAD",
                                     "--", SOURCE).split("\0") if path]
+    old_version, new_version = version(fork), version("HEAD")
+    if old_version != new_version:
+        return check_release(old, new, text_lines(section), sources, old_version, new_version)
+    # A base without the heading has an empty section, so a pull request can restore it. Lines
+    # that only move or go are other changes' entries, not one for this change.
+    entry_added = missing(text_lines(section), text_lines(unreleased(old)))
     if not sources:
         print(f"check_changelog: no file under {SOURCE} changes")
         return 0

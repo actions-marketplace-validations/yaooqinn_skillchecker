@@ -87,11 +87,11 @@ it before you push:
 
 It fails a pull request that changes a file under `src/` but adds no line of text, new or
 reworded, to `[Unreleased]`, and a pull request that changes the version in `pyproject.toml`,
-a release, and changes the text of `CHANGELOG.md` beyond its headings, blank lines and link
-definitions, or leaves a line of text under `[Unreleased]`. Either keeps one
-`## [Unreleased]` heading. A change under `src/` that no user can see, such as a comment, a
-refactor or the revert of an unreleased change, takes the `no-changelog` label instead of an
-entry; the label does not exempt a release.
+a release, and changes a file under `src/`, changes the text of `CHANGELOG.md` beyond its
+headings, blank lines and link definitions, or leaves a line of text under `[Unreleased]`.
+Either keeps one `## [Unreleased]` heading. A change under `src/` that no user can see, such
+as a comment, a refactor or the revert of an unreleased change, takes the `no-changelog` label
+instead of an entry; the label does not exempt a release.
 
 ## Release trials
 

@@ -207,15 +207,29 @@ def test_a_release_that_adds_a_second_copy_of_a_line_fails(repo):
     assert out.count("+ - Read a long integer as an integer (#3).") == 1
 
 
-def test_a_release_that_adds_a_second_unreleased_heading_fails(repo):
+@pytest.mark.parametrize("second", ["## [Unreleased]", "## [Unreleased] ##"])
+def test_a_release_that_adds_a_second_unreleased_heading_fails(repo, second):
     """An empty [Unreleased] above the old one would leave the entries under the old one."""
     root, _, commit = repo
     commit({"pyproject.toml": PYPROJECT.format(version="0.2.0"),
             "CHANGELOG.md": BASE_CHANGELOG.replace("## [Unreleased]\n",
-                                                   "## [Unreleased]\n\n## [Unreleased]\n")})
+                                                   f"## [Unreleased]\n\n{second}\n")})
     code, out = check(root)
     assert code == 1, out
     assert "[Unreleased]" in out
+
+
+@pytest.mark.parametrize("flags", [(), ("--no-changelog",)], ids=["unlabelled", "labelled"])
+def test_a_release_that_changes_the_source_fails(repo, flags):
+    """A release moves the entries of changes merged before it; a change of its own would have
+    none."""
+    root, _, commit = repo
+    files = release()
+    files["src/example/a.py"] = "A = 2\n"
+    commit(files)
+    code, out = check(root, *flags)
+    assert code == 1, out
+    assert "src/example/a.py" in out
 
 
 def test_a_release_that_leaves_the_entries_under_unreleased_fails(repo):
