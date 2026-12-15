@@ -893,15 +893,17 @@ def _codex_installs(plugin: Path, at: str, manifest: object, root: Path) -> bool
 def _codex_skills(plugin: Path, manifest: dict, root: Path) -> PluginSkills:
     """The skills Codex loads by `manifest`, a manifest of `plugin`: in an Agent Plugins plugin,
     those one folder below skills/; in a compatibility one, those one folder below each folder
-    its `skills` key lists by a path that starts with './' and names a folder below the plugin
-    root, and none without the key (docs/codex-plugins.md, questions 1 and 5)."""
+    its `skills` key lists, a string or a list of strings, by a path that starts with './' and
+    names a folder below the plugin root, and none without the key (docs/codex-plugins.md,
+    questions 1 and 5)."""
     if _agent_plugins_version(manifest) is not None:
         return PluginSkills(parents=frozenset({"skills"}))
     listed = manifest.get("skills")
-    listed = [listed] if isinstance(listed, str) else listed if isinstance(listed, list) else []
+    listed = [listed] if isinstance(listed, str) else listed
+    if not (isinstance(listed, list) and all(isinstance(p, str) for p in listed)):
+        return PluginSkills()
     return PluginSkills(parents=_copilot_folders(
-        plugin, [p for p in listed if isinstance(p, str) and p.startswith("./")], root)
-        - {"."})
+        plugin, [p for p in listed if p.startswith("./")], root) - {"."})
 
 
 def _no_agents(plugin: Path, manifest: dict, root: Path) -> PluginAgents:

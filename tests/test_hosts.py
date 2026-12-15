@@ -2108,8 +2108,7 @@ def codex_locations(root) -> list:
 
 
 def test_codex_loads_and_checks_the_skills_of_a_codex_plugin(tree):
-    # The layout the plugin creator writes (#349): no location finding, and the other codex
-    # rules check the skill.
+    # The layout of #349.
     root = tree({**codex_plugin(".", {"name": "demo", "skills": "./skills/"}),
                  "skills/bare/SKILL.md": "---\nname: bare\n---\nBody.\n"})
     assert found(run(root, ["codex"])) == [
@@ -2143,25 +2142,32 @@ def test_codex_loads_a_skill_one_folder_below_each_listed_path(tree):
 
 
 def test_codex_loads_no_skill_from_a_path_the_path_rules_drop_or_without_skills(tree):
-    # Paths start with ./ and stay below the plugin root; no page gives a default folder.
+    # Paths start with ./ and stay below the plugin root; no page gives a default folder. The
+    # control plugin differs from the others in its skills value only.
     cases = {"bare": "skills", "dot": "./", "self": "./.", "up": "./x/../skills",
-             "abs": "/skills", "back": ".\\skills", "number": 7, "items": [7, None]}
+             "abs": "/skills", "back": ".\\skills", "number": 7, "items": [7, None],
+             "mixed": ["./skills", 7]}
     files = {}
-    for folder, listed in cases.items():
+    for folder, listed in {**cases, "control": "./skills"}.items():
         files.update(codex_plugin(folder, {"name": folder, "skills": listed},
                                   skills=("skills/a", "a")))
     files.update(codex_plugin("nokey", {"name": "nokey"}))
     assert codex_locations(tree(files)) == sorted(
         [path for folder in cases for path in (f"{folder}/a/SKILL.md",
                                                f"{folder}/skills/a/SKILL.md")]
-        + ["nokey/skills/a/SKILL.md"])
+        + ["control/a/SKILL.md", "nokey/skills/a/SKILL.md"])
 
 
 def test_codex_loads_no_skill_of_a_manifest_without_a_name(tree):
     manifests = {"broken": "{\n", "array": "[]\n", "noname": {"skills": "./skills/"},
                  "empty": {"name": "", "skills": "./skills/"},
                  "number": {"name": 5, "skills": "./skills/"}}
-    files = {}
+    files = codex_plugin("control", {"name": "control", "skills": "./skills/"})
+    # The field table's other requirements give no load behaviour (docs/codex-plugins.md,
+    # question 4): these load.
+    files.update(codex_plugin("long", {"name": "a" * 65, "skills": "./skills/"}))
+    files.update(codex_plugin("schema", {"$schema": "https://example.test/s.json",
+                                         "name": "schema", "skills": "./skills/"}))
     for folder, manifest in manifests.items():
         files.update(codex_plugin(folder, manifest))
     assert codex_locations(tree(files)) == [f"{folder}/skills/a/SKILL.md"
@@ -2169,8 +2175,7 @@ def test_codex_loads_no_skill_of_a_manifest_without_a_name(tree):
 
 
 def test_codex_loads_the_skills_folder_of_a_portable_plugin(tree):
-    # A root plugin.json that targets Agent Plugins 1.0.0 comes first, and its skills come
-    # from skills/ only; a skills key in either manifest adds nothing.
+    # A skills key in either manifest adds nothing to a portable plugin.
     files = {**codex_plugin("ap", {"$schema": AP_1_0, "name": "ap", "skills": "./extra/"},
                             "plugin.json", skills=("skills/a", "extra/b", "skills/g/c")),
              "ap/.codex-plugin/plugin.json": '{"name": "ap", "skills": "./extra/"}\n'}

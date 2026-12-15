@@ -48,7 +48,7 @@ supported as a compatibility fallback." Under "Plugin structure": "A portable pl
 serves as a compatibility fallback when that object is absent", the object being
 `extensions.com.openai`, and "When you add a Codex overlay, keep only its `plugin.json` inside
 `.codex-plugin/`". Under "Plugin creator output": "Only `.codex-plugin/plugin.json` is always
-created. [...] It also declares `skills: \"./skills/\"`; add your skill folders there before
+created. [...] It also declares `skills: "./skills/"`; add your skill folders there before
 testing a skills-based plugin." The page's portable examples declare
 `"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json"`, and the submission
 page's field table: "`$schema` | Required for Agent Plugins; omit for Codex | Required for the
@@ -64,13 +64,14 @@ a manifest is (open question 3).
 A portable plugin, the packaging page: "Portable packages discover skills from the root
 `skills/` directory, so the manifest doesn't need a `skills` field", and "Add a skill under
 `skills/<skill-name>/SKILL.md`." The submission page: "Portable packages always discover skills
-in `skills/` and MCP servers in `mcp.json`. A skills or `mcpServers` declaration in the inline
-extension or compatibility overlay can't replace, disable, or add to those components. Those
-declarations apply only to packages without a recognized portable root manifest."
+in `skills/` and MCP servers in `mcp.json`." It goes on that a `skills` or `mcpServers`
+declaration in the inline extension or the compatibility overlay cannot replace, disable or add
+to those components: "Those declarations apply only to packages without a recognized portable
+root manifest."
 
 A compatibility manifest, the submission page's field table: "`skills` | For Codex packages
 with skills | Codex only: a relative directory path or array of paths containing skills, such as
-`\"./skills/\"`." The packaging page, "Path rules": "Keep paths in `extensions.com.openai` or a
+`"./skills/"`." The packaging page, "Path rules": "Keep paths in `extensions.com.openai` or a
 compatibility manifest relative to the plugin root and start them with `./`." Build skills:
 "Each skill lives in its own directory and requires a `SKILL.md` file", and "Point the plugin
 manifest at the skills directory" with `"skills": "./skills/"`.
@@ -87,12 +88,15 @@ root is ignored
 ### The manifest
 
 The submission page, "`name` | Required | Required stable identifier, at most 64 characters."
-`version`, `description`, `author` and `interface` are "Required for Codex"; the page's table
-"distinguishes package-format requirements from submission requirements", but no page says what
-Codex does when it loads a manifest without them, or with a manifest that is not JSON (open
-question 4). For a portable manifest, the specification, section 5.2: "Any schema violation
-other than an unknown top-level field or a non-object `extensions` field is fatal: the client
-MUST reject the plugin and MUST NOT discover or execute any of its components."
+`version`, `description`, `author` and `interface` are "Required for Codex", and `$schema` is to
+be omitted from "a standalone Codex compatibility manifest". The table "distinguishes
+package-format requirements from submission requirements", but it sits on the submission page,
+and no page says what Codex does when it loads a manifest that breaks one of them, or one that
+is not JSON (open question 4). Build skills, "Package the skill", shows a compatibility manifest
+with `name`, `version`, `description`, `skills` and `apps` only. For a portable manifest, the
+specification, section 5.2: "Any schema violation other than an unknown top-level field or a
+non-object `extensions` field is fatal: the client MUST reject the plugin and MUST NOT discover
+or execute any of its components."
 
 ### Marketplaces and installed plugins
 
@@ -112,8 +116,8 @@ The plugin format `codex` in `engine.PLUGIN_FORMATS`, beside `claude-code` and `
 | | Compatibility plugin | Portable plugin |
 |---|---|---|
 | Manifest | `.codex-plugin/plugin.json`, when the root `plugin.json` does not target Agent Plugins | A root `plugin.json` whose `$schema` targets Agent Plugins; it comes first |
-| Installed when | It is a JSON object with a non-empty string `name`, and resolves inside the plugin | Its `$schema` is the 1.0.0 identifier and it passes the specification's 1.0.0 manifest rules |
-| Skills | `<path>/<name>/SKILL.md` for each path of `skills` that starts with `./` and names a folder inside the plugin | `skills/<name>/SKILL.md`; a `skills` key, in either manifest, adds nothing |
+| Installed when | It is a JSON object with a non-empty string `name` (open question 4), and resolves inside the plugin | Its `$schema` is the 1.0.0 identifier and it passes the specification's 1.0.0 manifest rules |
+| Skills | `<path>/<name>/SKILL.md` for each path of `skills`, a string or a list of strings, that starts with `./` and names a folder inside the plugin | `skills/<name>/SKILL.md`; a `skills` key, in either manifest, adds nothing |
 | Without a `skills` key | No skill (open question 1) | As above |
 | A skill folder whose name starts with `.` | Not loaded (open question 5) | Not loaded |
 | Marketplaces | Not read (open question 2) | Not read |
@@ -124,7 +128,13 @@ recognised by its manifest only, so a marketplace entry adds no plugin. As for C
 root `plugin.json` decides first: one that cannot be read as JSON, or that targets an Agent
 Plugins version other than 1.0.0, is no plugin, and no `.codex-plugin/plugin.json` stands in for
 it (open question 6). A `skills` path is normalized; one that is `./` itself, has a `..` name or
-a backslash, or resolves outside the plugin through a link, lists nothing. A `SKILL.md` that
+a backslash, or resolves outside the plugin through a link, lists nothing, and so does a
+`skills` value that is neither a string nor a list of strings, a list with one non-string item
+included: the field is "a relative directory path or array of paths", and the source ignores
+any other value too
+([`manifest.rs#L134-L140`](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/core-plugins/src/manifest.rs#L134-L140)
+and [`#L581-L605`](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/core-plugins/src/manifest.rs#L581-L605)).
+A `SKILL.md` that
 resolves outside its plugin, or reaches it through a folder that does, does not load. The
 folder `.codex-plugin/` holds a `plugin.json` at its own root, but is part of the plugin above
 it, not a plugin of its own.
@@ -142,12 +152,13 @@ The finding's fingerprint does not change: an `in-root` finding hashes a fixed a
 message.
 
 The rules stop warning only where a page says Codex loads the file. Where the pages are silent,
-a skill keeps the warning it gets in 0.15.0.
+a skill keeps the warning it gets in 0.15.0, with one exception, open question 4: which fields
+a compatibility manifest needs.
 
 ## Open questions
 
-Each is a behaviour the pages leave open. The chosen option keeps the 0.15.0 warning; the
-other would need a page, or a decision to follow the source.
+Each is a behaviour the pages leave open. The chosen option keeps the 0.15.0 warning, except in
+question 4; the other would need a page, or a decision to follow the source.
 
 1. **A compatibility manifest without `skills`.** The field table gives `skills` "For Codex
    packages with skills" and no default. Options: (a) no skill loads (chosen); (b) `skills/`
@@ -161,12 +172,22 @@ other would need a page, or a decision to follow the source.
 3. **Legacy and Claude-compatible manifests.** "OpenAI also accepts legacy and Claude-compatible
    manifests" names no file. Options: (a) only `.codex-plugin/plugin.json` and a portable root
    `plugin.json` are manifests (chosen); (b) `.claude-plugin/plugin.json` too.
-4. **An invalid compatibility manifest.** What Codex does with one that is not JSON, not an
-   object, or lacks a field the table calls required is not documented. Options: (a) a JSON
-   object with a non-empty string `name`, the one field required in both formats, installs
-   (chosen); (b) any JSON object, as the source names a plugin without `name` after its folder
-   ([`manifest.rs#L296-L299`](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/core-plugins/src/manifest.rs#L296-L299));
-   (c) only one with every field the table calls required for Codex.
+4. **The fields of a compatibility manifest.** No page says what Codex does with a
+   `.codex-plugin/plugin.json` that is not JSON, or that breaks a requirement of the field
+   table: a `version`, `description`, `author` or `interface` missing, a `name` over 64
+   characters, a `$schema`. Options: (a) a JSON object with a non-empty string `name`, the
+   field both formats require to identify the plugin, installs, whatever its other fields
+   (chosen); (b) any JSON object, as in the source, which names a plugin without `name` after
+   its folder
+   ([`manifest.rs#L296-L299`](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/core-plugins/src/manifest.rs#L296-L299))
+   and reads the other fields as optional
+   ([`#L48-L58`](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/core-plugins/src/manifest.rs#L48-L58));
+   (c) only one that meets every requirement of the table. Option (a) is the one place where
+   the model goes past the pages: it takes the table's other requirements as checks of an
+   upload, as the page they are on is about uploads, and the Build skills example has no
+   `author` or `interface`. Option (c) would keep the warning on skills that the source loads,
+   such as those of wshobson/agents, whose manifests have no `interface.capabilities`, which
+   the table calls "Required in the Codex format".
 5. **Skill depth and hidden folders.** The pages show `skills/<skill-name>/SKILL.md` and say
    "a relative directory path [...] containing skills". Options: (a) only a `SKILL.md` one folder
    below a listed path, in a folder whose name does not start with `.` (chosen); (b) as the
