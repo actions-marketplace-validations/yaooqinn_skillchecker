@@ -109,7 +109,9 @@ def test_an_escape_past_the_last_code_point_is_an_error_at_its_line(parser, esca
 def test_a_yaml_version_past_the_digit_limit_is_an_error_at_its_line(
         default_int_digit_limit, parser):
     doc = parse("---\n%YAML 1." + "0" * 4301 + "\n---\n", parser)
-    assert (doc.frontmatter, doc.error) == ({}, ("YAML error at line 2, column 9", 2))
+    # The text parser reads the header again without the directive line, as VS Code does.
+    assert (doc.frontmatter, doc.error) == (
+        ({}, None) if parser == "text" else ({}, ("YAML error at line 2, column 9", 2)))
 
 
 @pytest.mark.parametrize("text, value", [("9" * 5000, 10 ** 5000 - 1),
@@ -303,6 +305,38 @@ def test_strictyaml_builds_a_plain_merge_value_as_no_string(block, path):
 def test_text_mode_reads_an_empty_frontmatter_as_an_empty_mapping(text):
     doc = parse(text, "text")
     assert (doc.frontmatter, doc.error) == ({}, None)
+
+
+def test_text_mode_skips_the_directive_lines_vscode_skips_where_yaml_stops():
+    # As VS Code's scanner: a line whose first character after spaces and tabs is '%' is skipped
+    # anywhere, as a blank line, also in a plain scalar over lines; in a quoted or block scalar
+    # it is text. PyYAML reads a directive only before a '---'.
+    text = "---\n%YAML 1.1\na: |\n  %x\nb: \"y\n%z\"\nc: d\n  %e\n  f\n---\n"
+    doc = parse(text, "text")
+    assert (doc.frontmatter, doc.error) == ({"a": "%x\n", "b": "y %z", "c": "d\nf"}, None)
+    assert doc.line_of(("c",)) == 7
+    assert parse(text).error is not None
+
+
+@pytest.mark.parametrize("text, frontmatter", [
+    # A header YAML loads is read as YAML reads it, its directives and all.
+    ("---\n%TAG !e! tag:example.com,2026:\n--- # document\nname: !e!kind Python\n---\n",
+     {"name": "Python"}),
+    ("---\nc: d\n  %e\n  f\n---\n", {"c": "d %e f"}),
+])
+def test_text_mode_reads_a_header_yaml_loads_with_its_directives(text, frontmatter):
+    assert (parse(text, "text").frontmatter, parse(text, "text").error) == (frontmatter, None)
+
+
+@pytest.mark.parametrize("text", [
+    "---\n%YAML 1.1\nname: [unclosed\n---\n", "---\n%YAML 1.1\nname: a\x07b\n---\n",
+    # Nor does one that loads without them as no mapping.
+    "---\n%YAML 1.1\n- Python\n---\n"])
+def test_text_mode_keeps_the_error_of_a_header_that_needs_more_than_its_directives(text):
+    doc, as_written = parse(text, "text"), parse(text)
+    assert (doc.frontmatter, doc.error, doc.error_text) == (
+        {}, as_written.error, as_written.error_text)
+    assert doc.error is not None
 
 
 @pytest.mark.parametrize("text", ["---\n---\n", "---\n\n---\n", "---\n# a comment\n---\n"])

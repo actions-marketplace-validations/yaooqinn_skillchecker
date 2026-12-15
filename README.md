@@ -904,7 +904,10 @@ strictyaml builds it as a tagged scalar. An empty frontmatter, or one that holds
 is not a mapping: strictyaml reads it as a string. A second document end marker (`...`) starts
 another document, which is an error, and a `:` where a key should be has an empty key, unless
 the frontmatter declares `%YAML 1.1`. `text` keeps every scalar's text as a string and ignores
-tags. A kind's own `yaml` overrides the profile's for that kind.
+tags; where YAML cannot load a frontmatter, it loads it once more without the directive lines
+(`%`) that VS Code's parser skips anywhere outside a quoted or block scalar
+([yaml.ts](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/base/common/yaml.ts#L308-L315)).
+A kind's own `yaml` overrides the profile's for that kind.
 
 Rule ids start with `host.<host>.`. A rule's source cites a URL, or a file by its path from the
 profile's directory, as a repository rule's does. A rule with a `check` runs that check. A rule

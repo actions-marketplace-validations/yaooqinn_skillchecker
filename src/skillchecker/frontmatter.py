@@ -463,6 +463,11 @@ def _utf16(text: str) -> str:
                    if c > "\uffff" else c for c in text)
 
 
+def _from_utf16(units: str) -> str:
+    """`units` with each pair of UTF-16 surrogates as the one character it stands for."""
+    return units.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
+
+
 _ASTRAL = re.compile("[\U00010000-\U0010ffff]")
 
 
@@ -694,6 +699,28 @@ class _VSCodeScanner:
         return bool(width)
 
 
+def _load_without_directives(
+        block: str) -> tuple[object, dict[KeyPath, int], list[tuple[KeyPath, int]]] | None:
+    """What the text parser loads from `block` once each directive line that VS Code's scanner
+    skips is made blank (yaml.ts#L308-L315), for a block that YAML cannot load as written; None
+    when it holds no such line, or does not load as a mapping without them either, so the error
+    stays YAML's own."""
+    units = _utf16(block)
+    scanner = _VSCodeScanner(units)
+    scanner.scan()
+    if not scanner.directives:
+        return None
+    parts, at = [], 0
+    for start, end in scanner.directives:
+        parts.append(units[at:start])
+        at = end
+    try:
+        loaded = _load(_from_utf16("".join(parts) + units[at:]), "text")
+    except (yaml.YAMLError, Unwalkable):
+        return None
+    return loaded if loaded[0] is None or isinstance(loaded[0], dict) else None
+
+
 _PROPERTIES = {yaml.AnchorToken: "an anchor", yaml.AliasToken: "an alias", yaml.TagToken: "a tag"}
 # A character that PyYAML's reader refuses, which stops a scan before its first token; one
 # half of a UTF-16 surrogate pair is one. It becomes U+FFFD, which no name holds either.
@@ -847,9 +874,12 @@ def parse(text: str, parser: str = "pyyaml") -> Document:
     try:
         data, lines_of_keys, repeats = _load(block, parser)
     except (yaml.YAMLError, Unwalkable) as exc:
-        shown, line, problem = _shown_error(exc, block)
-        return Document(lines, {}, error=(shown, line), error_text=problem, present=True,
-                        body_line=body_line)
+        loaded = _load_without_directives(block) if parser == "text" else None
+        if loaded is None:
+            shown, line, problem = _shown_error(exc, block)
+            return Document(lines, {}, error=(shown, line), error_text=problem, present=True,
+                            body_line=body_line)
+        data, lines_of_keys, repeats = loaded
     if data is None:
         data = {}
     if not isinstance(data, dict):

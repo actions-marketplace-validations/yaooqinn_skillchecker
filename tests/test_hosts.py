@@ -884,6 +884,41 @@ def test_copilot_and_vscode_read_an_instructions_header_alike(tree):
     assert got == [("repo.frontmatter-unchecked", fails, "copilot, vscode)")]
 
 
+@pytest.mark.parametrize("header, found", [
+    # VS Code reads this applyTo as '**/*.py'.
+    (("%YAML 1.1", "applyTo: '**/*.py'"), []),
+    # A directive line after a field, indented or not, is skipped too; the other checks run.
+    (("applyTo: '**/*.py'", "  %TAG ! tag:example.com,2026:", "name: [x]"),
+     [("host.vscode.instructions-field-value", 4)]),
+], ids=["opening", "after-a-field"])
+def test_vscode_skips_a_directive_line_in_an_instructions_header(tree, header, found):
+    root = tree({".github/instructions/py.instructions.md": vsc_agent(*header)})
+    assert [(f.id, f.line) for f in run(root, ["vscode"])] == found
+
+
+def test_copilot_skips_a_directive_line_in_an_instructions_header_as_vscode_does(tree):
+    root = tree({".github/instructions/a.instructions.md":
+                 "---\n%YAML 1.2\napplyTo: '**'\nexcludeAgent: x\n---\nUse strict.\n"})
+    got = [(f.id, f.line) for f in run(root, ["copilot"])]
+    assert got == [("host.copilot.instructions-exclude-agent", 4)]
+
+
+def test_a_repository_rule_still_reports_a_directive_line_it_cannot_parse(tree):
+    # A repository rule reads the header with PyYAML, which stops at the directive: the
+    # unchecked finding stays, with its fingerprint, and no longer names the vscode host.
+    rule = {"id": "repo.apply-to", "kinds": ["instructions"], "severity": "warning",
+            "message": "long applyTo", "source": "https://example.test",
+            "check": {"type": "field-max-length", "field": "applyTo", "max": 100}}
+    rel = ".github/instructions/a.instructions.md"
+    root = tree({rel: vsc_agent("%YAML 1.1", "applyTo: x"),
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule]}})
+    got = [(f.id, f.line, f.fingerprint, f.message.rsplit("(", 1)[-1])
+           for f in run(root, ["vscode"])]
+    assert got == [("repo.frontmatter-unchecked", 3,
+                    v2("repo.frontmatter-unchecked", rel, "repo", "frontmatter not checked"),
+                    "repo)")]
+
+
 @pytest.mark.parametrize("hosts, named", [
     (["copilot"], "copilot"), (["vscode"], "vscode"), (["copilot", "vscode"], "copilot, vscode"),
     (["vscode", "copilot"], "vscode, copilot"), (["copilot", "copilot"], "copilot")])
@@ -3014,7 +3049,7 @@ def test_vscode_reports_an_anchor_next_to_a_control_character_in_instructions(tr
 
 @pytest.mark.parametrize("header, unchecked", [
     # VS Code skips a directive line anywhere in the header, not only at its top.
-    (("name: x", "%TAG !e! tag:example.com,2026:"), True),
+    (("name: x", "%TAG !e! tag:example.com,2026:"), False),
     # It keeps an unknown escape or a control character as written.
     (('name: "bad\\q"', "description: x"), True),
     (("name: \"a\x07b\"", "description: x"), True),

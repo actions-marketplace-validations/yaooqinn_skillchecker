@@ -49,7 +49,8 @@ All notable changes to this project are listed here. The format follows
     than four hex digits, which VS Code counts in UTF-16 units over the file's own line ends),
     a control character, a line nested deeper than 100 levels, or a directive line that holds
     a NEL, after which PyYAML read other lines. A header that PyYAML cannot load keeps its
-    `repo.frontmatter-unchecked`.
+    `repo.frontmatter-unchecked`, unless a directive line was all that stopped the parse
+    (#302, below).
   - Findings go where VS Code reads a comment: the `*a` of `[&a "x # comment", *a`, where
     PyYAML reads a quoted scalar, and a marker after a U+2028 in a comment, where PyYAML starts
     a line.
@@ -58,6 +59,25 @@ All notable changes to this project are listed here. The format follows
     before it comes or goes, such as an anchor after one that VS Code reads in a comment, whose
     number falls by one. A baseline entry for its old number can be reported unused
     (`repo.baseline-unused`) or match another finding.
+- **Directive lines in a header that YAML cannot load (#302):** the `text` YAML parser, which
+  the `vscode` and `copilot` hosts use for `instructions` files, reads a frontmatter that YAML
+  cannot load once more without the directive lines (`%`) that VS Code's parser skips anywhere
+  outside a quoted or block scalar; YAML reads a directive only before a `---`. A frontmatter
+  that YAML loads is read as before, and one that does not load as a mapping without those
+  lines either keeps YAML's error. So, for example:
+  - A header that only such a line stopped, such as `%YAML 1.1` above `applyTo: '**/*.py'`, or
+    a `%TAG` line after the first field, now parses: its `repo.frontmatter-unchecked` (an
+    error) goes, and the host's other checks of the header run, so their findings can come,
+    such as `host.vscode.instructions-field-value` or
+    `host.copilot.instructions-exclude-agent`, both warnings. A run that 0.15.0 failed on the
+    error can pass, or, with `--fail-on warning`, fail on one of those.
+  - Where a repository rule reads the same file, with PyYAML, which still stops there, its
+    `repo.frontmatter-unchecked` stays with the same fingerprint and names only `repo`, where
+    it also named the hosts.
+
+  A finding's `-N` changes where one before it with the same 16 hex digits comes or goes, and
+  a baseline entry for a finding that goes, or for an old `-N`, can be reported unused
+  (`repo.baseline-unused`).
 
 ### Fixed
 
@@ -67,6 +87,9 @@ All notable changes to this project are listed here. The format follows
 - On Windows, a VS Code settings location is joined and compared as VS Code does there: a
   `..` stops at a drive's root or the top of a share, and a name matches without case; it was
   joined and compared as a POSIX path (#309).
+- The `vscode` and `copilot` hosts read an `instructions` header that YAML stops at a directive
+  line, such as `%YAML 1.1`, as VS Code does, which skips the line; they reported it as a
+  frontmatter that does not parse (#302).
 
 ## [0.15.0] - 2026-12-15
 
