@@ -1932,6 +1932,37 @@ def test_claude_code_does_not_quote_frontmatter_values_when_plugin_yaml_does_not
     assert "SECRETMARKER" not in finding.message
 
 
+@pytest.mark.parametrize("data, detail", [
+    # A message of the fixed safe set is shown as it is.
+    (agent("a", "description: Use it. Context: a colon here").encode(),
+     "mapping values are not allowed here"),
+    # Any other shows only where the error is.
+    (agent("a", "initialPrompt: !!int SECRETMARKER").encode(), "YAML error at line 4, column 16"),
+    # A file that is not text shows the byte that stops it.
+    (b"---\nname: \xff\n---\n", "not UTF-8: byte 0xff"),
+    (b"---\nname: \xff\n---\n\x00", "not text: NUL byte")])
+def test_claude_code_shows_where_plugin_subagent_yaml_does_not_parse(tree, data, detail):
+    root = tree(PLUGIN)
+    for path in ("plug/agents/a.md", ".claude/agents/a.md"):
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_bytes(data)
+    found = run(root, ["claude-code"])
+    assert sorted(f.id for f in found) == ["host.claude-code.agent-frontmatter-yaml",
+                                           "host.claude-code.plugin-agent-frontmatter-yaml"]
+    assert [f.message[-len(detail) - 2:] for f in found] == [f": {detail}"] * 2
+
+
+def test_a_plugin_subagent_yaml_fingerprint_hashes_the_shown_error_only(tree):
+    # The first two differ only in text the finding hides; the third in where the error is.
+    fingerprints = []
+    for value in ("!!int SECRETMARKER", "!!int OTHERMARKER!", " !!int SECRETMARKER"):
+        root = tree({**PLUGIN, "plug/agents/a.md": agent("a", f"initialPrompt: {value}")})
+        [finding] = run(root, ["claude-code"])
+        assert "MARKER" not in finding.message
+        fingerprints.append(finding.fingerprint)
+    assert fingerprints[0] == fingerprints[1] != fingerprints[2]
+
+
 def test_plugin_subagents_keep_the_findings_other_hosts_and_packs_have(tree):
     # A file of another kind keeps that kind's findings, and also gets the plugin subagent rules.
     root = tree({**PLUGIN, ".skillchecker.yaml": {"version": 1, "rule-packs": ["security"]},
