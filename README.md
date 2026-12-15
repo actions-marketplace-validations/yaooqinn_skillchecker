@@ -773,7 +773,7 @@ manifest, read up to 1 MiB and once per run for all plugin formats:
   included, lists nothing. Without a `skills` key it loads no skill.
 
 A skill in a folder whose name starts with `.` does not load, nor one that resolves outside its
-plugin or leaves it through a link, nor one whose manifest resolves outside the plugin. The
+plugin or below a folder of it that does, nor one whose manifest resolves outside the plugin. The
 folder `.codex-plugin/` is part of the plugin above it. Marketplace files are not read. The
 `codex` host checks no manifest.
 
@@ -1155,8 +1155,10 @@ keeps the old values.
   version or cannot be read. One open case goes the other way: a compatibility manifest loads
   its skills whatever its listing and review metadata, missing or against the docs' field
   tables, such as one without the `version`, `description`, `author` or `interface` they call
-  required for Codex, as the Codex source loads it. Plugins outside the lint root, such as
-  those in `~/.codex/plugins`, are not looked at, nor whether a plugin is enabled.
+  required for Codex. The Codex source loads one with such a field missing; one with a field
+  of another JSON type, such as a number `version`, it does not read, so loading that one is
+  skillchecker's choice. Plugins outside the lint root, such as those in `~/.codex/plugins`,
+  are not looked at, nor whether a plugin is enabled.
 - `links-exist` reads raw HTML, in an HTML block or inline, and autolinks as text: a Markdown
   link in them counts, and an `href` or `src` in raw HTML is not checked, as CommonMark links
   only Markdown syntax and passes raw HTML through. It reads block quotes and list items nested

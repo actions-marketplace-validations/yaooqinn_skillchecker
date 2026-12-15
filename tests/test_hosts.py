@@ -2192,6 +2192,13 @@ def test_codex_loads_no_skill_from_a_path_the_path_rules_drop_or_without_skills(
         + ["control/a/SKILL.md", "nokey/skills/a/SKILL.md"])
 
 
+def test_codex_drops_a_listed_path_with_a_backslash_after_its_dot_slash(tree):
+    # On Windows the backslash nests the folder; elsewhere it is part of its name.
+    root = tree({**codex_plugin("p", compat("p", skills="./sk\\ills"), skills=()),
+                 "p/sk\\ills/a/SKILL.md": skill("a")})
+    assert [path.startswith("p/sk") for path in codex_locations(root)] == [True]
+
+
 def test_codex_loads_no_skill_of_a_manifest_without_a_valid_name(tree):
     full = compat("x", skills="./skills/")
     manifests = {"broken": "{\n", "array": "[]\n",
