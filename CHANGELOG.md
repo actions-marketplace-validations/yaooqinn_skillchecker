@@ -19,6 +19,16 @@ All notable changes to this project are listed here. The format follows
   the same link in the body, the later one takes its `-N` again, and a baseline entry for the
   one that went then accepts it. A `.json` file none of whose kinds is one of these five, such
   as a `plugin-manifest` file or a file of a kind of the config's own, is still read as JSON.
+- `links-exist` ends a list item whose first line is blank when the line after it is blank
+  too, as CommonMark 0.31.2 does: "A list item can begin with at most one blank line" (5.2,
+  example 280). 0.14.0 kept such an item open, so it read the lines after that blank line as
+  the item's. A link there that CommonMark reads as indented code, such as `[x](missing.md)`
+  four spaces in after `-` and a blank line, no longer gets a finding. A link can now cross a
+  line such as `2. b` there, which no longer starts an item, and get one. A finding that shows
+  the same keeps its 16 hex digits. A finding that hides its target shows the link's number on
+  its line, which moves when a link before it on that line goes or comes, such as a reference
+  link whose definition is now read as code; and `-N` moves when a finding with the same 16
+  hex digits above it goes or comes (#331).
 
 ## [0.14.0] - 2026-12-14
 
