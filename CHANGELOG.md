@@ -6,6 +6,54 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-15
+
+### Upgrading from 0.14.0
+
+This minor release fixes how `links-exist` reads a list item that starts with a blank line, and
+how a `.json` file is read, so findings come and go: a run that 0.14.0 passed can fail, one
+that it failed can pass, and a baseline entry can be reported unused. 0.14.0 and this release
+accept the same configs. In short:
+
+- **Findings that come:**
+  - From a `links-exist` rule, on a link that crosses a line such as `2. b` after a list item
+    whose first line and the line after it are blank, which now ends there, so that line no
+    longer starts an item (#331).
+  - From a `text-present` rule, on an empty or blank `.json` file, as in 0.13.0 and with the
+    same fingerprint (#338).
+  - On a `.json` file of the kind `skill`, `agent`, `agents-md`, `instructions` or
+    `plugin-agent`, kinds that the default kinds give no `.json` file: its frontmatter
+    findings, as 0.13.0 gave them, fingerprints included (#339).
+  - From a rule that reads a JSON integer with more digits than Python converts (4,300 by
+    default) as text, such as a `field-max-length` or `field-pattern` rule with `coerce: str`:
+    it reads the digits, not `inf` (#337).
+- **Findings that go:**
+  - From a `links-exist` rule, on a link that CommonMark reads as indented code after such a
+    list item, such as `[x](missing.md)` four spaces in after `-` and a blank line (#331).
+  - On a `.json` file of those five kinds, those that only reading it as JSON gave (#339): on a
+    file that starts with `---`, the parse error `not JSON` and "line 1 is not '---'"; those of
+    a rule that read a JSON object as the frontmatter; and the `links-exist` findings on links
+    in the frontmatter, which 0.14.0 read as body.
+  - On a blank `.json` file, those of a `chain-max-bytes` rule, which skips a blank file (#338).
+  - On a JSON integer with more digits than Python converts, a `schema` finding that the float
+    `inf` gave and the integer does not, such as a type error where the rule wants an integer
+    or a `multipleOf` that `inf` broke, and a finding of a rule that reads it as text (#337).
+
+  A baseline entry for one, with a reason, is reported as `repo.baseline-unused`, unless
+  another lint root that shares the baseline still has the finding, or a later finding of the
+  file with the same 16 hex digits takes its `-N`: the entry then accepts that finding.
+- **Fingerprints:** a finding that stays keeps its 16 hex digits, except a `links-exist`
+  finding that hides its target and shows the link's number on its line, which moves when a
+  link before it on that line comes or goes (#331), and a finding of a rule that reads a long
+  integer as text and now shows another length or text of it (#337). A finding's `-N` moves
+  when a finding with the same 16 hex digits earlier in the file comes or goes (#331, #337,
+  #339); a baseline entry for that `-N` then accepts the finding that has it now. Check the
+  entries of each file whose findings change.
+- **Speed:** `links-exist` makes what the findings on a link target show, and for a missing
+  target what tells them apart, once per target, not once per use, so a file where many
+  reference links use one long target is checked faster; no finding, message or fingerprint
+  changes (#333).
+
 ### Fixed
 
 - A JSON integer with more digits than Python converts (4,300 by default) is read as the
@@ -2105,7 +2153,8 @@ First preview release.
 - A GitHub Action that prints findings as annotations and sets an `exit-code` output.
 - Runs on Linux and macOS with Python 3.10 or later. Windows is not supported.
 
-[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/yaooqinn/skillchecker/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/yaooqinn/skillchecker/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/yaooqinn/skillchecker/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/yaooqinn/skillchecker/compare/v0.12.0...v0.12.1
