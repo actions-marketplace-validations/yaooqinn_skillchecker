@@ -4,7 +4,7 @@
   "$defs": {
     "severity": {"enum": ["error", "warning", "info"]},
     "yaml": {"enum": ["pyyaml", "strictyaml", "text"]},
-    "plugin-format": {"enum": ["claude-code", "copilot"],
+    "plugin-format": {"enum": ["claude-code", "copilot", "codex"],
                       "$comment": "A plugin format of engine.PLUGIN_FORMATS: where a host finds its plugins and what each loads."},
     "coerce": {"enum": ["none", "str", "str-strip", "str-strip-quotes", "strip-nfkc"]},
     "globs": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
@@ -37,7 +37,8 @@
                         "plugin-roots": {"$ref": "#/$defs/globs"},
                         "plugin-skills": {"oneOf": [{"type": "boolean"}, {"$ref": "#/$defs/plugin-format"}],
                                           "$comment": "true is the claude-code format."},
-                        "plugin-agents": {"$ref": "#/$defs/plugin-format"},
+                        "plugin-agents": {"enum": ["claude-code", "copilot"],
+                                          "$comment": "A plugin format that loads agents; codex loads none."},
                         "user-roots": {"$ref": "#/$defs/user-roots",
                                        "$comment": "User locations -> globs from each: a folder the config's user-dirs names such a location, or a folder above one, holds roots there."},
                         "extension-contributes": {"enum": ["chatSkills"]},

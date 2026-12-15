@@ -89,6 +89,42 @@ All notable changes to this project are listed here. The format follows
   shown text. A reviewed baseline entry that hid one no longer matches it: the entry is
   reported unused (`repo.baseline-unused`, info) and the warning shows, so a run that 0.15.0
   passed with `--fail-on warning` can fail until the baseline is written again.
+- **Codex plugin skills (#349):** the `codex` host loads a `SKILL.md` that a Codex plugin inside
+  the lint root loads, as the README's `plugin-skills: codex` describes it. In short: a folder
+  whose root `plugin.json` has the Agent Plugins 1.0.0 `$schema` and passes that version's
+  manifest rules loads the skills one folder below `skills/`. A folder without a root
+  `plugin.json` that targets Agent Plugins loads them by its `.codex-plugin/plugin.json`, a
+  JSON object with a `name` of 1 to 64 characters and no `$schema`, whatever its listing and
+  review metadata: the skills one folder below each `./` path its `skills` key lists. A
+  root `plugin.json` that targets another version, fails the rules or cannot be read loads
+  none, and the `.codex-plugin/plugin.json` beside it does not stand in.
+  In all cases a skill folder whose name starts with `.` and a skill that resolves outside its
+  plugin are left out. On a file such a plugin loads that 0.15.0 reported as
+  `host.codex.not-in-root`, the host no longer reports it and runs its other checks instead, as
+  on a skill in `.agents/skills`; a skill that a root or a `host-roots` entry already took, such
+  as one in a listed `./.agents/skills/`, changes nothing. So findings go and come, for example:
+  - `host.codex.not-in-root` goes from each `skills/<name>/SKILL.md` of a plugin whose
+    `.codex-plugin/plugin.json` has `"skills": "./skills/"`. A baseline entry for it, with a
+    reason, is reported as `repo.baseline-unused` (info), unless another lint root that shares
+    the baseline still has the finding, so a run with `--fail-on info` that 0.15.0 passed can
+    fail until the entry is removed.
+  - The host's other findings come on such a skill, such as `host.codex.description-required`
+    (error) on a skill without a description, or `host.codex.allowed-tools-ignored` (info) on
+    one with `allowed-tools`; and `repo.frontmatter-unchecked` (error) names `codex` too for a
+    frontmatter that does not parse, unless a selected rule reports the same error at the same
+    line, as `spec.unclosed-frontmatter` does for a frontmatter without a closing `---`. So its
+    message changes, such as from `(claude-code)` to `(claude-code, codex)`, or it comes where
+    it is new for the file.
+
+  So a run that 0.15.0 passed can fail on an error that comes, and, with `--fail-on warning`,
+  one that it failed only on these warnings can pass. A finding that stays keeps its 16 hex
+  digits. All the `repo.frontmatter-unchecked` findings of a file share their 16 hex digits and
+  are numbered in order, so a new one can take the `-N` of an existing one, and a baseline
+  entry for that `-N` then accepts the new one. `host.codex.not-in-root` now reads "Codex does
+  not load a project skill outside .agents/skills, .codex/skills or a plugin's skills, or in a
+  hidden folder there"; its fingerprint does not hash the message. A host profile from
+  `host-dirs`, and a repository rule, may name `plugin-skills: codex` in an `in-root` check,
+  which 0.15.0 rejects (exit `2`).
 - **`prefilter` on `text-absent`:** a repository rule's `text-absent` check may now have a
   `prefilter` key, which 0.15.0 rejected as a config error (exit `2`). A config that 0.15.0
   loaded loads and runs as before.
@@ -125,6 +161,12 @@ All notable changes to this project are listed here. The format follows
 - `host.claude-code.plugin-agent-frontmatter-yaml` shows the parser's message or the error's
   line and column, or the byte that stops a file that is not text, as the other frontmatter
   parse rules do; it showed only the line (#350).
+- The `codex` host recognises Codex plugins inside the lint root, by a root `plugin.json` that
+  targets Agent Plugins 1.0.0 or by `.codex-plugin/plugin.json`, and checks the skills they
+  load that it reported as `host.codex.not-in-root`, skipping its other checks. Behaviour the
+  docs leave open keeps the warning, but a compatibility manifest's listing and review
+  metadata, missing or not, does not stop its skills from loading;
+  [docs/codex-plugins.md](docs/codex-plugins.md) lists it (#349).
 - A regular expression with a repeat count too large for Python, such as `x{4294967296}`, in a
   rule's `pattern` is a config error; it stopped the run with a traceback.
 
