@@ -59,12 +59,13 @@ are examples, not a list.
   with them.
 - **Long JSON integers (#337):** an integer with more digits than Python converts (4,300 by
   default) in a `.json` file read as JSON, one of no Markdown kind (#339), is the integer it
-  is, not `inf`, to every rule that reads it. Its findings can come, go or change, such as: a
-  `schema` type error where the rule wants an integer, or a `multipleOf` that `inf` broke,
-  goes; one with `not: {type: integer}` comes;
-  where the value decides which part of a schema applies (`if`), findings on other fields can
-  come, go or show other details; and a rule that reads the value as text, such as
-  `field-max-length` or `field-pattern` with `coerce: str`, reads its digits.
+  is, not `inf` or `-inf`, to every rule that reads it. Its findings can come, go or change,
+  such as: a `schema` type error where the rule wants an integer, or a `multipleOf` that `inf`
+  broke and the integer does not, goes; one with `not: {type: integer}` comes; where the value
+  decides which part of a schema applies (`if`), findings on other fields can come, go or show
+  other details; and a rule that reads the value as text, such as `field-max-length` or
+  `field-pattern` with `coerce: str`, reads the integer as written, minus sign included, not
+  `inf` or `-inf`.
 - **Fingerprints and baselines:** the 16 hex digits hash the part of a finding's detail that
   the README names (Baseline), so a finding that stays keeps them while that part stays, and
   has others where it now shows another target, link number, parse error, length or other
@@ -93,12 +94,12 @@ are examples, not a list.
   another reason, such as a `minimum` it breaks, keeps its 16 hex digits while it shows the
   same; where the value decides which part of a schema applies, such as an `if`, findings can
   come or go, also on other fields, and show other details. A rule that reads the value as
-  text, such as a `field-max-length` rule with `coerce: str`, reads its digits instead of
-  `inf`, so its finding can come or go, or show another length and then have other 16 hex
-  digits. A finding's `-N` is its place among the findings of the file with its 16 hex digits,
-  so where findings that go shared them with later ones, the later ones can take lower
-  numbers, and a baseline entry, with a reason, for a number that a finding still has matches
-  that finding.
+  text, such as a `field-max-length` rule with `coerce: str`, reads the integer as written,
+  minus sign included, instead of `inf` or `-inf`, so its finding can come or go, or show
+  another length and then have other 16 hex digits. A finding's `-N` is its place among the
+  findings of the file with its 16 hex digits, so where findings that go shared them with later
+  ones, the later ones can take lower numbers, and a baseline entry, with a reason, for a
+  number that a finding still has matches that finding.
 - An empty or blank `.json` file that a `text-present` rule checks gets its finding again, as in
   0.13.0 and with the same fingerprint (#338). Since 0.14.0 such a file is no JSON value, and
   the check took the parse error for bytes that are not text, so it reported nothing; a
