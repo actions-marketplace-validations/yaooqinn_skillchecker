@@ -2124,7 +2124,6 @@ CODEX_MANIFEST = ".codex-plugin/plugin.json"
 
 
 def compat(name, **fields) -> dict:
-    """A compatibility manifest with the fields of the smallest one OpenAI's docs show."""
     return {"name": name, "version": "1.0.0", "description": "Demo.", **fields}
 
 
@@ -2195,24 +2194,30 @@ def test_codex_loads_no_skill_from_a_path_the_path_rules_drop_or_without_skills(
 
 
 def test_codex_loads_no_skill_of_a_manifest_that_breaks_the_field_table(tree):
-    # No page gives a default for a missing version or description (docs/codex-plugins.md,
-    # question 4); a value against the table keeps the warning.
+    # A missing field but name is no break: no page says what Codex does then
+    # (docs/codex-plugins.md, question 4).
     full = compat("x", skills="./skills/")
     manifests = {"broken": "{\n", "array": "[]\n",
                  "noname": {k: v for k, v in full.items() if k != "name"},
                  "empty": {**full, "name": ""}, "number": {**full, "name": 5},
                  "long": {**full, "name": "a" * 65}, "intversion": {**full, "version": 1},
                  "longdescription": {**full, "description": "d" * 4001},
-                 "author": {**full, "author": 42}, "authorname": {**full, "author": {}},
+                 "author": {**full, "author": 42},
+                 "authorname": {**full, "author": {"name": "a" * 121}},
+                 "authorurl": {**full, "author": {"name": "A", "url": "http://a.test"}},
+                 "keywords": {**full, "keywords": "k"},
                  "interface": {**full, "interface": False},
+                 "capabilities": {**full, "interface": {"capabilities": [1]}},
+                 "onboarding": {**full, "extensions": {"com.openai": {"onboardingSkill": 1}}},
                  "schema": {"$schema": "https://example.test/s.json", **full}}
     files = {}
-    for folder, manifest in {**manifests, "control": {**full, "name": "a" * 64,
-                                                      "description": "d" * 4000,
-                                                      "author": {"name": "A"},
-                                                      "interface": {}}}.items():
+    for folder, manifest in {**manifests, "control": {
+            **full, "name": "a" * 64, "description": "d" * 4000,
+            "author": {"name": "a" * 120, "url": "https://a.test"}, "keywords": [],
+            "interface": {"capabilities": [], "displayName": "d" * 31}}}.items():
         files.update(codex_plugin(folder, manifest))
     files.update(codex_plugin("minimal", {"name": "minimal", "skills": "./skills/"}))
+    files.update(codex_plugin("noauthorname", {**full, "author": {}}))
     assert codex_locations(tree(files)) == [f"{folder}/skills/a/SKILL.md"
                                             for folder in sorted(manifests)]
 

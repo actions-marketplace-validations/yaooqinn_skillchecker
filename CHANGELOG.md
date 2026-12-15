@@ -94,9 +94,10 @@ All notable changes to this project are listed here. The format follows
   whose root `plugin.json` has the Agent Plugins 1.0.0 `$schema` and passes that version's
   manifest rules loads the skills one folder below `skills/`. A folder without a root
   `plugin.json` that targets Agent Plugins loads them by its `.codex-plugin/plugin.json`, a
-  JSON object with a string `name` and no `$schema`: the skills one folder below each `./` path
-  its `skills` key lists. A root `plugin.json` that targets another version, fails the rules or
-  cannot be read loads none, and the `.codex-plugin/plugin.json` beside it does not stand in.
+  JSON object with a `name`, no `$schema`, and its other fields as OpenAI's field tables give
+  them where it has them: the skills one folder below each `./` path its `skills` key lists. A
+  root `plugin.json` that targets another version, fails the rules or cannot be read loads
+  none, and the `.codex-plugin/plugin.json` beside it does not stand in.
   In all cases a skill folder whose name starts with `.` and a skill that resolves outside its
   plugin are left out. On a file such a plugin loads that 0.15.0 reported as
   `host.codex.not-in-root`, the host no longer reports it and runs its other checks instead, as

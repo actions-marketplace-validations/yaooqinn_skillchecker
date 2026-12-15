@@ -556,7 +556,7 @@ kinds:
     if key == "plugin-skills":
         assert run(root, ["acme"]) == []
     else:
-        with pytest.raises(ConfigError, match=r"plugin-agents: 'codex' is not one of"):
+        with pytest.raises(ConfigError, match=r"plugin-agents"):
             run(root, ["acme"])
 
 

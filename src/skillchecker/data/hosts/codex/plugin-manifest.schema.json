@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "A .codex-plugin/plugin.json that the codex host takes as a plugin's manifest: the field tables of https://developers.openai.com/plugins/deploy/submission (Package identity and components, Listing metadata, OpenAI extension fields), each field's type and the limits that the tables do not tie to submission or review. A field may be missing but name, as the Codex source reads the others as optional; fields the tables do not give are not checked (docs/codex-plugins.md, question 4).",
+  "type": "object",
+  "required": ["name"],
+  "not": {"required": ["$schema"], "$comment": "Omit it from a standalone Codex compatibility manifest."},
+  "properties": {
+    "name": {"type": "string", "minLength": 1, "maxLength": 64},
+    "version": {"type": "string"},
+    "description": {"type": "string", "maxLength": 4000},
+    "author": {
+      "type": "object",
+      "properties": {
+        "name": {"type": "string", "maxLength": 120},
+        "email": {"type": "string", "maxLength": 320},
+        "url": {"type": "string", "pattern": "^https://", "maxLength": 2048}
+      }
+    },
+    "homepage": {"type": "string", "pattern": "^https://", "maxLength": 2048},
+    "repository": {"type": "string"},
+    "license": {"type": "string"},
+    "keywords": {"type": "array", "items": {"type": "string"}},
+    "extensions": {
+      "type": "object",
+      "properties": {
+        "com.openai": {
+          "type": "object",
+          "properties": {
+            "onboardingSkill": {"type": "string"},
+            "review": {
+              "type": "object",
+              "properties": {
+                "test_cases": {
+                  "type": "object",
+                  "properties": {
+                    "positive": {"type": "array", "items": {"$ref": "#/$defs/test-case"}},
+                    "negative": {"type": "array", "items": {"$ref": "#/$defs/test-case"}}
+                  }
+                },
+                "demo_recording_url": {"type": "string"},
+                "commerce": {"type": "boolean"},
+                "commerce_description": {"type": "string"}
+              }
+            },
+            "publication": {
+              "type": "object",
+              "properties": {
+                "countries": {"type": "array", "items": {"type": "string"}},
+                "release_notes": {"type": "string"},
+                "translations": {
+                  "type": ["object", "null"],
+                  "additionalProperties": {
+                    "type": ["object", "null"],
+                    "properties": {
+                      "subtitle": {"type": ["string", "null"], "maxLength": 30},
+                      "description": {"type": ["string", "null"], "maxLength": 4000}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "skills": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
+    "mcpServers": {"type": "string"},
+    "interface": {
+      "type": "object",
+      "$comment": "The Listing metadata table's limits are submission limits, so only its types apply.",
+      "properties": {
+        "displayName": {"type": "string"},
+        "shortDescription": {"type": "string"},
+        "longDescription": {"type": "string"},
+        "developerName": {"type": "string"},
+        "category": {"type": "string"},
+        "capabilities": {"type": "array", "items": {"type": "string"}},
+        "websiteURL": {"type": "string"},
+        "supportURL": {"type": "string"},
+        "privacyPolicyURL": {"type": "string"},
+        "termsOfServiceURL": {"type": "string"},
+        "defaultPrompt": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
+        "brandColor": {"type": "string"},
+        "brandColorDark": {"type": "string"},
+        "composerIcon": {"type": "string"},
+        "composerIconDark": {"type": "string"},
+        "logo": {"type": "string"},
+        "logoDark": {"type": "string"}
+      }
+    }
+  },
+  "$defs": {
+    "test-case": {
+      "type": "object",
+      "properties": {
+        "description": {"type": "string"},
+        "prompt": {"type": "string"},
+        "tools_triggered": {"type": "string"},
+        "expected_behavior": {"type": "string"},
+        "file_attachment_urls": {"type": "array", "items": {"type": "string"}},
+        "expected_output_url": {"type": "string"}
+      }
+    }
+  }
+}

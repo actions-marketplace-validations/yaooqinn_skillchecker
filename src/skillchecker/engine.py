@@ -875,27 +875,23 @@ def _copilot_agents(plugin: Path, manifest: dict, root: Path) -> PluginAgents:
 # Codex's compatibility manifest, read when the plugin root has no Agent Plugins plugin.json.
 CODEX_MANIFEST = ".codex-plugin/plugin.json"
 _codex_manifest = _agent_plugins_first((CODEX_MANIFEST,))
+# The fields of a compatibility manifest as OpenAI's field tables give them; any break is taken
+# as no plugin (docs/codex-plugins.md, question 4).
+_CODEX_SCHEMA = SchemaValidator(json.loads(
+    (Path(__file__).parent / "data" / "hosts" / "codex" / "plugin-manifest.schema.json")
+    .read_text(encoding="utf-8")))
 
 
 def _codex_installs(plugin: Path, at: str, manifest: object, root: Path) -> bool:
     """Whether Codex installs `plugin` by `manifest`, its file at `at`, which resolves inside
     the plugin: a root plugin.json that targets Agent Plugins 1.0.0, the one version the OpenAI
     docs give, and breaks none of its rules (the copilot schema holds them, see
-    _copilot_installs); or a .codex-plugin/plugin.json object whose fields of the docs' field
-    table that it has are as the table gives them, a missing one aside but `name`
-    (docs/codex-plugins.md, question 4)."""
+    _copilot_installs); or a .codex-plugin/plugin.json that its schema takes."""
     if at == "plugin.json":
         return (isinstance(manifest, dict) and _agent_plugins_version(manifest) == "1.0.0"
                 and _copilot_installs(plugin, at, manifest, root))
-    if not isinstance(manifest, dict) or "$schema" in manifest:
-        return False
-    name, version, description = (manifest.get(key, "")
-                                  for key in ("name", "version", "description"))
-    author, interface = manifest.get("author", {"name": ""}), manifest.get("interface", {})
-    return (isinstance(name, str) and 0 < len(name) <= 64 and isinstance(version, str)
-            and isinstance(description, str) and len(description) <= 4000
-            and isinstance(author, dict) and isinstance(author.get("name"), str)
-            and isinstance(interface, dict) and _resolves_inside(plugin / at, plugin, root))
+    return (_CODEX_SCHEMA.is_valid(manifest)
+            and _resolves_inside(plugin / at, plugin, root))
 
 
 def _codex_skills(plugin: Path, manifest: dict, root: Path) -> PluginSkills:
@@ -906,10 +902,8 @@ def _codex_skills(plugin: Path, manifest: dict, root: Path) -> PluginSkills:
     questions 1 and 5)."""
     if _agent_plugins_version(manifest) is not None:
         return PluginSkills(parents=frozenset({"skills"}))
-    listed = manifest.get("skills")
+    listed = manifest.get("skills", [])
     listed = [listed] if isinstance(listed, str) else listed
-    if not (isinstance(listed, list) and all(isinstance(p, str) for p in listed)):
-        return PluginSkills()
     # What follows './' is a path from the plugin root: './/skills' names no such path.
     return PluginSkills(parents=_copilot_folders(
         plugin, [p for p in listed if p.startswith("./") and not p.startswith(".//")], root)
