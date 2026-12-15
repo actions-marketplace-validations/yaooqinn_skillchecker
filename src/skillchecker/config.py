@@ -42,6 +42,14 @@ def _is_path(value: object) -> bool:
     return True
 
 
+# jsonschema's own `regex` check lets other errors than re.error through: a repeat count past
+# Python's limit, such as x{4294967296}, raises OverflowError, and one with more digits than
+# int() converts raises ValueError.
+@_FORMATS.checks("regex", raises=(re.error, OverflowError, ValueError))
+def _is_regex(value: object) -> bool:
+    return not isinstance(value, str) or bool(re.compile(value))
+
+
 def validate(doc: Any, definition: str, where: str, quote: bool = True) -> None:
     """Raise ConfigError for the first error of `doc` against `definition`; with `quote`
     False, the error names the keyword it fails but not the value, for a file whose values must

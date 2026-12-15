@@ -89,6 +89,27 @@ All notable changes to this project are listed here. The format follows
   shown text. A reviewed baseline entry that hid one no longer matches it: the entry is
   reported unused (`repo.baseline-unused`, info) and the warning shows, so a run that 0.15.0
   passed with `--fail-on warning` can fail until the baseline is written again.
+- **`prefilter` on `text-absent`:** a repository rule's `text-absent` check may now have a
+  `prefilter` key, which 0.15.0 rejected as a config error (exit `2`). A config that 0.15.0
+  loaded loads and runs as before.
+- **A regular expression too large to compile:** a rule's `pattern` with a repeat count past
+  Python's limit, such as `x{4294967296}`, or with more digits than Python converts, is now a
+  config error (exit `2`); 0.15.0 stopped with a traceback (exit `1`). A `prefilter` is
+  checked the same way.
+
+### Added
+
+- A `text-absent` rule takes an optional `prefilter`, a regular expression: the rule searches
+  only the lines it matches. It loses no finding when it matches every line the `pattern`
+  matches, and can save time when it costs less than the `pattern` and leaves out most lines.
+
+### Changed
+
+- The `security` rule pack runs faster: each rule has a `prefilter`, text that every match
+  needs, and skips the lines without it. Its findings, their fingerprints and the exit code
+  are the same. On 12 public repositories linted one after another with all six hosts,
+  adding the pack raised the total from 12.2 s to 30.8 s before, and to 17.0 s now (one run
+  each).
 
 ### Fixed
 
@@ -104,6 +125,8 @@ All notable changes to this project are listed here. The format follows
 - `host.claude-code.plugin-agent-frontmatter-yaml` shows the parser's message or the error's
   line and column, or the byte that stops a file that is not text, as the other frontmatter
   parse rules do; it showed only the line (#350).
+- A regular expression with a repeat count too large for Python, such as `x{4294967296}`, in a
+  rule's `pattern` is a config error; it stopped the run with a traceback.
 
 ## [0.15.0] - 2026-12-15
 
