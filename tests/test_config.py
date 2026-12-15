@@ -140,11 +140,15 @@ def test_a_sibling_must_be_a_file_name_not_a_path(tree, check):
      "$.rules[0].check.redact: 'true' is not of type 'boolean'"),
     ({"type": "text-absent", "pattern": "x", "prefilter": 1},
      "$.rules[0].check.prefilter: 1 is not of type 'string'"),
-    # A repeat count past Python's limit raises OverflowError, not re.error.
+    # A repeat count past Python's limit raises OverflowError, not re.error; one with more
+    # digits than int() converts raises ValueError.
     ({"type": "text-absent", "pattern": "x{4294967296}"},
      "$.rules[0].check.pattern: 'x{4294967296}' is not a 'regex'"),
     ({"type": "text-absent", "pattern": "x", "prefilter": "x{4294967296}"},
      "$.rules[0].check.prefilter: 'x{4294967296}' is not a 'regex'"),
+    ({"type": "text-absent", "pattern": "x{" + "9" * 5000 + "}"}, " is not a 'regex'"),
+    ({"type": "text-absent", "pattern": "x", "prefilter": "x{" + "9" * 5000 + "}"},
+     " is not a 'regex'"),
 ])
 def test_a_config_error_in_a_check_names_the_bad_property(tree, check, error):
     rule = {"id": "repo.check", "kinds": ["skill"], "severity": "error", "message": "m",
