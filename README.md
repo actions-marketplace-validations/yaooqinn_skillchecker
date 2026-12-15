@@ -1108,8 +1108,7 @@ keeps the old values.
 - `links-exist` reads raw HTML, in an HTML block or inline, and autolinks as text: a Markdown
   link in them counts, and an `href` or `src` in raw HTML is not checked, as CommonMark links
   only Markdown syntax and passes raw HTML through. It reads block quotes and list items nested
-  more than 32 deep as text, and continues a list item that starts with a blank line past a
-  second blank line, where CommonMark ends it (#331).
+  more than 32 deep as text.
 - `links-exist` resolves a link one name at a time from the lint root, as Linux and macOS do on
   every OS: `..` goes to the parent of the folder reached so far, which a link in the root may
   have moved, and a name after a file fails. A target that goes above the root and back in

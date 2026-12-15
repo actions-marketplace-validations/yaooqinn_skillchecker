@@ -6,6 +6,17 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `links-exist` ends a list item that starts with a blank line at the next blank line, as
+  CommonMark 0.31.2 does: "A list item can begin with at most one blank line" (5.2, example
+  280). 0.14.0 kept such an item open, so it read the lines after that blank line as the
+  item's. A link there that CommonMark reads as indented code, such as `[x](missing.md)` four
+  spaces in after `-` and a blank line, no longer gets a finding; a link that crosses into a
+  line such as `2. b` now can, as that line no longer starts an item there. A finding that
+  stays keeps its fingerprint; only its `-N` moves when a finding with the same 16 hex digits
+  above it goes or comes (#331).
+
 ## [0.14.0] - 2026-12-14
 
 ### Upgrading from 0.13.0
