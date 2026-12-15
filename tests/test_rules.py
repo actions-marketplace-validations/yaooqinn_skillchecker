@@ -1019,7 +1019,7 @@ def test_links_exist_reads_reference_links_as_commonmark_does(tree, body, expect
     pytest.param("-\t~~~\n    ~~~\u00a0\n    ~~~\n    [x](missing.md)\n", [(8, "missing.md")],
                  id="4.5, 2.2: a fence in a list item that a tab indents closes only at a closing fence"),
     pytest.param("-\n\n  [x](missing.md)\n", [(7, "missing.md")],
-                 id="5.2, example 280: a list item can begin with at most one blank line"),
+                 id="5.2, example 280 as written: two spaces after the blank line make a paragraph"),
     pytest.param("-\n\n    [x](missing.md)\n", [],
                  id="5.2, example 280: after an empty item and a blank line, four spaces make indented code"),
     pytest.param("1.\n\n     [x](missing.md)\n", [],

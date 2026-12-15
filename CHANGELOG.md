@@ -14,7 +14,7 @@ All notable changes to this project are listed here. The format follows
   the item's. A link there that CommonMark reads as indented code, such as `[x](missing.md)`
   four spaces in after `-` and a blank line, no longer gets a finding. A link can now cross a
   line such as `2. b` there, which no longer starts an item, and get one. A finding that shows
-  the same keeps its fingerprint. A finding that hides its target shows the link's number on
+  the same keeps its 16 hex digits. A finding that hides its target shows the link's number on
   its line, which moves when a link before it on that line goes or comes, such as a reference
   link whose definition is now read as code; and `-N` moves when a finding with the same 16
   hex digits above it goes or comes (#331).
