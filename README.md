@@ -761,15 +761,14 @@ manifest, read up to 1 MiB and once per run for all plugin formats:
   fails the rules, or a root `plugin.json` that cannot be read as JSON, loads no skill, and
   `.codex-plugin/plugin.json` does not stand in for it;
 - otherwise, when the root `plugin.json` is missing or does not target Agent Plugins,
-  `.codex-plugin/plugin.json` is the manifest if it is a JSON object with at least the fields
-  of the smallest one OpenAI's docs show: a string `name` of 1 to 64 characters, a string
-  `version` and a string `description` of at most 4,000 characters. It must have no `$schema`,
-  which the docs say to omit; other fields are not checked. The plugin loads the `SKILL.md` one
-  folder below each folder its `skills` key lists: a string or a list of strings, each a path
-  that starts with `./` and names a folder below the plugin root. A path that is `./` itself,
-  has a `..` name or a backslash, or resolves outside the plugin, is dropped, and any other
-  value, a list with a non-string item included, lists nothing. Without a `skills` key it loads
-  no skill.
+  `.codex-plugin/plugin.json` is the manifest if it is a JSON object without `$schema`, which
+  the docs say to omit, with a string `name` of 1 to 64 characters, and, where it has them, a
+  string `version` and a string `description` of at most 4,000 characters; other fields are not
+  checked. The plugin loads the `SKILL.md` one folder below each folder its `skills` key lists:
+  a string or a list of strings, each a path that starts with `./` and names a folder below the
+  plugin root. A path that is `./` itself, starts with `.//`, has a `..` name or a backslash, or
+  resolves outside the plugin, is dropped, and any other value, a list with a non-string item
+  included, lists nothing. Without a `skills` key it loads no skill.
 
 A skill in a folder whose name starts with `.` does not load, nor one that resolves outside its
 plugin or leaves it through a link, nor one whose manifest resolves outside the plugin. The
@@ -1149,13 +1148,13 @@ keeps the old values.
   some of them: those of a `.codex-plugin/plugin.json` without a `skills` key; those more than
   one folder below a listed path; those that only
   a marketplace entry, such as one in `.agents/plugins/marketplace.json`, lists; those of a
-  `.claude-plugin/plugin.json` alone; those of a compatibility manifest smaller than the docs'
-  smallest example, such as one with only `name` and `skills`; and those of a plugin whose root
-  `plugin.json` targets another Agent Plugins version or cannot be read. Of a compatibility
-  manifest, only `name`, `version`, `description` and `$schema` are checked, so one that the
-  docs' field table calls incomplete, such as one without `interface`, still loads its skills.
-  Plugins outside the lint root, such as those in `~/.codex/plugins`, are not looked at, nor
-  whether a plugin is enabled.
+  `.claude-plugin/plugin.json` alone; those of a compatibility manifest with a `$schema`, or a
+  `name`, `version` or `description` against the docs' field table; and those of a plugin whose
+  root `plugin.json` targets another Agent Plugins version or cannot be read. One open case
+  goes the other way: a compatibility manifest without `version`, `description`, `author` or
+  `interface`, which the field table calls required for Codex, still loads its skills, as the
+  Codex source loads it. Plugins outside the lint root, such as those in `~/.codex/plugins`, are
+  not looked at, nor whether a plugin is enabled.
 - `links-exist` reads raw HTML, in an HTML block or inline, and autolinks as text: a Markdown
   link in them counts, and an `href` or `src` in raw HTML is not checked, as CommonMark links
   only Markdown syntax and passes raw HTML through. It reads block quotes and list items nested

@@ -2113,7 +2113,8 @@ def codex_locations(root) -> list:
 
 
 def test_codex_loads_and_checks_the_skills_of_a_codex_plugin(tree):
-    root = tree({**codex_plugin(".", compat("demo", skills="./skills/")),
+    # The manifest of #349.
+    root = tree({**codex_plugin(".", {"name": "demo", "skills": "./skills/"}),
                  "skills/bare/SKILL.md": "---\nname: bare\n---\nBody.\n"})
     assert found(run(root, ["codex"])) == [
         ("host.codex.description-required", "skills/bare/SKILL.md", 1)]
@@ -2149,8 +2150,8 @@ def test_codex_loads_no_skill_from_a_path_the_path_rules_drop_or_without_skills(
     # Paths start with ./ and stay below the plugin root; no page gives a default folder. The
     # control plugin differs from the others in its skills value only.
     cases = {"bare": "skills", "dot": "./", "self": "./.", "up": "./x/../skills",
-             "abs": "/skills", "back": ".\\skills", "number": 7, "items": [7, None],
-             "mixed": ["./skills", 7]}
+             "abs": "/skills", "slash": ".//skills", "back": ".\\skills", "number": 7,
+             "items": [7, None], "mixed": ["./skills", 7]}
     files = {}
     for folder, listed in {**cases, "control": "./skills"}.items():
         files.update(codex_plugin(folder, compat(folder, skills=listed),
@@ -2162,14 +2163,12 @@ def test_codex_loads_no_skill_from_a_path_the_path_rules_drop_or_without_skills(
         + ["control/a/SKILL.md", "nokey/skills/a/SKILL.md"])
 
 
-def test_codex_loads_no_skill_of_a_manifest_short_of_the_documented_fields(tree):
-    # The smallest manifest a page shows has name, version and description; the field table
-    # caps name at 64 characters and description at 4,000, and has no $schema in it.
+def test_codex_loads_no_skill_of_a_manifest_that_breaks_the_field_table(tree):
+    # No page gives a default for a missing version or description (docs/codex-plugins.md,
+    # question 4); a value against the table keeps the warning.
     full = compat("x", skills="./skills/")
     manifests = {"broken": "{\n", "array": "[]\n",
                  "noname": {k: v for k, v in full.items() if k != "name"},
-                 "noversion": {k: v for k, v in full.items() if k != "version"},
-                 "nodescription": {k: v for k, v in full.items() if k != "description"},
                  "empty": {**full, "name": ""}, "number": {**full, "name": 5},
                  "long": {**full, "name": "a" * 65}, "intversion": {**full, "version": 1},
                  "longdescription": {**full, "description": "d" * 4001},
@@ -2178,9 +2177,7 @@ def test_codex_loads_no_skill_of_a_manifest_short_of_the_documented_fields(tree)
     for folder, manifest in {**manifests, "control": {**full, "name": "a" * 64,
                                                       "description": "d" * 4000}}.items():
         files.update(codex_plugin(folder, manifest))
-    # A field beyond those three, such as interface, is not needed.
-    files.update(codex_plugin("minimal", {"name": "minimal", "version": "1", "description": "",
-                                          "skills": "./skills/"}))
+    files.update(codex_plugin("minimal", {"name": "minimal", "skills": "./skills/"}))
     assert codex_locations(tree(files)) == [f"{folder}/skills/a/SKILL.md"
                                             for folder in sorted(manifests)]
 

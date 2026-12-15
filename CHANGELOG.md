@@ -83,14 +83,15 @@ All notable changes to this project are listed here. The format follows
   whose root `plugin.json` has the Agent Plugins 1.0.0 `$schema` and passes that version's
   manifest rules loads the skills one folder below `skills/`. A folder without a root
   `plugin.json` that targets Agent Plugins loads them by its `.codex-plugin/plugin.json`, a
-  JSON object with a string `name`, `version` and `description` and no `$schema`: the skills
-  one folder below each `./` path its `skills` key lists. A root `plugin.json` that targets
-  another version, fails the rules or cannot be read loads none, and the
-  `.codex-plugin/plugin.json` beside it does not stand in. In all cases a skill folder whose
-  name starts with `.` and a skill that resolves outside its plugin are left out. On such a file,
-  where no `host-roots` entry already took it, the host no longer reports
-  `host.codex.not-in-root` and runs its other checks instead, as on a skill in
-  `.agents/skills`. So findings go and come, for example:
+  JSON object with a string `name` and no `$schema`: the skills one folder below each `./` path
+  its `skills` key lists. A root `plugin.json` that targets another version, fails the rules or
+  cannot be read loads none, and the `.codex-plugin/plugin.json` beside it does not stand in.
+  In all cases a skill folder whose
+  name starts with `.` and a skill that resolves outside its plugin are left out. On a file
+  such a plugin loads that 0.15.0 reported as `host.codex.not-in-root`, the host no longer
+  reports it and runs its other checks instead, as on a skill in `.agents/skills`; a skill that
+  a root or a `host-roots` entry already took, such as one in a listed `./.agents/skills/`,
+  changes nothing. So findings go and come, for example:
   - `host.codex.not-in-root` goes from each `skills/<name>/SKILL.md` of a plugin whose
     `.codex-plugin/plugin.json` has `"skills": "./skills/"`. A baseline entry for it, with a
     reason, is reported as `repo.baseline-unused`, unless another lint root that shares the
