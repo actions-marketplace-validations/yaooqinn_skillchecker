@@ -13,10 +13,10 @@ All notable changes to this project are listed here. The format follows
   findings apart, from the whole target again for each use, so `n` uses of an `n`-character
   target that is missing or outside the lint root took time in the square of `n`: for a
   missing target, 5 s for 8,000 uses and 19 s for 16,000, now 0.25 s. Both are made once per
-  target, and the uses of a missing target on one line give their one finding once. A target
-  outside the root that its finding shows is still in each finding, one per link, so that
-  report grows with the uses times the length (0.8 s for 16,000 uses). The findings, their
-  messages and their fingerprints do not change (#333).
+  target, and the uses on one line of a missing target that its finding shows, which give one
+  finding, make it once. A target outside the root that its finding shows is still in each
+  finding, one per link, so that report grows with the uses times the length (0.8 s for
+  16,000 uses). The findings, their messages and their fingerprints do not change (#333).
 
 ## [0.14.0] - 2026-12-14
 
