@@ -2046,10 +2046,13 @@ def check_links_exist(check: dict, ctx: Context) -> Iterator[Hit]:
     # Definitions count wherever they are and are not paragraph text (4.7).
     paragraphs = list(_paragraphs(ctx.doc))
     definitions: dict[str, str] = {}
+    # One string for each target text, so a dict finds a target that many links use by the
+    # string itself, not by comparing its text with an equal one again for each use.
+    same: dict[str, str] = {}
     for k, paragraph in enumerate(paragraphs):
         found, taken = _definitions(paragraph)
         for key, target in found:
-            definitions.setdefault(key, target)
+            definitions.setdefault(key, same.setdefault(target, target))
         paragraphs[k] = paragraph[taken:]
     # Each target looked up once, with what its findings show of it and, for a missing one,
     # what tells them apart: a definition's target can be used any number of times, and each
@@ -2058,6 +2061,7 @@ def check_links_exist(check: dict, ctx: Context) -> Iterator[Hit]:
     shown_on: set[tuple[int, str]] = set()  # (line, target) of a finding that shows its target
     for paragraph in filter(None, paragraphs):
         for number, target in _links(paragraph, definitions):
+            target = same.setdefault(target, target)  # an inline link's is new text
             links[number] = links.get(number, 0) + 1
             if target not in targets:
                 lookup = _lookup(target, ctx.real_root, folder)
