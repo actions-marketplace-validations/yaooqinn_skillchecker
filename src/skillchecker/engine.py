@@ -18,7 +18,7 @@ import yaml
 from jsonschema import ValidationError
 from jsonschema.protocols import Validator
 
-from .files import discover, exists_inside, file_state, inside, read, resolve_inside
+from .files import discover, exists_inside, file_state, inside, plain, read, resolve_inside
 from .formats import FORMATS, SchemaValidator, strip_nfkc
 from .frontmatter import (JS_SPACE, Document, anchors_aliases_tags, loads_json, not_json, parse,
                           parse_bytes)
@@ -530,13 +530,37 @@ def _settings_value(root: Path, rel: str) -> dict | str | None:
     return "not JSON with comments, so no location in it is read"
 
 
+def _below(top: str, path: str) -> tuple[str, ...] | None:
+    """The names of `path`, normalised, below the folder `top`, which is absolute and normal;
+    None when it is not at or below `top`. As the system's paths: on Windows, '..' stops at a
+    drive or a share, and a drive and a name compare without case. The part after the drive is
+    normalised and compared on its own: Python 3.10 normalises nothing under a \\\\?\\ prefix,
+    and its relpath reads a name such as 'D:x' as a drive."""
+    drive, rest = os.path.splitdrive(path)
+    top_drive, top_rest = os.path.splitdrive(top)
+
+    def split(part: str) -> list[str]:
+        # posixpath folds in one pass; ntpath's Python fallback deletes from a list per name.
+        folded = posixpath.normpath(part.replace(os.sep, "/") or "/")
+        return [name for name in folded.split("/") if name]
+
+    names, top_names = split(rest), split(top_rest)
+    if (os.path.normcase(drive) != os.path.normcase(top_drive)
+            or [os.path.normcase(n) for n in names[:len(top_names)]]
+            != [os.path.normcase(n) for n in top_names]):
+        return None
+    return tuple(names[len(top_names):])
+
+
 def workspace_settings(root: Path, files: Iterable[str]) -> SettingsLocations:
     """The locations that the VS Code workspace settings in each folder of the lint root at or
     above one of `files` add. As VS Code reads a setting (config.ts), a path is trimmed and an
     entry whose value is not a boolean is dropped; a later one of the same path wins, and only
     `true` adds it. A relative path is joined to the folder that holds `.vscode`, as VS Code
-    resolves it from the workspace folder; one that leaves the lint root by name is not read."""
-    top = PurePosixPath(Path(os.path.abspath(root)).as_posix())
+    resolves it from the workspace folder, with the system's rules (on Windows, VS Code joins it
+    with win32.join: URI.joinPath); one that leaves the lint root by name is not read."""
+    # Without the prefix of an extended-length UNC path, whose share '..' must stop at.
+    top = plain(os.path.abspath(root))
     folders = sorted({"/".join(parts[:i]) for parts in (f.split("/") for f in files)
                       for i in range(len(parts))})
     locations: dict[str, list[tuple[tuple[str, ...], tuple[str, ...]]]] = {
@@ -556,16 +580,14 @@ def workspace_settings(root: Path, files: Iterable[str]) -> SettingsLocations:
                      } if isinstance(entries, dict) else {}
             for key in (k for k, v in paths.items() if k and v):
                 reason = _unread_reason(key)
-                if reason is None:
-                    try:
-                        names = PurePosixPath(posixpath.normpath(
-                            posixpath.join(top.as_posix(), folder, key))).relative_to(top).parts
-                    except ValueError:
-                        reason = "outside the lint root"
-                if reason is None:
+                # After './', so that Windows reads no drive in it, such as '1:', which VS Code
+                # reads as a name.
+                names = None if reason else _below(
+                    top, os.path.join(top, folder, os.curdir + os.sep + key))
+                if names is not None:
                     locations[setting].append((names, tuple(folder.split("/")) if folder else ()))
                 else:
-                    notes.append((rel, f"{setting}, {reason}"))
+                    notes.append((rel, f"{setting}, {reason or 'outside the lint root'}"))
     return SettingsLocations({k: tuple(v) for k, v in locations.items()}, tuple(notes))
 
 

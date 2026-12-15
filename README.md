@@ -761,7 +761,11 @@ As the settings' descriptions in VS Code say (microsoft/vscode at a0a27bd, chat.
   reads it ([config.ts](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/workbench/contrib/chat/common/promptSyntax/config/config.ts#L150-L166)),
   the path is trimmed, and a later boolean entry for the same path wins;
 - "Relative paths are resolved from the root folder(s) of your workspace": the path is joined
-  to the folder that holds `.vscode`, and `..` may lead to another folder of the lint root;
+  to the folder that holds `.vscode`, and `..` may lead to another folder of the lint root.
+  It is joined by the system's rules, as VS Code joins it on Windows with `win32.join`
+  ([uri.ts](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/base/common/uri.ts#L360-L371)):
+  there `..` stops at a drive or the top of a share, and a name matches the lint root's
+  without case, as Windows file names do;
 - a skills location holds skill folders, each with a `SKILL.md` ("add `my-skills` if you have
   `my-skills/skillA/SKILL.md`"); an agents location holds `*.agent.md` files; an instructions
   location holds `*.instructions.md` files, also in its subfolders, as

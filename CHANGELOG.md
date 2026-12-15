@@ -8,6 +8,32 @@ All notable changes to this project are listed here. The format follows
 
 ### Upgrading from 0.15.0
 
+- **VS Code settings locations on Windows (#309):** the locations that a
+  `.vscode/settings.json` inside the lint root adds (`chat.agentSkillsLocations`,
+  `chat.agentFilesLocations`, `chat.instructionsFilesLocations`) are read by the `vscode` host
+  and by any repository `in-root` rule with `settings:`. On Windows, such a location is now
+  joined to the folder that holds `.vscode` as VS Code joins it there, by Windows' rules: `..`
+  stops at a drive's root or the top of a share, and a name matches the lint root's without
+  case. So a location can name another folder than in 0.15.0, from any lint root on a drive
+  or share. Where it crosses the lint root's edge:
+  - It can be read where 0.15.0 did not read it, such as `../repo/skills` in a root named
+    `Repo`, or `../my-skills` from the top of a share, which is the top's own `my-skills`. Its
+    `repo.settings-location-ignored` (info) "outside the lint root" goes, unless another
+    location of that setting in that file is outside the lint root too, and a file in it that
+    no other location holds loses its location finding (`host.vscode.not-in-root`,
+    `host.vscode.agent-not-in-root` or `host.vscode.instructions-not-in-root`) and gets the
+    checks of a file VS Code loads, so their findings can come, such as
+    `host.vscode.name-matches-dir` (error).
+  - It can name a folder outside the root where 0.15.0 read one inside: from a folder `Repo`
+    at the top of a share `s`, `../../s/Repo/skills` was `Repo/skills` and is now
+    `s/Repo/skills` at the top, outside the root. Then its `repo.settings-location-ignored`
+    comes, and a file in it that no other location holds gets its location finding and loses
+    the checks of a loaded file.
+
+  So a run can fail where 0.15.0 passed, or pass where it failed. A finding of each check
+  keeps its 16 hex digits; its `-N` changes where one before it with the same 16 hex digits
+  comes or goes, and a baseline entry for a finding that goes, or for an old `-N`, can be
+  reported unused (`repo.baseline-unused`). On Linux and macOS nothing changes.
 - **Anchors, aliases and tags (#307):** `anchors-aliases-tags`, the check of
   `host.vscode.instructions-anchor-alias-tag` on the `vscode` host's `instructions` files and
   of any repository rule of that type, reports each anchor, alias and tag that PyYAML's scanner
@@ -38,6 +64,9 @@ All notable changes to this project are listed here. The format follows
 - `anchors-aliases-tags` no longer stops at the first error of PyYAML's scanner, which VS Code's
   YAML parser does not have, and no longer reports a marker that VS Code reads in a comment
   (#307).
+- On Windows, a VS Code settings location is joined and compared as VS Code does there: a
+  `..` stops at a drive's root or the top of a share, and a name matches without case; it was
+  joined and compared as a POSIX path (#309).
 
 ## [0.15.0] - 2026-12-15
 

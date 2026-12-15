@@ -1,6 +1,7 @@
 """Windows: the top of a share, \\\\localhost\\<share>, is a folder that holds the paths below it,
 as a trusted root, an arm root and a lint root. Its real path ends in the share's name, with no
 separator after it: Windows takes it as a drive with no root."""
+import json
 import os
 import uuid
 from collections.abc import Iterator
@@ -92,3 +93,28 @@ def test_lint_checks_the_top_of_a_share(share, capsys):
     out, err = capsys.readouterr()
     assert code == 0, (out + err)[-500:]
     assert "1 file checked (1 skill)" in out + err
+
+
+@needs_shares
+@pytest.mark.parametrize("prefix, below, key, found", [
+    # From the top, '..' stays there: the location is the top's own my-skills, and its skill
+    # gets the checks of one VS Code loads.
+    ("", "", "../my-skills", ["host.vscode.name-matches-dir"]),
+    # From a folder below the top, the second '..' stays at the top too, so the location is
+    # <share>/<share>/Repo/my-skills, outside the lint root.
+    ("", "Repo", "../../{share}/Repo/my-skills",
+     ["repo.settings-location-ignored", "host.vscode.not-in-root"]),
+    # So it does under an extended-length prefix, 'unc' in any case.
+    ("\\\\?\\unc\\", "Repo", "../../Repo/my-skills", ["host.vscode.name-matches-dir"]),
+], ids=["from-the-top", "from-below-the-top", "extended-length"])
+def test_vscode_stops_a_settings_location_at_the_top_of_a_share(share, capsys, prefix, below,
+                                                                key, found):
+    folder, unc = share
+    key = key.format(share=unc.rsplit("\\", 1)[1])
+    write_tree(folder / below, {".vscode/settings.json":
+                                '{"chat.agentSkillsLocations": {"' + key + '": true}}',
+                                "my-skills/a/SKILL.md": skill("b")})
+    root = (prefix + unc[2:] if prefix else unc) + ("\\" + below if below else "")
+    main(["lint", "--hosts", "vscode", "--format", "json", root])
+    out, err = capsys.readouterr()
+    assert [f["id"] for f in json.loads(out)["findings"]] == found, (out + err)[-500:]
