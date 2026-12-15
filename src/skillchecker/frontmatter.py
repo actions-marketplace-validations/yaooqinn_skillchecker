@@ -696,7 +696,7 @@ class _VSCodeScanner:
 
 _PROPERTIES = {yaml.AnchorToken: "an anchor", yaml.AliasToken: "an alias", yaml.TagToken: "a tag"}
 # A character that PyYAML's reader refuses, which stops a scan before its first token; one
-# half of a UTF-16 surrogate pair is one.
+# half of a UTF-16 surrogate pair is one. It becomes U+FFFD, which no name holds either.
 _UNREADABLE = re.compile("[^\t\n\r\x20-\x7e\x85\xa0-\ud7ff\ue000-\ufffd]")
 _YAML_BREAKS = ("\r", "\n", "\x85", "\u2028", "\u2029")
 
@@ -707,9 +707,9 @@ def _yaml_view(header: str) -> tuple[str, list[tuple[int, int]]]:
     directive line, and what follows a second '---'. Both count UTF-16 units, as VS Code does.
     The view is the header as written, so YAML reads it as before, but where PyYAML would stop
     at an error that VS Code does not have or read on where VS Code does not: each escape in a
-    double-quoted scalar and a character PyYAML's reader refuses become 'x'; a directive line,
-    what follows a second '---' and a line break other than CR or LF in a comment become
-    spaces. Every CR and LF stays where it is, so a line keeps its number."""
+    double-quoted scalar becomes 'x', a character PyYAML's reader refuses U+FFFD, a line break
+    other than CR or LF in a comment a space, and the '%' of a directive line a '#', which is
+    a comment to YAML where it starts a line or follows a space and text in a quoted scalar."""
     units = _utf16(header)
     scanner = _VSCodeScanner(units)
     view, spans = list(units), []
@@ -730,12 +730,10 @@ def _yaml_view(header: str) -> tuple[str, list[tuple[int, int]]]:
                     i += 1
                 i += 1
         spans.append((token.start, token.end))
-    for start, end in scanner.directives + [(scanner.pos, len(units))]:
-        spans.append((start, end))
-        for i in range(start, end):
-            if view[i] not in ("\r", "\n"):
-                view[i] = " "
-    return _UNREADABLE.sub("x", "".join(view)), sorted(spans)
+    spans += scanner.directives + [(scanner.pos, len(units))]
+    for start, end in scanner.directives:  # its '%' a '#', so YAML reads no directive either
+        view[units.index("%", start, end)] = "#"
+    return _UNREADABLE.sub("\ufffd", "".join(view)), sorted(spans)
 
 
 def _yaml_markers(view: str, spans: list[tuple[int, int]]) -> Iterator[tuple[int, str]]:
@@ -757,7 +755,7 @@ def _yaml_markers(view: str, spans: list[tuple[int, int]]) -> Iterator[tuple[int
         scanner.buffer, scanner.pointer, scanner.index = buffer, start, start
         if start:
             scanner.indents, scanner.indent = [-1], 0
-        stop, retry, held = None, False, []
+        stop, retry = None, False
         try:
             while not scanner.check_token(yaml.StreamEndToken):
                 # On a dedent the scanner queues one token per block level it ends and takes

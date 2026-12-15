@@ -3023,9 +3023,17 @@ def test_vscode_reports_the_markers_after_where_yaml_stops_in_instructions(tree,
     (("applyTo: [&a \"src, 'docs\", 'tests', *a]",), [(2, "an alias"), (2, "an anchor")]),
     # A key without ':' that YAML ends at a U+2028, which VS Code reads as text.
     (("name: &x hi", "broken\u2028applyTo: &a x"), [(2, "an anchor"), (3, "an anchor")]),
+    # VS Code skips an indented '%' line, which YAML reads in a quoted value.
+    (('description: &path "Install under', '  %USERPROFILE%/tools"', "name: *path"),
+     [(2, "an anchor"), (4, "an alias")]),
+    # A name of a character past U+FFFF is none to YAML.
+    (("name: &\U0001f680 hello", "applyTo: &a x"), [(3, "an anchor")]),
+    # VS Code reads a block scalar's header to the end of its line, past a U+2028.
+    (("description: | # note\u2028hidden: &a x", "  text", "name: &b ok"), [(4, "an anchor")]),
 ], ids=["collection", "verbatim-tag", "empty-tag", "bad-tag-escape", "terminators", "folded",
         "utf16", "quoted-comma", "quoted-at", "no-colon", "no-colon-comment", "no-colon-twice",
-        "long-key", "quote-in-text", "top-flow-mapping", "mixed-quotes", "no-colon-u2028"])
+        "long-key", "quote-in-text", "top-flow-mapping", "mixed-quotes", "no-colon-u2028",
+        "percent-in-quoted", "astral-name", "block-header-u2028"])
 def test_vscode_reports_the_markers_yaml_reads_where_vscode_reads_text(tree, header, expected):
     root = tree({".github/instructions/a.instructions.md": vsc_agent(*header)})
     got = [(f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["vscode"])
