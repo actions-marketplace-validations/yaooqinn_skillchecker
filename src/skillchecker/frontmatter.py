@@ -699,17 +699,24 @@ class _VSCodeScanner:
         return bool(width)
 
 
-def _without_directives(block: str) -> str:
-    """`block` with each directive line that VS Code's scanner skips made blank, so that a YAML
-    parser reads the rest as VS Code does (yaml.ts#L308-L315)."""
+def _load_without_directives(
+        block: str) -> tuple[object, dict[KeyPath, int], list[tuple[KeyPath, int]]] | None:
+    """What the text parser loads from `block` once each directive line that VS Code's scanner
+    skips is made blank (yaml.ts#L308-L315), for a block that YAML cannot load as written; None
+    when it holds no such line or does not load either, so the error stays YAML's own."""
     units = _utf16(block)
     scanner = _VSCodeScanner(units)
     scanner.scan()
+    if not scanner.directives:
+        return None
     parts, at = [], 0
     for start, end in scanner.directives:
         parts.append(units[at:start])
         at = end
-    return _from_utf16("".join(parts) + units[at:])
+    try:
+        return _load(_from_utf16("".join(parts) + units[at:]), "text")
+    except (yaml.YAMLError, Unwalkable):
+        return None
 
 
 _PROPERTIES = {yaml.AnchorToken: "an anchor", yaml.AliasToken: "an alias", yaml.TagToken: "a tag"}
@@ -862,14 +869,15 @@ def parse(text: str, parser: str = "pyyaml") -> Document:
         return Document(lines, {}, error=("frontmatter has no closing '---'", 1), present=True,
                         unclosed=True)
     block, body_line = "\n".join(lines[1:end]), end + 2
-    if parser == "text":
-        block = _without_directives(block)
     try:
         data, lines_of_keys, repeats = _load(block, parser)
     except (yaml.YAMLError, Unwalkable) as exc:
-        shown, line, problem = _shown_error(exc, block)
-        return Document(lines, {}, error=(shown, line), error_text=problem, present=True,
-                        body_line=body_line)
+        loaded = _load_without_directives(block) if parser == "text" else None
+        if loaded is None:
+            shown, line, problem = _shown_error(exc, block)
+            return Document(lines, {}, error=(shown, line), error_text=problem, present=True,
+                            body_line=body_line)
+        data, lines_of_keys, repeats = loaded
     if data is None:
         data = {}
     if not isinstance(data, dict):

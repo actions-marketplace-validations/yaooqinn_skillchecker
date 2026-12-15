@@ -909,11 +909,14 @@ def test_a_repository_rule_still_reports_a_directive_line_it_cannot_parse(tree):
     rule = {"id": "repo.apply-to", "kinds": ["instructions"], "severity": "warning",
             "message": "long applyTo", "source": "https://example.test",
             "check": {"type": "field-max-length", "field": "applyTo", "max": 100}}
-    root = tree({".github/instructions/a.instructions.md": vsc_agent("%YAML 1.1", "applyTo: x"),
+    rel = ".github/instructions/a.instructions.md"
+    root = tree({rel: vsc_agent("%YAML 1.1", "applyTo: x"),
                  ".skillchecker.yaml": {"version": 1, "rules": [rule]}})
-    got = [(f.id, f.line, f.fingerprint[16:], f.message.rsplit("(", 1)[-1])
+    got = [(f.id, f.line, f.fingerprint, f.message.rsplit("(", 1)[-1])
            for f in run(root, ["vscode"])]
-    assert got == [("repo.frontmatter-unchecked", 3, "-1", "repo)")]
+    assert got == [("repo.frontmatter-unchecked", 3,
+                    v2("repo.frontmatter-unchecked", rel, "repo", "frontmatter not checked"),
+                    "repo)")]
 
 
 @pytest.mark.parametrize("hosts, named", [
@@ -2998,15 +3001,15 @@ def test_vscode_reports_an_anchor_next_to_a_control_character_in_instructions(tr
 
 
 @pytest.mark.parametrize("header, unchecked", [
-    # VS Code skips a directive line anywhere in the header, not only at its top; so does the
-    # text parser, so this header loads.
+    # VS Code skips a directive line anywhere in the header, not only at its top.
     (("name: x", "%TAG !e! tag:example.com,2026:"), False),
     # It keeps an unknown escape or a control character as written.
     (('name: "bad\\q"', "description: x"), True),
     (("name: \"a\x07b\"", "description: x"), True),
-    # Its lines end at CR and LF only: the first line is one directive line, and the dashes
-    # after it are 101 nested sequences, as the text parser reads them too, past its bound.
-    (("%FOO\x85---\x85description: |", "  " + "- " * 101), True),
+    # Its lines end at CR and LF only: the first line is one directive line, which YAML reads
+    # as a directive, a '---' and a block scalar that holds the dashes; to VS Code the dashes
+    # are 101 nested sequences, past the scan's bound. YAML loads this header.
+    (("%FOO\x85---\x85description: |", "  " + "- " * 101), False),
     # Past 100 levels of nesting the scan goes on from the next line.
     (("name:", "  " + "- " * 150 + "y"), True),
 ], ids=["directive-after-a-field", "unknown-escape", "control-character", "nel", "deep"])
