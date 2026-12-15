@@ -764,9 +764,10 @@ manifest, read up to 1 MiB and once per run for all plugin formats:
 - otherwise, when the root `plugin.json` is missing or does not target Agent Plugins,
   `.codex-plugin/plugin.json` is the manifest if it is a JSON object with a `name`, without
   `$schema`, which the docs say to omit, and each field of the docs' field tables that it has
-  is of the type they give, within the limits they do not tie to submission or review, such as
-  a `name` of at most 64 characters or an `author.url` that starts with `https://`; a field
-  may be missing, and fields the tables do not give are not checked. The plugin loads the
+  is of the type and value form they give, within the size limits they do not tie to
+  submission, such as a `name` of at most 64 characters, an `author.url` that is an HTTPS URL,
+  or an `interface.logo` path that starts with `./`; a field may be missing, and fields the
+  tables do not give are not checked. The plugin loads the
   `SKILL.md` one folder below each folder its `skills` key lists:
   a string or a list of strings, each a path that starts with `./` and names a folder below the
   plugin root. A path that is `./` itself, starts with `.//`, has a `..` name or a backslash, or

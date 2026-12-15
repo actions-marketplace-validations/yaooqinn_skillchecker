@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "A .codex-plugin/plugin.json that the codex host takes as a plugin's manifest: the field tables of https://developers.openai.com/plugins/deploy/submission (Package identity and components, Listing metadata, OpenAI extension fields), each field's type and the limits that the tables do not tie to submission or review. A field may be missing but name, as the Codex source reads the others as optional; fields the tables do not give are not checked (docs/codex-plugins.md, question 4).",
+  "$comment": "A .codex-plugin/plugin.json that the codex host takes as a plugin's manifest, from the field tables of https://developers.openai.com/plugins/deploy/submission (Upload and submit your plugin): Package identity and components, Listing metadata, and Configure onboarding, review, and publication, with its Translate listing text. Each field takes the type and the value form the tables give it, such as an HTTPS URL or a path that starts with ./ (the Path rules of https://developers.openai.com/plugins/build/plugins), and the size limits that they do not tie to submission. A field may be missing but name, as the Codex source reads the others as optional; fields the tables do not give are not checked (docs/codex-plugins.md, question 4).",
   "type": "object",
   "required": ["name"],
   "not": {"required": ["$schema"], "$comment": "Omit it from a standalone Codex compatibility manifest."},
@@ -13,11 +13,11 @@
       "properties": {
         "name": {"type": "string", "maxLength": 120},
         "email": {"type": "string", "maxLength": 320},
-        "url": {"type": "string", "pattern": "^https://", "maxLength": 2048}
+        "url": {"$ref": "#/$defs/https-url", "maxLength": 2048}
       }
     },
-    "homepage": {"type": "string", "pattern": "^https://", "maxLength": 2048},
-    "repository": {"type": "string"},
+    "homepage": {"$ref": "#/$defs/https-url", "maxLength": 2048},
+    "repository": {"$ref": "#/$defs/url"},
     "license": {"type": "string"},
     "keywords": {"type": "array", "items": {"type": "string"}},
     "extensions": {
@@ -26,31 +26,33 @@
         "com.openai": {
           "type": "object",
           "properties": {
-            "onboardingSkill": {"type": "string"},
+            "onboardingSkill": {"$ref": "#/$defs/path", "pattern": "/SKILL\\.md\\Z"},
             "review": {
               "type": "object",
+              "$comment": "Null preserves the saved test cases and scalar review fields.",
               "properties": {
                 "test_cases": {
-                  "type": "object",
+                  "type": ["object", "null"],
                   "properties": {
                     "positive": {"type": "array", "items": {"$ref": "#/$defs/test-case"}},
                     "negative": {"type": "array", "items": {"$ref": "#/$defs/test-case"}}
                   }
                 },
-                "demo_recording_url": {"type": "string"},
-                "commerce": {"type": "boolean"},
-                "commerce_description": {"type": "string"}
+                "demo_recording_url": {"anyOf": [{"$ref": "#/$defs/url"}, {"type": "null"}]},
+                "commerce": {"type": ["boolean", "null"]},
+                "commerce_description": {"type": ["string", "null"]}
               }
             },
             "publication": {
               "type": "object",
               "properties": {
-                "countries": {"type": "array", "items": {"type": "string"}},
-                "release_notes": {"type": "string"},
+                "countries": {"type": "array", "items": {"type": "string", "pattern": "^[A-Z]+\\Z"}},
+                "release_notes": {"type": ["string", "null"]},
                 "translations": {
                   "type": ["object", "null"],
+                  "propertyNames": {"minLength": 1},
                   "additionalProperties": {
-                    "type": ["object", "null"],
+                    "type": "object",
                     "properties": {
                       "subtitle": {"type": ["string", "null"], "maxLength": 30},
                       "description": {"type": ["string", "null"], "maxLength": 4000}
@@ -64,10 +66,10 @@
       }
     },
     "skills": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
-    "mcpServers": {"type": "string"},
+    "mcpServers": {"$ref": "#/$defs/path"},
     "interface": {
       "type": "object",
-      "$comment": "The Listing metadata table's limits are submission limits, so only its types apply.",
+      "$comment": "The Listing metadata table's limits are submission limits, so its types and value forms apply and its sizes do not.",
       "properties": {
         "displayName": {"type": "string"},
         "shortDescription": {"type": "string"},
@@ -75,21 +77,30 @@
         "developerName": {"type": "string"},
         "category": {"type": "string"},
         "capabilities": {"type": "array", "items": {"type": "string"}},
-        "websiteURL": {"type": "string"},
-        "supportURL": {"type": "string"},
-        "privacyPolicyURL": {"type": "string"},
-        "termsOfServiceURL": {"type": "string"},
+        "websiteURL": {"$ref": "#/$defs/https-url"},
+        "supportURL": {"$ref": "#/$defs/https-url"},
+        "privacyPolicyURL": {"$ref": "#/$defs/https-url"},
+        "termsOfServiceURL": {"$ref": "#/$defs/https-url"},
         "defaultPrompt": {"anyOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
-        "brandColor": {"type": "string"},
-        "brandColorDark": {"type": "string"},
-        "composerIcon": {"type": "string"},
-        "composerIconDark": {"type": "string"},
-        "logo": {"type": "string"},
-        "logoDark": {"type": "string"}
+        "brandColor": {"$ref": "#/$defs/color"},
+        "brandColorDark": {"$ref": "#/$defs/color"},
+        "composerIcon": {"$ref": "#/$defs/path"},
+        "composerIconDark": {"$ref": "#/$defs/path"},
+        "logo": {"$ref": "#/$defs/path"},
+        "logoDark": {"$ref": "#/$defs/path"}
       }
     }
   },
   "$defs": {
+    "url": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^\\s/?#]+([/?#]\\S*)?\\Z"},
+    "https-url": {"type": "string", "pattern": "^https://[^\\s/?#]+([/?#]\\S*)?\\Z"},
+    "path": {
+      "type": "string",
+      "$comment": "Relative to the plugin root and starting with ./, by the Path rules.",
+      "pattern": "^\\./[^/]",
+      "not": {"pattern": "(^|/)\\.\\.(/|\\Z)"}
+    },
+    "color": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}\\Z"},
     "test-case": {
       "type": "object",
       "properties": {
@@ -97,8 +108,8 @@
         "prompt": {"type": "string"},
         "tools_triggered": {"type": "string"},
         "expected_behavior": {"type": "string"},
-        "file_attachment_urls": {"type": "array", "items": {"type": "string"}},
-        "expected_output_url": {"type": "string"}
+        "file_attachment_urls": {"type": "array", "items": {"$ref": "#/$defs/url"}},
+        "expected_output_url": {"$ref": "#/$defs/url"}
       }
     }
   }

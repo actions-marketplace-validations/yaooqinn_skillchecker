@@ -2177,8 +2177,7 @@ def test_codex_loads_a_skill_one_folder_below_each_listed_path(tree):
 
 
 def test_codex_loads_no_skill_from_a_path_the_path_rules_drop_or_without_skills(tree):
-    # Paths start with ./ and stay below the plugin root; no page gives a default folder. The
-    # control plugin differs from the others in its skills value only.
+    # Paths start with ./ and stay below the plugin root; no page gives a default folder.
     cases = {"bare": "skills", "dot": "./", "self": "./.", "up": "./x/../skills",
              "abs": "/skills", "slash": ".//skills", "back": ".\\skills", "number": 7,
              "items": [7, None], "mixed": ["./skills", 7]}
@@ -2209,12 +2208,31 @@ def test_codex_loads_no_skill_of_a_manifest_that_breaks_the_field_table(tree):
                  "interface": {**full, "interface": False},
                  "capabilities": {**full, "interface": {"capabilities": [1]}},
                  "onboarding": {**full, "extensions": {"com.openai": {"onboardingSkill": 1}}},
+                 "mcp": {**full, "mcpServers": "/tmp/mcp.json"},
+                 "homepage": {**full, "homepage": "https://"},
+                 "repository": {**full, "repository": "not a URL"},
+                 "color": {**full, "interface": {"brandColor": "red"}},
+                 "notes": {**full, "extensions": {"com.openai": {"publication": {
+                     "release_notes": 1}}}},
+                 "locale": {**full, "extensions": {"com.openai": {"publication": {
+                     "translations": {"fr-FR": None}}}}},
+                 "nolocale": {**full, "extensions": {"com.openai": {"publication": {
+                     "translations": {"": {}}}}}},
                  "schema": {"$schema": "https://example.test/s.json", **full}}
     files = {}
     for folder, manifest in {**manifests, "control": {
             **full, "name": "a" * 64, "description": "d" * 4000,
             "author": {"name": "a" * 120, "url": "https://a.test"}, "keywords": [],
-            "interface": {"capabilities": [], "displayName": "d" * 31}}}.items():
+            "homepage": "https://a.test/p", "repository": "git://a.test/p.git",
+            "mcpServers": "./.mcp.json",
+            "interface": {"capabilities": [], "displayName": "d" * 31, "brandColor": "#F59E0B",
+                          "logo": "./assets/logo.png"},
+            "extensions": {"com.openai": {
+                "onboardingSkill": "./skills/a/SKILL.md",
+                "review": {"test_cases": None, "demo_recording_url": None, "commerce": None,
+                           "commerce_description": None},
+                "publication": {"release_notes": None, "countries": ["US"],
+                                "translations": {"fr-FR": {"subtitle": None}}}}}}}.items():
         files.update(codex_plugin(folder, manifest))
     files.update(codex_plugin("minimal", {"name": "minimal", "skills": "./skills/"}))
     files.update(codex_plugin("noauthorname", {**full, "author": {}}))
