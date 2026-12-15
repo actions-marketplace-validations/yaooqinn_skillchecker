@@ -696,21 +696,24 @@ class _VSCodeScanner:
 
 
 _PROPERTIES = {yaml.AnchorToken: "an anchor", yaml.AliasToken: "an alias", yaml.TagToken: "a tag"}
-# A character that PyYAML's reader refuses, which stops a scan before its first token.
-_UNREADABLE = re.compile("[^\t\n\r\x20-\x7e\x85\xa0-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+# A character that PyYAML's reader refuses, which stops a scan before its first token; one
+# half of a UTF-16 surrogate pair is one.
+_UNREADABLE = re.compile("[^\t\n\r\x20-\x7e\x85\xa0-\ud7ff\ue000-\ufffd]")
 _BLOCK_INDICATORS = re.compile(r"[|>][1-9+-]*")
 
 
-def _yaml_view(header: str) -> str:
-    """`header` with what VS Code's scanner reads as no text of a key or a value made neutral,
-    so that YAML finds no anchor, alias or tag there and stops at no error in it: a comment after
-    its '#', a directive line and what follows a second '---' become spaces; the text of a
-    quoted scalar and the content of a block scalar (its indentation kept) become 'x'. Every CR
-    and LF stays where it is, so a line keeps its number; a character PyYAML's reader refuses
-    becomes 'x' too. The rest stays as written, so YAML reads its quotes and brackets."""
+def _yaml_view(header: str) -> tuple[str, list[tuple[int, int]]]:
+    """`header` as PyYAML's scanner is to read it, and the (start, end) of each span where VS
+    Code's scanner reads no text of a key or a value: a comment, a quoted or block scalar, a
+    directive line, and what follows a second '---'. Both count UTF-16 units, as VS Code does.
+    So that PyYAML stops at no error that VS Code does not have and ends a scalar or a comment
+    where VS Code does, the text of a quoted scalar and the content of a block scalar (its
+    indentation kept) become 'x'; a directive line, what follows a second '---' and a line break
+    other than CR or LF in a comment become spaces; a character PyYAML's reader refuses becomes
+    'x'. Every CR and LF stays where it is, so a line keeps its number."""
     units = _utf16(header)
     scanner = _VSCodeScanner(units)
-    view = list(units)
+    view, spans = list(units), []
 
     def fill(start: int, end: int, char: str, keep: tuple[str, ...] = ("\r", "\n")) -> None:
         for i in range(start, end):
@@ -719,39 +722,48 @@ def _yaml_view(header: str) -> str:
 
     for token in scanner.scan():
         first = units[token.start:token.start + 1]
-        if token.kind == _COMMENT:  # its '#' stays, as a comment ends a plain scalar
-            fill(token.start + 1, token.end, " ")
+        if token.kind == _COMMENT:
+            spans.append((token.start, token.end))
+            for i in range(token.start, token.end):
+                if view[i] in ("\x85", "\u2028", "\u2029"):
+                    view[i] = " "
         elif token.kind != _SCALAR or token.plain:
             continue
         elif first in ("'", '"'):
+            spans.append((token.start, token.end))
             closed = token.end - token.start > 1 and units[token.end - 1] == first
             fill(token.start + 1, token.end - closed, "x")
-        elif token.kind == _SCALAR:  # a block scalar, from its '|' or '>' to its last line
+        else:  # a block scalar, from its '|' or '>' to its last line
+            spans.append((token.start, token.end))
             header_end = _LINE_BREAK.search(units, token.start, token.end)
             indicators = _BLOCK_INDICATORS.match(units, token.start).end()
             fill(indicators, header_end.start() if header_end else token.end, " ")
             if header_end:
                 fill(header_end.end(), token.end, "x", keep=("\r", "\n", " "))
-    for start, end in scanner.directives:
+    for start, end in scanner.directives + [(scanner.pos, len(units))]:
+        spans.append((start, end))
         fill(start, end, " ")
-    fill(scanner.pos, len(units), " ")  # after a second '---', which VS Code does not read
-    text = "".join(view).encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
-    return _UNREADABLE.sub("x", text)
+    return _UNREADABLE.sub("x", "".join(view)), sorted(spans)
 
 
-def _yaml_markers(view: str) -> Iterator[tuple[int, str]]:
+def _yaml_markers(view: str, spans: list[tuple[int, int]]) -> Iterator[tuple[int, str]]:
     """(index, "an anchor", "an alias" or "a tag") of each such token PyYAML's scanner reads in
-    `view`. Where the scanner stops, at its error or past MAX_DEPTH open collections, a new one
-    goes on from the next line. Each reads `view` as a stream, so it reads only as far as it
-    scans."""
+    `view` outside the sorted `spans`. Where the scanner stops, at its error or past MAX_DEPTH
+    open collections, a new one goes on from the next line. Each reads `view` as a stream, so it
+    reads only as far as it scans."""
+    starts = [span[0] for span in spans]
+
+    def outside(index: int) -> bool:
+        i = bisect_right(starts, index) - 1
+        return i < 0 or index >= spans[i][1]
+
     stream, start = io.StringIO(view), 0
     while start < len(view):
         stream.seek(start)
         scanner = _TextScalarLoader(stream)
-        # Read as inside the header's mapping, as a new scanner after a stop would not be: a
-        # line at column 0 goes on no plain scalar.
-        scanner.indents, scanner.indent = [-1], 0
-        stop, problem = None, None
+        if start:  # read as inside the header's mapping: a line at column 0 goes on no scalar
+            scanner.indents, scanner.indent = [-1], 0
+        stop, retry, held = None, False, []
         try:
             while not scanner.check_token(yaml.StreamEndToken):
                 # On a dedent the scanner queues one token per block level it ends and takes
@@ -760,29 +772,32 @@ def _yaml_markers(view: str) -> Iterator[tuple[int, str]]:
                     stop = scanner.get_mark().index
                     break
                 token = scanner.get_token()
-                if type(token) in _PROPERTIES:
+                if type(token) in _PROPERTIES and outside(start + token.start_mark.index):
                     yield start + token.start_mark.index, _PROPERTIES[type(token)]
         except yaml.YAMLError as exc:
-            mark = getattr(exc, "problem_mark", None) or getattr(exc, "context_mark", None)
-            stop = mark.index if mark else len(view) - start
-            problem = getattr(exc, "problem", None)
+            problem = getattr(exc, "problem_mark", None)
+            context = getattr(exc, "context_mark", None)
+            mark = problem or context
+            stop = mark.index if mark is not None else len(view) - start
+            # A key without ':' is found stale only at the first token of a later line, which
+            # is not read yet: go on from that line.
+            retry = (getattr(exc, "problem", None) == "could not find expected ':'"
+                     and problem is not None and context is not None
+                     and problem.line > context.line)
         finally:
+            # The tokens the scanner holds back, until it knows whether a key starts at one of
+            # them, come before where it stopped.
+            held = list(scanner.tokens)
             scanner.dispose()
         if stop is None:
             return
-        # The tokens the scanner holds back, until it knows whether a key starts at one of
-        # them, come before where it stopped.
-        for token in scanner.tokens:
-            if type(token) in _PROPERTIES:
+        for token in held:
+            if type(token) in _PROPERTIES and outside(start + token.start_mark.index):
                 yield start + token.start_mark.index, _PROPERTIES[type(token)]
         at = start + stop
-        if problem == "could not find expected ':'":
-            # A key without ':' is found stale only at the first token of a later line, which
-            # is not read yet: go on from that line.
-            line_start = max(view.rfind("\n", 0, at), view.rfind("\r", 0, at)) + 1
-            if line_start > start:
-                start = line_start
-                continue
+        if retry:
+            start = max(view.rfind("\n", start, at), view.rfind("\r", start, at)) + 1
+            continue
         after = _LINE_BREAK.search(view, at)
         if after is None:
             return
@@ -800,10 +815,10 @@ def anchors_aliases_tags(doc: Document, data: bytes) -> list[tuple[int, str]]:
     text = data.decode("utf-8")
     ends = [m.end() for m in islice(_LINE_BREAK.finditer(text), doc.body_line - 2)]
     # The header as VS Code takes it: its lines with their own line ends (promptFileParser.ts).
-    view = _yaml_view(text[ends[0]:ends[-1]])
+    view, spans = _yaml_view(text[ends[0]:ends[-1]])
     line_in_view = line_numbers(view)
     # The header starts on file line 2.
-    return [(line_in_view(index) + 1, what) for index, what in _yaml_markers(view)]
+    return [(line_in_view(index) + 1, what) for index, what in _yaml_markers(view, spans)]
 
 
 def parse_bytes(data: bytes, parser: str = "pyyaml") -> Document:

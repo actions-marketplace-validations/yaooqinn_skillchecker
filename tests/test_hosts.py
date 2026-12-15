@@ -2949,8 +2949,7 @@ def test_vscode_reports_no_anchor_alias_or_tag_in_text_or_a_comment(tree):
 
 
 def test_vscode_reads_a_percent_line_inside_a_quoted_instructions_value_as_text(tree):
-    # A '%' line inside a quoted value is its text, not a directive line; nor is a line that
-    # starts with a no-break space before a '%'.
+    # A no-break space before a '%' does not make a directive line either.
     root = tree({".github/instructions/a.instructions.md": vsc_agent(
         "\u00a0%key: &a hi", "description: \"first", "%end\"", "name: &b hi")})
     got = [(f.id, f.line) for f in run(root, ["vscode"]) if "anchor" in f.id]
@@ -3013,8 +3012,16 @@ def test_vscode_reports_the_markers_after_where_yaml_stops_in_instructions(tree,
      [(4, "an anchor"), (5, "an alias")]),
     (("name: x", "broken", "# note", "applyTo: &a x"), [(5, "an anchor")]),
     (("name: x", "broken", "broken", "applyTo: &a x"), [(5, "an anchor")]),
+    # A key of more than 1024 characters is stale on its own line: read on from the next.
+    (("name: x", "&k " + "a" * 1025 + ": y", "applyTo: &a x"),
+     [(3, "an anchor"), (4, "an anchor")]),
+    # A quote that VS Code reads as text and YAML as the start of a quoted value.
+    (('name: &a "x # comment"', "applyTo: *a"), [(2, "an anchor"), (3, "an alias")]),
+    # A flow mapping at the top, over lines.
+    (("{", "  name: x, applyTo: &a y", "}"), [(3, "an anchor")]),
 ], ids=["collection", "verbatim-tag", "empty-tag", "bad-tag-escape", "terminators", "folded",
-        "utf16", "quoted-comma", "quoted-at", "no-colon", "no-colon-comment", "no-colon-twice"])
+        "utf16", "quoted-comma", "quoted-at", "no-colon", "no-colon-comment", "no-colon-twice",
+        "long-key", "quote-in-text", "top-flow-mapping"])
 def test_vscode_reports_the_markers_yaml_reads_where_vscode_reads_text(tree, header, expected):
     root = tree({".github/instructions/a.instructions.md": vsc_agent(*header)})
     got = [(f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["vscode"])
