@@ -6,6 +6,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-16
+
 ### Upgrading from 0.15.0
 
 - **VS Code settings locations on Windows (#309):** the locations that a
@@ -2360,7 +2362,8 @@ First preview release.
 - A GitHub Action that prints findings as annotations and sets an `exit-code` output.
 - Runs on Linux and macOS with Python 3.10 or later. Windows is not supported.
 
-[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/yaooqinn/skillchecker/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/yaooqinn/skillchecker/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/yaooqinn/skillchecker/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/yaooqinn/skillchecker/compare/v0.12.1...v0.13.0
