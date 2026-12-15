@@ -6,6 +6,7 @@ import io
 import os
 import re
 import time
+from collections import Counter
 from pathlib import Path, PurePath
 
 import pytest
@@ -1090,6 +1091,27 @@ def test_links_exist_reads_reference_links_in_linear_time(tree, body):
     start = time.perf_counter()
     assert [f for f in run(root, ["spec"]) if f.id == "repo.links"] == []
     assert time.perf_counter() - start < 2
+
+
+# A target that 50,000 reference links use, 50,000 characters long. Read again for each use,
+# it takes time in the square of that: 16,000 uses of 16,000 characters took 14 to 19 s, so
+# these would take over 130 s, ten times the bound. A target with '@' is hidden, so each of
+# its findings shows the link's number instead.
+@pytest.mark.parametrize("target, expected", [
+    pytest.param("m", [("repo.links", 1)], id="a missing target: one finding for its line"),
+    pytest.param("m@", [("repo.links", 50_000)], id="a missing hidden target: one per link"),
+    pytest.param("/@", [("repo.link-outside-root", 50_000)],
+                 id="a hidden target outside the root: one per link"),
+])
+def test_links_exist_reports_a_target_that_many_reference_links_use_in_linear_time(
+        tree, target, expected):
+    uses = 50_000
+    root = _links_tree(tree, f"[a]: {target[0]}{'x' * uses}{target[1:]}\n\n" + "[a] " * uses)
+    start = time.perf_counter()
+    findings = run(root, ["spec"])
+    elapsed = time.perf_counter() - start
+    assert sorted(Counter(f.id for f in findings).items()) == expected
+    assert elapsed < 10
 
 
 # Each would take time in the square of its length if a scan restarted at every opener.

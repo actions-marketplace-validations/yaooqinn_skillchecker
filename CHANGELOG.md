@@ -6,6 +6,18 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `links-exist` reads a link target that many reference links use once, not once per use.
+  0.14.0 and earlier read the whole target again for each use that gets a finding, so a body
+  of `n` uses of an `n`-character target that is missing or outside the lint root took time in
+  the square of `n`: 5 s for 8,000 uses and 19 s for 16,000, now under 0.5 s. Each target's
+  shown text and the digest that tells its findings apart are made once, and a missing target
+  that its finding shows gets that finding once per line. A target outside the root that its
+  finding shows is still in each finding, one per link, so that report itself grows with the
+  uses times the length (0.8 s for 16,000). The findings, their messages and their
+  fingerprints do not change (#333).
+
 ## [0.14.0] - 2026-12-14
 
 ### Upgrading from 0.13.0
