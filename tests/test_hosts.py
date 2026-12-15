@@ -1938,8 +1938,9 @@ def test_claude_code_does_not_quote_frontmatter_values_when_plugin_yaml_does_not
      "mapping values are not allowed here"),
     # Any other shows only where the error is.
     (agent("a", "initialPrompt: !!int SECRETMARKER").encode(), "YAML error at line 4, column 16"),
-    # A file that is not UTF-8 shows its first bad byte.
-    (b"---\nname: \xff\n---\n", "not UTF-8: byte 0xff")])
+    # A file that is not text shows the byte that stops it.
+    (b"---\nname: \xff\n---\n", "not UTF-8: byte 0xff"),
+    (b"---\nname: \xff\n---\n\x00", "not text: NUL byte")])
 def test_claude_code_shows_where_plugin_subagent_yaml_does_not_parse(tree, data, detail):
     root = tree(PLUGIN)
     for path in ("plug/agents/a.md", ".claude/agents/a.md"):
