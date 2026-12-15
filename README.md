@@ -425,12 +425,13 @@ Copilot CLI reads as the manifest of each Copilot CLI plugin inside the lint roo
 not: the root `plugin.json` when it targets Agent Plugins or cannot be read as JSON, else the
 first of the four manifest locations it checks (see `plugin-skills: copilot` below). A
 `plugin.json` that an earlier location shadows, or an Agent Plugins manifest outside the plugin
-root, which Copilot CLI does not read as one, is none. A file whose name ends in `.json`, of any
-kind, is read as one JSON value rather than as Markdown with YAML frontmatter: its object is
-what a schema checks, a key repeated in one object keeps its last value and is what a
-`duplicate-keys` rule reports, and JSON that is not an object is a parse error, which a
-`frontmatter-parses` rule reports. A file of a kind that a plugin check gives is read to decide
-its kind only when no `exclude` of that kind leaves it out.
+root, which Copilot CLI does not read as one, is none. A file whose name ends in `.json` is read
+as one JSON value rather than as Markdown with YAML frontmatter: its object is what a schema
+checks, a key repeated in one object keeps its last value and is what a `duplicate-keys` rule
+reports, and JSON that is not an object is a parse error, which a `frontmatter-parses` rule
+reports. A file of the kind `skill`, `agent`, `agents-md`, `instructions` or `plugin-agent` is
+not: the hosts read such a file as Markdown whatever its name (#339). A file of a kind that a
+plugin check gives is read to decide its kind only when no `exclude` of that kind leaves it out.
 
 A `.claude-plugin/marketplace.json` that is a regular file inside the lint root makes its folder
 a marketplace root, and is read up to 1 MiB, once per run. Each entry of its `plugins` list adds

@@ -6,6 +6,17 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A `.json` file of the kind `skill`, `agent`, `agents-md`, `instructions` or `plugin-agent`,
+  such as one that a config's `kinds` makes a skill, is read as Markdown with YAML frontmatter
+  again, as 0.13.0 read it and as the hosts read such a file whatever its name (#339). 0.14.0
+  read it as JSON, so on a file that starts with `---` a frontmatter rule reported "line 1 is
+  not '---'" and a parse error, `not JSON`, and a rule read a JSON object as its frontmatter.
+  Its frontmatter findings come back as 0.13.0 gave them, fingerprints included, and those
+  that only the JSON reading gave go. A `.json` file of any other kind, such as `plugin-manifest`,
+  `skill-file` or a kind of the config's own, is still read as JSON.
+
 ## [0.14.0] - 2026-12-14
 
 ### Upgrading from 0.13.0
