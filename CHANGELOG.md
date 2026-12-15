@@ -78,6 +78,17 @@ All notable changes to this project are listed here. The format follows
   A finding's `-N` changes where one before it with the same 16 hex digits comes or goes, and
   a baseline entry for a finding that goes, or for an old `-N`, can be reported unused
   (`repo.baseline-unused`).
+- **The YAML error of a plugin subagent (#350):** `host.claude-code.plugin-agent-frontmatter-yaml`
+  (warning) now adds the same detail to its message as `host.claude-code.agent-frontmatter-yaml`
+  does for a file in `.claude/agents`: the parser's message when it is one of the fixed set
+  that [Frontmatter text in findings](README.md#frontmatter-text-in-findings) describes, such
+  as `mapping values are not allowed here`, otherwise where the error is, such as
+  `YAML error at line 4, column 16`, and for a file that is not text, the byte that stops it,
+  such as `not UTF-8: byte 0xff` or `not text: NUL byte`. The rule reports the same warnings
+  at the same lines, but each one's message and its 16 hex digits change, since they hash that
+  shown text. A reviewed baseline entry that hid one no longer matches it: the entry is
+  reported unused (`repo.baseline-unused`, info) and the warning shows, so a run that 0.15.0
+  passed with `--fail-on warning` can fail until the baseline is written again.
 - **`prefilter` on `text-absent`:** a repository rule's `text-absent` check may now have a
   `prefilter` key, which 0.15.0 rejected as a config error (exit `2`). A config that 0.15.0
   loaded loads and runs as before.
@@ -111,6 +122,9 @@ All notable changes to this project are listed here. The format follows
 - The `vscode` and `copilot` hosts read an `instructions` header that YAML stops at a directive
   line, such as `%YAML 1.1`, as VS Code does, which skips the line; they reported it as a
   frontmatter that does not parse (#302).
+- `host.claude-code.plugin-agent-frontmatter-yaml` shows the parser's message or the error's
+  line and column, or the byte that stops a file that is not text, as the other frontmatter
+  parse rules do; it showed only the line (#350).
 - A regular expression with a repeat count too large for Python, such as `x{4294967296}`, in a
   rule's `pattern` is a config error; it stopped the run with a traceback.
 
