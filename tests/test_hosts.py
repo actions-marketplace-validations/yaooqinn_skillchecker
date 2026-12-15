@@ -2826,9 +2826,7 @@ def test_vscode_reads_settings_paths_as_vscode_does(tree, text, read):
 
 
 def test_vscode_compares_a_settings_location_without_case_on_windows(tree):
-    # A path that leaves the lint root and comes back with the root's name in other case names
-    # the root on Windows, where names compare without case; elsewhere they compare with case,
-    # so it names another folder, outside the root.
+    # The location leaves the lint root and comes back by its name in other case.
     root = tree({"my-skills/a/SKILL.md": skill("b")})
     (root / ".vscode").mkdir()
     (root / ".vscode/settings.json").write_text(
@@ -2840,12 +2838,22 @@ def test_vscode_compares_a_settings_location_without_case_on_windows(tree):
 
 
 @pytest.mark.skipif(os.name != "nt", reason="a Windows extended-length path")
-def test_vscode_folds_a_settings_location_from_an_extended_length_root(tree):
+@pytest.mark.parametrize("volume", [False, True], ids=["drive", "volume-name"])
+def test_vscode_folds_a_settings_location_from_an_extended_length_root(tree, volume):
+    # The '.' segments make the joined path longer than Windows takes, so it is folded only by
+    # name, which Python 3.10 does under no \\?\ prefix of its own.
     root = tree({"my-skills/a/SKILL.md": skill("b")})
     (root / ".vscode").mkdir()
     (root / ".vscode/settings.json").write_text(
-        '{"chat.agentSkillsLocations": {"../' + root.name + '/my-skills": true}}', "utf-8")
-    got = [f.id for f in run(Path("\\\\?\\" + str(root)), ["vscode"])]
+        '{"chat.agentSkillsLocations": {"' + "./" * 16384 + "../" + root.name
+        + '/my-skills": true}}', "utf-8")
+    prefix = "\\\\?\\" + root.anchor
+    if volume:  # \\?\Volume{GUID}\ for the drive
+        import ctypes
+        name = ctypes.create_unicode_buffer(64)
+        assert ctypes.windll.kernel32.GetVolumeNameForVolumeMountPointW(root.anchor, name, 64)
+        prefix = name.value
+    got = [f.id for f in run(Path(prefix + str(root)[len(root.anchor):]), ["vscode"])]
     assert got == ["host.vscode.name-matches-dir"]
 
 

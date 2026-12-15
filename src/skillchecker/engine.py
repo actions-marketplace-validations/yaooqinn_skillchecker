@@ -535,9 +535,11 @@ def _settings_value(root: Path, rel: str) -> dict | str | None:
 def _below(top: str, path: str) -> tuple[str, ...] | None:
     """The names of `path`, normalised, below the folder `top`, which is absolute and normal;
     None when it is not at or below `top`. As the system's paths: on Windows, '..' stops at a
-    drive or a share, and a name compares without case."""
+    drive or a share, and a name compares without case. The part after the drive is normalised
+    on its own, as Python 3.10 normalises nothing under a \\\\?\\ prefix."""
+    drive, rest = os.path.splitdrive(path)
     try:
-        rel = os.path.relpath(os.path.normpath(path), top)
+        rel = os.path.relpath(drive + os.path.normpath(rest), top)
     except ValueError:  # on another drive
         return None
     names = () if rel == os.curdir else tuple(rel.split(os.sep))
