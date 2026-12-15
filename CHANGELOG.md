@@ -23,7 +23,8 @@ All notable changes to this project are listed here. The format follows
     than four hex digits, which VS Code counts in UTF-16 units over the file's own line ends),
     a control character, a line nested deeper than 100 levels, or a directive line that holds
     a NEL, after which PyYAML read other lines. A header that PyYAML cannot load keeps its
-    `repo.frontmatter-unchecked`.
+    `repo.frontmatter-unchecked`, unless a directive line was all that stopped the parse
+    (#302, below).
   - Findings go where VS Code reads a comment: the `*a` of `[&a "x # comment", *a`, where
     PyYAML reads a quoted scalar, and a marker after a U+2028 in a comment, where PyYAML starts
     a line.
@@ -32,12 +33,37 @@ All notable changes to this project are listed here. The format follows
     before it comes or goes, such as an anchor after one that VS Code reads in a comment, whose
     number falls by one. A baseline entry for its old number can be reported unused
     (`repo.baseline-unused`) or match another finding.
+- **Directive lines in a header that VS Code reads (#302):** the `text` YAML parser, which the
+  `vscode` and `copilot` hosts use for `instructions` files, skips a directive line (`%`)
+  outside a quoted or block scalar, anywhere in the frontmatter, as VS Code's parser does; a
+  YAML parser stops at one that no `---` follows. So, such as:
+  - A header that only such a line stopped, such as `%YAML 1.1` above `applyTo: '**/*.py'`,
+    parses: its `repo.frontmatter-unchecked` (an error) goes, and the host's other checks of
+    the header run, so their findings come, such as `host.vscode.instructions-field-value` or
+    `host.copilot.instructions-exclude-agent`. A run that 0.15.0 failed on that finding can
+    pass, unless it fails on one of those. Where a repository rule reads the file, with
+    PyYAML, which stops there, the finding stays with its fingerprint and no longer names the
+    host.
+  - A plain value that goes on over a line that starts with `%`, such as `c: d`, `  %e`,
+    `  f`, loses that line, as in VS Code (`d` and `f` on two lines, not `d %e f`); a finding
+    on such a value can come, go, or show another detail and then have other 16 hex digits.
+  - A directive line holding a NEL, which YAML reads as a line break, is skipped whole, as
+    VS Code does: in `%FOO`, NEL, `---`, NEL, `description: |`, the `---` and `description`
+    are gone, so a header that loaded can stop loading, and `repo.frontmatter-unchecked`
+    comes.
+
+  A finding keeps its 16 hex digits unless its detail changes, as above; its `-N` changes
+  where one before it with the same 16 hex digits comes or goes. A baseline entry for a
+  finding that goes, or for an old `-N`, can be reported unused (`repo.baseline-unused`).
 
 ### Fixed
 
 - `anchors-aliases-tags` no longer stops at the first error of PyYAML's scanner, which VS Code's
   YAML parser does not have, and no longer reports a marker that VS Code reads in a comment
   (#307).
+- The `vscode` and `copilot` hosts read an `instructions` header that holds a directive line,
+  such as `%YAML 1.1`, as VS Code does, which skips the line; they reported it as a frontmatter
+  that does not parse (#302).
 
 ## [0.15.0] - 2026-12-15
 

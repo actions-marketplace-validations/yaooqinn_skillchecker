@@ -105,7 +105,8 @@ def test_an_escape_past_the_last_code_point_is_an_error_at_its_line(parser, esca
 
 
 @pytest.mark.skipif(not HAS_DIGIT_LIMIT, reason="no digit limit")
-@pytest.mark.parametrize("parser", list(PARSERS))
+# The text parser skips a directive line, as VS Code does.
+@pytest.mark.parametrize("parser", [p for p in PARSERS if p != "text"])
 def test_a_yaml_version_past_the_digit_limit_is_an_error_at_its_line(
         default_int_digit_limit, parser):
     doc = parse("---\n%YAML 1." + "0" * 4301 + "\n---\n", parser)
@@ -303,6 +304,17 @@ def test_strictyaml_builds_a_plain_merge_value_as_no_string(block, path):
 def test_text_mode_reads_an_empty_frontmatter_as_an_empty_mapping(text):
     doc = parse(text, "text")
     assert (doc.frontmatter, doc.error) == ({}, None)
+
+
+def test_text_mode_skips_the_directive_lines_vscode_skips():
+    # As VS Code's scanner: a line whose first character after spaces and tabs is '%' is skipped
+    # anywhere, as a blank line, also in a plain scalar over lines; in a quoted or block scalar
+    # it is text. PyYAML reads a directive only before a '---'.
+    text = "---\n%YAML 1.1\na: |\n  %x\nb: \"y\n%z\"\nc: d\n  %e\n  f\n---\n"
+    doc = parse(text, "text")
+    assert (doc.frontmatter, doc.error) == ({"a": "%x\n", "b": "y %z", "c": "d\nf"}, None)
+    assert doc.line_of(("c",)) == 7
+    assert parse(text).error is not None
 
 
 @pytest.mark.parametrize("text", ["---\n---\n", "---\n\n---\n", "---\n# a comment\n---\n"])

@@ -463,6 +463,11 @@ def _utf16(text: str) -> str:
                    if c > "\uffff" else c for c in text)
 
 
+def _from_utf16(units: str) -> str:
+    """`units` with each pair of UTF-16 surrogates as the one character it stands for."""
+    return units.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
+
+
 _ASTRAL = re.compile("[\U00010000-\U0010ffff]")
 
 
@@ -694,6 +699,19 @@ class _VSCodeScanner:
         return bool(width)
 
 
+def _without_directives(block: str) -> str:
+    """`block` with each directive line that VS Code's scanner skips made blank, so that a YAML
+    parser reads the rest as VS Code does (yaml.ts#L308-L315)."""
+    units = _utf16(block)
+    scanner = _VSCodeScanner(units)
+    scanner.scan()
+    parts, at = [], 0
+    for start, end in scanner.directives:
+        parts.append(units[at:start])
+        at = end
+    return _from_utf16("".join(parts) + units[at:])
+
+
 _PROPERTIES = {yaml.AnchorToken: "an anchor", yaml.AliasToken: "an alias", yaml.TagToken: "a tag"}
 # A character that PyYAML's reader refuses, which stops a scan before its first token; one
 # half of a UTF-16 surrogate pair is one. It becomes U+FFFD, which no name holds either.
@@ -844,6 +862,8 @@ def parse(text: str, parser: str = "pyyaml") -> Document:
         return Document(lines, {}, error=("frontmatter has no closing '---'", 1), present=True,
                         unclosed=True)
     block, body_line = "\n".join(lines[1:end]), end + 2
+    if parser == "text":
+        block = _without_directives(block)
     try:
         data, lines_of_keys, repeats = _load(block, parser)
     except (yaml.YAMLError, Unwalkable) as exc:
