@@ -2021,15 +2021,15 @@ def _decoded(match: re.Match) -> str:
     return chr(code) if 0 < code <= 0x10FFFF and not 0xD800 <= code <= 0xDFFF else "\ufffd"
 
 
-def _shown_link(target: str, path: str, ordinal: int) -> str:
-    """What a finding quotes of the link `ordinal` on its line, whose `target` the lookup reads
-    as `path`."""
+def _shown_link(target: str, path: str) -> str | None:
+    """What a finding quotes of a link whose `target` the lookup reads as `path`, or None when
+    it hides the target and shows the link's number on its line instead."""
     end = next((m.start() for m in _PATH_END.finditer(target) if m.group()[-1] in "?#"),
                len(target))
     shown = target[:end]
     if all(_PLAIN.fullmatch(text) and text.isprintable() for text in (shown, path)):
         return f"'{shown}'"
-    return f"link {ordinal} on its line (target not shown)"
+    return None
 
 
 def _lookup(target: str, real_root: str,
@@ -2060,31 +2060,43 @@ def check_links_exist(check: dict, ctx: Context) -> Iterator[Hit]:
     # Definitions count wherever they are and are not paragraph text (4.7).
     paragraphs = list(_paragraphs(ctx.doc))
     definitions: dict[str, str] = {}
+    # One string for each target text, so a dict finds a target that many links use by the
+    # string itself, not by comparing its text with an equal one again for each use.
+    same: dict[str, str] = {}
     for k, paragraph in enumerate(paragraphs):
         found, taken = _definitions(paragraph)
         for key, target in found:
-            definitions.setdefault(key, target)
+            definitions.setdefault(key, same.setdefault(target, target))
         paragraphs[k] = paragraph[taken:]
-    # Each target looked up once: a definition's can be used any number of times.
-    lookups: dict[str, tuple[str, bool | None] | None] = {}
+    # Each target looked up once, with what its findings show of it and, for a missing one,
+    # what tells them apart: a definition's target can be used any number of times, and each
+    # use then takes time in proportion to what its finding shows, not to the target (#333).
+    targets: dict[str, tuple[bool | None, str | None, Unmasked | None] | None] = {}
+    shown_on: set[tuple[int, str]] = set()  # (line, target) of a finding that shows its target
     for paragraph in filter(None, paragraphs):
         for number, target in _links(paragraph, definitions):
+            target = same.setdefault(target, target)  # an inline link's is new text
             links[number] = links.get(number, 0) + 1
-            if target not in lookups:
-                lookups[target] = _lookup(target, ctx.real_root, folder)
-            lookup = lookups[target]
-            if lookup is None:
+            if target not in targets:
+                lookup = _lookup(target, ctx.real_root, folder)
+                targets[target] = None if lookup is None else (
+                    lookup[1], _shown_link(target, lookup[0]),
+                    Unmasked(f"'{target}'") if lookup[1] is False else None)
+            if (reported := targets[target]) is None:
                 continue
-            path, found = lookup
+            found, shown, missing = reported
+            detail = shown or f"link {links[number]} on its line (target not shown)"
             if found is None:
                 # Each link outside the root is a finding of its own, told apart by its
                 # number on its line.
-                yield Finding.make(LINK_OUTSIDE_ROOT, ctx.path, number,
-                                   _shown_link(target, path, links[number]),
+                yield Finding.make(LINK_OUTSIDE_ROOT, ctx.path, number, detail,
                                    Unmasked(str(links[number])))
-            elif not found:
-                # Links to one target on one line are one finding.
-                yield number, _shown_link(target, path, links[number]), Unmasked(f"'{target}'")
+            elif missing is not None and (number, target) not in shown_on:
+                # Links to one target on one line are one finding where it shows the target,
+                # made once; where it hides it, each shows its own number.
+                if shown:
+                    shown_on.add((number, target))
+                yield number, detail, missing
 
 
 def check_schema(check: dict, ctx: Context) -> Iterator[Hit]:

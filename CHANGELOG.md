@@ -34,6 +34,15 @@ All notable changes to this project are listed here. The format follows
   its line, which moves when a link before it on that line goes or comes, such as a reference
   link whose definition is now read as code; and `-N` moves when a finding with the same 16
   hex digits above it goes or comes (#331).
+- `links-exist` reads a link target that many reference links use once, not once per use.
+  0.14.0 and earlier made what each finding shows, and for a missing target what tells its
+  findings apart, from the whole target again for each use, so `n` uses of an `n`-character
+  target that is missing or outside the lint root took time in the square of `n`: for a
+  missing target, 5 s for 8,000 uses and 19 s for 16,000, now 0.25 s. Both are made once per
+  target, and the uses on one line of a missing target that its finding shows, which give one
+  finding, make it once. A target outside the root that its finding shows is still in each
+  finding, one per link, so that report grows with the uses times the length (0.8 s for
+  16,000 uses). The findings, their messages and their fingerprints do not change (#333).
 
 ## [0.14.0] - 2026-12-14
 

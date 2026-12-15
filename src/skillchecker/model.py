@@ -4,7 +4,6 @@ from collections import Counter
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
-from typing import NamedTuple
 
 from jsonschema.protocols import Validator
 
@@ -89,11 +88,15 @@ class Summary:
     accepted: int  # findings a baseline hid
 
 
-class Unmasked(NamedTuple):
+class Unmasked:
     """The detail of a finding whose message masks it, before masking: it tells apart findings
     that show alike (#133), such as two masked keys of one length on one line. Only its digest
-    is kept (see Finding.identity); no report holds either."""
-    text: str
+    is kept (see Finding.identity), made once, so findings that share a detail, such as a long
+    link target that many reference links use, hash it once (#333); no report holds either."""
+    __slots__ = ("digest",)
+
+    def __init__(self, text: str) -> None:
+        self.digest = _identity(text)
 
 
 def _identity(text: str) -> bytes:
@@ -147,7 +150,7 @@ class Finding:
         message = f"{rule.message}: {detail}" if detail else rule.message
         return Finding(rule.id, path, line, rule.host, rule.severity, rule.source, message,
                        digest.hexdigest()[:16], size,
-                       _identity(anchor.text if isinstance(anchor, Unmasked) else f"{detail}"))
+                       anchor.digest if isinstance(anchor, Unmasked) else _identity(f"{detail}"))
 
     def to_dict(self) -> dict:
         return {"id": self.id, "path": self.path, "line": self.line, "host": self.host,
