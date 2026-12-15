@@ -28,6 +28,11 @@ from .model import number as number_findings
 MAPPING_CHECKS = frozenset({"schema", "name-matches-dir", "duplicate-keys", "field-pattern",
                             "field-max-length", "field-true"})
 
+# The kinds whose files the hosts read as Markdown, whatever their name: a file of one of them
+# is never read as JSON. The files of any other kind are read as JSON when their name ends in
+# .json.
+MARKDOWN_KINDS = frozenset({"skill", "agent", "agents-md", "instructions", "plugin-agent"})
+
 FRONTMATTER_UNCHECKED = Rule(
     id="repo.frontmatter-unchecked", host="repo", severity=Severity.ERROR,
     source="https://github.com/yaooqinn/skillchecker#frontmatter-that-does-not-parse (a file "
@@ -2248,7 +2253,8 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
         checked.update(roles)
         read_files += bool(roles)
         # A JSON file, such as a plugin manifest, is one JSON value, whatever YAML a host reads.
-        docs = {parser: parse_bytes(data, "json" if rel.endswith(".json") else parser)
+        json_file = rel.endswith(".json") and MARKDOWN_KINDS.isdisjoint(kinds)
+        docs = {parser: parse_bytes(data, "json" if json_file else parser)
                 for parser in {o[3] for o in by_host + repo}}
 
         def context(owner: Owner) -> Context:
