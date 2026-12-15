@@ -3019,9 +3019,13 @@ def test_vscode_reports_the_markers_after_where_yaml_stops_in_instructions(tree,
     (('name: &a "x # comment"', "applyTo: *a"), [(2, "an anchor"), (3, "an alias")]),
     # A flow mapping at the top, over lines.
     (("{", "  name: x, applyTo: &a y", "}"), [(3, "an anchor")]),
+    # VS Code reads `'docs", '` as quoted; YAML reads `"src, 'docs"` and `'tests'`.
+    (("applyTo: [&a \"src, 'docs\", 'tests', *a]",), [(2, "an alias"), (2, "an anchor")]),
+    # A key without ':' that YAML ends at a U+2028, which VS Code reads as text.
+    (("name: &x hi", "broken\u2028applyTo: &a x"), [(2, "an anchor"), (3, "an anchor")]),
 ], ids=["collection", "verbatim-tag", "empty-tag", "bad-tag-escape", "terminators", "folded",
         "utf16", "quoted-comma", "quoted-at", "no-colon", "no-colon-comment", "no-colon-twice",
-        "long-key", "quote-in-text", "top-flow-mapping"])
+        "long-key", "quote-in-text", "top-flow-mapping", "mixed-quotes", "no-colon-u2028"])
 def test_vscode_reports_the_markers_yaml_reads_where_vscode_reads_text(tree, header, expected):
     root = tree({".github/instructions/a.instructions.md": vsc_agent(*header)})
     got = [(f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["vscode"])
