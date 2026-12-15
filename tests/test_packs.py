@@ -248,8 +248,8 @@ def test_each_rule_reads_all_four_kinds(tree, rule):
 
 
 def _swaps(line: str, words: list[str]) -> list[str]:
-    """`line`, and `line` with one word of the pattern in it replaced by another word of the
-    pattern (`words`), in every way: a branch of the pattern that the line does not take."""
+    """`line`, and `line` with a word that is also a word of the pattern (`words`) replaced by
+    each word of the pattern: branches of the pattern that the line does not take."""
     known = {word.lower() for word in words}
     return [line] + [line[:m.start()] + word + line[m.end():]
                      for m in re.finditer(r"[\w-]+", line) if m[0].lower() in known
