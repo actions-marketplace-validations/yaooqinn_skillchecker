@@ -175,13 +175,88 @@ def test_the_no_changelog_flag_does_not_let_a_release_add_a_claim(repo):
     assert code == 1, out
 
 
-def test_a_changelog_without_an_unreleased_section_is_an_error(repo):
+def test_a_release_that_adds_a_second_copy_of_a_line_fails(repo):
+    """Lines are counted, not only looked up: a copy of a line that stays is a new line."""
+    root, _, commit = repo
+    commit(release(f"### Fixed\n\n{ENTRY}{SECOND}\n### Changed\n\n{SECOND}"))
+    code, out = check(root)
+    assert code == 1, out
+    assert out.count("+ - Read a long integer as an integer (#3).") == 1
+
+
+def test_a_release_that_leaves_the_entries_under_unreleased_fails(repo):
+    root, _, commit = repo
+    commit({"pyproject.toml": PYPROJECT.format(version="0.2.0")})
+    code, out = check(root)
+    assert code == 1, out
+    assert "[Unreleased]" in out
+
+
+def test_a_release_that_drops_the_unreleased_heading_fails(repo):
+    """Each later pull request reads [Unreleased], so a release leaves an empty one."""
+    root, _, commit = repo
+    files = release()
+    files["CHANGELOG.md"] = files["CHANGELOG.md"].replace("## [Unreleased]\n\n", "")
+    commit(files)
+    code, out = check(root)
+    assert code == 1, out
+    assert "[Unreleased]" in out
+
+
+def test_indented_headings_and_link_definitions_are_structure(repo):
+    """Markdown allows up to three spaces before a heading or a link definition."""
+    root, _, commit = repo
+    files = release(f"   ### Fixed\n\n{ENTRY}{SECOND}")
+    files["CHANGELOG.md"] = files["CHANGELOG.md"].replace("[0.2.0]: ", "  [0.2.0]: ")
+    commit(files)
+    code, out = check(root)
+    assert code == 0, out
+
+
+def test_text_after_a_bracketed_label_is_a_claim(repo):
+    """`[Note]: No finding is added.` looks like a link definition but is a sentence."""
+    root, _, commit = repo
+    commit(release(f"### Fixed\n\n{ENTRY}{SECOND}\n[Note]: No finding is added.\n"))
+    code, out = check(root)
+    assert code == 1, out
+    assert "+ [Note]: No finding is added." in out
+
+
+def test_moving_a_source_file_out_of_src_needs_an_entry(repo):
+    root, git, commit = repo
+    (root / "tools").mkdir()
+    git("mv", "src/example/a.py", "tools/a.py")
+    commit({})
+    code, out = check(root)
+    assert code == 1, out
+    assert "src/example/a.py" in out
+
+
+def test_a_source_file_with_a_non_ascii_name_needs_an_entry(repo):
+    root, _, commit = repo
+    commit({"src/example/\u00e9t\u00e9.py": "A = 2\n"})
+    code, out = check(root)
+    assert code == 1, out
+    assert "src/example/\u00e9t\u00e9.py" in out
+
+
+def test_a_changelog_without_an_unreleased_section_fails(repo):
     root, _, commit = repo
     commit({"src/example/a.py": "A = 2\n",
             "CHANGELOG.md": BASE_CHANGELOG.replace("## [Unreleased]\n", "")})
     code, out = check(root)
-    assert code == 2, out
+    assert code == 1, out
     assert "[Unreleased]" in out
+
+
+def test_a_pull_request_that_restores_the_unreleased_heading_passes(repo):
+    root, git, commit = repo
+    git("checkout", "-q", "main")
+    commit({"CHANGELOG.md": changelog("").replace("## [Unreleased]\n\n", "")})
+    git("checkout", "-q", "-B", "pr")
+    commit({"CHANGELOG.md": changelog("")})
+    code, out = check(root)
+    assert code == 0, out
 
 
 def test_an_unknown_base_is_an_error(repo):
