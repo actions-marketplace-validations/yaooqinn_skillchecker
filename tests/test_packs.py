@@ -297,7 +297,7 @@ def test_a_pack_prefilter_matches_every_line_its_pattern_matches(rule):
 
 def test_the_invisible_unicode_prefilter_matches_each_character_the_rule_reports():
     pattern, prefilter = _pack_check("security.invisible-unicode")
-    lines = [f"a{chr(c)}b" for c in range(sys.maxunicode + 1)]
+    lines = (f"a{chr(c)}b" for c in range(sys.maxunicode + 1))
     reported = [line for line in lines if pattern.search(line)]
     assert len(reported) > 100
     assert [line for line in reported if not prefilter.search(line)] == []
