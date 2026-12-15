@@ -54,7 +54,7 @@ def _entry(name: str) -> bool:
             and not (os.name == "nt" and name[-1] in ". "))
 
 
-def _plain(path: str) -> str:
+def plain(path: str) -> str:
     """`path` without the prefix of a Windows extended-length or substitute name: \\\\?\\C:\\x
     is C:\\x and \\\\?\\UNC\\host\\share\\x is \\\\host\\share\\x. Elsewhere `path` itself."""
     if os.name == "nt":
@@ -70,7 +70,7 @@ def _after_root(drive: str, names: list[str], root: str) -> list[str] | None:
     not start with the root's own names. The drive compares without case on Windows; the names
     compare exactly, as a case-sensitive folder reads them, so another spelling of the root is
     outside."""
-    root_drive, rest = os.path.splitdrive(_plain(root))
+    root_drive, rest = os.path.splitdrive(plain(root))
     if os.path.normcase(drive) != os.path.normcase(root_drive):
         return None
     i = 0
@@ -95,15 +95,15 @@ def _names(path: Path, root: Path, real_root: str) -> list[str] | None:
     parts, top = PurePath(path).parts, PurePath(root).parts
     if os.path.normcase(parts[0]) == os.path.normcase(top[0]) and parts[1:len(top)] == top[1:]:
         return list(parts[len(top):])
-    return _after_root(os.path.splitdrive(_plain(str(path)))[0], list(parts[1:]), real_root)
+    return _after_root(os.path.splitdrive(plain(str(path)))[0], list(parts[1:]), real_root)
 
 
 def _target(target: str) -> tuple[str, list[str]]:
     """The drive and names of a link's `target`, as os.readlink returns it, read as the OS reads
-    it. On Windows readlink gives a substitute name (see _plain); there the OS folds '.' and
+    it. On Windows readlink gives a substitute name (see plain); there the OS folds '.' and
     '..' in a target by name before it follows the link, and only '\\\\' separates the names
     of a relative target: a '/' in one names no file, so it raises FileNotFoundError."""
-    drive, rest = os.path.splitdrive(_plain(target))
+    drive, rest = os.path.splitdrive(plain(target))
     if os.name == "nt" and os.altsep in rest and rest[:1] not in (os.sep, os.altsep) and not drive:
         raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), target)
     parts = rest.replace(os.altsep or os.sep, os.sep).split(os.sep)

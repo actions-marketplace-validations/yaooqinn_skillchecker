@@ -2841,7 +2841,6 @@ def test_vscode_compares_a_settings_location_without_case_on_windows(tree):
 
 @pytest.mark.skipif(os.name != "nt", reason="a Windows extended-length path")
 def test_vscode_folds_a_settings_location_from_an_extended_length_root(tree):
-    # '\\?\' keeps Windows, and os.path.normpath before Python 3.12, from folding a '..'.
     root = tree({"my-skills/a/SKILL.md": skill("b")})
     (root / ".vscode").mkdir()
     (root / ".vscode/settings.json").write_text(
