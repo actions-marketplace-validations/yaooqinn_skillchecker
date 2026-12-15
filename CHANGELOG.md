@@ -35,8 +35,10 @@ are examples, not a list.
   Check the links of each file that holds such an item.
 - **`.json` files of a Markdown kind (#339):** a `.json` file of the kind `skill`, `agent`,
   `agents-md`, `instructions` or `plugin-agent`, kinds that the default kinds give no `.json`
-  file, is read as Markdown with YAML frontmatter again, by every rule that checks it, as on a
-  Markdown file of its kind. Any finding on such a file can come, go or change, such as:
+  file, is read as Markdown with YAML frontmatter again, by every check that reads the file's
+  text, as on a Markdown file of its kind; a lookup that reads a file for another purpose, such
+  as a VS Code extension's `package.json`, still reads it as JSON. Any finding on such a file
+  can come, go or change, such as:
   - On a text file whose first line is `---`, trailing spaces aside, the parse error
     `not JSON` and "line 1 is not '---'" go; where a UTF-8 BOM comes before that `---`,
     `spec.missing-frontmatter` names the BOM instead. A closed frontmatter that does not parse
@@ -59,13 +61,14 @@ are examples, not a list.
   with them.
 - **Long JSON integers (#337):** an integer with more digits than Python converts (4,300 by
   default) in a `.json` file read as JSON, one of no Markdown kind (#339), is the integer it
-  is, not `inf` or `-inf`, to every rule that reads it. Its findings can come, go or change,
-  such as: a `schema` type error where the rule wants an integer, or a `multipleOf` that `inf`
-  broke and the integer does not, goes; one with `not: {type: integer}` comes; where the value
-  decides which part of a schema applies (`if`), findings on other fields can come, go or show
-  other details; and a rule that reads the value as text, such as `field-max-length` or
-  `field-pattern` with `coerce: str`, reads the integer as written, minus sign included, not
-  `inf` or `-inf`.
+  is, not `inf` or `-inf`, to every check that reads the file's text; a lookup that reads a
+  file for another purpose, such as a VS Code extension's `package.json`, does not change. Its
+  findings can come, go or change, such as: a `schema` type error where the rule wants an
+  integer, or a `multipleOf` that `inf` broke and the integer does not, goes; one with
+  `not: {type: integer}` comes; where the value decides which part of a schema applies (`if`),
+  findings on other fields can come, go or show other details; and a rule that reads the value
+  as text, such as `field-max-length` or `field-pattern` with `coerce: str`, reads the integer
+  as written, minus sign included, not `inf` or `-inf`.
 - **Fingerprints and baselines:** the 16 hex digits hash the part of a finding's detail that
   the README names (Baseline), so a finding that stays keeps them while that part stays, and
   has others where it now shows another target, link number, parse error, length or other
@@ -111,15 +114,15 @@ are examples, not a list.
   again, as 0.13.0 read it and as the hosts read such a file whatever its name (#339). 0.14.0
   read it as JSON, so on a text file whose first line is `---` a frontmatter rule reported
   "line 1 is not '---'" and a parse error, `not JSON`, and a rule read a JSON object as its
-  frontmatter. Its frontmatter is read as 0.13.0 read it, by every rule that checks the file,
-  so the findings 0.13.0 gave on it can come back, with their fingerprints; on a file that is
-  also a `plugin-manifest`, the `copilot` manifest checks read that frontmatter too, and
-  `spec.second-frontmatter` (#325) checks the start of the body, even after a first block that
-  does not parse; and those that only the JSON reading gave go. Where findings that go shared
-  their 16 hex digits with later ones of the file, such as a `links-exist` finding on a link in
-  the frontmatter and one on the same link in the body, the later ones can take lower `-N`
-  again, and a baseline entry, with a reason, for a number that a finding still has matches
-  that finding. A `.json` file none of whose kinds is one of these five, such as a
+  frontmatter. Its frontmatter is read as 0.13.0 read it, by every check that reads the file's
+  text, so the findings 0.13.0 gave on it can come back, with their fingerprints; on a file
+  that is also a `plugin-manifest`, the `copilot` manifest checks read that frontmatter too,
+  and `spec.second-frontmatter` (#325) checks the start of the body, even after a first block
+  that does not parse; and those that only the JSON reading gave go. Where findings that go
+  shared their 16 hex digits with later ones of the file, such as a `links-exist` finding on a
+  link in the frontmatter and one on the same link in the body, the later ones can take lower
+  `-N` again, and a baseline entry, with a reason, for a number that a finding still has
+  matches that finding. A `.json` file none of whose kinds is one of these five, such as a
   `plugin-manifest` file or a file of a kind of the config's own, is still read as JSON.
 - `links-exist` ends a list item whose first line is blank when the line after it is blank
   too, as CommonMark 0.31.2 does: "A list item can begin with at most one blank line" (5.2,
@@ -128,9 +131,9 @@ are examples, not a list.
   four spaces in after `-` and a blank line, no longer gets a finding. A link can now cross a
   line such as `2. b` there, which no longer starts an item, and get one. A finding that shows
   the same keeps its 16 hex digits. A finding that hides its target shows the link's number on
-  its line, which moves when a link before it on that line goes or comes, such as a reference
-  link whose definition is now read as code; and `-N` can move when a finding with the same 16
-  hex digits above it goes or comes (#331).
+  its line, which moves when the number of links before it on that line changes, such as where
+  a reference link's definition is now read as code; and `-N` can move when a finding with the
+  same 16 hex digits above it goes or comes (#331).
 - `links-exist` reads a link target that many reference links use once, not once per use.
   0.14.0 and earlier made what each finding shows, and for a missing target what tells its
   findings apart, from the whole target again for each use, so `n` uses of an `n`-character
