@@ -19,14 +19,17 @@ accept the same configs. In short:
   - From a `links-exist` rule, on a link that crosses a line such as `2. b` after a list item
     whose first line and the line after it are blank, which now ends there, so that line no
     longer starts an item (#331).
-  - From a `text-present` rule, on an empty or blank `.json` file, as in 0.13.0 and with the
-    same fingerprint (#338).
+  - From a `text-present` rule, on an empty or blank `.json` file, where 0.13.0 gave it and
+    with the same fingerprint (#338).
   - On a `.json` file of the kind `skill`, `agent`, `agents-md`, `instructions` or
-    `plugin-agent`, kinds that the default kinds give no `.json` file: its frontmatter
-    findings, as 0.13.0 gave them, fingerprints included (#339).
-  - From a rule that reads a JSON integer with more digits than Python converts (4,300 by
-    default) as text, such as a `field-max-length` or `field-pattern` rule with `coerce: str`:
-    it reads the digits, not `inf` (#337).
+    `plugin-agent`, kinds that the default kinds give no `.json` file, the findings of the
+    rules that read it as Markdown with YAML frontmatter (#339): those 0.13.0 gave,
+    fingerprints included, such as `repo.frontmatter-unchecked` where the frontmatter does not
+    parse, and `spec.second-frontmatter`, new in 0.14.0 (#325).
+  - On a JSON integer with more digits than Python converts (4,300 by default), from a
+    `schema` rule that the integer breaks and `inf` did not, such as one with
+    `not: {type: integer}`, and from a rule that reads it as text, such as a `field-max-length`
+    or `field-pattern` rule with `coerce: str`, which reads its digits, not `inf` (#337).
 - **Findings that go:**
   - From a `links-exist` rule, on a link that CommonMark reads as indented code after such a
     list item, such as `[x](missing.md)` four spaces in after `-` and a blank line (#331).
@@ -34,25 +37,36 @@ accept the same configs. In short:
     file that starts with `---`, the parse error `not JSON` and "line 1 is not '---'"; those of
     a rule that read a JSON object as the frontmatter; and the `links-exist` findings on links
     in the frontmatter, which 0.14.0 read as body.
-  - On a blank `.json` file, those of a `chain-max-bytes` rule, which skips a blank file (#338).
-  - On a JSON integer with more digits than Python converts, a `schema` finding that the float
-    `inf` gave and the integer does not, such as a type error where the rule wants an integer
-    or a `multipleOf` that `inf` broke, and a finding of a rule that reads it as text (#337).
+  - On a blank `.json` file, those of a `chain-max-bytes` rule, which skips a blank file unless
+    a cut inside one of its characters makes the host load it (#338).
+  - On a JSON integer with more digits than Python converts, a `schema` finding that `inf`
+    gave and the integer does not, such as a type error where the rule wants an integer or a
+    `multipleOf` that `inf` broke, and a finding of a rule that reads it as text (#337).
 
   A baseline entry for one, with a reason, is reported as `repo.baseline-unused`, unless
-  another lint root that shares the baseline still has the finding, or a later finding of the
-  file with the same 16 hex digits takes its `-N`: the entry then accepts that finding.
-- **Fingerprints:** a finding that stays keeps its 16 hex digits, except a `links-exist`
-  finding that hides its target and shows the link's number on its line, which moves when a
-  link before it on that line comes or goes (#331), and a finding of a rule that reads a long
-  integer as text and now shows another length or text of it (#337). A finding's `-N` moves
-  when a finding with the same 16 hex digits earlier in the file comes or goes (#331, #337,
-  #339); a baseline entry for that `-N` then accepts the finding that has it now. Check the
-  entries of each file whose findings change.
-- **Speed:** `links-exist` makes what the findings on a link target show, and for a missing
-  target what tells them apart, once per target, not once per use, so a file where many
-  reference links use one long target is checked faster; no finding, message or fingerprint
-  changes (#333).
+  another lint root that shares the baseline still has the finding, or another finding of the
+  file, earlier or later, now has the same 16 hex digits and `-N`: the entry then accepts that
+  finding.
+- **Findings that change:**
+  - A `links-exist` reference link whose first definition is now read as indented code takes
+    the target of a later definition of its label, or is no link (#331).
+  - On a `.json` file of those five kinds, `links-exist` reads the body only, so a link
+    reference definition or a code fence in the frontmatter no longer changes the links of the
+    body (#339).
+  - On such a file whose frontmatter does not parse, the parse error is the YAML parser's
+    again, at its own line, as in 0.13.0 (#339).
+- **Fingerprints:** the 16 hex digits hash what a finding shows, so a finding that stays keeps
+  them unless it now shows another text: the parser's error that changed (#339), a link target
+  that changed, or, for a `links-exist` finding that hides its target, the link's number on its
+  line, which moves when a link before it on that line comes or goes (#331, #339); or another
+  length or text of a long integer that a rule reads as text (#337). A finding's `-N` counts
+  the findings with the same 16 hex digits before it in the file, so it can change when such a
+  finding comes or goes (#331, #337, #339). Check the entries of each file whose findings
+  change.
+- **Speed:** `links-exist` makes what the findings on a missing target, or on a target outside
+  the lint root, show, and for a missing target what tells them apart, once per target, not
+  once per use, so a file where many reference links use one long such target is checked
+  faster; no finding, message or fingerprint changes (#333).
 
 ### Fixed
 
@@ -68,8 +82,9 @@ accept the same configs. In short:
 - An empty or blank `.json` file that a `text-present` rule checks gets its finding again, as in
   0.13.0 and with the same fingerprint (#338). Since 0.14.0 such a file is no JSON value, and
   the check took the parse error for bytes that are not text, so it reported nothing; a
-  `chain-max-bytes` rule, which skips a blank file, now skips it again too. Bytes that are not
-  text, such as a NUL byte, are still not blank.
+  `chain-max-bytes` rule, which skips a blank file unless a cut inside one of its characters
+  makes the host load it, now skips it again too. Bytes that are not text, such as a NUL byte,
+  are still not blank.
 - A `.json` file of the kind `skill`, `agent`, `agents-md`, `instructions` or `plugin-agent`,
   such as one that a config's `kinds` makes a skill, is read as Markdown with YAML frontmatter
   again, as 0.13.0 read it and as the hosts read such a file whatever its name (#339). 0.14.0
