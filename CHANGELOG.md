@@ -37,25 +37,31 @@ All notable changes to this project are listed here. The format follows
   comes or goes, and a baseline entry for a finding that goes, or for an old `-N`, can be
   reported unused (`repo.baseline-unused`) or match another finding. On Linux and macOS
   nothing changes.
-- **Extended-length link targets on Windows (#309):** a link whose target, as `os.readlink`
-  gives it, starts with `\\?\` and `UNC` in another case than upper, such as
-  `\\?\unc\host\share\Repo\a.txt`, now leads to the path on the share it names,
-  `\\host\share\Repo\a.txt`, as Windows reads it; 0.15.0 read the target as a path on another
-  drive, outside the lint root. A lint root whose real path is spelled so, such as
-  `\\?\unc\host\share\Repo`, is read in the same way, so a link inside it whose target is
-  `\\host\share\Repo\a.txt` now leads inside it. So where such a target is inside the root,
-  skillchecker follows the link wherever it looks up a path through it, as it follows any link
-  that stays inside the root, and findings come and go, such as:
+- **Extended-length link targets on Windows (#309):** a link target, as `os.readlink` gives
+  it, or the lint root's real path, that starts with `\\?\` and `UNC` in another case than
+  upper, such as `\\?\unc\host\share\Repo`, now names the path on the share,
+  `\\host\share\Repo`, as Windows reads it. 0.15.0 read such a path as one on another drive
+  than the share, so a link led inside the lint root only where its target and the root were
+  both spelled so or both not: a link to `\\?\unc\host\share\Repo\a.txt` in the root
+  `\\host\share\Repo`, or to `\\host\share\Repo\a.txt` in the root `\\?\unc\host\share\Repo`,
+  led outside it, and now leads inside it. Where it does, skillchecker follows the link
+  wherever it looks up a path through it, as it follows any link that stays inside the root,
+  so findings come and go and configs load, such as:
   - The link's `repo.not-checked` (error) "symlink to a path outside the lint root" goes, and
     the file it leads to gets the checks of its kinds, or the folder it leads to is walked,
     so their findings can come.
   - A relative link that `links-exist` checks through it is looked up inside the root, so
     its `repo.link-outside-root` (info) goes, and a `links-exist` finding comes where the
     target is missing.
+  - A checkout config's `host-dirs` entry or `baseline` that leads through it, which 0.15.0
+    rejected as outside the lint root (exit `2`), is read, so its host profiles or entries
+    load.
 
-  A run that 0.15.0 failed can pass, or fail on those findings, and a baseline entry for a
-  finding that goes can be reported unused (`repo.baseline-unused`). On Linux and macOS
-  nothing changes.
+  A run that 0.15.0 failed can pass, or fail on those findings. A finding's `-N` changes where
+  one before it with the same 16 hex digits comes or goes, such as a `repo.link-outside-root`
+  that goes, and a baseline entry for a finding that goes, or for an old `-N`, can be reported
+  unused (`repo.baseline-unused`) or match another finding. On Linux and macOS nothing
+  changes.
 - **Anchors, aliases and tags (#307):** `anchors-aliases-tags`, the check of
   `host.vscode.instructions-anchor-alias-tag` on the `vscode` host's `instructions` files and
   of any repository rule of that type, reports each anchor, alias and tag that PyYAML's scanner
@@ -111,8 +117,9 @@ All notable changes to this project are listed here. The format follows
   does for a file in `.claude/agents`: the parser's message when it is one of the fixed set
   that [Frontmatter text in findings](README.md#frontmatter-text-in-findings) describes, such
   as `mapping values are not allowed here`, otherwise where the error is, such as
-  `YAML error at line 4, column 16`, and for a file that is not text, the byte that stops it,
-  such as `not UTF-8: byte 0xff` or `not text: NUL byte`. The rule reports the same warnings
+  `YAML error at line 4, column 16`, for a frontmatter that YAML loads as another value than a
+  mapping, `frontmatter is not a mapping`, and for a file that is not text, the byte that stops
+  it, such as `not UTF-8: byte 0xff` or `not text: NUL byte`. The rule reports the same warnings
   at the same lines, but each one's message and its 16 hex digits change, since they hash that
   shown text. A reviewed baseline entry that hid one no longer matches it: the entry is
   reported unused (`repo.baseline-unused`, info) and the warning shows, so a run that 0.15.0
@@ -153,9 +160,9 @@ All notable changes to this project are listed here. The format follows
   hidden folder there"; its fingerprint does not hash the message. A host profile from
   `host-dirs`, and a repository rule, may name `plugin-skills: codex` in an `in-root` check,
   which 0.15.0 rejects (exit `2`).
-- **`prefilter` on `text-absent`:** a repository rule's `text-absent` check may now have a
-  `prefilter` key, which 0.15.0 rejected as a config error (exit `2`). A config that 0.15.0
-  loaded loads and runs as before.
+- **`prefilter` on `text-absent`:** a `text-absent` check, in a repository rule or in a host
+  profile from `host-dirs`, may now have a `prefilter` key, which 0.15.0 rejected as a config
+  error (exit `2`). A config that 0.15.0 loaded loads and runs as before.
 - **A regular expression too large to compile:** the `pattern` of a `field-pattern` or
   `text-absent` check, in a repository rule or a host profile, with a repeat count past
   Python's limit, such as `x{4294967296}`, or with more digits than Python converts, is now a
@@ -187,14 +194,14 @@ All notable changes to this project are listed here. The format follows
   joined and compared as a POSIX path (#309).
 - On Windows, a link target or a lint root that starts with `\\?\` and `UNC` in another case
   than upper names the path on the share, as Windows reads it; it was read as a path on
-  another drive, so such a link that leads inside the lint root was reported as leading out
-  of it (#309).
+  another drive, so a link whose target and lint root were not spelled alike was read as
+  leading out of the root (#309).
 - The `vscode` and `copilot` hosts read an `instructions` header that YAML stops at a directive
   line, such as `%YAML 1.1`, as VS Code does, which skips the line; they reported it as a
   frontmatter that does not parse (#302).
 - `host.claude-code.plugin-agent-frontmatter-yaml` shows the parser's message or the error's
-  line and column, or the byte that stops a file that is not text, as the other frontmatter
-  parse rules do; it showed only the line (#350).
+  line and column, that the frontmatter is not a mapping, or the byte that stops a file that
+  is not text, as the other frontmatter parse rules do; it showed only the line (#350).
 - The `codex` host recognises Codex plugins inside the lint root, by a root `plugin.json` that
   targets Agent Plugins 1.0.0 or by `.codex-plugin/plugin.json`, and checks the skills they
   load that it reported as `host.codex.not-in-root`, skipping its other checks. Behaviour the
