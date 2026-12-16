@@ -735,9 +735,9 @@ _PROPERTIES = {yaml.AnchorToken: "an anchor", yaml.AliasToken: "an alias", yaml.
 _UNREADABLE = re.compile("[^\t\n\r\x20-\x7e\x85\xa0-\ud7ff\ue000-\ufffd]")
 _YAML_BREAKS = ("\r", "\n", "\x85", "\u2028", "\u2029")
 # What a directive line that VS Code skips holds in the view: a tab or a break of YAML's own a
-# space, and an indicator that starts a value, comment or flow node an 'x'.
+# space, and an indicator that starts a value, key, comment or flow node an 'x'.
 _DIRECTIVE_TEXT = {**dict.fromkeys(("\t", "\x85", "\u2028", "\u2029"), " "),
-                   **dict.fromkeys(":#,[]{}", "x")}
+                   **dict.fromkeys(":#,[]{}?", "x")}
 
 
 def _yaml_view(header: str) -> tuple[str, list[tuple[int, int]], list[int]]:
@@ -751,10 +751,11 @@ def _yaml_view(header: str) -> tuple[str, list[tuple[int, int]], list[int]]:
     other than CR or LF in a comment a space, and a directive line text, as YAML reads it
     within a plain, quoted or flow scalar that it reads on, or else as no token, from where it
     goes on at the next line: it is as written, but that each tab and line break of YAML's own
-    in it is a space and each ':', '#', ',', '[', ']', '{' and '}' an 'x', so that it starts
-    no value, comment or flow node that would end a scalar. Out of a flow collection, a '%' at
-    the start of a line is a '#', a comment, as YAML would read a directive there, after which
-    it reads no key."""
+    in it is a space and each ':', '#', ',', '[', ']', '{', '}' and '?' an 'x', so that it
+    starts no value, comment or flow node that would end a scalar. In a flow collection its
+    '%' is an 'x' too, so that between two items YAML reads one more, of text; out of one, a
+    '%' at the start of a line is a '#', a comment, as YAML would read a directive there,
+    after which it reads no key."""
     units = _utf16(header)
     scanner = _VSCodeScanner(units)
     view, spans = list(units), []
@@ -783,8 +784,11 @@ def _yaml_view(header: str) -> tuple[str, list[tuple[int, int]], list[int]]:
         for i in range(start, end):
             if view[i] in _DIRECTIVE_TEXT:
                 view[i] = _DIRECTIVE_TEXT[view[i]]
-        if view[start] == "%" and start not in scanner.flowing:
-            view[start] = "#"
+        at = units.index("%", start, end)
+        if start in scanner.flowing:
+            view[at] = "x"
+        elif at == start:
+            view[at] = "#"
     return _UNREADABLE.sub("\ufffd", "".join(view)), sorted(spans), pairs
 
 
