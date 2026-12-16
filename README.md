@@ -712,8 +712,9 @@ accepts a `SKILL.md` that any of them loads:
 A manifest that Claude Code does not install adds no skill: one that is not a JSON object, has no
 string `name`, or has a `skills` value that is not a path or a list of such paths. Nor does one
 that repeats a key, whose listed skills skillchecker does not load, though no page says what
-Claude Code does with it. The plugin's `skills/` folder, which the plugin's presence decides,
-loads in either case.
+Claude Code does with it. The skills in the folders of the plugin's `skills/` folder
+(`skills/*/SKILL.md`), which the plugin's presence decides, load in either case; a `SKILL.md`
+directly in `skills/`, which only a `skills` key can list, does not.
 
 With `plugin-skills: copilot` or `plugin-agents: copilot`, `in-root` accepts a file that a
 Copilot CLI plugin inside the lint root loads, as the
@@ -1204,8 +1205,9 @@ keeps the old values.
   `name`, `skills` and `agents` are checked, so a manifest that fails it on another field still
   loads its skills and subagents, and the `claude-code` host reports only a manifest that is not
   a JSON object or repeats a key. A plugin whose manifest repeats a key still loads the skills
-  of its `skills/` folder, which the plugin's presence decides, as with a manifest that is not
-  JSON. A marketplace file that repeats a key is read with its last value.
+  in the folders of its `skills/` folder (`skills/*/SKILL.md`), which the plugin's presence
+  decides, as with a manifest that is not JSON. A marketplace file that repeats a key is read
+  with its last value.
   Of the marketplace schema, only `name`, `owner.name`,
   `metadata.pluginRoot`, `plugins` and each entry's `name`, `source`, `strict`, `skills` and
   `agents` are checked. The
