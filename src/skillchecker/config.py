@@ -506,12 +506,14 @@ def _kind_globs(value: list | dict, everywhere: tuple[str, ...]) -> KindGlobs:
     top-level `exclude` (`everywhere`). An item {claude-plugin: agents} of the globs stands for
     the files a Claude Code plugin loads as subagents, {skill-folder: files} for the files
     in or below a folder of the lint root that holds a SKILL.md, and {copilot-plugin: manifest}
-    for the plugin.json Copilot CLI reads as the manifest of a plugin."""
+    or {codex-plugin: manifest} for the manifest that Copilot CLI or Codex reads for a plugin."""
     globs = value if isinstance(value, list) else value["globs"]
     exclude = () if isinstance(value, list) else tuple(value.get("exclude", ()))
+    manifests = frozenset(fmt for fmt in ("copilot", "codex")
+                          if {f"{fmt}-plugin": "manifest"} in globs)
     return KindGlobs(tuple(g for g in globs if isinstance(g, str)), exclude + everywhere,
                      {"claude-plugin": "agents"} in globs, {"skill-folder": "files"} in globs,
-                     {"copilot-plugin": "manifest"} in globs)
+                     manifests)
 
 
 def _from_root(globs: list[str], where: str) -> tuple[str, ...]:

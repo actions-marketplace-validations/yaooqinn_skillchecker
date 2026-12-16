@@ -6,6 +6,60 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.16.0
+
+- **Codex plugin manifests (#359):** the `codex` host now checks the manifest that Codex reads
+  for each Codex plugin inside the lint root, a file of the new default kind
+  `codex-plugin-manifest`: a `.codex-plugin/plugin.json`, against the field tables that OpenAI's
+  submission page gives for the Codex format, and a root `plugin.json` that cannot be read as
+  JSON. A root `plugin.json` that targets Agent Plugins is of the kind too, but gets no finding
+  of these rules unless it is not a JSON object. So warnings come on such files, and a run with
+  `--fail-on warning` that 0.16.0 passed can fail, for example:
+  - `host.codex.plugin-manifest-required-field` for each field missing that the tables require
+    for Codex, such as `version`, `author` or `interface`, or `interface.logo`;
+  - `host.codex.plugin-manifest-field-value` on a value of another type, form or length, such
+    as an `http://` `homepage`, a translated subtitle over 30 characters, or a `logo` or
+    `skills` path that does not start with `./`;
+  - `host.codex.plugin-manifest-name` and `host.codex.plugin-manifest-schema` on a manifest
+    without a `name` of 1 to 64 characters, or with a `$schema` that does not target Agent
+    Plugins, whose skills 0.16.0 did not load either;
+  - `host.codex.plugin-manifest-json` on a manifest that is not a JSON object.
+
+  Where nothing checked the file before (no other selected host, and no rule of the config on a
+  kind it is: `copilot` reads a `.codex-plugin/plugin.json` as the legacy `plugin-manifest` of
+  the folder `.codex-plugin`), a manifest that cannot be read, such as one over 1 MiB, now gets
+  `repo.not-checked` (error), as a file of any kind does, so a run that 0.16.0 passed can fail.
+  A file of the kind that does not parse gets `host.codex.plugin-manifest-json`, which stands
+  in for the `repo.frontmatter-unchecked` error that a rule of the config needing the file
+  parsed got on it, such as a rule on the `plugin-manifest` kind, which a
+  `.codex-plugin/plugin.json` also is: with `codex` selected, that error goes, a baseline entry
+  that accepted it is reported unused (`repo.baseline-unused`) and does not accept the warning,
+  and a run that 0.16.0 failed on it can pass. Which skills a Codex plugin loads does not
+  change, and no other finding of 0.16.0 goes or changes, so no fingerprint of an old one
+  moves: the new findings have rule ids of their own. These are the shipped host profiles' new
+  checks; a host profile of a config's `host-dirs` that declares a `codex-plugin-manifest`
+  entry now gets these files too.
+- **The `codex-plugin-manifest` kind (#359):** the JSON summary and the SARIF run properties
+  count `codex-plugin-manifest` files under `files`, `0` where there are none, and the text
+  summary counts them among the files checked when `codex` is selected. A config whose `kinds`
+  map replaces the defaults gets no such files: to have them checked, it lists
+  `codex-plugin-manifest: [{codex-plugin: manifest}]`, which 0.16.0 rejects (exit `2`). A rule
+  of the config that names the `codex-plugin-manifest` kind, which 0.16.0 rejected as an unknown
+  kind (exit `2`), now runs on its files, whichever hosts are selected. A config
+  that already maps a kind of that name to its own globs keeps them, and now gets the `codex`
+  manifest checks on the files they match: the field rules on a `.codex-plugin/plugin.json`,
+  and `host.codex.plugin-manifest-json` on one that does not parse, as above. That includes a
+  Markdown file of the kind whose frontmatter closes but is not valid YAML; one whose
+  frontmatter does not close keeps `repo.frontmatter-unchecked`.
+
+### Added
+
+- The `codex` host checks a Codex plugin's `.codex-plugin/plugin.json` against the field tables
+  of OpenAI's [submission page](https://developers.openai.com/plugins/deploy/submission#manifest-fields)
+  for the Codex format, leaving out what they give for submission or review only: one JSON
+  Schema gives these findings and the two rules by which the host decides whether Codex
+  installs the plugin ([docs/codex-plugins.md](docs/codex-plugins.md#manifest-checks), #359).
+
 ## [0.16.0] - 2026-12-16
 
 ### Upgrading from 0.15.0

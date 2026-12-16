@@ -1,5 +1,6 @@
 # OpenAI Codex CLI skills, from NVIDIA/SkillEvaluator v1.3.1 src/skillevaluator/harness/profiles/codex.yaml
-# (verified there against Codex 0.166.0). Rules without 'check' are raised by skill.schema.json.
+# (verified there against Codex 0.166.0). Rules without 'check' are raised by the schema of their
+# entry: skill.schema.json, or plugin-manifest.schema.json for the plugin manifest rules.
 # AGENTS.md rules: the Codex source at rust-v0.174.0 and the Codex AGENTS.md guide.
 host: codex
 title: OpenAI Codex CLI 0.166.0 skills (SkillEvaluator v1.3.1 codex profile), 0.174.0 AGENTS.md
@@ -77,3 +78,41 @@ kinds:
         message: Codex reads AGENTS.override.md instead of this AGENTS.md
         source: "https://learn.chatgpt.com/docs/agent-configuration/agents-md#how-codex-discovers-guidance (in each directory Codex checks AGENTS.override.md, then AGENTS.md, and includes at most one file per directory); https://github.com/openai/codex/blob/rust-v0.174.0/codex-rs/core/src/agents_md.rs#L374-L377 (AGENTS.override.md is the first candidate name), #L258-L271 (per directory, the first candidate that exists is taken, before its content is read), #L362-L368 (a candidate counts when it is a file)"
         check: {type: sibling-absent, file: AGENTS.override.md}
+  # The .codex-plugin/plugin.json that Codex reads for a plugin (docs/codex-plugins.md, Manifest
+  # checks), against the field tables of OpenAI's submission page. No page says what Codex does
+  # with a manifest that breaks them, so the rules are warnings; one that breaks the schema or
+  # name rule loads no skill here (docs/codex-plugins.md, question 4). Listed before
+  # codex-plugin-manifest: a file gets the first entry of its kind whose paths match.
+  codex-compatibility-manifest:
+    kind: codex-plugin-manifest
+    paths: ["**/.codex-plugin/plugin.json"]
+    schema: plugin-manifest.schema.json
+    rules:
+      - &manifest-json
+        id: host.codex.plugin-manifest-json
+        severity: warning
+        message: the plugin manifest is not a JSON object, which OpenAI's plugin docs give for its fields
+        source: "https://developers.openai.com/plugins/deploy/submission#codex-format (Save this complete manifest as .codex-plugin/plugin.json: a JSON object); https://github.com/agentplugins/agent-plugins-spec/blob/a22c4937fb463d79e4a9d361580aa56d2116a631/spec/1.0.0.md#52-manifest-object (the manifest MUST be JSON and MUST contain a top-level object)"
+        check: {type: frontmatter-parses}
+      - id: host.codex.plugin-manifest-schema
+        severity: warning
+        message: $schema is in a Codex compatibility manifest, which OpenAI's field table says to omit; the docs do not say whether Codex loads the plugin, and skillchecker loads none of its skills
+        source: "https://developers.openai.com/plugins/deploy/submission#package-identity-and-components ($schema: Required for Agent Plugins; omit for Codex; Omit it from a standalone Codex compatibility manifest)"
+      - id: host.codex.plugin-manifest-name
+        severity: warning
+        message: name is required in a Codex compatibility manifest, a non-empty string of at most 64 characters; skillchecker loads no skill of a plugin without one
+        source: "https://developers.openai.com/plugins/deploy/submission#package-identity-and-components (name: Required; Required stable identifier, at most 64 characters)"
+      - id: host.codex.plugin-manifest-required-field
+        severity: warning
+        message: a field that OpenAI's manifest field tables require in the Codex format is missing
+        source: "https://developers.openai.com/plugins/deploy/submission#package-identity-and-components (version, description, author: Required for Codex; the Codex format requires author.name; interface: Required for Codex, the Codex format requires this object); https://developers.openai.com/plugins/deploy/submission#listing-metadata (displayName, shortDescription, longDescription, developerName, category: Required; capabilities, composerIcon, logo: Required for Codex); https://developers.openai.com/plugins/deploy/submission#configure-onboarding-review-and-publication (a review test case: description and prompt, Required)"
+      - id: host.codex.plugin-manifest-field-value
+        severity: warning
+        message: value not of the type, form or length that OpenAI's manifest field tables give
+        source: "https://developers.openai.com/plugins/deploy/submission#package-identity-and-components (description: package summary, at most 4000 characters; author: publisher object with name, optional email, and optional HTTPS url, at most 120 characters for the name, 320 for email, and 2048 for the URL; homepage: optional HTTPS project homepage, at most 2048 characters; keywords: array of discovery terms; extensions: settings grouped by namespace; skills: a relative directory path or array of paths; mcpServers: ./.mcp.json); https://developers.openai.com/plugins/deploy/submission#listing-metadata (interface: Presentation object; the Type column: String, Array of strings, String or array of strings; websiteURL, supportURL, privacyPolicyURL, termsOfServiceURL: HTTPS; brandColor, brandColorDark: #RRGGBB format; composerIcon, composerIconDark, logo, logoDark: relative path); https://developers.openai.com/plugins/deploy/submission#icons (Use ./-prefixed paths relative to the plugin root); https://developers.openai.com/plugins/deploy/submission#configure-onboarding-review-and-publication (these objects directly under extensions.com.openai; onboardingSkill: String, relative path to a packaged skill's SKILL.md; review.test_cases.positive and review.test_cases.negative: Array of objects; review.commerce: boolean; publication.countries: Array of strings, recognized uppercase country codes; publication.translations: Object or null; a locale's subtitle and description: String or null; a test case's fields: String, Array of strings; omission or null preserves the scalar review fields, release_notes and test_cases); https://developers.openai.com/plugins/deploy/submission#translate-listing-text (non-empty locale keys; translated subtitles must be a single line of up to 30 characters; translated descriptions can include line breaks and contain up to 4000 characters; provided text must contain more than whitespace; tabs and other unsupported control characters are rejected; translations are validated during import); https://developers.openai.com/plugins/build/plugins#path-rules (paths in a compatibility manifest are relative to the plugin root and start with ./)"
+  # Any other file of the kind, such as a root plugin.json that Codex reads as a portable
+  # manifest or cannot read as JSON: an Agent Plugins manifest's rules are the copilot host's,
+  # and its extensions.com.openai is not checked (docs/codex-plugins.md, Manifest checks).
+  codex-plugin-manifest:
+    rules:
+      - *manifest-json
