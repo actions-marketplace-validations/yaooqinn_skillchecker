@@ -449,6 +449,15 @@ def _js_hex(digits: str) -> bool:
     return rest[:1] != "" and rest[0] in "0123456789abcdefABCDEF"
 
 
+def _escape_width(text: str, at: int) -> int:
+    """The units of the escape that VS Code reads at the '\\' at `at` in a double-quoted
+    scalar: '\\x', '\\u' or '\\U' and its 2, 4 or 8 units where JavaScript reads them as a
+    number, any quote or '#' among them included, or else the '\\' and the unit after it."""
+    width = {"x": 2, "u": 4, "U": 8}.get(text[at + 1:at + 2], 0)
+    digits = text[at + 2:at + 2 + width]
+    return 2 + width if width and len(digits) == width and _js_hex(digits) else 2
+
+
 def _last_significant(tokens: list[_Token], before: int) -> int | None:
     """The index of the last token before `before` that is no line break, indent or comment."""
     return next((i for i in range(before - 1, -1, -1)
@@ -585,12 +594,8 @@ class _VSCodeScanner:
                 self._consume_newline()
                 while self._at() in (" ", "\t"):
                     self.pos += 1
-            elif ch == "\\" and quote == '"' and self._at(1) in ("x", "u", "U"):
-                width = {"x": 2, "u": 4, "U": 8}[self._at(1)]
-                digits = self.text[self.pos + 2:self.pos + 2 + width]
-                self.pos += 2 + width if len(digits) == width and _js_hex(digits) else 2
             elif ch == "\\" and quote == '"':
-                self.pos += 2
+                self.pos += _escape_width(self.text, self.pos)
             elif ch in ("\n", "\r"):
                 self._consume_newline()
                 while True:  # and every blank line after it
@@ -755,12 +760,13 @@ def _yaml_view(header: str) -> tuple[str, list[tuple[int, int]], list[int]]:
             continue
         elif units[token.start] == '"':
             i = token.start + 1
-            while i < token.end - 1:  # an escape is '\' and the character after it
+            while i < token.end - 1:  # an escape as VS Code reads it, but its line ends
                 if units[i] == "\\":
-                    view[i] = "x"
-                    if units[i + 1] not in ("\r", "\n"):
-                        view[i + 1] = "x"
-                    i += 1
+                    width = _escape_width(units, i)
+                    for j in range(i, min(i + width, token.end - 1)):
+                        if units[j] not in ("\r", "\n"):
+                            view[j] = "x"
+                    i += width - 1
                 i += 1
         spans.append((token.start, token.end))
     spans += scanner.directives + [(scanner.pos, len(units))]
