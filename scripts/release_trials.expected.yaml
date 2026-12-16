@@ -1,7 +1,7 @@
 # The differences of the 0.16.0 release trials against 0.15.0 that the changelog explains.
 # host.codex.not-in-root reads "outside .agents/skills, .codex/skills or a plugin's skills"
 # (#349): each finding that stays keeps its fingerprint, path and line, and changes its message
-# (its source, which the trials do not compare, also cites the plugin docs).
+# and its source, which now cites the plugin docs.
 - {target: fixtures/eval-trigger, rule: host.codex.not-in-root}
 - {target: fixtures/repo, rule: host.codex.not-in-root}
 - {target: skills-folder, rule: host.codex.not-in-root}
