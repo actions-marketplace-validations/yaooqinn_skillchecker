@@ -361,7 +361,7 @@ file of its subagents folder and Codex as an `AGENTS.md`, and a `*.agent.md` in 
 is an agent and a file of the skill. Such a file runs, for each of its kinds, each selected
 host's rules for that kind and the repository rules that name it; a rule that two of its kinds
 share runs once, or once for each way they read it where a `.json` file is of a Markdown kind
-and of another kind ([below](#files-it-checks)). The order of the kinds does not matter (#32).
+and of another kind (below). The order of the kinds does not matter (#32).
 The defaults:
 
 | Kind | Glob |
@@ -519,7 +519,8 @@ file count here: one whose location warning the file gets is not named, and its 
 error does not report it. For a file of two kinds this holds for each kind. A `.json` file of a
 Markdown kind and another kind is read with a YAML parser for the one and as JSON for the other
 ([Files it checks](#files-it-checks)), so one host, or the repository rules, can meet two
-errors there, and a rule that reports one reading's error does not report the other's.
+errors there, and a rule that reports one of them does not report the other; an error that
+comes before either parser, such as a NUL byte, is one error to both.
 
 YAML reads some keys as another type than a string, such as `1`, `true` or `null`. A schema
 pattern (`patternProperties`) cannot be matched against such a key, so a schema check that meets

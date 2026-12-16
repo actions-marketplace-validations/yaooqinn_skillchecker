@@ -1705,6 +1705,22 @@ def test_each_reading_of_a_json_file_of_a_markdown_kind_has_its_own_parse_error(
     assert found(run(root, hosts)) == expected
 
 
+def test_a_parse_error_of_the_json_reading_takes_the_n_of_the_markdown_one(tree):
+    # repo.frontmatter-unchecked hashes no detail, so the findings of a file share their 16 hex
+    # digits. 0.17.0 gave the YAML error of line 2 the -1; the JSON error of line 1 comes before
+    # it, so the entry for -1 accepts that one, and the YAML error is reported as -2.
+    rule = {"id": "repo.object", "kinds": ["agents-md", "data"], "severity": "warning",
+            "message": "not an object", "source": "https://example.com/data",
+            "check": {"type": "schema", "schema": {"type": "object"}}}
+    root = tree({"x.json": "---\nname: [a\n---\nBody.\n",
+                 "baseline.yaml": "entries:\n  - fingerprint: 1abfa8ba43ebb0f7-1\n"
+                                  "    reason: known\n",
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule], "baseline": "baseline.yaml",
+                                        "kinds": {"agents-md": ["x.json"], "data": ["x.json"]}}})
+    assert [(f.id, f.line, f.fingerprint) for f in run(root, ["spec"])] == [
+        ("repo.frontmatter-unchecked", 2, "1abfa8ba43ebb0f7-2")]
+
+
 # A skill, an agent and an instructions file that each break one copilot rule other than the
 # location rule, so a test sees whether the copilot host loads them; and that rule's finding.
 BAD_SKILL = skill("a", "user-invocable: maybe")

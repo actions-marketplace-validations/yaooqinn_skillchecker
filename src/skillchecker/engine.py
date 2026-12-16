@@ -31,7 +31,7 @@ MAPPING_CHECKS = frozenset({"schema", "name-matches-dir", "duplicate-keys", "fie
 
 # The kinds whose files the hosts read as Markdown, whatever their name. In the role of one of
 # them a file is never read as JSON; in the role of any other kind it is read as JSON when its
-# name ends in .json. A file of both reads each way, each kind's checks the way of its kind.
+# name ends in .json.
 MARKDOWN_KINDS = frozenset({"skill", "agent", "agents-md", "instructions", "plugin-agent"})
 
 

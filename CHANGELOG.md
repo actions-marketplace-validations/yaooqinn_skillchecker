@@ -24,21 +24,26 @@ All notable changes to this project are listed here. The format follows
     a run that 0.17.0 passed can fail; on a file that is not a JSON object, such as a Markdown
     one, a check that reports a parse error, such as `host.copilot.plugin-manifest-json`, now
     reports the JSON error, so its finding comes or changes;
-  - a finding whose detail changes, such as a schema rule's that names a wrong type where it
-    named a missing key, gets other 16 hex digits, so the baseline entry that accepted it no
-    longer does and is reported unused;
+  - a finding whose hashed detail changes, such as a schema rule's that names a wrong type where
+    it named a missing key, gets other 16 hex digits, so the baseline entry that accepted it no
+    longer does and is reported unused; `repo.frontmatter-unchecked` hashes no detail, so it
+    keeps its 16 hex digits when its error changes;
   - `repo.frontmatter-unchecked` (error) can come or go, as each reading's parse error stops
-    only the checks of that reading, and is reported only by the rules of that reading. It
-    comes, for example, where a rule of the other kind needs a Markdown file parsed, which is
-    not JSON, and no rule of that kind reports it; it goes, for example, where the YAML error
-    that stopped a rule of the other kind is now a JSON error that a rule of that kind reports,
-    such as `host.copilot.plugin-manifest-json` on a frontmatter that does not close. So a run
-    without `--fail-on` can fail where 0.17.0 passed, or pass where it failed.
+    only the checks of that reading, and a rule that reports one reading's error does not
+    report a different error of the other reading; an error that comes before either parser,
+    such as a NUL byte, is one error to both. It comes, for example, where a rule of the other
+    kind needs a Markdown file parsed, which is not JSON, and no rule of that kind reports it;
+    it goes, for example, where the YAML error that stopped a rule of the other kind is now a
+    JSON error that a rule of that kind reports, such as `host.copilot.plugin-manifest-json` on
+    a frontmatter that does not close. So a run without `--fail-on` can fail where 0.17.0
+    passed, or pass where it failed.
 
   Where a finding comes or goes that shares its 16 hex digits with another finding of the file,
-  as one of the same rule and message does, the other can move to another `-N`, and the
-  baseline entry for its old `-N` then accepts another finding or is reported unused. Other
-  files do not change.
+  as one of the same rule and message does, or another `repo.frontmatter-unchecked`, the other
+  can move to another `-N`, and the baseline entry for its old `-N` then accepts another finding
+  or is reported unused: a JSON error on line 1 that comes before a YAML error on line 2 takes
+  its `-1`, so the entry for the YAML error accepts the JSON one and the YAML error is reported
+  as `-2`. Other files do not change.
 
 ### Fixed
 
