@@ -3270,6 +3270,11 @@ def test_vscode_reads_on_after_an_indented_directive_line_at_the_top(tree, direc
     # that it reads on, its indicators and quotes included; VS Code skips it.
     (("applyTo: [first", "%a", "  &fake more]"), []),
     (("applyTo: [first", '  %a, "open', "  , &a ok]"), [4]),
+    (("applyTo: [first", "  %a?", "  &fake more]"), []),
+    (("applyTo: [first", '  %a? "open', "  , &a ok]"), [4]),
+    # Between two items YAML reads it as one more, of text.
+    (("applyTo: [first,", "  %abc", "  next, &a ok]"), [4]),
+    (("applyTo: [first,", '  %"open', "  , &a ok]"), [4]),
 ])
 def test_vscode_reads_a_directive_line_in_a_flow_value_as_its_text(tree, header, expected):
     root = tree({".github/instructions/a.instructions.md": vsc_agent(*header)})
