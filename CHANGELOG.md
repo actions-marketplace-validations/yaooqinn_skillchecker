@@ -133,9 +133,10 @@ All notable changes to this project are listed here. The format follows
   manifest rules loads the skills one folder below `skills/`. A folder without a root
   `plugin.json` that targets Agent Plugins loads them by its `.codex-plugin/plugin.json`, a
   JSON object with a `name` of 1 to 64 characters and no `$schema`, whatever its listing and
-  review metadata: the skills one folder below each `./` path its `skills` key lists. A
-  root `plugin.json` that targets another version, fails the rules or cannot be read loads
-  none, and the `.codex-plugin/plugin.json` beside it does not stand in.
+  review metadata: the skills one folder below each folder its `skills` key lists by a path
+  that the README's path rules keep, such as `./skills/`, and not `./` itself or a path with a
+  `..` name. A root `plugin.json` that targets another version, fails the rules or cannot be
+  read loads none, and the `.codex-plugin/plugin.json` beside it does not stand in.
   In all cases a skill folder whose name starts with `.` and a skill that resolves outside its
   plugin are left out. On a file such a plugin loads that 0.15.0 reported as
   `host.codex.not-in-root`, the host no longer reports it and runs its other checks instead, as
