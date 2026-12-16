@@ -8,42 +8,52 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
-- The notes of 0.17.0 under "Upgrading from 0.16.0" said more than holds. They are narrowed
-  here; the code does not change:
+- The notes of 0.17.0 under "Upgrading from 0.16.0" said more than holds in some places and
+  left cases out in others. They are corrected here; the code does not change. Each correction
+  states a rule; the cases after "such as" are examples:
   - **Codex plugin manifests (#359, #398):** a `.codex-plugin/plugin.json` is also of the
-    `plugin-manifest` kind only where `copilot` reads it as the manifest of the folder
-    `.codex-plugin`, in Copilot CLI's order of manifest locations inside that folder. So where
-    it can be read as JSON and does not target Agent Plugins, such as `{"name": "p"}`, and a
-    `.codex-plugin/.plugin/plugin.json` exists, that file comes first and is of the kind, and
-    a rule of the config on `plugin-manifest` checks it, not the outer file.
+    `plugin-manifest` kind only where it is the file that `{copilot-plugin: manifest}` gives
+    for the folder `.codex-plugin` ([README](README.md#files-it-checks)), by Copilot CLI's
+    order of manifest locations inside that folder. It is not, for example, where it is
+    `{"name": "p"}` and a `.codex-plugin/.plugin/plugin.json` comes first: a rule of the config
+    on `plugin-manifest` then checks the nested file, or neither file where Copilot CLI reads
+    neither as a manifest.
   - **Unused baseline entries (#358, #359, #399):** a baseline entry for a finding that goes is
-    reported unused (`repo.baseline-unused`) only where it has a reason. An entry without one is
-    reported as `repo.baseline-reason` (error), whether it matches a finding or not.
+    reported unused (`repo.baseline-unused`) only where its reason is not blank. An entry
+    without one is reported as `repo.baseline-reason` (error), whether it matches a finding or
+    not.
   - **Plugin manifests that repeat a key (#358, #400, #401, #403):**
     - The files that such a manifest no longer loads also change an `in-root` check that names
       `plugin-skills` or `plugin-agents`, of a repository rule of the config or of a host
-      profile of its `host-dirs`, even with no plugin host selected and the file's kind
-      unchanged: the plugin no longer makes the check accept them, so where none of its other
-      locations does, its finding comes, such as `repo.location` on a skill in the folder that
-      the manifest's `skills` key listed, and a run that 0.16.0 passed can fail.
-    - VS Code workspace settings are read only when a file of a kind whose selected checks read
-      them is linted. Where no such file is left because a manifest that repeats a key no
-      longer loads it, such as the one agent of a kind given by `{claude-plugin: agents}`, a
-      finding on `.vscode/settings.json` goes, such as `repo.settings-location-ignored`, and a
+      profile of its `host-dirs`, whichever hosts are selected and with the file's kind
+      unchanged: the plugin no longer makes the check accept them. Where no other location of
+      the check accepts such a file, its finding comes, such as `repo.location` on a skill in
+      the folder that the manifest's `skills` key listed, so a run that 0.16.0 passed can fail;
+      for a host profile's check, the finding comes in place of the profile's other checks of
+      that kind, so their findings go, and a run that 0.16.0 failed can pass.
+    - The VS Code workspace settings in a folder are read only when a file in or below it is of
+      a kind whose selected checks read them. Where such a manifest takes the last such file out
+      of that kind, as it does the one agent of a kind given by `{claude-plugin: agents}`,
+      `repo.settings-location-ignored` on that folder's `.vscode/settings.json` goes, and a
       baseline entry for it, with a reason, is reported unused unless another lint root that
-      shares the baseline still has the finding.
+      shares the baseline still has the finding; where such a manifest puts a file into such a
+      kind, the finding can come.
     - Of a Claude Code plugin's `skills/` folder, which the plugin's presence decides, the skills
-      in its folders (`skills/*/SKILL.md`) still load. A `SKILL.md` directly in `skills/`, which
-      a `skills` key of `./skills` listed, no longer loads from that plugin, and gets
+      in its folders (`skills/*/SKILL.md`) still load, as the `claude-code` host's
+      `plugin-roots` says. A `SKILL.md` directly in `skills/`, which a `skills` key such as
+      `./skills` listed, no longer loads from that plugin, and gets
       `host.claude-code.not-in-root` unless another location loads it, such as a plugin whose
       root is `skills/`.
-  - **A baseline that the `codex` checks read (#359, #402):** with `codex` selected, a new
-    baseline named `plugin.json` at the lint root, where the `codex-plugin-manifest` kind takes
-    it (as `{codex-plugin: manifest}` does unless an `exclude` leaves it out), is a root
-    `plugin.json` that cannot be read as JSON, so it gets `host.codex.plugin-manifest-json`.
-    `skillchecker baseline write` then refuses it (exit `2`, nothing written), as it refuses
-    any baseline after which `lint` still reports a finding; 0.16.0 wrote it. Name the baseline
-    another file, such as `baseline.yaml`.
+  - **A baseline that a manifest kind takes (#358, #359, #402):** a baseline file is checked
+    like any file of a kind that takes it. So with `codex` selected, a baseline named
+    `plugin.json` at the lint root, where `{codex-plugin: manifest}` takes it unless an
+    `exclude` leaves it out, is a root `plugin.json` that cannot be read as JSON: `lint`
+    reports `host.codex.plugin-manifest-json` on one that 0.16.0 wrote, and
+    `skillchecker baseline write` refuses to create one (exit `2`, nothing written), as it
+    refuses any baseline after which `lint` still reports a finding, where 0.16.0 wrote it.
+    The same holds for other paths that a manifest kind takes, such as a
+    `.claude-plugin/plugin.json` with `claude-code` selected. Name the baseline another file,
+    such as `baseline.yaml`.
 
 ## [0.17.0] - 2026-12-16
 
