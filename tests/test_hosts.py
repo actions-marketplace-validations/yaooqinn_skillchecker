@@ -3245,7 +3245,7 @@ def test_vscode_reads_on_after_a_directive_line_that_holds_a_nel(tree):
 
 @pytest.mark.parametrize("directive, line", [
     ("  %a", "  &a more"), ("  %a", '  &bad "open'), ("  %#foo", "  &a more"),
-    ("  %a: x", "  &a more")])
+    ("  %a: x", "  &a more"), ("\t%a", "  &a more"), ("  %a\tmore", "  &a more")])
 def test_vscode_keeps_a_value_that_an_indented_directive_line_sits_in(tree, directive, line):
     # YAML reads the indented '%' line, and the one after it, as text of the description, so
     # only the anchor of name is one; VS Code skips the '%' line.
@@ -3263,6 +3263,18 @@ def test_vscode_reads_on_after_an_indented_directive_line_at_the_top(tree, direc
         directive, "name: &a Python")})
     assert [(f.id, f.line) for f in run(root, ["vscode"])] == [
         ("host.vscode.instructions-anchor-alias-tag", 3)]
+
+
+@pytest.mark.parametrize("header, expected", [
+    # YAML reads a '%' line, at the start of a line or further in, as text of a flow value
+    # that it reads on, its indicators and quotes included; VS Code skips it.
+    (("applyTo: [first", "%a", "  &fake more]"), []),
+    (("applyTo: [first", '  %a, "open', "  , &a ok]"), [4]),
+])
+def test_vscode_reads_a_directive_line_in_a_flow_value_as_its_text(tree, header, expected):
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(*header)})
+    assert [f.line for f in run(root, ["vscode"])
+            if f.id == "host.vscode.instructions-anchor-alias-tag"] == expected
 
 
 @pytest.mark.parametrize("header, unchecked", [
