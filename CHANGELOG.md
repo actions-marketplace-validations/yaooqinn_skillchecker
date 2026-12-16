@@ -71,8 +71,9 @@ All notable changes to this project are listed here. The format follows
   unused (`repo.baseline-unused`) or match another finding. On Linux and macOS nothing
   changes.
 - **Anchors, aliases and tags (#307):** `anchors-aliases-tags`, the check of
-  `host.vscode.instructions-anchor-alias-tag` on the `vscode` host's `instructions` files and
-  of any repository rule of that type, reports each anchor, alias and tag that PyYAML's scanner
+  `host.vscode.instructions-anchor-alias-tag` on the `vscode` host's `instructions` files, of
+  any rule of that type in a host profile from `host-dirs`, on the kinds it names, and of any
+  repository rule of that type, reports each anchor, alias and tag that PyYAML's scanner
   reads where VS Code's YAML scanner reads text of a key or a value: none in what VS Code reads
   as a comment, a quoted or block scalar or a directive line. Where PyYAML's scanner stops, it
   goes on from the next line; 0.15.0 stopped there.
