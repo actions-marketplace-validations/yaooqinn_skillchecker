@@ -241,8 +241,9 @@ The value checks, each as the tables give it:
   tab, and in a subtitle a line break, is checked, as the page names no other.
 
 A path is checked for its `./` start only, not that it stays inside the plugin: `./../x` passes
-here, though as a `skills` path it lists nothing (above). An HTTPS URL is checked for its
-scheme only, `https://` in any case, not that the rest is a URL.
+here, though as a `skills` path it lists nothing (above); `onboardingSkill` must also end in
+`SKILL.md`. An HTTPS URL is checked for its scheme only, `https://` in any case, not that the
+rest is a URL.
 
 Left out, as the page gives them for submission or review only: the listing limits ("The
 limits here are for public submission; a package upload can accept longer draft text"), such
@@ -256,10 +257,10 @@ for positive cases at submission"), and `demo_recording_url` as required. Not ch
 as no schema can tell: that a country code is "recognized", that a color has "at least 2:1
 contrast", that an icon is an image of the formats and sizes "Icons" gives, that translated text
 uses "supported text characters", that `category` is a "category title from the dashboard",
-that the starter prompts are "unique and omit app @mentions", that plugin-level
-`review.test_cases` "requires exactly one server and can't be combined with per-server case
-declarations", which takes the MCP configuration, and that `onboardingSkill` "must refer to an
-included skill".
+that plugin-level `review.test_cases` "requires exactly one server and can't be combined with
+per-server case declarations", which takes the MCP configuration, and that `onboardingSkill`
+"must refer to an included skill". Nor that the starter prompts are "unique and omit app
+@mentions", which reads as guidance for the listing beside its limits.
 The page does not say where "ZIP metadata rejects `test_credentials` and
 `reviewer_instructions`", so they are not reported. A field outside the tables, such as
 `hooks`, `apps` or `screenshots`, gets no finding, nor does the value of `id`, which the tables

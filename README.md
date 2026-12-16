@@ -847,8 +847,10 @@ them, so all are warnings:
 
 The field rules check a `.codex-plugin/plugin.json`; a root `plugin.json` of the kind gets the
 `json` and `duplicate-key` rules only. A `.codex-plugin/plugin.json` whose `$schema` targets
-Agent Plugins is no manifest of its plugin, as for Copilot CLI, so it gets no finding. A path
-and an HTTPS URL are checked by their start only, `./` and `https://`. The limits that the page
+Agent Plugins is no manifest of its plugin, as for Copilot CLI, so it gets no finding, unless it
+repeats a key (see [Files it checks](#files-it-checks)). A path and an HTTPS URL are checked by
+their start, `./` and `https://`, and an `onboardingSkill` by its `SKILL.md` end too.
+The limits that the page
 gives for submission or review only, such as a `displayName` of at most 30 characters or at
 most 25 keywords, are not checked, nor is a field outside the tables, nor a portable
 manifest's `extensions.com.openai`
