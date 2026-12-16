@@ -737,8 +737,10 @@ def _yaml_view(header: str) -> tuple[str, list[tuple[int, int]], list[int]]:
     at an error that VS Code does not have or read on where VS Code does not: each escape in a
     double-quoted scalar becomes 'x', a character PyYAML's reader refuses U+FFFD, a line break
     other than CR or LF in a comment or a directive line a space, and the '%' of a directive
-    line a '#' at the start of the line, which is a comment to YAML there, and a space further
-    in, where YAML can read the line as text of a scalar it reads on."""
+    line at the start of the line a '#', which is a comment to YAML there. Further in, YAML
+    reads the line as written, as text of a scalar it reads on, plain or quoted, or as no
+    token, from where it goes on at the next line; each ':' and '#' in it becomes 'x', so that
+    it starts no value or comment that would end a plain scalar."""
     units = _utf16(header)
     scanner = _VSCodeScanner(units)
     view, spans = list(units), []
@@ -764,10 +766,17 @@ def _yaml_view(header: str) -> tuple[str, list[tuple[int, int]], list[int]]:
     spans += scanner.directives + [(scanner.pos, len(units))]
     for start, end in scanner.directives:
         at = units.index("%", start, end)
-        view[at] = "#" if at == start else " "
-        for i in range(start, end):
-            if view[i] in _YAML_BREAKS:
-                view[i] = " "
+        if at == start:
+            view[at] = "#"
+            for i in range(start, end):
+                if view[i] in _YAML_BREAKS:
+                    view[i] = " "
+        else:
+            for i in range(at, end):
+                if view[i] in (":", "#"):
+                    view[i] = "x"
+                elif view[i] in _YAML_BREAKS:
+                    view[i] = " "
     return _UNREADABLE.sub("\ufffd", "".join(view)), sorted(spans), pairs
 
 
