@@ -1,5 +1,6 @@
 # OpenAI Codex CLI skills, from NVIDIA/SkillEvaluator v1.3.1 src/skillevaluator/harness/profiles/codex.yaml
-# (verified there against Codex 0.166.0). Rules without 'check' are raised by skill.schema.json.
+# (verified there against Codex 0.166.0). Rules without 'check' are raised by the schema of their
+# entry: skill.schema.json, or plugin-manifest.schema.json for the plugin manifest rules.
 # AGENTS.md rules: the Codex source at rust-v0.174.0 and the Codex AGENTS.md guide.
 host: codex
 title: OpenAI Codex CLI 0.166.0 skills (SkillEvaluator v1.3.1 codex profile), 0.174.0 AGENTS.md
