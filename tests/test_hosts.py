@@ -3234,6 +3234,15 @@ def test_vscode_counts_a_key_past_u_ffff_in_characters_for_an_anchor_after_it(tr
     assert (rule in [f.id for f in run(root, ["vscode"])]) == found
 
 
+def test_vscode_reads_on_after_a_directive_line_that_holds_a_nel(tree):
+    # VS Code skips the whole directive line, a NEL and a quote in it included, so the anchor
+    # on the next line is text of a value to it, and the header parses once the line goes.
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        '%TAG !e! tag:example.com,2026:\x85x: "open', "name: &a Python")})
+    assert [(f.id, f.line) for f in run(root, ["vscode"])] == [
+        ("host.vscode.instructions-anchor-alias-tag", 3)]
+
+
 @pytest.mark.parametrize("header, unchecked", [
     # VS Code skips a directive line anywhere in the header, not only at its top.
     (("name: x", "%TAG !e! tag:example.com,2026:"), False),
