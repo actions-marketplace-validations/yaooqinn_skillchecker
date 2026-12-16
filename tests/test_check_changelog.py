@@ -1,7 +1,9 @@
 """scripts/check_changelog.py, run on Git repositories made up here, as CI runs it on a pull
 request: the branch `pr` against `main`."""
+import importlib.util
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -274,7 +276,8 @@ def described(root, body: str) -> str:
     "Review rounds: 0\r\nDeferred findings: none\r\n",
     # Python's int() refuses a string of more than 4300 digits.
     f"Review rounds: {'0' * 5000}3\nDeferred findings: none\n",
-], ids=["listed", "crlf", "zeros"])
+    "Review rounds: 00\nDeferred findings: none\n",
+], ids=["listed", "crlf", "zeros", "zero-zeros"])
 def test_a_release_whose_description_states_its_review_passes(repo, body):
     root, _, commit = repo
     commit(release())
@@ -289,6 +292,10 @@ def test_a_release_whose_description_states_its_review_passes(repo, body):
     (REVIEW.replace("#12, #13", "later"), "Deferred findings"),
     (REVIEW.replace("#12", "#0"), "Deferred findings"),
     (REVIEW.replace("rounds: 3", "rounds: 4"), "4 review rounds"),
+    (REVIEW.replace("rounds: 3", "rounds: 0010"), "it states 10 review rounds"),
+    # More digits than int() reads: the length counts first.
+    (REVIEW.replace("rounds: 3", f"rounds: {'1' * 5000}"),
+     f"it states {'1' * 5000} review rounds"),
     (REVIEW + "- Review rounds: 2\n", "Review rounds"),
     (REVIEW + "- Deferred findings: none\n", "Deferred findings"),
     # The template's hint is a comment, which GitHub does not show; nor does it show the rest
@@ -300,14 +307,40 @@ def test_a_release_whose_description_states_its_review_passes(repo, body):
     # The description is text, not rendered Markdown: a `<!--` in code starts a comment too.
     (f"Write `<!--` for a comment.\n{REVIEW}", "Review rounds"),
 ], ids=["empty", "no-rounds", "no-deferred", "bad-deferred", "issue-zero", "four-rounds",
-        "rounds-twice", "deferred-twice", "comment", "open-comment", "split-by-comment",
-        "comment-in-code"])
+        "ten-rounds", "long-rounds", "rounds-twice", "deferred-twice", "comment", "open-comment",
+        "split-by-comment", "comment-in-code"])
 def test_a_release_whose_description_does_not_state_its_review_fails(repo, body, missing):
     root, _, commit = repo
     commit(release())
     code, out = check(root, described(root, body))
     assert code == 1, out
     assert missing in out and "Release review" in out
+
+
+@pytest.fixture(scope="module")
+def check_changelog():
+    spec = importlib.util.spec_from_file_location("check_changelog", SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize("tail", ["x", "1x"], ids=["zeros", "zeros-then-digit"])
+def test_a_long_review_rounds_line_that_does_not_match_is_read_in_linear_time(
+        check_changelog, capsys, tail):
+    # A description holds at most 65,536 characters. Where `0*` and the digits of the round
+    # count both matched zeros, such a line of zeros that does not match backtracked over every
+    # split, quadratic in its length: over 20 s on one machine (#396), against about 2 ms read
+    # in linear time. CPU time leaves out the time other processes take.
+    rest = "\nDeferred findings: none\n"
+    prefix = "Review rounds: "
+    body = prefix + "0" * (65_536 - len(prefix) - len(tail) - len(rest)) + tail + rest
+    assert len(body) == 65_536
+    started = time.process_time()
+    assert check_changelog.check_review(body) == 1
+    assert time.process_time() - started < 1
+    assert "Review rounds" in capsys.readouterr().out
 
 
 def test_a_release_with_the_template_as_it_is_fails(repo):
