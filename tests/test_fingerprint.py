@@ -469,6 +469,31 @@ def test_a_host_that_joins_an_unchecked_parse_error_renumbers_nothing(tree):
     assert after == [(f"{digits}-1", 2, "found unhashable key (acme, codex)"), strict]
 
 
+def test_an_entry_that_settings_let_parse_a_file_can_take_another_errors_number(tree):
+    # acme's entry, named other than its kind, checks only files in a location: the settings
+    # add my-skills, so its schema runs too. Its error sorts before strict's on the line, or
+    # is plain's error, which it then joins.
+    path = "my-skills/a/SKILL.md"
+    root = _parsers(tree, path, "{[a]: b}")
+    profile = ("host: acme\ntitle: acme\nyaml: text\nkinds:\n  acme-skill:\n    kind: skill\n"
+               "    schema: skill.schema.json\n    rules:\n      - {id: host.acme.where, "
+               "severity: warning, message: m, source: https://example.test, check: {type: "
+               "in-root, roots: [none/*], settings: chat.agentSkillsLocations}}\n")
+    plain = ("host: plain\ntitle: plain\nyaml: text\n"
+             "kinds:\n  skill:\n    schema: s.json\n    rules: []\n")
+    tree({"hosts/acme/profile.yaml": profile, "hosts/plain/profile.yaml": plain,
+          "hosts/plain/s.json": "{}"})
+    digits = v2("repo.frontmatter-unchecked", path, "repo", "frontmatter not checked")[:-2]
+    strict = (f"{digits}-2", 2, "strictyaml does not allow flow style ({...} or [...]) (strict)")
+    before = [_numbered(root, ["strict", "acme"]), _numbered(root, ["strict", "plain", "acme"])]
+    tree({".vscode/settings.json": '{"chat.agentSkillsLocations": {"my-skills": true}}'})
+    after = [_numbered(root, ["strict", "acme"]), _numbered(root, ["strict", "plain", "acme"])]
+    assert before == [[(f"{digits}-1", *strict[1:])],
+                      [(f"{digits}-1", 2, "found unhashable key (plain)"), strict]]
+    assert after == [[(f"{digits}-1", 2, "found unhashable key (acme)"), strict],
+                     [(f"{digits}-1", 2, "found unhashable key (plain, acme)"), strict]]
+
+
 @pytest.mark.parametrize("hosts", ["spec,spec", "hermes,hermes"])
 def test_a_host_named_twice_gives_each_finding_once(tree, capsys, hosts):
     root = tree(_skill("platforms: linux", name="b"))
