@@ -29,8 +29,9 @@ All notable changes to this project are listed here. The format follows
   - It can name a folder outside the root where 0.15.0 read one inside: from a folder `Repo`
     at the top of a share `s`, `../../s/Repo/skills` was `Repo/skills` and is now
     `s/Repo/skills` at the top, outside the root. Then its `repo.settings-location-ignored`
-    comes, and a file in it that no other location holds gets its location finding and loses
-    the checks of a loaded file.
+    comes, unless another location of that setting in that file was outside the lint root
+    already, and a file in it that no other location holds gets its location finding and
+    loses the checks of a loaded file.
 
   So a run can fail where 0.15.0 passed, or pass where it failed. A finding of each check
   keeps its 16 hex digits; its `-N` changes where one before it with the same 16 hex digits
@@ -41,12 +42,14 @@ All notable changes to this project are listed here. The format follows
   it, or the lint root's real path, that starts with `\\?\` and `UNC` in another case than
   upper, such as `\\?\unc\host\share\Repo`, now names the path on the share,
   `\\host\share\Repo`, as Windows reads it. 0.15.0 read such a path as one on another drive
-  than the share, so a link led inside the lint root only where its target and the root were
-  both spelled so or both not: a link to `\\?\unc\host\share\Repo\a.txt` in the root
-  `\\host\share\Repo`, or to `\\host\share\Repo\a.txt` in the root `\\?\unc\host\share\Repo`,
-  led outside it, and now leads inside it. Where it does, skillchecker follows the link
-  wherever it looks up a path through it, as it follows any link that stays inside the root,
-  so findings come and go and configs load, such as:
+  than the share, so a link whose target is a path from a drive or share led inside the lint
+  root only where its target and the root were both spelled so or both not: a link to
+  `\\?\unc\host\share\Repo\a.txt` in the root `\\host\share\Repo`, or to
+  `\\host\share\Repo\a.txt` in the root `\\?\unc\host\share\Repo`, led outside it, and now
+  leads inside it. A relative target, such as `a.txt`, is read from the link's folder as
+  before. Where a link now leads inside the root, skillchecker follows it wherever it looks up
+  a path through it, as it follows any link that stays inside the root, so findings come and
+  go and configs load, such as:
   - The link's `repo.not-checked` (error) "symlink to a path outside the lint root" goes, and
     the file it leads to gets the checks of its kinds, or the folder it leads to is walked,
     so their findings can come.
@@ -94,20 +97,22 @@ All notable changes to this project are listed here. The format follows
   that YAML loads is read as before, and one that does not load as a mapping without those
   lines either keeps YAML's error. So, for example:
   - A header that only such a line stopped, such as `%YAML 1.1` above `applyTo: '**/*.py'`, or
-    a `%TAG` line after the first field, now parses: its `repo.frontmatter-unchecked` (an
-    error) goes, and the host's other checks of the header run, so their findings can come,
-    such as `host.vscode.instructions-field-value` or
-    `host.copilot.instructions-exclude-agent`, both warnings. A run that 0.15.0 failed on the
-    error can pass, or, with `--fail-on warning`, fail on one of those.
+    a `%TAG` line after the first field, now parses for the `text` parser: the host's checks
+    of the header in a kind it reads with that parser run, so their findings can come, such
+    as `host.vscode.instructions-field-value` or `host.copilot.instructions-exclude-agent`,
+    both warnings, and its `repo.frontmatter-unchecked` (an error) goes, unless a check that
+    reads the file with another parser still needs the header, below. A run that 0.15.0
+    failed on the error can pass, or, with `--fail-on warning`, fail on one of those.
   - A host from `host-dirs` whose profile or kind names `yaml: text` reads such a header in the
     same way, so the findings of its `frontmatter-parses` rules on it go, and its other checks
     of the header run.
-  - Where a repository rule, or a host whose parser is not `text`, reads the same file and
-    still stops there, its `repo.frontmatter-unchecked` keeps its fingerprint and no longer
-    names the hosts that now parse the header, such as `(repo)` where it was
-    `(vscode, repo)`. Where 0.15.0 left it out because a `frontmatter-parses` rule of such a
-    `host-dirs` host reported the same error at the same line, it comes, an error, so a run
-    that 0.15.0 passed can fail.
+  - Where a check that reads the file with another parser, such as a repository rule, a host
+    whose parser is not `text`, or a host's check of the file as a kind that it reads with
+    another parser, still stops there, its `repo.frontmatter-unchecked` keeps its fingerprint
+    and names only what still stops there, such as `(repo)` where it was `(vscode, repo)`, or
+    `(vscode)` as before where `vscode` also checks the file as a `skill`. Where 0.15.0 left
+    it out because a `frontmatter-parses` rule of such a `host-dirs` host reported the same
+    error at the same line, it comes, an error, so a run that 0.15.0 passed can fail.
 
   A finding's `-N` changes where one before it with the same 16 hex digits comes or goes, and
   a baseline entry for a finding that goes, or for an old `-N`, can be reported unused
@@ -130,9 +135,10 @@ All notable changes to this project are listed here. The format follows
   manifest rules loads the skills one folder below `skills/`. A folder without a root
   `plugin.json` that targets Agent Plugins loads them by its `.codex-plugin/plugin.json`, a
   JSON object with a `name` of 1 to 64 characters and no `$schema`, whatever its listing and
-  review metadata: the skills one folder below each `./` path its `skills` key lists. A
-  root `plugin.json` that targets another version, fails the rules or cannot be read loads
-  none, and the `.codex-plugin/plugin.json` beside it does not stand in.
+  review metadata: the skills one folder below each folder its `skills` key lists by a path
+  that the README's path rules keep, such as `./skills/`, and not `./` itself or a path with a
+  `..` name. A root `plugin.json` that targets another version, fails the rules or cannot be
+  read loads none, and the `.codex-plugin/plugin.json` beside it does not stand in.
   In all cases a skill folder whose name starts with `.` and a skill that resolves outside its
   plugin are left out. On a file such a plugin loads that 0.15.0 reported as
   `host.codex.not-in-root`, the host no longer reports it and runs its other checks instead, as
@@ -194,8 +200,8 @@ All notable changes to this project are listed here. The format follows
   joined and compared as a POSIX path (#309).
 - On Windows, a link target or a lint root that starts with `\\?\` and `UNC` in another case
   than upper names the path on the share, as Windows reads it; it was read as a path on
-  another drive, so a link whose target and lint root were not spelled alike was read as
-  leading out of the root (#309).
+  another drive, so a link whose target is a path from a drive or share, and whose target and
+  lint root were not spelled alike, was read as leading out of the root (#309).
 - The `vscode` and `copilot` hosts read an `instructions` header that YAML stops at a directive
   line, such as `%YAML 1.1`, as VS Code does, which skips the line; they reported it as a
   frontmatter that does not parse (#302).
