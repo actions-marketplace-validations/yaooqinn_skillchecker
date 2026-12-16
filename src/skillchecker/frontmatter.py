@@ -472,11 +472,6 @@ def _utf16(text: str) -> str:
                    if c > "\uffff" else c for c in text)
 
 
-def _from_utf16(units: str) -> str:
-    """`units` with each pair of UTF-16 surrogates as the one character it stands for."""
-    return units.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
-
-
 _ASTRAL = re.compile("[\U00010000-\U0010ffff]")
 
 
@@ -708,22 +703,21 @@ class _VSCodeScanner:
 
 
 def _load_without_directives(
-        block: str) -> tuple[object, dict[KeyPath, int], list[tuple[KeyPath, int]]] | None:
-    """What the text parser loads from `block` once each directive line that VS Code's scanner
-    skips is made blank (yaml.ts#L308-L315), for a block that YAML cannot load as written; None
-    when it holds no such line, or does not load as a mapping without them either, so the error
-    stays YAML's own."""
-    units = _utf16(block)
+        header: str) -> tuple[object, dict[KeyPath, int], list[tuple[KeyPath, int]]] | None:
+    """What the text parser loads from `header`, the header's lines with their own line ends,
+    once each directive line that VS Code's scanner skips is made blank (yaml.ts#L308-L315),
+    for a header that YAML cannot load as written; None when it holds no such line, or does
+    not load as a mapping without them either, so the error stays YAML's own."""
+    units = _utf16(header)
     scanner = _VSCodeScanner(units)
     scanner.scan()
     if not scanner.directives:
         return None
-    parts, at = [], 0
-    for start, end in scanner.directives:
-        parts.append(units[at:start])
-        at = end
+    skipped = {bisect_right(scanner.starts, start) - 1 for start, _ in scanner.directives}
+    lines = split_lines(header)
+    block = "\n".join("" if i in skipped else line for i, line in enumerate(lines))
     try:
-        loaded = _load(_from_utf16("".join(parts) + units[at:]), "text")
+        loaded = _load(block, "text")
     except (yaml.YAMLError, Unwalkable):
         return None
     return loaded if loaded[0] is None or isinstance(loaded[0], dict) else None
@@ -735,9 +729,9 @@ _PROPERTIES = {yaml.AnchorToken: "an anchor", yaml.AliasToken: "an alias", yaml.
 _UNREADABLE = re.compile("[^\t\n\r\x20-\x7e\x85\xa0-\ud7ff\ue000-\ufffd]")
 _YAML_BREAKS = ("\r", "\n", "\x85", "\u2028", "\u2029")
 # What a directive line that VS Code skips holds in the view: a tab or a break of YAML's own a
-# space, and an indicator that starts a value, comment or flow node an 'x'.
+# space, and an indicator that starts a value, key, comment or flow node an 'x'.
 _DIRECTIVE_TEXT = {**dict.fromkeys(("\t", "\x85", "\u2028", "\u2029"), " "),
-                   **dict.fromkeys(":#,[]{}", "x")}
+                   **dict.fromkeys(":#,[]{}?", "x")}
 
 
 def _yaml_view(header: str) -> tuple[str, list[tuple[int, int]], list[int]]:
@@ -751,10 +745,11 @@ def _yaml_view(header: str) -> tuple[str, list[tuple[int, int]], list[int]]:
     other than CR or LF in a comment a space, and a directive line text, as YAML reads it
     within a plain, quoted or flow scalar that it reads on, or else as no token, from where it
     goes on at the next line: it is as written, but that each tab and line break of YAML's own
-    in it is a space and each ':', '#', ',', '[', ']', '{' and '}' an 'x', so that it starts
-    no value, comment or flow node that would end a scalar. Out of a flow collection, a '%' at
-    the start of a line is a '#', a comment, as YAML would read a directive there, after which
-    it reads no key."""
+    in it is a space and each ':', '#', ',', '[', ']', '{', '}' and '?' an 'x', so that it
+    starts no value, comment or flow node that would end a scalar. In a flow collection its
+    '%' is an 'x' too, so that between two items YAML reads one more, of text; out of one, a
+    '%' at the start of a line is a '#', a comment, as YAML would read a directive there,
+    after which it reads no key."""
     units = _utf16(header)
     scanner = _VSCodeScanner(units)
     view, spans = list(units), []
@@ -783,8 +778,11 @@ def _yaml_view(header: str) -> tuple[str, list[tuple[int, int]], list[int]]:
         for i in range(start, end):
             if view[i] in _DIRECTIVE_TEXT:
                 view[i] = _DIRECTIVE_TEXT[view[i]]
-        if view[start] == "%" and start not in scanner.flowing:
-            view[start] = "#"
+        at = units.index("%", start, end)
+        if start in scanner.flowing:
+            view[at] = "x"
+        elif at == start:
+            view[at] = "#"
     return _UNREADABLE.sub("\ufffd", "".join(view)), sorted(spans), pairs
 
 
@@ -923,7 +921,11 @@ def parse(text: str, parser: str = "pyyaml") -> Document:
     try:
         data, lines_of_keys, repeats = _load(block, parser)
     except (yaml.YAMLError, Unwalkable) as exc:
-        loaded = _load_without_directives(block) if parser == "text" else None
+        loaded = None
+        if parser == "text":
+            # The header as VS Code's scanner reads it: its lines with their own line ends.
+            ends = [m.end() for m in islice(_LINE_BREAK.finditer(text), end)]
+            loaded = _load_without_directives(text[ends[0]:ends[-1]])
         if loaded is None:
             shown, line, problem = _shown_error(exc, block)
             return Document(lines, {}, error=(shown, line), error_text=problem, present=True,

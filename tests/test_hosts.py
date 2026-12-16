@@ -3270,6 +3270,11 @@ def test_vscode_reads_on_after_an_indented_directive_line_at_the_top(tree, direc
     # that it reads on, its indicators and quotes included; VS Code skips it.
     (("applyTo: [first", "%a", "  &fake more]"), []),
     (("applyTo: [first", '  %a, "open', "  , &a ok]"), [4]),
+    (("applyTo: [first", "  %a?", "  &fake more]"), []),
+    (("applyTo: [first", '  %a? "open', "  , &a ok]"), [4]),
+    # Between two items YAML reads it as one more, of text.
+    (("applyTo: [first,", "  %abc", "  next, &a ok]"), [4]),
+    (("applyTo: [first,", '  %"open', "  , &a ok]"), [4]),
 ])
 def test_vscode_reads_a_directive_line_in_a_flow_value_as_its_text(tree, header, expected):
     root = tree({".github/instructions/a.instructions.md": vsc_agent(*header)})
@@ -3368,6 +3373,17 @@ def test_vscode_reads_an_instructions_header_with_its_own_line_ends(tree):
     got = [(f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["vscode"])
            if f.id == "host.vscode.instructions-anchor-alias-tag"]
     assert got == [(4, "an anchor")]
+
+
+def test_vscode_skips_a_directive_line_it_finds_with_the_header_s_own_line_ends(tree):
+    # With CRLF the escape's four units are '1', CR, LF and ' ', so the quote after them closes
+    # the scalar and '%skip' starts a line VS Code skips; with LF alone it would be quoted.
+    root = tree({})
+    path = root / ".github/instructions/a.instructions.md"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b'---\r\ndescription: first\r\n  "\\u1\r\n "\r\n%skip\r\nname: ok\r\n'
+                     b'---\r\nUse it.\r\n')
+    assert [f.id for f in run(root, ["vscode"])] == []
 
 
 @pytest.mark.parametrize("header, expected", [

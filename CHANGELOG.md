@@ -86,7 +86,10 @@ All notable changes to this project are listed here. The format follows
   repository rule of that type, reports each anchor, alias and tag that PyYAML's scanner
   reads where VS Code's YAML scanner reads text of a key or a value: none in what VS Code reads
   as a comment, a quoted or block scalar or a directive line. Where PyYAML's scanner stops, it
-  goes on from the next line; 0.15.0 stopped there.
+  goes on from the next line; 0.15.0 stopped there. It reads a directive line that VS Code
+  skips as text of the value it is in, or, at the start of a line out of a flow collection,
+  as a comment, so after such a line it can find a marker that YAML does not read in the
+  file, or miss one that it does, such as where YAML reads a `,` or a quote in that line.
 
   So its findings come and go, and where they count for the exit code, as the `vscode`
   warnings do with `--fail-on warning`, a run that 0.15.0 passed can fail and one that it
