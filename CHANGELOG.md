@@ -35,10 +35,13 @@ All notable changes to this project are listed here. The format follows
     - The VS Code workspace settings in a folder are read only when a file in or below it is of
       a kind whose selected checks read them. Where such a manifest leaves no file in or below
       the folder of any such kind, as it does where it takes out the one agent of a kind given
-      by `{claude-plugin: agents}`, `repo.settings-location-ignored` on that folder's
-      `.vscode/settings.json` goes, and a baseline entry for it, with a reason, is reported
-      unused unless another lint root that shares the baseline still has the finding; where
-      such a manifest puts a file into such a kind, the finding can come.
+      by `{claude-plugin: agents}`, the folder's settings are no longer read, so findings that
+      depend on them can come, go or change, such as `repo.settings-location-ignored` on that
+      folder's `.vscode/settings.json`, which goes, or an `in-root` finding with `settings` on a
+      file in a location those settings add elsewhere, which comes; a baseline entry for a
+      finding that goes, with a reason, is reported unused unless another lint root that shares
+      the baseline still has the finding. Where such a manifest puts a file into such a kind,
+      these findings can change the other way.
     - Of a Claude Code plugin's `skills/` folder, which the plugin's presence decides, the skills
       in its folders (`skills/*/SKILL.md`) still load, as the `claude-code` host's
       `plugin-roots` says. A `SKILL.md` directly in `skills/`, which a `skills` key such as
@@ -51,11 +54,12 @@ All notable changes to this project are listed here. The format follows
     a root `plugin.json` that cannot be read as JSON, which `{codex-plugin: manifest}` takes
     unless an `exclude` leaves it out: `lint` reports `host.codex.plugin-manifest-json` on one
     that 0.16.0 wrote, and `baseline write` refuses to create one (exit `2`, nothing written),
-    as it refuses any baseline after which `lint` still reports a finding, where 0.16.0 wrote
-    it. The same holds for other paths that a new manifest kind of a selected host takes, such
-    as a `.claude-plugin/plugin.json` with `claude-code` selected, which 0.16.0 wrote unless a
-    host it already checked such a file for, such as `copilot`, was selected too. Name the
-    baseline another file, such as `baseline.yaml`.
+    as it refuses any baseline after which `lint` still reports a finding. 0.16.0 wrote it
+    where no other check of the run reported it, as one did with `copilot` selected, which
+    takes such a root `plugin.json` too, or with a rule of the config on a kind that takes it.
+    The same holds for other paths that a new manifest kind of a selected host takes, such as
+    a `.claude-plugin/plugin.json` with `claude-code` selected. Name the baseline another file,
+    such as `baseline.yaml`.
 
 ## [0.17.0] - 2026-12-16
 

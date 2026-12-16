@@ -789,8 +789,9 @@ The `claude-code` host checks each `.claude-plugin/plugin.json`, of the
 [troubleshooting page](https://code.claude.com/docs/en/plugins/troubleshooting) says Claude
 Code cannot install a plugin whose manifest "isn't valid JSON" or "parses but fails the
 schema", and `host.claude-code.plugin-manifest-duplicate-key` (warning) on one that repeats a
-key, whose listed paths are ignored here: its subagents do not load, and of its skills only
-those in its `skills/` folder do. A `.claude-plugin/plugin.json` that
+key, which is read here as one that cannot be read as JSON: its subagents do not load, and of
+its skills only those in the folders of its `skills/` folder (`skills/*/SKILL.md`) do. A
+`.claude-plugin/plugin.json` that
 Copilot CLI reads, as the only manifest of its folder, also gets the `copilot` findings above.
 
 With `plugin-skills: codex`, `in-root` accepts a `SKILL.md` that a Codex plugin inside the lint
