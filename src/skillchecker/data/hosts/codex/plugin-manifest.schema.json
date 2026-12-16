@@ -170,7 +170,7 @@
                   "release_notes": {"type": ["string", "null"],
                                     "x-rule": "host.codex.plugin-manifest-field-value"},
                   "translations": {
-                    "$comment": "Translate listing text: Translations are validated during import. Of the control characters, only a tab, and in a subtitle a line break, is checked: the page names no other.",
+                    "$comment": "Translate listing text: Translations are validated during import. Of the control characters, only a tab, and in a subtitle a line break, is checked: the page names no other. The lookahead keeps each pattern linear in the text's length.",
                     "type": ["object", "null"],
                     "x-rule": "host.codex.plugin-manifest-field-value",
                     "propertyNames": {"minLength": 1,
@@ -180,10 +180,10 @@
                       "x-rule": "host.codex.plugin-manifest-field-value",
                       "properties": {
                         "subtitle": {"type": ["string", "null"], "maxLength": 30,
-                                     "pattern": "\\A[^\\t\\n\\r]*\\S[^\\t\\n\\r]*\\Z",
+                                     "pattern": "\\A(?=[\\s\\S]*\\S)[^\\t\\n\\r]*\\Z",
                                      "x-rule": "host.codex.plugin-manifest-field-value"},
                         "description": {"type": ["string", "null"], "maxLength": 4000,
-                                        "pattern": "\\A[^\\t]*\\S[^\\t]*\\Z",
+                                        "pattern": "\\A(?=[\\s\\S]*\\S)[^\\t]*\\Z",
                                         "x-rule": "host.codex.plugin-manifest-field-value"}
                       }
                     }

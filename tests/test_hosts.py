@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -2468,6 +2469,11 @@ def test_a_config_kind_named_codex_plugin_manifest_gets_the_codex_manifest_check
         ("host.codex.plugin-manifest-json", "data/b.json", 1)] + [
         ("host.codex.plugin-manifest-required-field", f"p/{CODEX_MANIFEST}", 1)] * 4 + [
         ("repo.frontmatter-unchecked", "data/c.md", 1)]
+    # A Markdown file of the kind whose frontmatter closes but does not parse gets the json
+    # warning for its YAML error, as a plugin-manifest file does from the copilot host.
+    tree({"data/c.md": "---\nname: [\n---\n"})
+    assert found(f for f in run(named, ["codex"]) if f.path == "data/c.md") == [
+        ("host.codex.plugin-manifest-json", "data/c.md", 2)]
     assert found(f for f in run(named, ["spec"]) if f.path.endswith(".json")) == [
         ("repo.frontmatter-unchecked", "data/b.json", 1)]
     unnamed = tree({**files, ".skillchecker.yaml": {"version": 1, "kinds": {
@@ -2488,6 +2494,34 @@ def test_codex_reports_a_broken_manifest_that_a_rule_on_another_kind_needs_parse
         ("host.codex.plugin-manifest-json", f"p/{CODEX_MANIFEST}", 2)]
     assert found(f for f in run(root, ["spec"]) if f.path.endswith(".json")) == [
         ("repo.frontmatter-unchecked", f"p/{CODEX_MANIFEST}", 2)]
+    # A baseline entry that accepted that error is unused now, and does not accept the warning.
+    [error] = [f for f in run(root, ["spec"]) if f.path.endswith(".json")]
+    tree({".skillchecker.yaml": {"version": 1, "rules": [rule], "baseline": "baseline.yaml"},
+          "baseline.yaml": f"entries:\n  - fingerprint: {error.fingerprint}\n    reason: known\n"})
+    assert sorted(f.id for f in run(root, ["codex"]) if f.path.endswith((".json", ".yaml"))) == [
+        "host.codex.plugin-manifest-json", "repo.baseline-unused"]
+
+
+def test_a_host_profile_of_the_config_gets_the_codex_plugin_manifest_files(tree):
+    profile = ("host: acme\ntitle: Acme\nkinds:\n  codex-plugin-manifest:\n    rules:\n"
+               "      - id: host.acme.manifest-json\n        severity: warning\n"
+               "        message: not JSON\n        source: https://example.test/acme\n"
+               "        check: {type: frontmatter-parses}\n")
+    root = tree({**codex_plugin("p", '{"name": "p"\n'), "hosts/acme/profile.yaml": profile,
+                 ".skillchecker.yaml": {"version": 1, "host-dirs": ["hosts"]}})
+    assert found(run(root, ["acme"])) == [("host.acme.manifest-json", f"p/{CODEX_MANIFEST}", 2)]
+
+
+def test_codex_checks_a_long_translated_text_in_time_linear_in_its_length(tree):
+    # A pattern that tried every split of the text around its first non-space would take
+    # minutes on a manifest near the 1 MiB read limit.
+    text = "a" * 200_000 + "\t"
+    root = tree(codex_plugin("p", complete("p", extensions={"com.openai": {"publication": {
+        "translations": {"fr-FR": {"subtitle": text, "description": text}}}}})))
+    start = time.monotonic()
+    # Each is over its length limit and ends in a tab: two breaks of each.
+    assert [rule for rule, *_ in codex_manifest_findings(root)] == ["field-value"] * 4
+    assert time.monotonic() - start < 10
 
 
 def test_codex_gives_no_compatibility_rule_to_a_portable_manifest_seen_from_above(tree):
