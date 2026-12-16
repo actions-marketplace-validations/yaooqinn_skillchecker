@@ -92,20 +92,22 @@ All notable changes to this project are listed here. The format follows
   that YAML loads is read as before, and one that does not load as a mapping without those
   lines either keeps YAML's error. So, for example:
   - A header that only such a line stopped, such as `%YAML 1.1` above `applyTo: '**/*.py'`, or
-    a `%TAG` line after the first field, now parses: its `repo.frontmatter-unchecked` (an
-    error) goes, and the host's other checks of the header run, so their findings can come,
-    such as `host.vscode.instructions-field-value` or
-    `host.copilot.instructions-exclude-agent`, both warnings. A run that 0.15.0 failed on the
-    error can pass, or, with `--fail-on warning`, fail on one of those.
+    a `%TAG` line after the first field, now parses for the `text` parser: the host's checks
+    of the header in a kind it reads with that parser run, so their findings can come, such
+    as `host.vscode.instructions-field-value` or `host.copilot.instructions-exclude-agent`,
+    both warnings, and its `repo.frontmatter-unchecked` (an error) goes, unless a check that
+    reads the file with another parser still needs the header, below. A run that 0.15.0
+    failed on the error can pass, or, with `--fail-on warning`, fail on one of those.
   - A host from `host-dirs` whose profile or kind names `yaml: text` reads such a header in the
     same way, so the findings of its `frontmatter-parses` rules on it go, and its other checks
     of the header run.
-  - Where a repository rule, or a host whose parser is not `text`, reads the same file and
-    still stops there, its `repo.frontmatter-unchecked` keeps its fingerprint and no longer
-    names the hosts that now parse the header, such as `(repo)` where it was
-    `(vscode, repo)`. Where 0.15.0 left it out because a `frontmatter-parses` rule of such a
-    `host-dirs` host reported the same error at the same line, it comes, an error, so a run
-    that 0.15.0 passed can fail.
+  - Where a check that reads the file with another parser, such as a repository rule, a host
+    whose parser is not `text`, or a host's check of the file as a kind that it reads with
+    another parser, still stops there, its `repo.frontmatter-unchecked` keeps its fingerprint
+    and names only what still stops there, such as `(repo)` where it was `(vscode, repo)`, or
+    `(vscode)` as before where `vscode` also checks the file as a `skill`. Where 0.15.0 left
+    it out because a `frontmatter-parses` rule of such a `host-dirs` host reported the same
+    error at the same line, it comes, an error, so a run that 0.15.0 passed can fail.
 
   A finding's `-N` changes where one before it with the same 16 hex digits comes or goes, and
   a baseline entry for a finding that goes, or for an old `-N`, can be reported unused
