@@ -37,6 +37,39 @@ All notable changes to this project are listed here. The format follows
   `codex-plugin-manifest: [{codex-plugin: manifest}]`, which 0.16.0 rejects (exit `2`). A config
   that already maps a kind of that name to its own globs keeps them, and now gets the `codex`
   manifest checks on the files they match.
+- **Plugin manifests that repeat a key (#358):** for every plugin format, `claude-code`,
+  `copilot` and `codex`, a plugin manifest that repeats a key in any object, such as two
+  `skills` keys, or two `name` keys in `author`, is now read as one that cannot be read as JSON
+  to decide what the plugin loads; 0.16.0 read the last value. The rule follows from RFC 8259,
+  section 4, which leaves the value of a repeated name to each reader, and no host's docs say
+  what its reader does. So, for example:
+  - The plugin's files that the manifest decided no longer load where 0.16.0 loaded them: a
+    skill in a listed folder gets the host's location warning (`host.claude-code.not-in-root`,
+    `host.copilot.not-in-root`, `host.codex.not-in-root`), and so does a Copilot CLI agent
+    (`host.copilot.agent-not-in-root`); a Claude Code plugin subagent loses the
+    `plugin-agent` checks, and its `.md` files under `.claude/agents` keep theirs. The host's
+    other findings on those files go. A Claude Code plugin's `skills/` folder, which the
+    plugin's presence decides, still loads.
+  - A file that 0.16.0 left with a location warning, as one in the folder the first of two
+    `skills` keys listed, keeps it.
+  - Each host's manifest kind reports the repeat: `host.copilot.plugin-manifest-duplicate-key`
+    and `host.codex.plugin-manifest-duplicate-key` (warnings), and, on the new default kind
+    `claude-plugin-manifest` (`{claude-plugin: manifest}`, each `.claude-plugin/plugin.json`),
+    `host.claude-code.plugin-manifest-duplicate-key` (warning) and
+    `host.claude-code.plugin-manifest-json` (error) on a manifest that is not a JSON object,
+    which the `claude-code` host reported nothing on.
+  - A root `plugin.json` that repeats a key is the manifest that Copilot CLI and Codex read
+    first, as one that is not JSON, so `.plugin/plugin.json` or `.codex-plugin/plugin.json`
+    beside it no longer stands in, and its manifest findings go.
+
+  So a run that 0.16.0 passed can fail, on the new error or, with `--fail-on warning`, a
+  warning, and one that it failed on a host's other findings of a plugin's files can pass. A
+  finding's `-N` changes where one before it with the same 16 hex digits comes or goes, and a
+  baseline entry for a finding that goes can be reported unused (`repo.baseline-unused`). The
+  JSON summary and the SARIF run properties count `claude-plugin-manifest` files under `files`,
+  `0` where there are none; a config whose `kinds` map replaces the defaults gets none unless
+  it lists `claude-plugin-manifest: [{claude-plugin: manifest}]`, which 0.16.0 rejects (exit
+  `2`). A marketplace file is read as before.
 
 ### Added
 

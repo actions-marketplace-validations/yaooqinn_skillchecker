@@ -120,3 +120,10 @@ kinds:
         severity: warning
         message: value not of the type, length or format the Copilot CLI legacy manifest fields document
         source: "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference#optional-metadata-fields (description: string, max 1024 chars; version: string, semantic version; homepage, repository, license, category: string; author: object, name required; keywords, tags: string[]); https://semver.org/spec/v2.0.0.html (a semantic version); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference#component-path-fields (agents, skills, commands: string | string[]; hooks, mcpServers, lspServers: string | object; extensions: string | string[] | object)"
+      # No page says which value Copilot CLI reads for a repeated key, so a plugin whose manifest
+      # repeats one loads no file here, as one that is not JSON (docs/copilot-plugins.md).
+      - id: host.copilot.plugin-manifest-duplicate-key
+        severity: warning
+        message: the plugin manifest repeats a key; JSON leaves which value counts to each reader, the Copilot CLI docs do not say which it reads, and skillchecker loads no file of the plugin
+        source: "https://www.rfc-editor.org/rfc/rfc8259#section-4 (The names within an object SHOULD be unique; when they are not, the behavior of software that receives such an object is unpredictable: many implementations report the last name/value pair only, others report an error or fail to parse the object); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference#pluginjson (the manifest, plugin.json; no rule for a repeated key); https://github.com/agentplugins/agent-plugins-spec/blob/a22c4937fb463d79e4a9d361580aa56d2116a631/spec/1.0.0.md#52-manifest-object (the manifest MUST be JSON; no rule for a repeated key)"
+        check: {type: duplicate-keys}

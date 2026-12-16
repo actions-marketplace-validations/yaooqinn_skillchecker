@@ -35,3 +35,6 @@ plugin-manifest: [{copilot-plugin: manifest}]
 # inside the lint root: a root plugin.json that targets Agent Plugins or cannot be read as JSON,
 # else .codex-plugin/plugin.json; one per plugin, read as JSON.
 codex-plugin-manifest: [{codex-plugin: manifest}]
+# {claude-plugin: manifest} stands for the .claude-plugin/plugin.json that Claude Code reads as the
+# manifest of a plugin inside the lint root, read as JSON.
+claude-plugin-manifest: [{claude-plugin: manifest}]

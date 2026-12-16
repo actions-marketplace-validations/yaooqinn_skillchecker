@@ -133,7 +133,8 @@ tell what the user installed, and an installed copy in the cache keeps its manif
 recognised by its manifest only, so a marketplace entry adds no plugin. As for Copilot CLI, the
 root `plugin.json` decides first: one that cannot be read as JSON, or that targets an Agent
 Plugins version other than 1.0.0, is no plugin, and no `.codex-plugin/plugin.json` stands in for
-it (open question 6). A `skills` path is normalized; one that is `./` itself, starts with
+it (open question 6). A manifest that repeats a key is read as one that cannot be read as JSON
+(open question 7). A `skills` path is normalized; one that is `./` itself, starts with
 `.//`, has a `..` name or a backslash, names a drive after `./` (`./C:skills`, which is no path
 from the plugin root on Windows), or resolves outside the plugin through a link, lists
 nothing, and so does a
@@ -193,6 +194,7 @@ is a warning:
 | `name` | No `name`, or one that is not a string of 1 to 64 characters; its plugin loads no skill here | `name`, "Required": "Required stable identifier, at most 64 characters." An empty name is taken as none |
 | `required-field` | A field missing that the tables require in the Codex format: `version`, `description`, `author`, `author.name` and `interface`; in `interface`, `displayName`, `shortDescription`, `longDescription`, `developerName`, `category`, `capabilities`, `composerIcon` and `logo`; in a review test case, `description` and `prompt` | "Required for Codex" (`version`, `description`, `author`, `interface`, `capabilities`, `composerIcon`, `logo`), "the Codex format requires `author.name`", "Required" (the other listing fields, and a case's `description` and `prompt`) |
 | `field-value` | A value of another type, form or length than the tables give, below | The tables' value and type columns, "Icons", and the packaging page's "Path rules" |
+| `duplicate-key` | A manifest that repeats a key in any object; its plugin loads no skill here | RFC 8259, section 4: "When the names within an object are not unique, the behavior of software that receives such an object is unpredictable." No OpenAI page gives a rule (question 7) |
 
 The value checks, each as the tables give it:
 
@@ -298,6 +300,21 @@ question 4; the other would need a page, or a decision to follow the source.
    pages show only the 1.0.0 `$schema` and do not say whether Codex then falls back to
    `.codex-plugin/plugin.json`. Options: (a) no plugin (chosen); (b) the compatibility manifest
    decides.
+7. **A manifest that repeats a key** (#358), at any depth, such as two `skills` keys. RFC 8259,
+   section 4: "The names within an object SHOULD be unique", and when they are not, "Many
+   implementations report the last name/value pair only. Other implementations report an error
+   or fail to parse the object". No OpenAI page gives a rule. Options: (a) it is read as a
+   manifest that cannot be read as JSON, so the plugin loads no skill, whichever value a reader
+   keeps (chosen); (b) the last value counts. The source reads a compatibility manifest into a
+   struct (`serde_json::from_str::<RawPluginManifest>`,
+   [`manifest.rs#L267-L276`](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/core-plugins/src/manifest.rs#L267-L276)),
+   and serde's derived reader raises an error when a struct "received more than one of the same
+   field" ([`duplicate_field`](https://docs.rs/serde/1/serde/de/trait.Error.html#method.duplicate_field)),
+   so it agrees with (a) for a repeated field of `RawPluginManifest`
+   ([`#L48-L73`](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/core-plugins/src/manifest.rs#L48-L73))
+   or of an object it reads into a struct, such as `interface`. It differs where the key is one
+   the struct does not read, which serde ignores, or sits inside `extensions`, a JSON value:
+   there the source may load the plugin, and its skills keep their location warning here.
 
 ## Not covered
 

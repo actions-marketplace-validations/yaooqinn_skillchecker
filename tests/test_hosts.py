@@ -472,7 +472,8 @@ def test_claude_code_loads_a_skill_md_at_the_root_of_a_plugin_without_skills(tre
                  "broken/SKILL.md": skill("broken")})
     assert found(run(root, ["claude-code"])) == [
         ("host.claude-code.not-in-root", "broken/SKILL.md", None),
-        ("host.claude-code.not-in-root", "keyed/SKILL.md", None)]
+        ("host.claude-code.not-in-root", "keyed/SKILL.md", None),
+        ("host.claude-code.plugin-manifest-json", "broken/.claude-plugin/plugin.json", 2)]
 
 
 def test_claude_code_loads_the_skill_folders_a_plugin_manifest_lists(tree):
@@ -517,7 +518,8 @@ def test_claude_code_loads_no_skill_from_a_plugin_manifest_that_fails_validation
     assert found(run(tree(files), ["claude-code"])) == [
         ("host.claude-code.not-in-root", path, None)
         for path in ["blank/SKILL.md", "empty/SKILL.md", "listed/extra/a/SKILL.md",
-                     "nan/SKILL.md", "number/SKILL.md"]]
+                     "nan/SKILL.md", "number/SKILL.md"]] + [
+        ("host.claude-code.plugin-manifest-json", "nan/.claude-plugin/plugin.json", 1)]
 
 
 @needs_symlinks
@@ -533,7 +535,8 @@ def test_claude_code_loads_no_listed_skill_folder_that_resolves_outside_the_plug
         ("host.claude-code.not-in-root", "shared/a/SKILL.md", None)]
 
 
-def test_claude_code_reads_a_plugin_manifest_once_per_run(tree, monkeypatch):
+def test_claude_code_reads_a_plugin_manifest_once_for_its_skills_and_once_to_check_it(
+        tree, monkeypatch):
     manifest = "p/.claude-plugin/plugin.json"
     files = {manifest: '{"name": "p", "skills": "./extra"}\n'}
     files.update({f"p/extra/s{i}/SKILL.md": skill(f"s{i}") for i in range(12)})
@@ -542,7 +545,7 @@ def test_claude_code_reads_a_plugin_manifest_once_per_run(tree, monkeypatch):
     real = engine.read
     monkeypatch.setattr(engine, "read", lambda path, at: reads.append(path) or real(path, at))
     assert run(root, ["claude-code"]) == []
-    assert reads.count(root / manifest) == 1
+    assert reads.count(root / manifest) == 2
 
 
 def test_claude_code_loads_only_a_skill_md_from_a_listed_plugin_folder(tree):
@@ -1458,8 +1461,12 @@ def test_a_repeated_key_in_a_json_file_is_a_duplicate_key_and_json_keeps_the_las
             "check": {"type": "duplicate-keys"}}
     root = tree({**copilot_plugin("p", '{\n"name": "Bad",\n"name": "p"\n}\n', agents=()),
                  ".skillchecker.yaml": {"version": 1, "rules": [rule]}})
-    # The last name is the one Copilot CLI reads, so the plugin loads its skill.
-    assert found(run(root, ["copilot"])) == [("repo.json-repeat", "p/plugin.json", 3)]
+    # The schema checks the last name, which is valid; which one Copilot CLI reads is not
+    # documented, so the plugin loads no skill (#358).
+    assert found(run(root, ["copilot"])) == [
+        ("host.copilot.not-in-root", "p/skills/a/SKILL.md", None),
+        ("host.copilot.plugin-manifest-duplicate-key", "p/plugin.json", 3),
+        ("repo.json-repeat", "p/plugin.json", 3)]
 
 
 def test_an_excluded_manifest_is_not_read(tree, monkeypatch):
@@ -2046,13 +2053,14 @@ def test_kind_discovery_looks_for_a_plugin_manifest_once_per_directory(tree, mon
                                     for name in ("plugin.json", "marketplace.json"))
 
 
-def test_claude_code_reads_a_plugin_manifest_once_for_all_its_subagents(tree, monkeypatch):
+def test_claude_code_reads_a_plugin_manifest_once_for_its_subagents_and_once_to_check_it(
+        tree, monkeypatch):
     reads = []
     real = engine.read
     monkeypatch.setattr(engine, "read", lambda path, at: reads.append(path) or real(path, at))
     root = tree({**PLUGIN, **{f"plug/agents/a{i}.md": agent(f"a{i}") for i in range(10)}})
     assert run(root, ["claude-code"]) == []
-    assert reads.count(root / "plug/.claude-plugin/plugin.json") == 1
+    assert reads.count(root / "plug/.claude-plugin/plugin.json") == 2
 
 
 def test_kind_discovery_work_grows_linearly_with_path_depth(tree, monkeypatch):
@@ -2441,6 +2449,64 @@ def test_codex_reports_a_plugin_manifest_it_cannot_read(tree):
     root = tree(codex_plugin("big", '{"name": "big"}' + " " * (1 << 20) + "\n"))
     assert [(rule, path) for rule, path, _ in found(run(root, ["codex"]))
             if path.endswith(".json")] == [("repo.not-checked", f"big/{CODEX_MANIFEST}")]
+
+
+# --- plugin manifests that repeat a key (#358) -----------------------------------------------
+
+# The manifest each host reads, at a location where a `skills` path that starts with ./ lists
+# a folder of skill folders.
+MANIFEST_OF = {"claude-code": ".claude-plugin/plugin.json", "copilot": "plugin.json",
+               "codex": CODEX_MANIFEST}
+
+
+@pytest.mark.parametrize("host", sorted(MANIFEST_OF))
+def test_a_plugin_manifest_that_repeats_a_key_loads_no_skill_whichever_value_counts(tree, host):
+    # A JSON reader may keep either value, or refuse the object (RFC 8259, section 4), and no
+    # host doc says which its reader does.
+    at = MANIFEST_OF[host]
+    root = tree({f"p/{at}": '{\n"name": "p",\n"skills": "./first",\n"skills": "./second"\n}\n',
+                 "p/first/b/SKILL.md": skill("b"), "p/second/a/SKILL.md": skill("a")})
+    assert found(f for f in run(root, [host])
+                 if f.id.endswith(("not-in-root", "duplicate-key"))) == [
+        (f"host.{host}.not-in-root", "p/first/b/SKILL.md", None),
+        (f"host.{host}.not-in-root", "p/second/a/SKILL.md", None),
+        (f"host.{host}.plugin-manifest-duplicate-key", f"p/{at}", 4)]
+
+
+def test_a_key_repeated_at_any_depth_of_a_plugin_manifest_loads_no_skill(tree):
+    # The last author.name passes the Agent Plugins rules and the first does not.
+    manifest = ('{\n"$schema": "' + AP_1_0 + '",\n"name": "p",\n'
+                '"author": {\n"name": 5,\n"name": "A"\n}\n}\n')
+    root = tree(copilot_plugin("p", manifest, agents=()))
+    for host in ("copilot", "codex"):
+        assert found(f for f in run(root, [host])
+                     if f.id.endswith(("not-in-root", "duplicate-key"))) == [
+            (f"host.{host}.not-in-root", "p/skills/a/SKILL.md", None),
+            (f"host.{host}.plugin-manifest-duplicate-key", "p/plugin.json", 6)]
+
+
+def test_a_root_plugin_json_that_repeats_a_key_is_the_copilot_manifest(tree):
+    # Whether it targets Agent Plugins, and so comes first, depends on how it is read, as for a
+    # root plugin.json that is not JSON; .plugin/plugin.json does not stand in for it.
+    root = tree({**copilot_plugin("p", '{"name": "p"}\n', ".plugin/plugin.json", agents=()),
+                 "p/plugin.json": '{\n"name": "p",\n"name": "q"\n}\n'})
+    assert manifest_findings(root) == [("duplicate-key", "p/plugin.json", 3, "warning")]
+    assert copilot_locations(root) == [("host.copilot.not-in-root", "p/skills/a/SKILL.md", None)]
+
+
+def test_claude_code_reports_a_plugin_manifest_that_is_not_a_json_object(tree):
+    # Claude Code cannot install a plugin whose plugin.json is not valid JSON or fails its
+    # schema, so it is an error; a repeated key has no documented behaviour, so a warning.
+    files = {"broken/.claude-plugin/plugin.json": '{"name": "broken"\n',
+             "list/.claude-plugin/plugin.json": "[]\n",
+             "twice/.claude-plugin/plugin.json": '{"name": "a", "name": "b"}\n',
+             "fine/.claude-plugin/plugin.json": '{"name": "fine"}\n'}
+    assert sorted((f.id, f.path, f.line, f.severity.value)
+                  for f in run(tree(files), ["claude-code"])) == [
+        ("host.claude-code.plugin-manifest-duplicate-key", "twice/.claude-plugin/plugin.json", 1,
+         "warning"),
+        ("host.claude-code.plugin-manifest-json", "broken/.claude-plugin/plugin.json", 2, "error"),
+        ("host.claude-code.plugin-manifest-json", "list/.claude-plugin/plugin.json", 1, "error")]
 
 
 # --- codex: AGENTS.md ------------------------------------------------------------------------
