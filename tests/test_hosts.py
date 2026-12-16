@@ -2312,12 +2312,18 @@ def test_codex_warns_about_a_field_the_openai_tables_require_for_codex_and_that_
 
 
 def test_codex_warns_about_a_value_not_of_the_type_or_form_the_openai_tables_give(tree):
-    cases = {"version": {"version": 1}, "description": {"description": "d" * 4001},
+    def published(**fields) -> dict:
+        return {"extensions": {"com.openai": {"publication": fields}}}
+
+    def translated(**fields) -> dict:
+        return published(translations={"fr-FR": fields})
+
+    cases = {"description": {"description": "d" * 4001},
              "author": {"author": "Acme"},
              "authorurl": {"author": {"name": "Acme", "url": "http://example.com"}},
              "authorname": {"author": {"name": "a" * 121}},
              "homepage": {"homepage": "http://example.com"}, "keywords": {"keywords": "k"},
-             "license": {"license": 5}, "skills": {"skills": ["./skills/", "more/"]},
+             "skills": {"skills": ["./skills/", "more/"]},
              "mcp": {"mcpServers": ".mcp.json"}, "extensions": {"extensions": "x"},
              "interface": {"interface": "Demo"},
              "capabilities": {"interface": {**CODEX_INTERFACE, "capabilities": "Read"}},
@@ -2326,24 +2332,33 @@ def test_codex_warns_about_a_value_not_of_the_type_or_form_the_openai_tables_giv
              "website": {"interface": {**CODEX_INTERFACE, "websiteURL": "http://example.com"}},
              "prompt": {"interface": {**CODEX_INTERFACE, "defaultPrompt": ["a", 5]}},
              "onboarding": {"extensions": {"com.openai": {"onboardingSkill": "skills/a/SKILL.md"}}},
+             "onboardingfile": {"extensions": {"com.openai": {"onboardingSkill": "./README.md"}}},
              "commerce": {"extensions": {"com.openai": {"review": {"commerce": "no"}}}},
-             "countries": {"extensions": {"com.openai": {"publication": {"countries": "US"}}}},
-             "subtitle": {"extensions": {"com.openai": {"publication": {"translations": {
-                 "fr-FR": {"subtitle": 5}}}}}}}
-    # The key whose value breaks the tables, and which of its kind in the file it is.
-    keys = {"authorurl": ("url", 1), "authorname": ("name", 2), "skills": ("skills", 1),
-            "capabilities": ("capabilities", 1), "logo": ("logo", 1), "color": ("brandColor", 1),
-            "website": ("websiteURL", 1), "onboarding": ("onboardingSkill", 1),
-            "commerce": ("commerce", 1), "countries": ("countries", 1),
-            "subtitle": ("subtitle", 1), "mcp": ("mcpServers", 1), "prompt": ("defaultPrompt", 1)}
+             "countries": published(countries="US"), "country": published(countries=["us"]),
+             "subtitle": translated(subtitle=5), "subtitlelong": translated(subtitle="s" * 31),
+             "subtitletab": translated(subtitle="a\tb"),
+             "subtitlelines": translated(subtitle="a\nb"),
+             "subtitleblank": translated(subtitle="  "),
+             "translationlong": translated(description="d" * 4001),
+             "translationtab": translated(description="a\tb")}
+    # The key whose value breaks the tables, which of its kind in the file it is, and how many
+    # lines below the key the value is: a list's second item is two.
+    keys = {"authorurl": ("url", 1, 0), "authorname": ("name", 2, 0), "skills": ("skills", 1, 2),
+            "capabilities": ("capabilities", 1, 0), "logo": ("logo", 1, 0),
+            "color": ("brandColor", 1, 0), "website": ("websiteURL", 1, 0),
+            "onboarding": ("onboardingSkill", 1, 0), "onboardingfile": ("onboardingSkill", 1, 0),
+            "commerce": ("commerce", 1, 0), "countries": ("countries", 1, 0),
+            "country": ("countries", 1, 1), "mcp": ("mcpServers", 1, 0),
+            "prompt": ("defaultPrompt", 1, 2), "translationlong": ("description", 2, 0),
+            "translationtab": ("description", 2, 0)}
     files, expected = {}, []
     for folder, fields in cases.items():
         text = indented(complete(folder, **fields))
         files.update(codex_plugin(folder, text))
-        key, nth = keys.get(folder, (next(iter(fields)), 1))
-        # The second item of a list is two lines below its key.
-        line = line_of(text, key, nth) + (2 if folder in ("prompt", "skills") else 0)
-        expected.append(("field-value", f"{folder}/{CODEX_MANIFEST}", line, "warning"))
+        key, nth, below = keys.get(folder, ("subtitle", 1, 0) if folder.startswith("subtitle")
+                                   else (next(iter(fields)), 1, 0))
+        expected.append(("field-value", f"{folder}/{CODEX_MANIFEST}",
+                         line_of(text, key, nth) + below, "warning"))
     root = tree(files)
     assert codex_manifest_findings(root) == sorted(expected)
     # A path that does not start with ./ lists nothing, as before; the others still load.
@@ -2365,13 +2380,15 @@ def test_codex_checks_no_submission_limit_unknown_field_or_portable_manifest(tre
                         "screenshots": []},
                     extensions={"com.openai": {
                         "onboardingSkill": "./skills/a/SKILL.md",
-                        "review": {"test_cases": {"positive": [{"description": "d", "prompt": "p"}],
+                        "review": {"test_cases": {"positive": [{"description": "d" * 4001,
+                                                                "prompt": "p"}],
                                                   "negative": []},
                                    "demo_recording_url": None, "commerce": None,
                                    "commerce_description": None},
                         "publication": {"countries": ["US"], "release_notes": None,
-                                        "translations": {"fr-FR": {"subtitle": None,
-                                                                   "description": "d" * 4001}}}},
+                                        "translations": {"fr-FR": {
+                                            "subtitle": " " + "s" * 29,
+                                            "description": "line\n" + "d" * 3995}}}},
                         "com.example": 5})
     nulls = complete("nulls", extensions={"com.openai": {
         "review": {"test_cases": None}, "publication": {"translations": None}}})
@@ -2381,9 +2398,13 @@ def test_codex_checks_no_submission_limit_unknown_field_or_portable_manifest(tre
              **codex_plugin("portable", {"$schema": AP_1_0, "name": "portable", "extensions": {
                  "com.openai": {"interface": {"logo": 5}}}}, "plugin.json"),
              # A compatibility manifest that the portable one shadows is not read.
-             **codex_plugin("portable", {"name": "x", "version": 1}, skills=())}
+             **codex_plugin("portable", {"name": "x", "description": 1}, skills=()),
+             # The one break among them, so that the others are checked too.
+             **codex_plugin("nologo", complete("nologo", interface={
+                 k: v for k, v in CODEX_INTERFACE.items() if k != "logo"}))}
     root = tree(files)
-    assert codex_manifest_findings(root) == []
+    assert codex_manifest_findings(root) == [
+        ("required-field", f"nologo/{CODEX_MANIFEST}", 1, "warning")]
     assert codex_locations(root) == []
     # No other host reads a Codex compatibility manifest as one; copilot reads a plugin.json in
     # any folder as a legacy manifest of that folder.
@@ -2407,9 +2428,13 @@ def test_codex_warns_about_a_compatibility_manifest_without_its_identity(tree):
         expected.append((rule, f"{folder}/{CODEX_MANIFEST}", 1 if key is None else line_of(
             text, key), "warning"))
     files.update(codex_plugin("ok", complete("a" * 64, skills="./skills/")))
+    # An Agent Plugins $schema makes it no manifest of the plugin, as for Copilot CLI: it is not
+    # read, so it gets no finding, and its skills do not load either.
+    files.update(codex_plugin("targets", {"$schema": AP_1_0, **complete("targets")}))
     root = tree(files)
     assert codex_manifest_findings(root) == sorted(expected)
-    assert codex_locations(root) == [f"{folder}/skills/a/SKILL.md" for folder in sorted(cases)]
+    assert codex_locations(root) == [f"{folder}/skills/a/SKILL.md"
+                                     for folder in sorted([*cases, "targets"])]
 
 
 def test_codex_warns_about_a_plugin_manifest_that_is_not_a_json_object(tree):
@@ -2425,13 +2450,23 @@ def test_codex_warns_about_a_plugin_manifest_that_is_not_a_json_object(tree):
 
 
 def test_a_config_kind_named_codex_plugin_manifest_gets_the_codex_manifest_checks(tree):
-    # The kind's name selects the rules, whatever its globs; a config that replaces the default
-    # kinds and does not name it gets no manifest checks.
-    files = {"data/a.json": indented({"name": "a"}), **codex_plugin("p", {"name": "p"})}
-    named = tree({**files, ".skillchecker.yaml": {"version": 1, "kinds": {
-        "skill": ["**/SKILL.md"], "codex-plugin-manifest": ["data/*.json"]}}})
-    assert [(rule, path) for rule, path, _, _ in codex_manifest_findings(named)] == [
-        ("required-field", "data/a.json")] * 4
+    # The kind's name selects the rules, whatever its globs; the field rules check a
+    # .codex-plugin/plugin.json, and any other file of the kind gets the json rule only. A
+    # config that replaces the default kinds and does not name it gets no manifest checks.
+    rule = {"id": "repo.manifest-keys", "kinds": ["codex-plugin-manifest"],
+            "severity": "warning", "message": "repeated key", "source": "https://example.com/k",
+            "check": {"type": "duplicate-keys"}}
+    files = {"data/a.json": indented({"name": "a"}), "data/b.json": "[1]\n",
+             **codex_plugin("p", {"name": "p"})}
+    named = tree({**files, ".skillchecker.yaml": {"version": 1, "rules": [rule], "kinds": {
+        "skill": ["**/SKILL.md"], "codex-plugin-manifest": ["data/*.json", "**/plugin.json"]}}})
+    # data/b.json does not parse: the codex json rule reports it, in place of the
+    # repo.frontmatter-unchecked error that a rule needing it parsed gets with no such rule.
+    assert found(f for f in run(named, ["codex"]) if f.path.endswith(".json")) == [
+        ("host.codex.plugin-manifest-json", "data/b.json", 1)] + [
+        ("host.codex.plugin-manifest-required-field", f"p/{CODEX_MANIFEST}", 1)] * 4
+    assert found(f for f in run(named, ["spec"]) if f.path.endswith(".json")) == [
+        ("repo.frontmatter-unchecked", "data/b.json", 1)]
     unnamed = tree({**files, ".skillchecker.yaml": {"version": 1, "kinds": {
         "skill": ["**/SKILL.md"]}}})
     assert codex_manifest_findings(unnamed) == []

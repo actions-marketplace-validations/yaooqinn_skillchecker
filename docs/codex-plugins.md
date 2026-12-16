@@ -171,10 +171,15 @@ Review details are optional in the ZIP; required materials must be present befor
 
 **Which file.** The `codex-plugin-manifest` kind, `{codex-plugin: manifest}`, is the one file
 per plugin folder that the model above reads as its manifest: a root `plugin.json` that targets
-Agent Plugins or cannot be read as JSON, else `.codex-plugin/plugin.json`. A compatibility
-manifest beside a portable one gets no finding, though OpenAI reads its settings when the
-portable one has no `extensions.com.openai` ("If it is absent, OpenAI reads those settings from
-`.codex-plugin/plugin.json`"): Codex does not read it as the plugin's manifest.
+Agent Plugins or cannot be read as JSON, else `.codex-plugin/plugin.json`. The field rules
+check a `.codex-plugin/plugin.json` only (the profile's `codex-compatibility-manifest` entry);
+any other file of the kind, such as a root `plugin.json`, gets the `json` rule only. A
+compatibility manifest beside a portable one gets no finding, though OpenAI reads its settings
+when the portable one has no `extensions.com.openai` ("If it is absent, OpenAI reads those
+settings from `.codex-plugin/plugin.json`"): Codex does not read it as the plugin's manifest.
+Nor does one whose `$schema` targets Agent Plugins, which the model reads as an Agent Plugins
+manifest outside the plugin root, as for Copilot CLI: its plugin loads no skill, as before, and
+the `schema` rule does not report it.
 
 **One schema.** [`plugin-manifest.schema.json`](../src/skillchecker/data/hosts/codex/plugin-manifest.schema.json)
 holds the rules, and `engine.Plugins` installs a compatibility plugin only when its manifest
@@ -192,50 +197,57 @@ is a warning:
 | `schema` | A compatibility manifest with `$schema`; its plugin loads no skill here | `$schema`, "Required for Agent Plugins; omit for Codex": "Omit it from a standalone Codex compatibility manifest." |
 | `name` | No `name`, or one that is not a string of 1 to 64 characters; its plugin loads no skill here | `name`, "Required": "Required stable identifier, at most 64 characters." An empty name is taken as none |
 | `required-field` | A field missing that the tables require in the Codex format: `version`, `description`, `author`, `author.name` and `interface`; in `interface`, `displayName`, `shortDescription`, `longDescription`, `developerName`, `category`, `capabilities`, `composerIcon` and `logo`; in a review test case, `description` and `prompt` | "Required for Codex" (`version`, `description`, `author`, `interface`, `capabilities`, `composerIcon`, `logo`), "the Codex format requires `author.name`", "Required" (the other listing fields, and a case's `description` and `prompt`) |
-| `field-value` | A value of another type, form or length than the tables give, below | The tables' value and type columns, "Icons", and the packaging page's "Path rules" |
+| `field-value` | A value of another type, form or length than the tables give, below | The tables' value and type columns, "Icons", "Translate listing text", and the packaging page's "Path rules" |
 
 The value checks, each as the tables give it:
 
-- Package identity: `version`, `repository` and `license` strings ("Release version, such as
-  1.0.0", "source repository URL", "license identifier, such as MIT"); `description` a string
-  of "at most 4000 characters"; `author` an object ("Publisher object with name, optional
-  email, and optional HTTPS `url`"), its `name`, `email` and `url` of "at most 120 characters
-  for the name, 320 for email, and 2048 for the URL", the `url` HTTPS; `homepage` "Optional
-  HTTPS project homepage, at most 2048 characters"; `keywords` an array of strings ("Array of
-  discovery terms"); `extensions` an object ("Settings grouped by namespace"); `skills` "a
-  relative directory path or array of paths", and `mcpServers` (`"./.mcp.json"`), each path
-  starting with `./`.
+- Package identity, a table with no type column: `description` a string of "at most 4000
+  characters"; `author` an object ("Publisher object with name, optional email, and optional
+  HTTPS `url`"), its `name`, `email` and `url` strings of "at most 120 characters for the name,
+  320 for email, and 2048 for the URL", the `url` HTTPS; `homepage` "Optional HTTPS project
+  homepage, at most 2048 characters"; `keywords` an array ("Array of discovery terms");
+  `extensions` an object ("Settings grouped by namespace"); `skills` "a relative directory path
+  or array of paths", and `mcpServers`, each path starting with `./`. The table gives
+  `mcpServers` the one value `"./.mcp.json"`; only its form is checked, not the file it names.
+  `version` ("Release version, such as 1.0.0"), `repository` and `license` get no value check,
+  as no type or form is given.
 - Listing metadata, by its Type column: `interface` an object ("Presentation object"); its
   text fields strings, `capabilities` an array of strings, `defaultPrompt` "String or array of
   strings"; the four listing URLs HTTPS; `brandColor` and `brandColorDark` "in #RRGGBB format";
   `composerIcon`, `composerIconDark`, `logo` and `logoDark` a "relative path", starting with
   `./` ("Icons": "Use ./-prefixed paths relative to the plugin root").
 - Onboarding, review and publication, under `extensions.com.openai` ("In both formats, put
-  these objects directly under `extensions.com.openai`"): `onboardingSkill` a path starting
-  with `./`; `review.test_cases` an object or null ("Omitting `test_cases`, or setting it to
-  null, preserves existing cases"), its `positive` and `negative` arrays of objects, each
-  case's fields of the types its table gives; `review.demo_recording_url` and
-  `commerce_description` strings and `review.commerce` a boolean, each also null ("For the
-  scalar review fields and `release_notes`, omission or null preserves saved values");
-  `publication.countries` an array of strings; `publication.release_notes` a string or null;
-  `publication.translations` "Object or null", with "non-empty locale keys", each locale an
-  object whose `subtitle` and `description` are "String or null".
+  these objects directly under `extensions.com.openai`"): `onboardingSkill` a "Relative path to
+  a packaged skill's SKILL.md", starting with `./` and ending in `SKILL.md`; `review.test_cases`
+  an object or null ("Omitting `test_cases`, or setting it to null, preserves existing
+  cases"), its `positive` and `negative` arrays of objects, each case's fields of the types its
+  table gives; `review.demo_recording_url` and `commerce_description` strings and
+  `review.commerce` a boolean, each also null ("For the scalar review fields and
+  `release_notes`, omission or null preserves saved values"); `publication.countries` an array
+  of "uppercase country codes", checked as uppercase letters; `publication.release_notes` a
+  string or null; `publication.translations` "Object or null", with "non-empty locale keys",
+  each locale an object whose `subtitle` and `description` are "String or null".
+- Translated text, which "Translations are validated during import": a `subtitle` "a single
+  line of up to 30 characters" and a `description` "up to 4000 characters", each with "more than
+  whitespace"; "tabs and other unsupported control characters are rejected", of which only a
+  tab, and in a subtitle a line break, is checked, as the page names no other.
 
 Left out, as the page gives them for submission or review only: the listing limits ("The
 limits here are for public submission; a package upload can accept longer draft text"), such
 as `displayName` "at most 30 characters", at most 20 `capabilities` and three `defaultPrompt`
-entries, and the translated text limits; at most 25 keywords ("when submitting"); a lowercase
-`name` ("for packages you plan to submit"); a semantic `version` ("for submission and
-updates"); the four listing URLs as required ("Required for MCP review") and without "embedded
-credentials", which the page asks for "an attached MCP app that needs public review"; the review
-cases' counts and `tools_triggered` and `expected_behavior` ("required for positive cases at
-submission"), and `demo_recording_url` as required. Not checked either, as no schema can tell:
-that a country code is "recognized", that a color has "at least 2:1 contrast", that an icon is
-an image of the formats and sizes "Icons" gives, and
-that `onboardingSkill` "must refer to an included skill". The page does not say where "ZIP
-metadata rejects `test_credentials` and `reviewer_instructions`", so they are not reported. A
-field outside the tables, such as `hooks`, `apps` or `screenshots`, gets no finding, nor does
-the value of `id`, which the tables give no type: the page does not say the tables are closed.
+entries; at most 25 keywords ("when submitting"); a lowercase `name` ("for packages you plan
+to submit"); a semantic `version` ("for submission and updates"); the four listing URLs as
+required ("Required for MCP review") and without "embedded credentials", which the page asks
+for "an attached MCP app that needs public review"; the review cases' counts, "Keep positive
+descriptions within 4000 characters", and `tools_triggered` and `expected_behavior` ("required
+for positive cases at submission"), and `demo_recording_url` as required. Not checked either,
+as no schema can tell: that a country code is "recognized", that a color has "at least 2:1
+contrast", that an icon is an image of the formats and sizes "Icons" gives, that translated text
+uses "supported text characters", and that `onboardingSkill` "must refer to an included skill".
+The page does not say where "ZIP metadata rejects `test_credentials` and
+`reviewer_instructions`", so they are not reported. A field outside the tables, such as
+`hooks`, `apps` or `screenshots`, gets no finding, nor does the value of `id`, which the tables
+give no type: the page does not say the tables are closed.
 
 ## Open questions
 

@@ -18,25 +18,30 @@ All notable changes to this project are listed here. The format follows
   - `host.codex.plugin-manifest-required-field` for each field missing that the tables require
     for Codex, such as `version`, `author` or `interface`, or `interface.logo`;
   - `host.codex.plugin-manifest-field-value` on a value of another type, form or length, such
-    as a number `version`, an `http://` `homepage`, or a `logo` or `skills` path that does not
-    start with `./`;
+    as an `http://` `homepage`, a translated subtitle over 30 characters, or a `logo` or
+    `skills` path that does not start with `./`;
   - `host.codex.plugin-manifest-name` and `host.codex.plugin-manifest-schema` on a manifest
-    without a `name` of 1 to 64 characters, or with a `$schema`, whose skills 0.16.0 did not
-    load either;
-  - `host.codex.plugin-manifest-json` on a manifest that is not a JSON object, which 0.16.0
-    reported nothing on.
+    without a `name` of 1 to 64 characters, or with a `$schema` that does not target Agent
+    Plugins, whose skills 0.16.0 did not load either;
+  - `host.codex.plugin-manifest-json` on a manifest that is not a JSON object.
 
-  A manifest that cannot be read, such as one over 1 MiB, now gets `repo.not-checked` (error),
-  as a file of any kind does, so a run that 0.16.0 passed can fail. Which skills a Codex plugin
-  loads does not change, and no finding of 0.16.0 goes or changes: the new findings have rule
-  ids of their own, so no fingerprint of an old one moves.
+  Where no other selected host checks the file (`copilot` reads a `.codex-plugin/plugin.json`
+  as the legacy manifest of the folder `.codex-plugin`), a manifest that cannot be read, such
+  as one over 1 MiB, now gets `repo.not-checked` (error), as a file of any kind does, so a run
+  that 0.16.0 passed can fail. Which skills a Codex plugin loads does not change and, with the
+  default kinds, no finding of 0.16.0 goes or changes, so no fingerprint of an old one moves:
+  the new findings have rule ids of their own.
 - **The `codex-plugin-manifest` kind (#359):** the JSON summary and the SARIF run properties
   count `codex-plugin-manifest` files under `files`, `0` where there are none, and the text
   summary counts them among the files checked when `codex` is selected. A config whose `kinds`
   map replaces the defaults gets no such files: to have them checked, it lists
   `codex-plugin-manifest: [{codex-plugin: manifest}]`, which 0.16.0 rejects (exit `2`). A config
   that already maps a kind of that name to its own globs keeps them, and now gets the `codex`
-  manifest checks on the files they match.
+  manifest checks on the files they match: the field rules on a `.codex-plugin/plugin.json`,
+  and `host.codex.plugin-manifest-json` on any of them that does not parse. With `codex`
+  selected, that warning stands in for the `repo.frontmatter-unchecked` error that a rule of
+  the config needing the file parsed got, so that error goes and a run that 0.16.0 failed can
+  pass.
 
 ### Added
 

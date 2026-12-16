@@ -757,7 +757,8 @@ root loads, as OpenAI's
 [plugin packaging docs](https://developers.openai.com/plugins/build/plugins) document it
 ([design](docs/codex-plugins.md)). A folder is such a plugin when it holds `plugin.json` or
 `.codex-plugin/plugin.json` as a regular file inside the root, and Codex installs it by its
-manifest, read up to 1 MiB and once per run for all plugin formats:
+manifest, read up to 1 MiB and once per run for all plugin formats (a `codex-plugin-manifest`
+file is read once more to be checked):
 
 - a root `plugin.json` whose `$schema` targets Agent Plugins comes first. It is the manifest if
   its `$schema` is the 1.0.0 identifier and it passes the specification's rules, as for Copilot
@@ -801,13 +802,16 @@ them, so all are warnings:
   `capabilities`, `composerIcon` and `logo`, or a review test case's `description` or `prompt`;
 - `host.codex.plugin-manifest-field-value`: a value of another type, form or length than the
   tables give, such as a `description` over 4,000 characters, a `homepage` or listing URL that
-  is not HTTPS, a `brandColor` that is not `#RRGGBB`, or a path, such as `skills` or `logo`,
-  that does not start with `./`;
+  is not HTTPS, a `brandColor` that is not `#RRGGBB`, a translated subtitle over 30
+  characters, or a path, such as `skills` or `logo`, that does not start with `./`;
 - `host.codex.plugin-manifest-json`: a manifest that is not a JSON object.
 
-The limits that the page gives for submission or review only, such as a `displayName` of at
-most 30 characters or at most 25 keywords, are not checked, nor is a field outside the tables,
-nor a portable manifest's `extensions.com.openai`
+The field rules check a `.codex-plugin/plugin.json`; a root `plugin.json` of the kind gets
+the `json` rule only. A `.codex-plugin/plugin.json` whose `$schema` targets Agent Plugins is no
+manifest of its plugin, as for Copilot CLI, so it gets no finding. The limits that the page
+gives for submission or review only, such as a `displayName` of at most 30 characters or at
+most 25 keywords, are not checked, nor is a field outside the tables, nor a portable
+manifest's `extensions.com.openai`
 ([docs/codex-plugins.md](docs/codex-plugins.md#manifest-checks) lists each).
 
 With `settings: chat.agentSkillsLocations`, `chat.agentFilesLocations` or

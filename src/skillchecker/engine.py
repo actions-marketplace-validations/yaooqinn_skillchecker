@@ -146,11 +146,11 @@ def kinds_of(rel: str, above: tuple[str, ...], kinds: dict[str, KindGlobs],
              plugins: dict[str, "Plugins"], skills: "SkillFolders") -> tuple[str, ...]:
     """Every kind, in the order of `kinds`, whose globs match the file's path from the root or
     a directory above it (`above`: the root's prefixes), or, for a kind of plugin subagents,
-    that a Claude Code plugin loads, or, for a kind of plugin manifests, that Copilot CLI reads
-    as a plugin's manifest, or, for a kind of skill folders, that is in or below a folder of the
-    root that holds a SKILL.md; and whose `exclude` matches none of the paths from the root or
-    above it. `plugins`: by format (PLUGIN_FORMATS). A host or a skill may read one file in
-    several roles (#32)."""
+    that a Claude Code plugin loads, or, for a kind of plugin manifests, that a plugin format of
+    the kind (KindGlobs.plugin_manifests) reads as a plugin's manifest, or, for a kind of skill
+    folders, that is in or below a folder of the root that holds a SKILL.md; and whose
+    `exclude` matches none of the paths from the root or above it. `plugins`: by format
+    (PLUGIN_FORMATS). A host or a skill may read one file in several roles (#32)."""
     paths = [p + rel for p in above]
 
     def gets(spec: KindGlobs) -> bool:
@@ -895,8 +895,8 @@ def _codex_installs(plugin: Path, at: str, manifest: object, root: Path) -> bool
     _copilot_installs); or a .codex-plugin/plugin.json object that breaks no rule of
     _CODEX_REFUSING: it has no `$schema` and a `name` of 1 to 64 characters. Its listing and
     review metadata does not decide it (docs/codex-plugins.md, question 4). PluginFormat.reads
-    gives no compatibility manifest whose `$schema` targets Agent Plugins, which the codex
-    schema takes for a portable one and does not check."""
+    gives no compatibility manifest whose `$schema` targets Agent Plugins outside the plugin
+    root, as for Copilot CLI."""
     if at == "plugin.json":
         return (isinstance(manifest, dict) and _agent_plugins_version(manifest) == "1.0.0"
                 and _copilot_installs(plugin, at, manifest, root))
