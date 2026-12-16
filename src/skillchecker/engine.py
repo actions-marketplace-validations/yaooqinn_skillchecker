@@ -160,7 +160,7 @@ def kinds_of(rel: str, above: tuple[str, ...], kinds: dict[str, KindGlobs],
         return bool(spec.plugin_agents or spec.plugin_manifests or spec.skill_folders) and (
             not any(matches(p, spec.exclude) for p in paths)
             and (spec.plugin_agents and plugins["claude-code"].loads_agent(rel)
-                 or spec.plugin_manifests and plugins["copilot"].reads_manifest(rel)
+                 or any(plugins[fmt].reads_manifest(rel) for fmt in spec.plugin_manifests)
                  or spec.skill_folders and skills.holds(rel)))
     return tuple(k for k, spec in kinds.items() if gets(spec))
 
@@ -764,6 +764,18 @@ _COPILOT_SCHEMA = SchemaValidator(json.loads(
 _COPILOT_REFUSING = frozenset({"host.copilot.plugin-manifest-rejected",
                                "host.copilot.plugin-manifest-schema",
                                "host.copilot.plugin-manifest-name"})
+# The codex host's schema, as the copilot one: a compatibility manifest with a $schema, or
+# without a name, installs no plugin (docs/codex-plugins.md, question 4).
+_CODEX_SCHEMA = SchemaValidator(json.loads(
+    (Path(__file__).parent / "data" / "hosts" / "codex" / "plugin-manifest.schema.json")
+    .read_text(encoding="utf-8")), format_checker=FORMATS)
+_CODEX_REFUSING = frozenset({"host.codex.plugin-manifest-schema",
+                             "host.codex.plugin-manifest-name"})
+
+
+def _passes(validator: Validator, refusing: frozenset[str], manifest: dict) -> bool:
+    """Whether `manifest` breaks none of the `refusing` rules of a host's manifest schema."""
+    return not any(_x_rule(err) in refusing for err in validator.iter_errors(manifest))
 
 
 def _agent_plugins_first(locations: tuple[str, ...]) -> Callable[
@@ -809,8 +821,7 @@ def _copilot_installs(plugin: Path, at: str, manifest: object, root: Path) -> bo
     """Whether Copilot CLI installs `plugin` by `manifest`, its file at `at`: a JSON object that
     breaks no rule of _COPILOT_REFUSING and resolves inside the plugin."""
     return (isinstance(manifest, dict) and _resolves_inside(plugin / at, plugin, root)
-            and not any(_x_rule(err) in _COPILOT_REFUSING
-                        for err in _COPILOT_SCHEMA.iter_errors(manifest)))
+            and _passes(_COPILOT_SCHEMA, _COPILOT_REFUSING, manifest))
 
 
 def _agent_plugins_schema(manifest: dict) -> bool:
@@ -881,14 +892,15 @@ def _codex_installs(plugin: Path, at: str, manifest: object, root: Path) -> bool
     """Whether Codex installs `plugin` by `manifest`, its file at `at`, which resolves inside
     the plugin: a root plugin.json that targets Agent Plugins 1.0.0, the one version the OpenAI
     docs give, and breaks none of its rules (the copilot schema holds them, see
-    _copilot_installs); or a .codex-plugin/plugin.json object without `$schema` whose `name`
-    is a string of 1 to 64 characters. Its listing and review metadata does not decide it
-    (docs/codex-plugins.md, question 4)."""
+    _copilot_installs); or a .codex-plugin/plugin.json object that breaks no rule of
+    _CODEX_REFUSING: it has no `$schema` and a `name` of 1 to 64 characters. Its listing and
+    review metadata does not decide it (docs/codex-plugins.md, question 4). PluginFormat.reads
+    gives no compatibility manifest whose `$schema` targets Agent Plugins, which the codex
+    schema takes for a portable one and does not check."""
     if at == "plugin.json":
         return (isinstance(manifest, dict) and _agent_plugins_version(manifest) == "1.0.0"
                 and _copilot_installs(plugin, at, manifest, root))
-    return (isinstance(manifest, dict) and "$schema" not in manifest
-            and isinstance(manifest.get("name"), str) and 0 < len(manifest["name"]) <= 64
+    return (isinstance(manifest, dict) and _passes(_CODEX_SCHEMA, _CODEX_REFUSING, manifest)
             and _resolves_inside(plugin / at, plugin, root))
 
 

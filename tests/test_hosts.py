@@ -2143,15 +2143,16 @@ def codex_locations(root) -> list:
 
 
 def test_codex_loads_and_checks_the_skills_of_a_codex_plugin(tree):
-    # The minimal manifest of #349, with no listing metadata.
+    # The minimal manifest of #349, with no listing metadata, which the manifest rules report.
     root = tree({**codex_plugin(".", {"name": "demo", "skills": "./skills/"}),
                  "skills/bare/SKILL.md": "---\nname: bare\n---\nBody.\n"})
     assert found(run(root, ["codex"])) == [
-        ("host.codex.description-required", "skills/bare/SKILL.md", 1)]
+        ("host.codex.description-required", "skills/bare/SKILL.md", 1)] + [
+        ("host.codex.plugin-manifest-required-field", CODEX_MANIFEST, 1)] * 4
 
 
 def test_codex_and_claude_code_both_load_a_plugin_with_both_manifests(tree):
-    root = tree({**codex_plugin(".", compat("demo", skills="./skills/")),
+    root = tree({**codex_plugin(".", complete("demo")),
                  ".claude-plugin/plugin.json": '{"name": "demo"}\n'})
     assert run(root, ["codex", "claude-code"]) == []
 
@@ -2159,7 +2160,7 @@ def test_codex_and_claude_code_both_load_a_plugin_with_both_manifests(tree):
 def test_codex_names_itself_for_a_plugin_skill_whose_frontmatter_does_not_parse(tree):
     # Claude Code loads the skill too, by .claude-plugin/plugin.json; 0.15.0 named only it.
     rel = "skills/a/SKILL.md"
-    root = tree({**codex_plugin(".", compat("demo", skills="./skills/"), skills=()),
+    root = tree({**codex_plugin(".", complete("demo"), skills=()),
                  ".claude-plugin/plugin.json": '{"name": "demo"}\n',
                  rel: "---\nname: a\ndescription: [unclosed\n---\nBody.\n"})
     assert [(f.id, f.path, f.message.rpartition(" (")[2])
@@ -2260,6 +2261,186 @@ def test_codex_loads_no_plugin_skill_that_resolves_outside_the_plugin(tree):
     assert codex_locations(root) == [
         "m/skills/c/SKILL.md", "p/extra/a/SKILL.md", "p/extra/b/SKILL.md",
         "p/skills/b/SKILL.md", "shared/a/SKILL.md", "shared/b/SKILL.md"]
+
+
+# --- codex plugin manifests ------------------------------------------------------------------
+
+# The interface fields that OpenAI's listing table requires in the Codex format.
+CODEX_INTERFACE = {"displayName": "Demo", "shortDescription": "A demo", "longDescription": "Demo.",
+                   "developerName": "Acme", "category": "Productivity", "capabilities": [],
+                   "composerIcon": "./assets/icon.png", "logo": "./assets/logo.png"}
+
+
+def complete(name, **fields) -> dict:
+    """A compatibility manifest with every field the tables require for Codex; `fields` replace
+    or follow them."""
+    return {"name": name, "version": "1.0.0", "description": "Demo.", "author": {"name": "Acme"},
+            "interface": CODEX_INTERFACE, "skills": "./skills/", **fields}
+
+
+def codex_manifest_findings(root, hosts=("codex",)) -> list:
+    return sorted((f.id.removeprefix("host.codex.plugin-manifest-"), f.path, f.line,
+                   f.severity.value) for f in run(root, list(hosts))
+                  if f.id.startswith("host.codex.plugin-manifest-"))
+
+
+def line_of(text: str, key: str, nth: int = 1) -> int:
+    """The line of the `nth` key `key` in the JSON `text`."""
+    lines = [i for i, line in enumerate(text.splitlines(), 1) if line.lstrip().startswith(
+        f'"{key}":')]
+    return lines[nth - 1]
+
+
+def test_codex_warns_about_a_field_the_openai_tables_require_for_codex_and_that_is_missing(tree):
+    # (manifest, the key of the object that lacks fields, how many it lacks); a key of None is
+    # the manifest's own object, and a key with a list is the list's first item, a line below.
+    cases = {"bare": ({"name": "bare", "skills": "./skills/"}, None, 4),
+             "noauthor": (complete("noauthor", author={"email": "a@example.com"}), "author", 1),
+             "nolisting": (complete("nolisting", interface={"displayName": "D"}), "interface", 7),
+             "nocase": (complete("nocase", extensions={"com.openai": {"review": {
+                 "test_cases": {"positive": [{"tools_triggered": "t"}]}}}}), "positive", 2)}
+    files, expected = {}, []
+    for folder, (manifest, key, count) in cases.items():
+        text = indented(manifest)
+        files.update(codex_plugin(folder, text))
+        line = 1 if key is None else line_of(text, key) + (key == "positive")
+        expected += [("required-field", f"{folder}/{CODEX_MANIFEST}", line, "warning")] * count
+    root = tree(files)
+    assert codex_manifest_findings(root) == sorted(expected)
+    # The metadata does not decide whether Codex loads the plugin (question 4).
+    assert codex_locations(root) == []
+
+
+def test_codex_warns_about_a_value_not_of_the_type_or_form_the_openai_tables_give(tree):
+    cases = {"version": {"version": 1}, "description": {"description": "d" * 4001},
+             "author": {"author": "Acme"},
+             "authorurl": {"author": {"name": "Acme", "url": "http://example.com"}},
+             "authorname": {"author": {"name": "a" * 121}},
+             "homepage": {"homepage": "http://example.com"}, "keywords": {"keywords": "k"},
+             "license": {"license": 5}, "skills": {"skills": ["./skills/", "more/"]},
+             "mcp": {"mcpServers": ".mcp.json"}, "extensions": {"extensions": "x"},
+             "interface": {"interface": "Demo"},
+             "capabilities": {"interface": {**CODEX_INTERFACE, "capabilities": "Read"}},
+             "logo": {"interface": {**CODEX_INTERFACE, "logo": "assets/logo.png"}},
+             "color": {"interface": {**CODEX_INTERFACE, "brandColor": "blue"}},
+             "website": {"interface": {**CODEX_INTERFACE, "websiteURL": "http://example.com"}},
+             "prompt": {"interface": {**CODEX_INTERFACE, "defaultPrompt": ["a", 5]}},
+             "onboarding": {"extensions": {"com.openai": {"onboardingSkill": "skills/a/SKILL.md"}}},
+             "commerce": {"extensions": {"com.openai": {"review": {"commerce": "no"}}}},
+             "countries": {"extensions": {"com.openai": {"publication": {"countries": "US"}}}},
+             "subtitle": {"extensions": {"com.openai": {"publication": {"translations": {
+                 "fr-FR": {"subtitle": 5}}}}}}}
+    # The key whose value breaks the tables, and which of its kind in the file it is.
+    keys = {"authorurl": ("url", 1), "authorname": ("name", 2), "skills": ("skills", 1),
+            "capabilities": ("capabilities", 1), "logo": ("logo", 1), "color": ("brandColor", 1),
+            "website": ("websiteURL", 1), "onboarding": ("onboardingSkill", 1),
+            "commerce": ("commerce", 1), "countries": ("countries", 1),
+            "subtitle": ("subtitle", 1), "mcp": ("mcpServers", 1), "prompt": ("defaultPrompt", 1)}
+    files, expected = {}, []
+    for folder, fields in cases.items():
+        text = indented(complete(folder, **fields))
+        files.update(codex_plugin(folder, text))
+        key, nth = keys.get(folder, (next(iter(fields)), 1))
+        # The second item of a list is two lines below its key.
+        line = line_of(text, key, nth) + (2 if folder in ("prompt", "skills") else 0)
+        expected.append(("field-value", f"{folder}/{CODEX_MANIFEST}", line, "warning"))
+    root = tree(files)
+    assert codex_manifest_findings(root) == sorted(expected)
+    # A path that does not start with ./ lists nothing, as before; the others still load.
+    assert codex_locations(root) == []
+
+
+def test_codex_checks_no_submission_limit_unknown_field_or_portable_manifest(tree):
+    # Values the tables allow, null where they say so, past the limits they give for
+    # submission only, and fields they do not list: no finding.
+    full = complete("Acme_Notes", version="v1", keywords=[f"k{i}" for i in range(26)],
+                    homepage="HTTPS://example.com", repository="git@example.com:a/b.git",
+                    license="MIT", skills="./skills/", mcpServers="./.mcp.json", id=7,
+                    hooks={}, apps="./.app.json", interface={
+                        **CODEX_INTERFACE, "displayName": "d" * 31,
+                        "capabilities": [f"c{i}" for i in range(21)],
+                        "defaultPrompt": ["p" * 129] * 4, "brandColor": "#2357c6",
+                        "brandColorDark": "#8CB4FF", "composerIconDark": "./a/d.png",
+                        "logoDark": "./a/l.png", "websiteURL": "https://example.com",
+                        "screenshots": []},
+                    extensions={"com.openai": {
+                        "onboardingSkill": "./skills/a/SKILL.md",
+                        "review": {"test_cases": {"positive": [{"description": "d", "prompt": "p"}],
+                                                  "negative": []},
+                                   "demo_recording_url": None, "commerce": None,
+                                   "commerce_description": None},
+                        "publication": {"countries": ["US"], "release_notes": None,
+                                        "translations": {"fr-FR": {"subtitle": None,
+                                                                   "description": "d" * 4001}}}},
+                        "com.example": 5})
+    nulls = complete("nulls", extensions={"com.openai": {
+        "review": {"test_cases": None}, "publication": {"translations": None}}})
+    files = {**codex_plugin("full", full), **codex_plugin("nulls", nulls),
+             # A portable manifest's Agent Plugins rules are the copilot host's, and its OpenAI
+             # extension is not checked.
+             **codex_plugin("portable", {"$schema": AP_1_0, "name": "portable", "extensions": {
+                 "com.openai": {"interface": {"logo": 5}}}}, "plugin.json"),
+             # A compatibility manifest that the portable one shadows is not read.
+             **codex_plugin("portable", {"name": "x", "version": 1}, skills=())}
+    root = tree(files)
+    assert codex_manifest_findings(root) == []
+    assert codex_locations(root) == []
+    # No other host reads a Codex compatibility manifest as one; copilot reads a plugin.json in
+    # any folder as a legacy manifest of that folder.
+    assert [f.path for f in run(root, ["spec", "claude-code", "hermes", "vscode"])
+            if f.path.endswith(CODEX_MANIFEST)] == []
+
+
+def test_codex_warns_about_a_compatibility_manifest_without_its_identity(tree):
+    # A $schema, which the tables say to omit, or no name of 1 to 64 characters: no plugin,
+    # though no page says Codex refuses it (question 4).
+    cases = {"schema": ({"$schema": "https://example.test/s.json", **complete("schema")},
+                        "schema", "$schema"),
+             "number": (complete("number", **{"$schema": 5}), "schema", "$schema"),
+             "noname": ({k: v for k, v in complete("x").items() if k != "name"}, "name", None),
+             "empty": (complete(""), "name", "name"), "long": (complete("a" * 65), "name", "name"),
+             "type": (complete(5), "name", "name")}
+    files, expected = {}, []
+    for folder, (manifest, rule, key) in cases.items():
+        text = indented(manifest)
+        files.update(codex_plugin(folder, text))
+        expected.append((rule, f"{folder}/{CODEX_MANIFEST}", 1 if key is None else line_of(
+            text, key), "warning"))
+    files.update(codex_plugin("ok", complete("a" * 64, skills="./skills/")))
+    root = tree(files)
+    assert codex_manifest_findings(root) == sorted(expected)
+    assert codex_locations(root) == [f"{folder}/skills/a/SKILL.md" for folder in sorted(cases)]
+
+
+def test_codex_warns_about_a_plugin_manifest_that_is_not_a_json_object(tree):
+    files = {}
+    for folder, text in {"broken": '{"name": "broken"\n', "list": "[]\n"}.items():
+        files.update(codex_plugin(folder, text))
+    # A root plugin.json that cannot be read might target Agent Plugins, so it is the manifest.
+    files.update(codex_plugin("top", "{\n", "plugin.json"))
+    assert codex_manifest_findings(tree(files)) == [
+        ("json", f"broken/{CODEX_MANIFEST}", 2, "warning"),
+        ("json", f"list/{CODEX_MANIFEST}", 1, "warning"),
+        ("json", "top/plugin.json", 2, "warning")]
+
+
+def test_a_config_kind_named_codex_plugin_manifest_gets_the_codex_manifest_checks(tree):
+    # The kind's name selects the rules, whatever its globs; a config that replaces the default
+    # kinds and does not name it gets no manifest checks.
+    files = {"data/a.json": indented({"name": "a"}), **codex_plugin("p", {"name": "p"})}
+    named = tree({**files, ".skillchecker.yaml": {"version": 1, "kinds": {
+        "skill": ["**/SKILL.md"], "codex-plugin-manifest": ["data/*.json"]}}})
+    assert [(rule, path) for rule, path, _, _ in codex_manifest_findings(named)] == [
+        ("required-field", "data/a.json")] * 4
+    unnamed = tree({**files, ".skillchecker.yaml": {"version": 1, "kinds": {
+        "skill": ["**/SKILL.md"]}}})
+    assert codex_manifest_findings(unnamed) == []
+
+
+def test_codex_reports_a_plugin_manifest_it_cannot_read(tree):
+    root = tree(codex_plugin("big", '{"name": "big"}' + " " * (1 << 20) + "\n"))
+    assert [(rule, path) for rule, path, _ in found(run(root, ["codex"]))
+            if path.endswith(".json")] == [("repo.not-checked", f"big/{CODEX_MANIFEST}")]
 
 
 # --- codex: AGENTS.md ------------------------------------------------------------------------

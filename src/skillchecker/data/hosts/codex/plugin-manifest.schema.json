@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "The manifest Codex reads for a plugin (docs/codex-plugins.md, Manifest checks). A root plugin.json is read only when its $schema targets Agent Plugins: its rules are the copilot host's, and its OpenAI extension is not checked here. A .codex-plugin/plugin.json is checked against the field tables of OpenAI's submission page, https://developers.openai.com/plugins/deploy/submission#manifest-fields: the types, value forms and limits they give for the Codex format, not those they give for submission or review only. A field outside the tables is not reported. A path starts with ./ (the packaging page, Path rules); an HTTPS URL has the scheme https in any case. engine.py reads this schema too: a compatibility manifest that breaks a schema or name rule loads no skill.",
+  "if": {
+    "required": ["$schema"],
+    "properties": {
+      "$schema": {"type": "string", "pattern": "^https://agent-plugins\\.org/schemas/"}
+    }
+  },
+  "then": true,
+  "else": {
+    "$comment": "A compatibility manifest: Package identity and components, Listing metadata, and Configure onboarding, review, and publication. Left out as given for submission or review only: the listing limits (The limits here are for public submission), the keyword count, a lowercase name, a semantic version, the review URLs and case counts, the translated text limits, and the country codes.",
+    "allOf": [
+      {"required": ["name"], "x-rule": "host.codex.plugin-manifest-name"},
+      {"required": ["version", "description", "author", "interface"],
+       "x-rule": "host.codex.plugin-manifest-required-field"}
+    ],
+    "properties": {
+      "$schema": {"not": {}, "x-rule": "host.codex.plugin-manifest-schema"},
+      "name": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "x-rule": "host.codex.plugin-manifest-name"
+      },
+      "version": {"type": "string", "x-rule": "host.codex.plugin-manifest-field-value"},
+      "description": {
+        "type": "string",
+        "maxLength": 4000,
+        "x-rule": "host.codex.plugin-manifest-field-value"
+      },
+      "author": {
+        "type": "object",
+        "required": ["name"],
+        "x-rule": {"type": "host.codex.plugin-manifest-field-value",
+                   "required": "host.codex.plugin-manifest-required-field"},
+        "properties": {
+          "name": {"type": "string", "maxLength": 120,
+                   "x-rule": "host.codex.plugin-manifest-field-value"},
+          "email": {"type": "string", "maxLength": 320,
+                    "x-rule": "host.codex.plugin-manifest-field-value"},
+          "url": {"type": "string", "pattern": "\\A[Hh][Tt][Tt][Pp][Ss]://", "maxLength": 2048,
+                  "x-rule": "host.codex.plugin-manifest-field-value"}
+        }
+      },
+      "homepage": {"type": "string", "pattern": "\\A[Hh][Tt][Tt][Pp][Ss]://", "maxLength": 2048,
+                   "x-rule": "host.codex.plugin-manifest-field-value"},
+      "repository": {"type": "string", "x-rule": "host.codex.plugin-manifest-field-value"},
+      "license": {"type": "string", "x-rule": "host.codex.plugin-manifest-field-value"},
+      "keywords": {
+        "type": "array",
+        "items": {"type": "string", "x-rule": "host.codex.plugin-manifest-field-value"},
+        "x-rule": "host.codex.plugin-manifest-field-value"
+      },
+      "skills": {
+        "type": ["string", "array"],
+        "pattern": "\\A\\./",
+        "items": {"type": "string", "pattern": "\\A\\./",
+                  "x-rule": "host.codex.plugin-manifest-field-value"},
+        "x-rule": "host.codex.plugin-manifest-field-value"
+      },
+      "mcpServers": {"type": "string", "pattern": "\\A\\./",
+                     "x-rule": "host.codex.plugin-manifest-field-value"},
+      "interface": {
+        "type": "object",
+        "required": ["displayName", "shortDescription", "longDescription", "developerName",
+                     "category", "capabilities", "composerIcon", "logo"],
+        "x-rule": {"type": "host.codex.plugin-manifest-field-value",
+                   "required": "host.codex.plugin-manifest-required-field"},
+        "properties": {
+          "displayName": {"type": "string", "x-rule": "host.codex.plugin-manifest-field-value"},
+          "shortDescription": {"type": "string",
+                               "x-rule": "host.codex.plugin-manifest-field-value"},
+          "longDescription": {"type": "string",
+                              "x-rule": "host.codex.plugin-manifest-field-value"},
+          "developerName": {"type": "string", "x-rule": "host.codex.plugin-manifest-field-value"},
+          "category": {"type": "string", "x-rule": "host.codex.plugin-manifest-field-value"},
+          "capabilities": {
+            "type": "array",
+            "items": {"type": "string", "x-rule": "host.codex.plugin-manifest-field-value"},
+            "x-rule": "host.codex.plugin-manifest-field-value"
+          },
+          "websiteURL": {"type": "string", "pattern": "\\A[Hh][Tt][Tt][Pp][Ss]://",
+                         "x-rule": "host.codex.plugin-manifest-field-value"},
+          "supportURL": {"type": "string", "pattern": "\\A[Hh][Tt][Tt][Pp][Ss]://",
+                         "x-rule": "host.codex.plugin-manifest-field-value"},
+          "privacyPolicyURL": {"type": "string", "pattern": "\\A[Hh][Tt][Tt][Pp][Ss]://",
+                               "x-rule": "host.codex.plugin-manifest-field-value"},
+          "termsOfServiceURL": {"type": "string", "pattern": "\\A[Hh][Tt][Tt][Pp][Ss]://",
+                                "x-rule": "host.codex.plugin-manifest-field-value"},
+          "defaultPrompt": {
+            "type": ["string", "array"],
+            "items": {"type": "string", "x-rule": "host.codex.plugin-manifest-field-value"},
+            "x-rule": "host.codex.plugin-manifest-field-value"
+          },
+          "brandColor": {"type": "string", "pattern": "\\A#[0-9A-Fa-f]{6}\\Z",
+                         "x-rule": "host.codex.plugin-manifest-field-value"},
+          "brandColorDark": {"type": "string", "pattern": "\\A#[0-9A-Fa-f]{6}\\Z",
+                             "x-rule": "host.codex.plugin-manifest-field-value"},
+          "composerIcon": {"type": "string", "pattern": "\\A\\./",
+                           "x-rule": "host.codex.plugin-manifest-field-value"},
+          "composerIconDark": {"type": "string", "pattern": "\\A\\./",
+                               "x-rule": "host.codex.plugin-manifest-field-value"},
+          "logo": {"type": "string", "pattern": "\\A\\./",
+                   "x-rule": "host.codex.plugin-manifest-field-value"},
+          "logoDark": {"type": "string", "pattern": "\\A\\./",
+                       "x-rule": "host.codex.plugin-manifest-field-value"}
+        }
+      },
+      "extensions": {
+        "type": "object",
+        "x-rule": "host.codex.plugin-manifest-field-value",
+        "properties": {
+          "com.openai": {
+            "type": "object",
+            "x-rule": "host.codex.plugin-manifest-field-value",
+            "properties": {
+              "onboardingSkill": {"type": "string", "pattern": "\\A\\./",
+                                  "x-rule": "host.codex.plugin-manifest-field-value"},
+              "review": {
+                "type": "object",
+                "x-rule": "host.codex.plugin-manifest-field-value",
+                "properties": {
+                  "test_cases": {
+                    "type": ["object", "null"],
+                    "x-rule": "host.codex.plugin-manifest-field-value",
+                    "patternProperties": {
+                      "\\A(?:positive|negative)\\Z": {
+                        "$comment": "Review test cases. tools_triggered and expected_behavior are required for positive cases at submission only.",
+                        "type": "array",
+                        "x-rule": "host.codex.plugin-manifest-field-value",
+                        "items": {
+                          "type": "object",
+                          "required": ["description", "prompt"],
+                          "x-rule": {"type": "host.codex.plugin-manifest-field-value",
+                                     "required": "host.codex.plugin-manifest-required-field"},
+                          "properties": {
+                            "description": {"type": "string",
+                                            "x-rule": "host.codex.plugin-manifest-field-value"},
+                            "prompt": {"type": "string",
+                                       "x-rule": "host.codex.plugin-manifest-field-value"},
+                            "tools_triggered": {"type": "string",
+                                                "x-rule": "host.codex.plugin-manifest-field-value"},
+                            "expected_behavior": {"type": "string",
+                                                  "x-rule": "host.codex.plugin-manifest-field-value"},
+                            "file_attachment_urls": {
+                              "type": "array",
+                              "items": {"type": "string",
+                                        "x-rule": "host.codex.plugin-manifest-field-value"},
+                              "x-rule": "host.codex.plugin-manifest-field-value"
+                            },
+                            "expected_output_url": {"type": "string",
+                                                    "x-rule": "host.codex.plugin-manifest-field-value"}
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "demo_recording_url": {"type": ["string", "null"],
+                                         "x-rule": "host.codex.plugin-manifest-field-value"},
+                  "commerce": {"type": ["boolean", "null"],
+                               "x-rule": "host.codex.plugin-manifest-field-value"},
+                  "commerce_description": {"type": ["string", "null"],
+                                           "x-rule": "host.codex.plugin-manifest-field-value"}
+                }
+              },
+              "publication": {
+                "type": "object",
+                "x-rule": "host.codex.plugin-manifest-field-value",
+                "properties": {
+                  "countries": {
+                    "type": "array",
+                    "items": {"type": "string", "x-rule": "host.codex.plugin-manifest-field-value"},
+                    "x-rule": "host.codex.plugin-manifest-field-value"
+                  },
+                  "release_notes": {"type": ["string", "null"],
+                                    "x-rule": "host.codex.plugin-manifest-field-value"},
+                  "translations": {
+                    "type": ["object", "null"],
+                    "x-rule": "host.codex.plugin-manifest-field-value",
+                    "propertyNames": {"minLength": 1,
+                                      "x-rule": "host.codex.plugin-manifest-field-value"},
+                    "additionalProperties": {
+                      "type": "object",
+                      "x-rule": "host.codex.plugin-manifest-field-value",
+                      "properties": {
+                        "subtitle": {"type": ["string", "null"],
+                                     "x-rule": "host.codex.plugin-manifest-field-value"},
+                        "description": {"type": ["string", "null"],
+                                        "x-rule": "host.codex.plugin-manifest-field-value"}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
