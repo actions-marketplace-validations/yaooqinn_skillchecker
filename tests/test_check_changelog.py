@@ -2,6 +2,7 @@
 request: the branch `pr` against `main`."""
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -308,6 +309,24 @@ def test_a_release_whose_description_does_not_state_its_review_fails(repo, body,
     code, out = check(root, described(root, body))
     assert code == 1, out
     assert missing in out and "Release review" in out
+
+
+def test_a_long_review_rounds_line_that_does_not_match_is_read_in_linear_time(repo):
+    # A description holds at most 65,536 characters. A line of about that many zeros that does
+    # not match took 20.8 s on one machine where the overlap of `0*` and `[0-9]+` backtracked
+    # over every split, quadratic in the line's length (#396); read once, it takes under 1 ms.
+    # The run with a short line takes the time of the process and its Git commands, so the
+    # difference is the time the line takes.
+    root, _, commit = repo
+    commit(release())
+    long_line = "Review rounds: " + "0" * (65_536 - len("Review rounds: x")) + "x"
+    started = time.monotonic()
+    check(root, described(root, "Review rounds: 0x\nDeferred findings: none\n"))
+    short = time.monotonic() - started
+    started = time.monotonic()
+    code, out = check(root, described(root, f"{long_line}\nDeferred findings: none\n"))
+    assert code == 1 and "Review rounds" in out, out
+    assert time.monotonic() - started - short < 2
 
 
 def test_a_release_with_the_template_as_it_is_fails(repo):

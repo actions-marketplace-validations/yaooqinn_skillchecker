@@ -50,7 +50,7 @@ MAX_ROUNDS = 3
 # a description after a comment that is not closed. The description is read as text, not as
 # rendered Markdown: a `<!--` in code starts a comment too.
 COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
-ROUNDS = re.compile(r"(?:- )?Review rounds: 0*([0-9]+)")
+ROUNDS = re.compile(r"(?:- )?Review rounds: 0*([1-9][0-9]*|0)")
 DEFERRED = re.compile(r"(?:- )?Deferred findings: (?:none|#[1-9][0-9]*(?:, #[1-9][0-9]*)*)")
 
 
