@@ -44,9 +44,26 @@ All notable changes to this project are listed here. The format follows
   or is reported unused: a JSON error on line 1 that comes before a YAML error on line 2 takes
   its `-1`, so the entry for the YAML error accepts the JSON one and the YAML error is reported
   as `-2`. Other files do not change.
+- **Host profile entries named other than their kind (#407):** for a host profile of the
+  config's `host-dirs` whose entry under `kinds` has a name that is not its `kind`, and whose
+  `in-root` check names `settings`, the VS Code workspace settings are now read above the files
+  of the entry's `kind`, and no longer above the files of the kind that only its name gives. So
+  findings that depend on the settings can come or go, such as:
+  - the entry's `in-root` finding on a file in a location the settings add goes, so a run with
+    `--fail-on warning` that 0.17.0 failed can pass, and a baseline entry that accepted it is
+    reported unused (`repo.baseline-unused`); the entry's other checks then run on the file, so
+    their findings come, and a run that 0.17.0 passed can fail;
+  - `repo.settings-location-ignored` (info) on a settings file comes where it is now read, and
+    goes where it is no longer read.
+
+  Of the findings of one rule on one file, all come or all go, so no other finding's
+  fingerprint moves.
 
 ### Fixed
 
+- A host profile entry whose name is not its `kind` takes the locations that VS Code workspace
+  settings add when its `in-root` check names `settings`, as an entry named after its kind
+  does ([README](README.md#add-a-host), #407).
 - A `.json` file of a Markdown kind and of another kind, such as a plugin manifest, is read as
   each kind's reader reads it: the manifest checks no longer report fields missing from a
   complete manifest ([README](README.md#files-it-checks), #391, #394).
