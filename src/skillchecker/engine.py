@@ -2376,8 +2376,6 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
                  or any(rules or schema for _, rules, schema, _, _ in owners)]
         checked.update(roles)
         read_files += bool(roles)
-        # A JSON file, such as a plugin manifest, is one JSON value, whatever YAML a host reads,
-        # in the role of each kind that is not Markdown (_parser).
         docs = {parser: parse_bytes(data, parser) for parser in {o[3] for o in by_host + repo}}
 
         def context(owner: Owner) -> Context:

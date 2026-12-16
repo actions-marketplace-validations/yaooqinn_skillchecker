@@ -18,14 +18,18 @@ All notable changes to this project are listed here. The format follows
   findings on such a file can come, go or change, such as:
   - `host.copilot.plugin-manifest-name`, `host.codex.plugin-manifest-name` and
     `host.codex.plugin-manifest-required-field` on a manifest that has the field go, so a run
-    with `--fail-on warning` that 0.17.0 failed can pass;
+    with `--fail-on warning` that 0.17.0 failed can pass, and a baseline entry that accepted
+    one is reported unused (`repo.baseline-unused`);
   - a finding of a rule that reads the JSON object, such as a value of the wrong type, comes, so
-    a run that 0.17.0 passed can fail.
+    a run that 0.17.0 passed can fail;
+  - a finding whose detail changes, such as a schema rule's that names a wrong type where it
+    named a missing key, gets other 16 hex digits, so the baseline entry that accepted it no
+    longer does and is reported unused.
 
   Where a finding comes or goes that shares its 16 hex digits with another finding of the file,
   as one of the same rule and message does, the other can move to another `-N`, and the
-  baseline entry for its old `-N` then accepts another finding or is reported unused
-  (`repo.baseline-unused`). Other files do not change.
+  baseline entry for its old `-N` then accepts another finding or is reported unused. Other
+  files do not change.
 
 ### Fixed
 

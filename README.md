@@ -360,7 +360,9 @@ agents. Some files are read in two roles: Claude Code reads `.claude/agents/AGEN
 file of its subagents folder and Codex as an `AGENTS.md`, and a `*.agent.md` in a skill folder
 is an agent and a file of the skill. Such a file runs, for each of its kinds, each selected
 host's rules for that kind and the repository rules that name it; a rule that two of its kinds
-share runs once. The order of the kinds does not matter (#32). The defaults:
+share runs once, or once for each way they read it where a `.json` file is of a Markdown kind
+and of another kind ([below](#files-it-checks)). The order of the kinds does not matter (#32).
+The defaults:
 
 | Kind | Glob |
 |---|---|

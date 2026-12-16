@@ -10,7 +10,7 @@ import pytest
 
 from helpers import TOO_LONG, link_chain, needs_symlinks, skill, v2
 from skillchecker import engine
-from skillchecker.cli import run
+from skillchecker.cli import main, run
 
 
 def found(findings):
@@ -1627,7 +1627,7 @@ def test_a_json_file_of_a_markdown_kind_is_read_as_markdown(tree):
         ("spec.missing-frontmatter", "skills/b/skill.json", 1)]
 
 
-CODEX_MANIFEST = json.dumps({
+COMPLETE_CODEX_MANIFEST = json.dumps({
     "name": "demo", "skills": "./custom", "version": "1", "description": "demo",
     "author": {"name": "demo"},
     "interface": {"displayName": "A", "shortDescription": "A", "longDescription": "A",
@@ -1636,7 +1636,8 @@ CODEX_MANIFEST = json.dumps({
 
 
 @pytest.mark.parametrize("host, manifest_kind, markdown_kind, manifest, text", [
-    ("codex", "codex-plugin-manifest", "agent", ".codex-plugin/plugin.json", CODEX_MANIFEST),
+    ("codex", "codex-plugin-manifest", "agent", ".codex-plugin/plugin.json",
+     COMPLETE_CODEX_MANIFEST),
     ("copilot", "plugin-manifest", "agents-md", "plugin.json",
      '{"name": "demo", "description": "demo", "version": "1.0.0", "skills": "custom"}')],
     ids=["codex", "copilot"])
@@ -1645,20 +1646,42 @@ def test_a_json_file_of_a_manifest_kind_and_a_markdown_kind_is_read_by_each_kind
     # The host reads its manifest as JSON; the reader of a Markdown kind reads the same file as
     # Markdown. So the manifest checks see the JSON object, which has every required field,
     # and a rule of the Markdown kind sees no frontmatter, so no description. A rule of both
-    # kinds reads the file both ways: only the JSON object has a name that is not an integer.
+    # kinds reads the file both ways: the Markdown has no name, the JSON a name that is not an
+    # integer.
     rule = {"id": "repo.md-description", "kinds": [markdown_kind], "severity": "warning",
             "message": "no description", "source": "https://example.com/data",
             "check": {"type": "schema", "schema": {"required": ["description"]}}}
     both = {"id": "repo.both-name", "kinds": [markdown_kind, manifest_kind],
-            "severity": "warning", "message": "name not an integer",
+            "severity": "warning", "message": "integer name",
             "source": "https://example.com/data",
-            "check": {"type": "schema", "schema": {"properties": {"name": {"type": "integer"}}}}}
+            "check": {"type": "schema", "schema": {
+                "required": ["name"], "properties": {"name": {"type": "integer"}}}}}
     root = tree({manifest: text + "\n", "custom/demo/SKILL.md": skill("demo"),
                  ".skillchecker.yaml": {"version": 1, "rules": [rule, both], "kinds": {
                      markdown_kind: ["**/plugin.json"], "skill": ["**/SKILL.md"],
                      manifest_kind: ["**/plugin.json"]}}})
-    assert found(run(root, [host])) == [("repo.both-name", manifest, 1),
-                                        ("repo.md-description", manifest, 1)]
+    findings = run(root, [host])
+    assert found(findings) == [("repo.both-name", manifest, 1), ("repo.both-name", manifest, 1),
+                               ("repo.md-description", manifest, 1)]
+    assert sorted(f.message.split(": ", 1)[1] for f in findings if f.id == "repo.both-name") == [
+        "'name' is a required property", "name (type)"]
+
+
+def test_a_complete_manifest_that_is_also_an_agent_passes_and_frees_its_baseline_entry(
+        tree, capsys):
+    # The tree of #394 failed with --fail-on warning on 0.17.0, on a name the manifest has. The
+    # baseline entry that accepted that warning matches nothing now.
+    root = tree({".codex-plugin/plugin.json": COMPLETE_CODEX_MANIFEST + "\n",
+                 "custom/demo/SKILL.md": skill("demo"),
+                 "baseline.yaml": "entries:\n  - fingerprint: 8cf7a52a8917b8e7-1\n"
+                                  "    reason: known\n",
+                 ".skillchecker.yaml": {"version": 1, "hosts": ["codex"],
+                                        "baseline": "baseline.yaml", "kinds": {
+                     "agent": ["**/plugin.json"], "skill": ["**/SKILL.md"],
+                     "codex-plugin-manifest": ["**/plugin.json"]}}})
+    assert main(["lint", str(root), "--format", "json", "--fail-on", "warning"]) == 0
+    assert [f["id"] for f in json.loads(capsys.readouterr().out)["findings"]] == [
+        "repo.baseline-unused"]
 
 
 # A skill, an agent and an instructions file that each break one copilot rule other than the
