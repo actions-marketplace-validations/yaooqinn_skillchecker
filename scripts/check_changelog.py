@@ -47,7 +47,8 @@ LINK_DEFINITION = (r" {0,3}\[[^\]]+\]:[ \t]*(?:<[^>]*>|\S+)"
 STRUCTURE = re.compile(f"{HEADING}|{LINK_DEFINITION}")
 MAX_ROUNDS = 3
 # A comment, such as the template's hint, is not shown, so it states nothing; nor is the rest of
-# a description after a comment that is not closed.
+# a description after a comment that is not closed. The description is read as text, not as
+# rendered Markdown: a `<!--` in code starts a comment too.
 COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
 ROUNDS = re.compile(r"(?:- )?Review rounds: 0*([0-9]+)")
 DEFERRED = re.compile(r"(?:- )?Deferred findings: (?:none|#[1-9][0-9]*(?:, #[1-9][0-9]*)*)")
@@ -132,7 +133,9 @@ def check_release(old: str, new: str, left: list[str], sources: list[str], old_v
 
 
 def check_review(body: str) -> int:
-    lines = [line.strip() for line in COMMENT.sub("", body).splitlines()]
+    # A comment keeps its line ends, so text on either side of it stays on its own line.
+    shown = COMMENT.sub(lambda comment: "\n" * (len(comment[0].splitlines()) - 1), body)
+    lines = [line.strip() for line in shown.splitlines()]
     # Leading zeros dropped. int() refuses more than 4300 digits, so the length counts first.
     rounds = [found[1] for line in lines if (found := ROUNDS.fullmatch(line))]
     deferred = [line for line in lines if DEFERRED.fullmatch(line)]

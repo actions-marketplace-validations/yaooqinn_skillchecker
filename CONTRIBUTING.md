@@ -168,9 +168,10 @@ Deferred findings: #401, #402
 
 Write `Deferred findings: none` when there are none. On a release, CI fails the `changelog`
 check without these lines, or with more than three rounds, and runs it again when you edit the
-description. It cannot count the rounds: it reads the number you write. To check a description
-before you push, save it to a file and pass the file to `scripts/check_changelog.py` with
-`--pr-body`.
+description. It cannot count the rounds: it reads the number you write. It reads the
+description as text, not as rendered Markdown, and skips each `<!--` up to `-->` or the end,
+in code too. To check a description before you push, save it to a file and pass the file to
+`scripts/check_changelog.py` with `--pr-body`.
 
 ## Commit messages
 

@@ -295,8 +295,13 @@ def test_a_release_whose_description_states_its_review_passes(repo, body):
     # of a description after a comment that is not closed.
     (f"<!--\n{REVIEW}-->\n", "Review rounds"),
     (f"<!--\n{REVIEW}", "Review rounds"),
+    # The lines on either side of a comment stay apart.
+    ("Review rounds: <!--\n-->3\nDeferred findings: none\n", "Review rounds"),
+    # The description is text, not rendered Markdown: a `<!--` in code starts a comment too.
+    (f"Write `<!--` for a comment.\n{REVIEW}", "Review rounds"),
 ], ids=["empty", "no-rounds", "no-deferred", "bad-deferred", "issue-zero", "four-rounds",
-        "rounds-twice", "deferred-twice", "comment", "open-comment"])
+        "rounds-twice", "deferred-twice", "comment", "open-comment", "split-by-comment",
+        "comment-in-code"])
 def test_a_release_whose_description_does_not_state_its_review_fails(repo, body, missing):
     root, _, commit = repo
     commit(release())
