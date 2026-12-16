@@ -97,8 +97,11 @@ All notable changes to this project are listed here. The format follows
   total. A config whose `kinds` map replaces the defaults gets no such files unless it lists
   `claude-plugin-manifest: [{claude-plugin: manifest}]`, which 0.16.0 rejects (exit `2`), or
   maps a kind of that name to its own globs, whose files now get the `claude-code` manifest
-  rules. A config's own `plugin-manifest` or `codex-plugin-manifest` kind gets the new
-  `duplicate-key` rules too. A marketplace file is read as before.
+  rules. A rule of the config that names the `claude-plugin-manifest` kind, which 0.16.0
+  rejected as an unknown kind (exit `2`), now runs on its files, whichever hosts are selected,
+  and a host profile of a config's `host-dirs` that declares a `claude-plugin-manifest` entry
+  now gets these files. A config's own `plugin-manifest` or `codex-plugin-manifest` kind gets
+  the new `duplicate-key` rules too. A marketplace file is read as before.
 
 ### Added
 

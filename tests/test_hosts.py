@@ -2627,10 +2627,22 @@ def test_claude_code_reports_a_broken_manifest_that_a_rule_on_another_kind_needs
 
 def test_a_root_plugin_json_that_repeats_a_key_is_the_copilot_manifest(tree):
     # Whether it targets Agent Plugins, and so comes first, depends on how it is read, as for a
-    # root plugin.json that is not JSON; .plugin/plugin.json does not stand in for it.
-    root = tree({**copilot_plugin("p", '{"name": "p"}\n', ".plugin/plugin.json", agents=()),
-                 "p/plugin.json": '{\n"name": "p",\n"name": "q"\n}\n'})
+    # root plugin.json that is not JSON; .plugin/plugin.json does not stand in for it, and loses
+    # its findings.
+    legacy = copilot_plugin("p", '{"name": "p", "version": 5}\n', ".plugin/plugin.json", agents=())
+    alone = tree(legacy)
+    assert [(rule, path) for rule, path, *_ in manifest_findings(alone)] == [
+        ("field-value", "p/.plugin/plugin.json")]
+    root = tree({**legacy, "p/plugin.json": '{\n"name": "p",\n"name": "q"\n}\n'})
     assert manifest_findings(root) == [("duplicate-key", "p/plugin.json", 3, "warning")]
+    assert copilot_locations(root) == [("host.copilot.not-in-root", "p/skills/a/SKILL.md", None)]
+
+
+def test_a_copilot_manifest_that_targets_agent_plugins_outside_its_root_is_read_if_it_repeats(
+        tree):
+    manifest = '{\n"$schema": "' + AP_1_0 + '",\n"name": "a",\n"name": "b"\n}\n'
+    root = tree(copilot_plugin("p", manifest, ".plugin/plugin.json", agents=()))
+    assert manifest_findings(root) == [("duplicate-key", "p/.plugin/plugin.json", 4, "warning")]
     assert copilot_locations(root) == [("host.copilot.not-in-root", "p/skills/a/SKILL.md", None)]
 
 
@@ -2647,7 +2659,8 @@ def test_a_repeated_key_unloads_copilot_agents_and_claude_code_subagents_not_its
     once = tree({**files, "c/.claude-plugin/plugin.json": '{"name": "c"}\n'})
     assert found(f for f in run(once, ["claude-code"]) if f.path.startswith("c/")) == [
         ("host.claude-code.plugin-agent-unknown-key", "c/agents/a.md", 4)]
-    repeated = tree({**files, "c/.claude-plugin/plugin.json": '{"name": "c", "name": "c"}\n'})
+    repeated = tree({**files, "c/.claude-plugin/plugin.json":
+                     '{"name": "c", "name": "c", "skills": "./skills", "agents": ["./agents/a.md"]}\n'})
     assert found(f for f in run(repeated, ["claude-code"]) if f.path.startswith("c/")) == [
         ("host.claude-code.plugin-manifest-duplicate-key", "c/.claude-plugin/plugin.json", 1)]
 
@@ -2663,7 +2676,8 @@ def test_a_manifest_that_targets_agent_plugins_outside_its_root_is_read_when_it_
 
 
 def test_a_root_plugin_json_that_repeats_a_key_takes_the_codex_field_rules_off_the_other(tree):
-    # The compatibility manifest beside it misses every field; it is no manifest of the plugin.
+    # The compatibility manifest beside it lacks the listing fields; it is no manifest of the
+    # plugin.
     root = tree({**codex_plugin("p", {"name": "p"}),
                  "p/plugin.json": '{\n"name": "p",\n"name": "q"\n}\n'})
     assert codex_manifest_findings(root) == [("duplicate-key", "p/plugin.json", 3, "warning")]
@@ -2693,6 +2707,25 @@ def test_a_marketplace_entry_that_repeats_a_key_keeps_its_last_value(tree):
                  "p/first/a/SKILL.md": skill("a"), "p/extra/b/SKILL.md": skill("b")})
     assert found(run(root, ["claude-code"])) == [
         ("host.claude-code.not-in-root", "p/first/a/SKILL.md", None)]
+
+
+def test_a_repo_rule_or_host_profile_may_name_the_claude_plugin_manifest_kind(tree):
+    # 0.16.0 stopped on either as an unknown kind (exit 2).
+    rule = {"id": "repo.manifest-keys", "kinds": ["claude-plugin-manifest"],
+            "severity": "warning", "message": "repeated key", "source": "https://example.com/k",
+            "check": {"type": "duplicate-keys"}}
+    profile = ("host: acme\ntitle: Acme\nkinds:\n  claude-plugin-manifest:\n    rules:\n"
+               "      - id: host.acme.manifest-json\n        severity: warning\n"
+               "        message: not JSON\n        source: https://example.test/acme\n"
+               "        check: {type: frontmatter-parses}\n")
+    root = tree({"p/.claude-plugin/plugin.json": '{"name": "p", "name": "p"}\n',
+                 "q/.claude-plugin/plugin.json": '{"name": "q"\n',
+                 "hosts/acme/profile.yaml": profile,
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule], "host-dirs": ["hosts"]}})
+    assert found(f for f in run(root, ["spec"]) if f.id.startswith("repo.manifest")) == [
+        ("repo.manifest-keys", "p/.claude-plugin/plugin.json", 1)]
+    assert found(f for f in run(root, ["acme"]) if f.id.startswith("host.")) == [
+        ("host.acme.manifest-json", "q/.claude-plugin/plugin.json", 2)]
 
 
 def test_a_config_that_replaces_the_kinds_lists_claude_plugin_manifest_by_its_item(tree):

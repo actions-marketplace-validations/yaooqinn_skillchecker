@@ -785,7 +785,8 @@ The `claude-code` host checks each `.claude-plugin/plugin.json`, of the
 [troubleshooting page](https://code.claude.com/docs/en/plugins/troubleshooting) says Claude
 Code cannot install a plugin whose manifest "isn't valid JSON" or "parses but fails the
 schema", and `host.claude-code.plugin-manifest-duplicate-key` (warning) on one that repeats a
-key, whose listed skills and subagents do not load here. A `.claude-plugin/plugin.json` that
+key, whose listed paths are ignored here: its subagents do not load, and of its skills only
+those in its `skills/` folder do. A `.claude-plugin/plugin.json` that
 Copilot CLI reads, as the only manifest of its folder, also gets the `copilot` findings above.
 
 With `plugin-skills: codex`, `in-root` accepts a `SKILL.md` that a Codex plugin inside the lint
@@ -1222,7 +1223,8 @@ keeps the old values.
   plugin. Plugins outside the lint root, such as those in `~/.copilot/installed-plugins` while
   a project is linted, are not looked at. Of a manifest, only the one Copilot CLI reads gets
   findings, by the field tables of the reference and the Agent Plugins specification: not a
-  shadowed `plugin.json` nor an Agent Plugins manifest outside the plugin root. No finding says
+  shadowed `plugin.json` nor an Agent Plugins manifest outside the plugin root that does not
+  repeat a key (see [Files it checks](#files-it-checks)). No finding says
   that a manifest which resolves outside its plugin through a link rejects the plugin, that a
   legacy component path leaves the plugin, what an inline `hooks`, `mcpServers` or
   `lspServers` object or a legacy `extensions` object holds, or that an `extensions` key is no
