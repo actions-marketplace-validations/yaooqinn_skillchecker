@@ -631,12 +631,12 @@ class PluginSkills:
 _UNREAD = object()  # what _json_file may return for a file it cannot read as JSON
 
 
-def _json_file(path: Path, root: Path, failed: Any = None) -> Any:
+def _json_file(path: Path, root: Path, failed: Any = None, unique: bool = False) -> Any:
     """The JSON value of the file at `path`, read as read reads it; `failed` when it cannot be
-    read or is not JSON."""
+    read or is not JSON, or, with `unique`, when an object of it repeats a name (loads_json)."""
     data = read(path, root)
     try:
-        return (loads_json(data.decode("utf-8"))
+        return (loads_json(data.decode("utf-8"), unique)
                 if isinstance(data, bytes) else failed)
     except (UnicodeDecodeError, ValueError, RecursionError):
         return failed
@@ -644,7 +644,10 @@ def _json_file(path: Path, root: Path, failed: Any = None) -> Any:
 
 class JsonFiles:
     """The JSON value of each manifest that the plugin formats read, read once per lint run
-    however many formats read it; _UNREAD for one that cannot be read as JSON."""
+    however many formats read it; _UNREAD for one that cannot be read as JSON, or that repeats a
+    name in an object, at any depth. Which value a host reads for such a name is not documented
+    for any format, and a reader may refuse the object (RFC 8259, section 4), so it is read as
+    one that cannot be read: what it installs does not depend on which value counts (#358)."""
 
     def __init__(self, root: Path):
         self.root = root
@@ -652,13 +655,16 @@ class JsonFiles:
 
     def __call__(self, path: Path) -> Any:
         if path not in self._values:
-            self._values[path] = _json_file(path, self.root, _UNREAD)
+            self._values[path] = _json_file(path, self.root, _UNREAD, unique=True)
         return self._values[path]
 
 
-def _claude_manifest(plugin: Path, root: Path, json_of: JsonFiles) -> tuple[str, object]:
+def _claude_manifest(plugin: Path, root: Path, json_of: JsonFiles) -> tuple[str, object] | None:
     """The manifest file Claude Code reads for `plugin`: its path from the plugin and its JSON
-    value, None when it cannot be read or is not JSON."""
+    value, None when it cannot be read or is not JSON; None when it is not a regular file
+    inside the root, as for the other formats."""
+    if file_state(plugin / PLUGIN_MANIFEST, root) is not True:
+        return None
     value = json_of(plugin / PLUGIN_MANIFEST)
     return PLUGIN_MANIFEST, None if value is _UNREAD else value
 

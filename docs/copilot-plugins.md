@@ -183,7 +183,9 @@ resolves outside its plugin, through a link to elsewhere in the lint root, does 
 manifest rejects the plugin, the file alone is skipped. A file whose path leaves the plugin
 through a linked folder, even one that leads back in, is skipped too (section 4.1 rejects the
 component folder). A root `plugin.json` that cannot be looked at or read as JSON rejects the
-plugin, as whether it targets Agent Plugins, and so comes first, is unknown. The folder of a
+plugin, as whether it targets Agent Plugins, and so comes first, is unknown. A manifest that
+repeats a key in any object is read as one that cannot be read as JSON (open question 13). The
+folder of a
 manifest location, such as `.plugin/`, holds a `plugin.json` at its own root, but is part of
 the plugin above it, not a plugin of its own.
 
@@ -222,7 +224,12 @@ Issue #320. The pages are those of [Sources](#sources), at the same commits; the
 plugin folder that the model above reads as its manifest: a root `plugin.json` that targets
 Agent Plugins or cannot be read as JSON, else the first manifest location present. A
 `plugin.json` that an earlier location shadows, and an Agent Plugins manifest outside the plugin
-root (question 8), get no finding: Copilot CLI does not read them as the plugin's manifest.
+root (question 8), get no finding: Copilot CLI does not read them as the plugin's manifest. A
+root `plugin.json` that repeats a key comes first, as one that cannot be read as JSON does. A
+manifest at the first location present is the manifest when it repeats a key even where it
+targets Agent Plugins outside the plugin root: the model reads no part of it, `$schema`
+included, to choose it; its findings are checked on the last value of each repeated key
+(question 13).
 
 **One schema.** [`plugin-manifest.schema.json`](../src/skillchecker/data/hosts/copilot/plugin-manifest.schema.json)
 holds the rules. The profile reports each break of it; `engine.Plugins` installs a plugin only
@@ -240,16 +247,19 @@ Plugins manifest and a legacy name for the model.
 | `name` | warning | A legacy manifest whose `name` is missing, not a string, not lowercase kebab-case, or over 64 characters | The reference, "Required field": "Kebab-case plugin name (letters, numbers, and hyphens only). Maximum 64 characters." No page says what the CLI does with one that fails (question 6) |
 | `field-value` | warning | A legacy field of another type than the tables give, an `author` without a `name`, a `description` over 1,024 characters, a `version` that is no semantic version | The reference, "Optional metadata fields" ("Semantic version (e.g., `1.0.0`)") and "Component path fields"; no load behaviour |
 | `json` | warning | A manifest that is not a JSON object | "All plugins consist of a plugin directory containing a manifest file named `plugin.json`". 1.0.0 section 5.2, "The manifest MUST be JSON and MUST contain a top-level object", binds only a manifest whose `$schema` targets Agent Plugins, which one that does not parse does not show |
+| `duplicate-key` | warning | A manifest, a JSON object, that repeats a key in any object of it, as the `duplicate-keys` check finds it; a JSON array that holds such an object gets the `json` warning only | RFC 8259, section 4: "When the names within an object are not unique, the behavior of software that receives such an object is unpredictable." Neither the reference nor the specification says what a reader does (question 13) |
 
-The `schema` and `name` warnings keep their plugin from loading here, as the model above does
-for questions 7 and 6, though no page says Copilot CLI rejects the plugin. A legacy field
+The `schema`, `name` and `duplicate-key` warnings keep their plugin from loading here, as the
+model above does for questions 7, 6 and 13, though no page says Copilot CLI rejects the plugin.
+A legacy field
 outside the tables gets no finding: the reference calls the Agent Plugins schema closed and
 says no such thing of the legacy tables. Nor do the types of a legacy author's `name`, `email`
 and `url`, which the tables do not give, the shape of a legacy `extensions` object, given only
 as an example (`{ paths: [...], exclusive: true }`), or an `extensions` key: section 8 asks for
 a "reverse-domain namespace" but gives no grammar, and a client ignores a namespace it does not
 implement. The `claude-code` host keeps its own install check (an object with a non-empty
-string `name`) and reports nothing on a manifest; the `copilot` host checks a
+string `name`, which repeats no key) and reports only a manifest that is not a JSON object or
+repeats a key (its `claude-plugin-manifest` kind); the `copilot` host checks a
 `.claude-plugin/plugin.json` that Copilot CLI reads.
 
 ## Open questions
@@ -306,6 +316,16 @@ case; the other options would need a page, or a decision to follow observed beha
     and section 5.2 makes any schema violation fatal, but 1.0.0 section 8.1 says a client "MUST
     ignore manifest entries" "for namespaces it does not implement without validating the
     contents of their values". Options: (a) it rejects the plugin (chosen); (b) it is ignored.
+13. **A manifest that repeats a key** (#358), at any depth, such as two `skills` keys. RFC 8259,
+    section 4: "The names within an object SHOULD be unique", and when they are not, "Many
+    implementations report the last name/value pair only. Other implementations report an error
+    or fail to parse the object, and some implementations report all of the name/value pairs,
+    including duplicates." The reference and the specification, whose section 5.2 says only "The
+    manifest MUST be JSON", give no rule. Options: (a) it is read as a manifest that cannot be
+    read as JSON, so no file of the plugin loads and a root `plugin.json` comes first, whichever
+    value a reader keeps (chosen); (b) the last value counts, as `JSON.parse` keeps it, so the
+    plugin loads by one reading of it. Under (a) a file can keep its location warning where the
+    CLI's reader keeps a value and loads it.
 
 ## Not covered
 

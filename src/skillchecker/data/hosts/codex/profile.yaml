@@ -110,9 +110,20 @@ kinds:
         severity: warning
         message: value not of the type, form or length that OpenAI's manifest field tables give
         source: "https://developers.openai.com/plugins/deploy/submission#package-identity-and-components (description: package summary, at most 4000 characters; author: publisher object with name, optional email, and optional HTTPS url, at most 120 characters for the name, 320 for email, and 2048 for the URL; homepage: optional HTTPS project homepage, at most 2048 characters; keywords: array of discovery terms; extensions: settings grouped by namespace; skills: a relative directory path or array of paths; mcpServers: ./.mcp.json); https://developers.openai.com/plugins/deploy/submission#listing-metadata (interface: Presentation object; the Type column: String, Array of strings, String or array of strings; websiteURL, supportURL, privacyPolicyURL, termsOfServiceURL: HTTPS; brandColor, brandColorDark: #RRGGBB format; composerIcon, composerIconDark, logo, logoDark: relative path); https://developers.openai.com/plugins/deploy/submission#icons (Use ./-prefixed paths relative to the plugin root); https://developers.openai.com/plugins/deploy/submission#configure-onboarding-review-and-publication (these objects directly under extensions.com.openai; onboardingSkill: String, relative path to a packaged skill's SKILL.md; review.test_cases.positive and review.test_cases.negative: Array of objects; review.commerce: boolean; publication.countries: Array of strings, recognized uppercase country codes; publication.translations: Object or null; a locale's subtitle and description: String or null; a test case's fields: String, Array of strings; omission or null preserves the scalar review fields, release_notes and test_cases); https://developers.openai.com/plugins/deploy/submission#translate-listing-text (non-empty locale keys; translated subtitles must be a single line of up to 30 characters; translated descriptions can include line breaks and contain up to 4000 characters; provided text must contain more than whitespace; tabs and other unsupported control characters are rejected; translations are validated during import); https://developers.openai.com/plugins/build/plugins#path-rules (paths in a compatibility manifest are relative to the plugin root and start with ./)"
+      # No page says which value Codex reads for a repeated key, so a plugin whose manifest
+      # repeats one loads no skill here, as one that is not JSON (docs/codex-plugins.md,
+      # question 7).
+      - &manifest-duplicate-key
+        id: host.codex.plugin-manifest-duplicate-key
+        severity: warning
+        message: the plugin manifest repeats a key; JSON leaves which value counts to each reader, OpenAI's docs do not say which Codex reads, and skillchecker loads no skill of the plugin
+        source: "https://www.rfc-editor.org/rfc/rfc8259#section-4 (The names within an object SHOULD be unique; when they are not, the behavior of software that receives such an object is unpredictable: many implementations report the last name/value pair only, others report an error or fail to parse the object); https://developers.openai.com/plugins/deploy/submission#manifest-fields (the manifest fields; no rule for a repeated key); https://github.com/agentplugins/agent-plugins-spec/blob/a22c4937fb463d79e4a9d361580aa56d2116a631/spec/1.0.0.md#52-manifest-object (the manifest MUST be JSON; no rule for a repeated key)"
+        check: {type: duplicate-keys}
   # Any other file of the kind, such as a root plugin.json that Codex reads as a portable
-  # manifest or cannot read as JSON: an Agent Plugins manifest's rules are the copilot host's,
-  # and its extensions.com.openai is not checked (docs/codex-plugins.md, Manifest checks).
+  # manifest, cannot read as JSON, or that repeats a key: an Agent Plugins manifest's rules are
+  # the copilot host's, and its extensions.com.openai is not checked (docs/codex-plugins.md,
+  # Manifest checks).
   codex-plugin-manifest:
     rules:
       - *manifest-json
+      - *manifest-duplicate-key
