@@ -65,11 +65,12 @@ All notable changes to this project are listed here. The format follows
     rejected as outside the lint root (exit `2`), is read, so its host profiles or entries
     load.
 
-  A run that 0.15.0 failed can pass, or fail on those findings. A finding's `-N` changes where
-  one before it with the same 16 hex digits comes or goes, such as a `repo.link-outside-root`
-  that goes, and a baseline entry for a finding that goes, or for an old `-N`, can be reported
-  unused (`repo.baseline-unused`) or match another finding. On Linux and macOS nothing
-  changes.
+  A run that 0.15.0 failed can pass, and one that it passed can fail on those findings, as
+  where a baseline entry hid the link's `repo.not-checked` and the file it leads to now gets
+  an error. A finding's `-N` changes where one before it with the same 16 hex digits comes or
+  goes, such as a `repo.link-outside-root` that goes, and a baseline entry for a finding that
+  goes, or for an old `-N`, can be reported unused (`repo.baseline-unused`) or match another
+  finding. On Linux and macOS nothing changes.
 - **Anchors, aliases and tags (#307):** `anchors-aliases-tags`, the check of
   `host.vscode.instructions-anchor-alias-tag` on the `vscode` host's `instructions` files, of
   any rule of that type in a host profile from `host-dirs`, on the kinds it names, and of any
