@@ -2490,6 +2490,27 @@ def test_a_config_kind_named_codex_plugin_manifest_gets_the_codex_manifest_check
     assert codex_manifest_findings(unnamed) == []
 
 
+def test_a_config_that_replaces_the_kinds_lists_codex_plugin_manifest_by_its_item(tree):
+    kinds = {"skill": ["**/SKILL.md"], "codex-plugin-manifest": [{"codex-plugin": "manifest"}]}
+    root = tree({**codex_plugin("p", {"name": "p"}),
+                 # A compatibility manifest that the portable one shadows gets no finding.
+                 **codex_plugin("q", {"$schema": AP_1_0, "name": "q"}, "plugin.json"),
+                 **codex_plugin("q", {"name": "q"}, skills=()),
+                 ".skillchecker.yaml": {"version": 1, "kinds": kinds}})
+    assert [(rule, path) for rule, path, *_ in codex_manifest_findings(root)] == [
+        ("required-field", f"p/{CODEX_MANIFEST}")] * 4
+
+
+def test_a_repo_rule_may_name_the_codex_plugin_manifest_kind_with_the_default_kinds(tree):
+    # 0.16.0 stopped on it as an unknown kind (exit 2).
+    rule = {"id": "repo.manifest-keys", "kinds": ["codex-plugin-manifest"], "severity": "warning",
+            "message": "repeated key", "source": "https://example.com/k",
+            "check": {"type": "duplicate-keys"}}
+    root = tree({**codex_plugin("p", '{"name": "p", "name": "p"}\n'),
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule]}})
+    assert found(run(root, ["spec"])) == [("repo.manifest-keys", f"p/{CODEX_MANIFEST}", 1)]
+
+
 def test_codex_reports_a_broken_manifest_that_a_rule_on_another_kind_needs_parsed(tree):
     # A .codex-plugin/plugin.json is a plugin-manifest file too, the legacy manifest Copilot CLI
     # reads for the folder .codex-plugin: the codex json rule reports its parse error, in place

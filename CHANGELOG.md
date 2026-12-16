@@ -43,7 +43,9 @@ All notable changes to this project are listed here. The format follows
   count `codex-plugin-manifest` files under `files`, `0` where there are none, and the text
   summary counts them among the files checked when `codex` is selected. A config whose `kinds`
   map replaces the defaults gets no such files: to have them checked, it lists
-  `codex-plugin-manifest: [{codex-plugin: manifest}]`, which 0.16.0 rejects (exit `2`). A config
+  `codex-plugin-manifest: [{codex-plugin: manifest}]`, which 0.16.0 rejects (exit `2`). A rule
+  of the config that names the `codex-plugin-manifest` kind, which 0.16.0 rejected as an unknown
+  kind (exit `2`), now runs on its files, whichever hosts are selected. A config
   that already maps a kind of that name to its own globs keeps them, and now gets the `codex`
   manifest checks on the files they match: the field rules on a `.codex-plugin/plugin.json`,
   and `host.codex.plugin-manifest-json` on one that does not parse, as above. That includes a
