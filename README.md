@@ -768,9 +768,10 @@ manifest, read up to 1 MiB and once per run for all plugin formats:
   ([docs/codex-plugins.md](docs/codex-plugins.md), question 4). The plugin loads the
   `SKILL.md` one folder below each folder its `skills` key lists:
   a string or a list of strings, each a path that starts with `./` and names a folder below the
-  plugin root. A path that is `./` itself, starts with `.//`, has a `..` name or a backslash, or
-  resolves outside the plugin, is dropped, and any other value, a list with a non-string item
-  included, lists nothing. Without a `skills` key it loads no skill.
+  plugin root. A path that is `./` itself, starts with `.//`, has a `..` name or a backslash,
+  names a drive after `./`, such as `./C:skills`, or resolves outside the plugin, is dropped,
+  and any other value, a list with a non-string item included, lists nothing. Without a
+  `skills` key it loads no skill.
 
 A skill in a folder whose name starts with `.` does not load, nor one that resolves outside its
 plugin or below a folder of it that does, nor one whose manifest resolves outside the plugin. The

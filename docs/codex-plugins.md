@@ -131,7 +131,8 @@ recognised by its manifest only, so a marketplace entry adds no plugin. As for C
 root `plugin.json` decides first: one that cannot be read as JSON, or that targets an Agent
 Plugins version other than 1.0.0, is no plugin, and no `.codex-plugin/plugin.json` stands in for
 it (open question 6). A `skills` path is normalized; one that is `./` itself, starts with
-`.//`, has a `..` name or a backslash, or resolves outside the plugin through a link, lists
+`.//`, has a `..` name or a backslash, names a drive after `./` (`./C:skills`, which is no path
+from the plugin root on Windows), or resolves outside the plugin through a link, lists
 nothing, and so does a
 `skills` value that is neither a string nor a list of strings, a list with one non-string item
 included: the field is "a relative directory path or array of paths", and the source ignores
