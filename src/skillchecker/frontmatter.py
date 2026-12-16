@@ -472,11 +472,6 @@ def _utf16(text: str) -> str:
                    if c > "\uffff" else c for c in text)
 
 
-def _from_utf16(units: str) -> str:
-    """`units` with each pair of UTF-16 surrogates as the one character it stands for."""
-    return units.encode("utf-16-le", "surrogatepass").decode("utf-16-le", "surrogatepass")
-
-
 _ASTRAL = re.compile("[\U00010000-\U0010ffff]")
 
 
@@ -708,22 +703,21 @@ class _VSCodeScanner:
 
 
 def _load_without_directives(
-        block: str) -> tuple[object, dict[KeyPath, int], list[tuple[KeyPath, int]]] | None:
-    """What the text parser loads from `block` once each directive line that VS Code's scanner
-    skips is made blank (yaml.ts#L308-L315), for a block that YAML cannot load as written; None
-    when it holds no such line, or does not load as a mapping without them either, so the error
-    stays YAML's own."""
-    units = _utf16(block)
+        header: str) -> tuple[object, dict[KeyPath, int], list[tuple[KeyPath, int]]] | None:
+    """What the text parser loads from `header`, the header's lines with their own line ends,
+    once each directive line that VS Code's scanner skips is made blank (yaml.ts#L308-L315),
+    for a header that YAML cannot load as written; None when it holds no such line, or does
+    not load as a mapping without them either, so the error stays YAML's own."""
+    units = _utf16(header)
     scanner = _VSCodeScanner(units)
     scanner.scan()
     if not scanner.directives:
         return None
-    parts, at = [], 0
-    for start, end in scanner.directives:
-        parts.append(units[at:start])
-        at = end
+    skipped = {bisect_right(scanner.starts, start) - 1 for start, _ in scanner.directives}
+    lines = split_lines(header)
+    block = "\n".join("" if i in skipped else line for i, line in enumerate(lines))
     try:
-        loaded = _load(_from_utf16("".join(parts) + units[at:]), "text")
+        loaded = _load(block, "text")
     except (yaml.YAMLError, Unwalkable):
         return None
     return loaded if loaded[0] is None or isinstance(loaded[0], dict) else None
@@ -923,7 +917,11 @@ def parse(text: str, parser: str = "pyyaml") -> Document:
     try:
         data, lines_of_keys, repeats = _load(block, parser)
     except (yaml.YAMLError, Unwalkable) as exc:
-        loaded = _load_without_directives(block) if parser == "text" else None
+        loaded = None
+        if parser == "text":
+            # The header as VS Code's scanner reads it: its lines with their own line ends.
+            ends = [m.end() for m in islice(_LINE_BREAK.finditer(text), end)]
+            loaded = _load_without_directives(text[ends[0]:ends[-1]])
         if loaded is None:
             shown, line, problem = _shown_error(exc, block)
             return Document(lines, {}, error=(shown, line), error_text=problem, present=True,
