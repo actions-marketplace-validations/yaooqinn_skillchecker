@@ -10,33 +10,78 @@ All notable changes to this project are listed here. The format follows
 
 - **VS Code settings locations on Windows (#309):** the locations that a
   `.vscode/settings.json` inside the lint root adds (`chat.agentSkillsLocations`,
-  `chat.agentFilesLocations`, `chat.instructionsFilesLocations`) are read by the `vscode` host
-  and by any repository `in-root` rule with `settings:`. On Windows, such a location is now
-  joined to the folder that holds `.vscode` as VS Code joins it there, by Windows' rules: `..`
-  stops at a drive's root or the top of a share, and a name matches the lint root's without
-  case. So a location can name another folder than in 0.15.0, from any lint root on a drive
-  or share. Where it crosses the lint root's edge:
+  `chat.agentFilesLocations`, `chat.instructionsFilesLocations`) are read by the `in-root`
+  checks with `settings:` that read them in 0.15.0: the `vscode` host's, and those of a host
+  profile from `host-dirs` or a repository rule. On Windows, such a location is now joined to
+  the folder that holds `.vscode` as VS Code joins it there, by Windows' rules: `..` stops at a
+  drive's root or the top of a share, and a name matches the lint root's without case. So a
+  location can name another folder than in 0.15.0, from any lint root on a drive or share, for
+  example:
   - It can be read where 0.15.0 did not read it, such as `../repo/skills` in a root named
     `Repo`, or `../my-skills` from the top of a share, which is the top's own `my-skills`. Its
     `repo.settings-location-ignored` (info) "outside the lint root" goes, unless another
     location of that setting in that file is outside the lint root too, and a file in it that
-    no other location holds loses its location finding (`host.vscode.not-in-root`,
-    `host.vscode.agent-not-in-root` or `host.vscode.instructions-not-in-root`) and gets the
-    checks of a file VS Code loads, so their findings can come, such as
-    `host.vscode.name-matches-dir` (error).
+    no other location holds loses the finding of each such check (`host.vscode.not-in-root`,
+    `host.vscode.agent-not-in-root` or `host.vscode.instructions-not-in-root` for `vscode`)
+    and can get the other checks of the host that loads it, so their findings can come, such
+    as `host.vscode.name-matches-dir` (error).
   - It can name a folder outside the root where 0.15.0 read one inside: from a folder `Repo`
     at the top of a share `s`, `../../s/Repo/skills` was `Repo/skills` and is now
     `s/Repo/skills` at the top, outside the root. Then its `repo.settings-location-ignored`
-    comes, and a file in it that no other location holds gets its location finding and loses
-    the checks of a loaded file.
+    comes, unless another location of that setting in that file was outside the lint root
+    already, and a file in it that no other location holds gets the finding of each such check
+    and can lose the other checks of a loaded file.
+  - It can name another folder inside the root: from the top of a share `s`, `../s/skills`
+    was `skills` and is now `s/skills`, with no `repo.settings-location-ignored` in either. A
+    file in the old folder that no other location holds gets the finding of each such check
+    and can lose the other checks of a loaded file, and one in the new folder the reverse.
+
+  A host runs its other checks of a file only where the file passes all of the host's
+  `in-root` checks of its kind, so where another of them fails, they neither start nor stop.
+  A repository rule's `in-root` finding comes and goes the same way, but it does not stop the
+  other checks of the file, which run either way.
 
   So a run can fail where 0.15.0 passed, or pass where it failed. A finding of each check
   keeps its 16 hex digits; its `-N` changes where one before it with the same 16 hex digits
   comes or goes, and a baseline entry for a finding that goes, or for an old `-N`, can be
-  reported unused (`repo.baseline-unused`). On Linux and macOS nothing changes.
+  reported unused (`repo.baseline-unused`) or match another finding. On Linux and macOS
+  nothing changes.
+- **Extended-length link targets on Windows (#309):** a link target, as `os.readlink` gives
+  it, or the lint root's real path, that starts with `\\?\` and `UNC` in another case than
+  upper, such as `\\?\unc\host\share\Repo`, now names the path on the share,
+  `\\host\share\Repo`, as Windows reads it. 0.15.0 read such a path as one on another drive
+  than the share, so a link whose target is a path from a drive or share led inside the lint
+  root only where its target and the root were both spelled so or both not: a link to
+  `\\?\unc\host\share\Repo\a.txt` in the root `\\host\share\Repo`, or to
+  `\\host\share\Repo\a.txt` in the root `\\?\unc\host\share\Repo`, led outside it, and now
+  leads inside it. A relative target, such as `a.txt`, is read from the link's folder as
+  before. Where a link now leads inside the root, skillchecker follows it wherever it looks up
+  a path through it, as it follows any link that stays inside the root, so findings come and
+  go and configs load, such as:
+  - The link's `repo.not-checked` (error) "symlink to a path outside the lint root" goes, and
+    the file it leads to gets the checks of its kinds, or the folder it leads to is walked,
+    so their findings can come. Where nothing is there and a selected host or repository rule
+    checks the file the link names, such as `x/SKILL.md` under `spec`, another
+    `repo.not-checked` (error) with other 16 hex digits takes its place, such as "broken
+    symlink", which a baseline entry for the old one does not hide; where none checks it,
+    nothing does.
+  - A relative link that `links-exist` checks through it is looked up inside the root, so
+    its `repo.link-outside-root` (info) goes, and a `links-exist` finding comes where the
+    target is missing.
+  - A checkout config's `host-dirs` entry or `baseline` that leads through it, which 0.15.0
+    rejected as outside the lint root (exit `2`), is read, so its host profiles or entries
+    load.
+
+  A run that 0.15.0 failed can pass, and one that it passed can fail on those findings, as
+  where a baseline entry hid the link's `repo.not-checked` and the file it leads to now gets
+  an error. A finding's `-N` changes where one before it with the same 16 hex digits comes or
+  goes, such as a `repo.link-outside-root` that goes, and a baseline entry for a finding that
+  goes, or for an old `-N`, can be reported unused (`repo.baseline-unused`) or match another
+  finding. On Linux and macOS nothing changes.
 - **Anchors, aliases and tags (#307):** `anchors-aliases-tags`, the check of
-  `host.vscode.instructions-anchor-alias-tag` on the `vscode` host's `instructions` files and
-  of any repository rule of that type, reports each anchor, alias and tag that PyYAML's scanner
+  `host.vscode.instructions-anchor-alias-tag` on the `vscode` host's `instructions` files, of
+  any rule of that type in a host profile from `host-dirs`, on the kinds it names, and of any
+  repository rule of that type, reports each anchor, alias and tag that PyYAML's scanner
   reads where VS Code's YAML scanner reads text of a key or a value: none in what VS Code reads
   as a comment, a quoted or block scalar or a directive line. Where PyYAML's scanner stops, it
   goes on from the next line; 0.15.0 stopped there.
@@ -66,36 +111,84 @@ All notable changes to this project are listed here. The format follows
   that YAML loads is read as before, and one that does not load as a mapping without those
   lines either keeps YAML's error. So, for example:
   - A header that only such a line stopped, such as `%YAML 1.1` above `applyTo: '**/*.py'`, or
-    a `%TAG` line after the first field, now parses: its `repo.frontmatter-unchecked` (an
-    error) goes, and the host's other checks of the header run, so their findings can come,
-    such as `host.vscode.instructions-field-value` or
-    `host.copilot.instructions-exclude-agent`, both warnings. A run that 0.15.0 failed on the
-    error can pass, or, with `--fail-on warning`, fail on one of those.
-  - Where a repository rule reads the same file, with PyYAML, which still stops there, its
-    `repo.frontmatter-unchecked` stays with the same fingerprint and names only `repo`, where
-    it also named the hosts.
+    a `%TAG` line after the first field, now parses for the `text` parser: the host's checks
+    of the header in a kind it reads with that parser run, so their findings can come, such
+    as `host.vscode.instructions-field-value` or `host.copilot.instructions-exclude-agent`,
+    both warnings, and its `repo.frontmatter-unchecked` (an error) goes, unless a check that
+    reads the file with another parser still needs the header, below. A run that 0.15.0
+    failed on the error can pass, or, with `--fail-on warning`, fail on one of those.
+  - A host from `host-dirs` whose profile or kind names `yaml: text` reads such a header in the
+    same way, so the findings of its `frontmatter-parses` rules on it go, and its other checks
+    of the header run.
+  - Where a check that reads the file with another parser, such as a repository rule, a host
+    whose parser is not `text`, or a host's check of the file as a kind that it reads with
+    another parser, still stops there, its `repo.frontmatter-unchecked` keeps its fingerprint
+    and names only what still stops there, such as `(repo)` where it was `(vscode, repo)`, or
+    `(vscode)` as before where `vscode` also checks the file as a `skill`. Where 0.15.0 left
+    it out because a `frontmatter-parses` rule of such a `host-dirs` host reported the same
+    error at the same line, it comes, an error, so a run that 0.15.0 passed can fail.
 
   A finding's `-N` changes where one before it with the same 16 hex digits comes or goes, and
   a baseline entry for a finding that goes, or for an old `-N`, can be reported unused
-  (`repo.baseline-unused`).
+  (`repo.baseline-unused`) or match another finding.
 - **The YAML error of a plugin subagent (#350):** `host.claude-code.plugin-agent-frontmatter-yaml`
   (warning) now adds the same detail to its message as `host.claude-code.agent-frontmatter-yaml`
   does for a file in `.claude/agents`: the parser's message when it is one of the fixed set
   that [Frontmatter text in findings](README.md#frontmatter-text-in-findings) describes, such
   as `mapping values are not allowed here`, otherwise where the error is, such as
-  `YAML error at line 4, column 16`, and for a file that is not text, the byte that stops it,
-  such as `not UTF-8: byte 0xff` or `not text: NUL byte`. The rule reports the same warnings
+  `YAML error at line 4, column 16`, for a frontmatter that YAML loads as another value than a
+  mapping, `frontmatter is not a mapping`, and for a file that is not text, the byte that stops
+  it, such as `not UTF-8: byte 0xff` or `not text: NUL byte`. The rule reports the same warnings
   at the same lines, but each one's message and its 16 hex digits change, since they hash that
   shown text. A reviewed baseline entry that hid one no longer matches it: the entry is
   reported unused (`repo.baseline-unused`, info) and the warning shows, so a run that 0.15.0
   passed with `--fail-on warning` can fail until the baseline is written again.
-- **`prefilter` on `text-absent`:** a repository rule's `text-absent` check may now have a
-  `prefilter` key, which 0.15.0 rejected as a config error (exit `2`). A config that 0.15.0
-  loaded loads and runs as before.
-- **A regular expression too large to compile:** a rule's `pattern` with a repeat count past
+- **Codex plugin skills (#349):** the `codex` host loads a `SKILL.md` that a Codex plugin inside
+  the lint root loads, as the README's `plugin-skills: codex` describes it. In short: a folder
+  whose root `plugin.json` has the Agent Plugins 1.0.0 `$schema` and passes that version's
+  manifest rules loads the skills one folder below `skills/`. A folder without a root
+  `plugin.json` that targets Agent Plugins loads them by its `.codex-plugin/plugin.json`, a
+  JSON object with a `name` of 1 to 64 characters and no `$schema`, whatever its listing and
+  review metadata: the skills one folder below each folder its `skills` key lists by a path
+  that the README's path rules keep, such as `./skills/`, and not `./` itself or a path with a
+  `..` name. A root `plugin.json` that targets another version, fails the rules or cannot be
+  read loads none, and the `.codex-plugin/plugin.json` beside it does not stand in.
+  In all cases a skill folder whose name starts with `.` and a skill that resolves outside its
+  plugin are left out. On a file such a plugin loads that 0.15.0 reported as
+  `host.codex.not-in-root`, the host no longer reports it and runs its other checks instead, as
+  on a skill in `.agents/skills`; a skill that a root or a `host-roots` entry already took, such
+  as one in a listed `./.agents/skills/`, changes nothing. So findings go and come, for example:
+  - `host.codex.not-in-root` goes from each `skills/<name>/SKILL.md` of a plugin whose
+    `.codex-plugin/plugin.json` has `"skills": "./skills/"`. A baseline entry for it, with a
+    reason, is reported as `repo.baseline-unused` (info), unless another lint root that shares
+    the baseline still has the finding, so a run with `--fail-on info` that 0.15.0 passed can
+    fail until the entry is removed.
+  - The host's other findings come on such a skill, such as `host.codex.description-required`
+    (error) on a skill without a description, or `host.codex.allowed-tools-ignored` (info) on
+    one with `allowed-tools`; and `repo.frontmatter-unchecked` (error) names `codex` too for a
+    frontmatter that does not parse, unless a selected rule reports the same error at the same
+    line, as `spec.unclosed-frontmatter` does for a frontmatter without a closing `---`. So its
+    message changes, such as from `(claude-code)` to `(claude-code, codex)`, or it comes where
+    it is new for the file.
+
+  So a run that 0.15.0 passed can fail on an error that comes, and, with `--fail-on warning`,
+  one that it failed only on these warnings can pass. A finding that stays keeps its 16 hex
+  digits. All the `repo.frontmatter-unchecked` findings of a file share their 16 hex digits and
+  are numbered in order, so a new one can take the `-N` of an existing one, and a baseline
+  entry for that `-N` then accepts the new one. `host.codex.not-in-root` now reads "Codex does
+  not load a project skill outside .agents/skills, .codex/skills or a plugin's skills, or in a
+  hidden folder there"; its fingerprint does not hash the message. A host profile from
+  `host-dirs`, and a repository rule, may name `plugin-skills: codex` in an `in-root` check,
+  which 0.15.0 rejects (exit `2`).
+- **`prefilter` on `text-absent`:** a `text-absent` check, in a repository rule or in a host
+  profile from `host-dirs`, may now have a `prefilter` key, which 0.15.0 rejected as a config
+  error (exit `2`). A config that 0.15.0 loaded loads and runs as before.
+- **A regular expression too large to compile:** the `pattern` of a `field-pattern` or
+  `text-absent` check, in a repository rule or a host profile, with a repeat count past
   Python's limit, such as `x{4294967296}`, or with more digits than Python converts, is now a
   config error (exit `2`); 0.15.0 stopped with a traceback (exit `1`). A `prefilter` is
-  checked the same way.
+  checked the same way. A JSON Schema `pattern`, such as in a `schema` rule, still stops the
+  run with a traceback.
 
 ### Added
 
@@ -119,14 +212,25 @@ All notable changes to this project are listed here. The format follows
 - On Windows, a VS Code settings location is joined and compared as VS Code does there: a
   `..` stops at a drive's root or the top of a share, and a name matches without case; it was
   joined and compared as a POSIX path (#309).
+- On Windows, a link target or a lint root that starts with `\\?\` and `UNC` in another case
+  than upper names the path on the share, as Windows reads it; it was read as a path on
+  another drive, so a link whose target is a path from a drive or share, and whose target and
+  lint root were not spelled alike, was read as leading out of the root (#309).
 - The `vscode` and `copilot` hosts read an `instructions` header that YAML stops at a directive
   line, such as `%YAML 1.1`, as VS Code does, which skips the line; they reported it as a
   frontmatter that does not parse (#302).
 - `host.claude-code.plugin-agent-frontmatter-yaml` shows the parser's message or the error's
-  line and column, or the byte that stops a file that is not text, as the other frontmatter
-  parse rules do; it showed only the line (#350).
-- A regular expression with a repeat count too large for Python, such as `x{4294967296}`, in a
-  rule's `pattern` is a config error; it stopped the run with a traceback.
+  line and column, that the frontmatter is not a mapping, or the byte that stops a file that
+  is not text, as the other frontmatter parse rules do; it showed only the line (#350).
+- The `codex` host recognises Codex plugins inside the lint root, by a root `plugin.json` that
+  targets Agent Plugins 1.0.0 or by `.codex-plugin/plugin.json`, and checks the skills they
+  load that it reported as `host.codex.not-in-root`, skipping its other checks. Behaviour the
+  docs leave open keeps the warning, but a compatibility manifest's listing and review
+  metadata, missing or not, does not stop its skills from loading;
+  [docs/codex-plugins.md](docs/codex-plugins.md) lists it (#349).
+- A regular expression with a repeat count too large for Python, such as `x{4294967296}`, in the
+  `pattern` of a `field-pattern` or `text-absent` check is a config error; it stopped the run
+  with a traceback.
 
 ## [0.15.0] - 2026-12-15
 

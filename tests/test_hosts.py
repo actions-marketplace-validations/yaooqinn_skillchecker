@@ -372,8 +372,8 @@ def test_codex_skips_a_skill_in_a_hidden_folder_below_its_root(tree):
                                ("host.codex.not-in-root", grouped, None),
                                ("host.codex.not-in-root", codex, None)]
     assert [f.message for f in findings if f.path == hidden] == [
-        "Codex does not load a project skill outside .agents/skills or .codex/skills, or in a "
-        "hidden folder there: it skips the folder .agents/skills/.drafts"]
+        "Codex does not load a project skill outside .agents/skills, .codex/skills or a plugin's "
+        "skills, or in a hidden folder there: it skips the folder .agents/skills/.drafts"]
     # Linting the hidden folder itself keeps its place below the root.
     assert [(f.path, f.message.rpartition(": ")[2])
             for f in run(root / ".agents/skills/.drafts", ["codex"])] == [
@@ -2118,6 +2118,150 @@ def test_claude_code_warns_on_an_mcp_server_entry_that_is_not_a_name_or_one_inli
     assert got == [("host.claude-code.agent-field-value", line) for line in (7, 8, 9)]
 
 
+# --- codex plugins ---------------------------------------------------------------------------
+
+CODEX_MANIFEST = ".codex-plugin/plugin.json"
+
+
+def compat(name, **fields) -> dict:
+    return {"name": name, "version": "1.0.0", "description": "Demo.", **fields}
+
+
+def codex_plugin(folder: str, manifest: dict | str, at: str = CODEX_MANIFEST,
+                 skills=("skills/a",)) -> dict:
+    """A plugin folder: the manifest at `at` and a SKILL.md in each skill folder, from the
+    folder."""
+    text = manifest if isinstance(manifest, str) else json.dumps(manifest) + "\n"
+    files = {f"{folder}/{at}": text}
+    files.update({f"{folder}/{s}/SKILL.md": skill(s.rsplit("/", 1)[-1]) for s in skills})
+    return files
+
+
+def codex_locations(root) -> list:
+    return [path for rule, path, _ in found(run(root, ["codex"]))
+            if rule == "host.codex.not-in-root"]
+
+
+def test_codex_loads_and_checks_the_skills_of_a_codex_plugin(tree):
+    # The minimal manifest of #349, with no listing metadata.
+    root = tree({**codex_plugin(".", {"name": "demo", "skills": "./skills/"}),
+                 "skills/bare/SKILL.md": "---\nname: bare\n---\nBody.\n"})
+    assert found(run(root, ["codex"])) == [
+        ("host.codex.description-required", "skills/bare/SKILL.md", 1)]
+
+
+def test_codex_and_claude_code_both_load_a_plugin_with_both_manifests(tree):
+    root = tree({**codex_plugin(".", compat("demo", skills="./skills/")),
+                 ".claude-plugin/plugin.json": '{"name": "demo"}\n'})
+    assert run(root, ["codex", "claude-code"]) == []
+
+
+def test_codex_names_itself_for_a_plugin_skill_whose_frontmatter_does_not_parse(tree):
+    # Claude Code loads the skill too, by .claude-plugin/plugin.json; 0.15.0 named only it.
+    rel = "skills/a/SKILL.md"
+    root = tree({**codex_plugin(".", compat("demo", skills="./skills/"), skills=()),
+                 ".claude-plugin/plugin.json": '{"name": "demo"}\n',
+                 rel: "---\nname: a\ndescription: [unclosed\n---\nBody.\n"})
+    assert [(f.id, f.path, f.message.rpartition(" (")[2])
+            for f in run(root, ["claude-code", "codex"])] == [
+        ("repo.frontmatter-unchecked", rel, "claude-code, codex)")]
+
+
+def test_codex_loads_a_skill_one_folder_below_each_listed_path(tree):
+    root = tree(codex_plugin("plugins/p", compat("p", skills=["./skills", "./more/"]),
+                             skills=("skills/a", "more/b", "skills/group/c", "skills",
+                                     "skills/.drafts", "other/d")))
+    assert codex_locations(root) == [
+        "plugins/p/other/d/SKILL.md", "plugins/p/skills/.drafts/SKILL.md",
+        "plugins/p/skills/SKILL.md", "plugins/p/skills/group/c/SKILL.md"]
+
+
+def test_codex_loads_no_skill_from_a_path_the_path_rules_drop_or_without_skills(tree):
+    # Paths start with ./ and stay below the plugin root; no page gives a default folder.
+    cases = {"bare": "skills", "dot": "./", "self": "./.", "up": "./x/../skills",
+             "abs": "/skills", "slash": ".//skills", "back": ".\\skills", "number": 7,
+             "items": [7, None], "mixed": ["./skills", 7]}
+    files = {}
+    for folder, listed in {**cases, "control": "./skills"}.items():
+        files.update(codex_plugin(folder, compat(folder, skills=listed),
+                                  skills=("skills/a", "a")))
+    files.update(codex_plugin("nokey", compat("nokey")))
+    assert codex_locations(tree(files)) == sorted(
+        [path for folder in cases for path in (f"{folder}/a/SKILL.md",
+                                               f"{folder}/skills/a/SKILL.md")]
+        + ["control/a/SKILL.md", "nokey/skills/a/SKILL.md"])
+
+
+def test_codex_drops_a_listed_path_with_a_backslash_after_its_dot_slash(tree):
+    # On Windows the backslash nests the folder; elsewhere it is part of its name.
+    root = tree({**codex_plugin("p", compat("p", skills=["./sk\\ills", "./good"]),
+                                skills=("good/a",)),
+                 "p/sk\\ills/a/SKILL.md": skill("a")})
+    assert [path.startswith("p/sk") for path in codex_locations(root)] == [True]
+
+
+def test_codex_loads_no_skill_of_a_manifest_without_a_valid_name(tree):
+    full = compat("x", skills="./skills/")
+    manifests = {"broken": "{\n", "array": "[]\n",
+                 "noname": {k: v for k, v in full.items() if k != "name"},
+                 "empty": {**full, "name": ""}, "number": {**full, "name": 5},
+                 "long": {**full, "name": "a" * 65},
+                 "schema": {"$schema": "https://example.test/s.json", **full}}
+    files = {}
+    for folder, manifest in manifests.items():
+        files.update(codex_plugin(folder, manifest))
+    # Listing and review metadata, missing or against the field tables, does not decide
+    # whether Codex loads the plugin (docs/codex-plugins.md, question 4).
+    files.update(codex_plugin("minimal", {"name": "a" * 64, "skills": "./skills/"}))
+    files.update(codex_plugin("metadata", {
+        **full, "version": 1, "description": "d" * 4001, "author": 42, "keywords": "k",
+        "homepage": "https://", "interface": {"capabilities": [1]},
+        "extensions": {"com.openai": {"publication": {"countries": ["NOTACOUNTRY"]}}}}))
+    assert codex_locations(tree(files)) == [f"{folder}/skills/a/SKILL.md"
+                                            for folder in sorted(manifests)]
+
+
+def test_codex_loads_the_skills_folder_of_a_portable_plugin(tree):
+    # A skills key in either manifest adds nothing to a portable plugin.
+    files = {**codex_plugin("ap", {"$schema": AP_1_0, "name": "ap", "skills": "./extra/"},
+                            "plugin.json", skills=("skills/a", "extra/b", "skills/g/c")),
+             **codex_plugin("ap", compat("ap", skills="./extra/"), skills=())}
+    # Another Agent Plugins version, a manifest that breaks the specification, or a root
+    # plugin.json that is not JSON: no plugin, and the compatibility manifest does not stand in.
+    for folder, top in (("v11", json.dumps({"$schema": AP_1_1, "name": "v11"})),
+                        ("upper", json.dumps({"$schema": AP_1_0, "name": "Upper"})),
+                        ("broken", "{")):
+        files.update(codex_plugin(folder, compat(folder, skills="./skills/")))
+        files[f"{folder}/plugin.json"] = top + "\n"
+    # A root plugin.json without an Agent Plugins $schema is no Codex manifest.
+    files.update(codex_plugin("plain", compat("plain", skills="./skills/")))
+    files["plain/plugin.json"] = '{"name": "plain"}\n'
+    files.update(codex_plugin("alone", compat("alone", skills="./skills/"), "plugin.json"))
+    # The .codex-plugin folder is part of the plugin above it.
+    files.update(codex_plugin("meta", {"$schema": AP_1_0, "name": "meta"}, CODEX_MANIFEST,
+                              skills=("skills/a", ".codex-plugin/skills/b")))
+    assert codex_locations(tree(files)) == [
+        "alone/skills/a/SKILL.md", "ap/extra/b/SKILL.md", "ap/skills/g/c/SKILL.md",
+        "broken/skills/a/SKILL.md", "meta/.codex-plugin/skills/b/SKILL.md",
+        "meta/skills/a/SKILL.md", "upper/skills/a/SKILL.md", "v11/skills/a/SKILL.md"]
+
+
+@needs_symlinks
+def test_codex_loads_no_plugin_skill_that_resolves_outside_the_plugin(tree):
+    root = tree({"shared/a/SKILL.md": skill("a"), "shared/b/SKILL.md": skill("b"),
+                 "shared/m.json": json.dumps(compat("m", skills="./skills/")) + "\n",
+                 "m/skills/c/SKILL.md": skill("c"),
+                 **codex_plugin("p", compat("p", skills=["./extra", "./skills"]),
+                                skills=("skills/in",))})
+    os.symlink(os.path.normpath("../shared"), root / "p/extra", target_is_directory=True)
+    os.symlink(os.path.normpath("../../shared/b"), root / "p/skills/b", target_is_directory=True)
+    (root / "m/.codex-plugin").mkdir()
+    os.symlink(os.path.normpath("../../shared/m.json"), root / "m" / CODEX_MANIFEST)
+    assert codex_locations(root) == [
+        "m/skills/c/SKILL.md", "p/extra/a/SKILL.md", "p/extra/b/SKILL.md",
+        "p/skills/b/SKILL.md", "shared/a/SKILL.md", "shared/b/SKILL.md"]
+
+
 # --- codex: AGENTS.md ------------------------------------------------------------------------
 
 def test_codex_truncates_an_agents_md_over_the_default_32_kib_budget(tree):
@@ -3078,6 +3222,61 @@ def test_vscode_reports_an_anchor_next_to_a_control_character_in_instructions(tr
         ("repo.frontmatter-unchecked", 2), ("host.vscode.instructions-anchor-alias-tag", 2)]
 
 
+@pytest.mark.parametrize("length, found", [(1024, True), (1025, False)])
+def test_vscode_counts_a_key_past_u_ffff_in_characters_for_an_anchor_after_it(tree, length,
+                                                                                found):
+    # YAML takes a key of at most 1,024 characters, so it reads the anchor after one of 1,024
+    # and not after one longer. A character past U+FFFF is one character to it, though VS Code
+    # counts it as two UTF-16 units.
+    key = "\U0001f600" * (length - 1) + "k"
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(f"{key}: &a x")})
+    rule = "host.vscode.instructions-anchor-alias-tag"
+    assert (rule in [f.id for f in run(root, ["vscode"])]) == found
+
+
+def test_vscode_reads_on_after_a_directive_line_that_holds_a_nel(tree):
+    # VS Code skips the whole directive line, a NEL and a quote in it included, so the anchor
+    # on the next line is text of a value to it, and the header parses once the line goes.
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        '%TAG !e! tag:example.com,2026:\x85x: "open', "name: &a Python")})
+    assert [(f.id, f.line) for f in run(root, ["vscode"])] == [
+        ("host.vscode.instructions-anchor-alias-tag", 3)]
+
+
+@pytest.mark.parametrize("directive, line", [
+    ("  %a", "  &a more"), ("  %a", '  &bad "open'), ("  %#foo", "  &a more"),
+    ("  %a: x", "  &a more"), ("\t%a", "  &a more"), ("  %a\tmore", "  &a more")])
+def test_vscode_keeps_a_value_that_an_indented_directive_line_sits_in(tree, directive, line):
+    # YAML reads the indented '%' line, and the one after it, as text of the description, so
+    # only the anchor of name is one; VS Code skips the '%' line.
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        "description: first", directive, line, "name: &b ok")})
+    assert [(f.id, f.line, f.fingerprint[-2:]) for f in run(root, ["vscode"])] == [
+        ("host.vscode.instructions-anchor-alias-tag", 5, "-1")]
+
+
+@pytest.mark.parametrize("directive", ["  %YAML 1.1", '  %"open'])
+def test_vscode_reads_on_after_an_indented_directive_line_at_the_top(tree, directive):
+    # YAML stops at the '%', which starts no token, and reads on from the next line; VS Code
+    # skips the line, so the header parses without it.
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        directive, "name: &a Python")})
+    assert [(f.id, f.line) for f in run(root, ["vscode"])] == [
+        ("host.vscode.instructions-anchor-alias-tag", 3)]
+
+
+@pytest.mark.parametrize("header, expected", [
+    # YAML reads a '%' line, at the start of a line or further in, as text of a flow value
+    # that it reads on, its indicators and quotes included; VS Code skips it.
+    (("applyTo: [first", "%a", "  &fake more]"), []),
+    (("applyTo: [first", '  %a, "open', "  , &a ok]"), [4]),
+])
+def test_vscode_reads_a_directive_line_in_a_flow_value_as_its_text(tree, header, expected):
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(*header)})
+    assert [f.line for f in run(root, ["vscode"])
+            if f.id == "host.vscode.instructions-anchor-alias-tag"] == expected
+
+
 @pytest.mark.parametrize("header, unchecked", [
     # VS Code skips a directive line anywhere in the header, not only at its top.
     (("name: x", "%TAG !e! tag:example.com,2026:"), False),
@@ -3143,12 +3342,15 @@ def test_vscode_reports_the_markers_after_where_yaml_stops_in_instructions(tree,
     (("name: &\U0001f680 hello", "applyTo: &a x"), [(3, "an anchor")]),
     # An escape PyYAML cannot read, on the line of the markers.
     (('applyTo: ["bad\\q", &a x, *a]',), [(2, "an alias"), (2, "an anchor")]),
+    # VS Code's escape holds the quote and '#' after '\u1': YAML reads no end, no comment there.
+    (('applyTo: ["\\u1" #", &a x]',), [(2, "an anchor")]),
     # VS Code reads a block scalar's header to the end of its line, past a U+2028.
     (("description: | # note\u2028hidden: &a x", "  text", "name: &b ok"), [(4, "an anchor")]),
 ], ids=["collection", "verbatim-tag", "empty-tag", "bad-tag-escape", "terminators", "folded",
         "utf16", "quoted-comma", "quoted-at", "no-colon", "no-colon-comment", "no-colon-twice",
         "long-key", "quote-in-text", "top-flow-mapping", "mixed-quotes", "no-colon-u2028",
-        "percent-in-quoted", "astral-name", "escape-in-line", "block-header-u2028"])
+        "percent-in-quoted", "astral-name", "escape-in-line", "escape-holds-quote",
+        "block-header-u2028"])
 def test_vscode_reports_the_markers_yaml_reads_where_vscode_reads_text(tree, header, expected):
     root = tree({".github/instructions/a.instructions.md": vsc_agent(*header)})
     got = [(f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["vscode"])
