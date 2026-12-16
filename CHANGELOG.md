@@ -6,6 +6,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-16
+
 ### Upgrading from 0.16.0
 
 - **Codex plugin manifests (#359):** the `codex` host now checks the manifest that Codex reads
@@ -2547,7 +2549,8 @@ First preview release.
 - A GitHub Action that prints findings as annotations and sets an `exit-code` output.
 - Runs on Linux and macOS with Python 3.10 or later. Windows is not supported.
 
-[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/yaooqinn/skillchecker/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/yaooqinn/skillchecker/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/yaooqinn/skillchecker/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/yaooqinn/skillchecker/compare/v0.13.0...v0.14.0
