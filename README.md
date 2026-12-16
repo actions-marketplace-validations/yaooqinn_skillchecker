@@ -1174,12 +1174,11 @@ After writing, it runs `lint` again with the same arguments, `repo.baseline-*` a
 severity included. When that run fails or reports any finding, such as when a linted file, a
 link or the config itself reads the new file, it puts every file back as it was and exits `2`;
 a file that changed since it wrote it, or that it cannot put back, is kept and named.
-A baseline file that a selected check also reads, such as a root `plugin.json` that `codex`
-checks as a plugin manifest, gets entries for that check's findings on the old file, as any file
-does (not for the `repo.baseline-*` findings). So `--force` over such a file that an older
-release wrote keeps the new file where `lint` then still reports nothing, as when its
-`host.codex.plugin-manifest-json` keeps its fingerprint, while creating the file is put back,
-as the first `lint` sees no file there; name another file instead.
+For example, with `codex` selected, a root `plugin.json` baseline that 0.16.0 wrote gets
+`host.codex.plugin-manifest-json`, so `--force` writes an entry for that warning too, and the
+write stands where the warning keeps its fingerprint and `lint` reports nothing else; creating
+that file is put back, as the first `lint` saw no `plugin.json` and wrote no entry for the
+warning. Name another file instead.
 Like `lint`, it assumes the checkout does not change while it runs.
 
 ### Fingerprints of 0.8.0 and before
