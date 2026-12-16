@@ -63,6 +63,22 @@ def test_sarif_has_the_counts_in_the_run_properties(tree, capsys):
         "hosts": ["spec"], "packs": ["security"], "findings": 1, "accepted": 1}
 
 
+@pytest.mark.parametrize("fmt", ["json", "sarif", "text"])
+def test_the_summary_counts_the_manifest_codex_reads_for_a_plugin(tree, capsys, fmt):
+    # Copilot CLI reads it too, as the legacy manifest of the folder .codex-plugin: one file.
+    root = tree({"p/.codex-plugin/plugin.json": '{"name": "p", "skills": "./skills/"}\n',
+                 "p/skills/a/SKILL.md": skill("a")})
+    main(["lint", str(root), "--hosts", "codex,copilot", "--format", fmt])
+    out = capsys.readouterr().out
+    if fmt == "text":
+        assert out.splitlines()[-1].startswith(
+            "skillchecker: 2 files checked (1 skill, 1 plugin-manifest, 1 codex-plugin-manifest); ")
+    else:
+        data = json.loads(out)
+        summary = data["summary"] if fmt == "json" else data["runs"][0]["properties"]
+        assert summary["files"]["codex-plugin-manifest"] == 1
+
+
 @pytest.mark.parametrize("fmt", HUMAN)
 def test_a_run_that_checks_no_file_says_so(tree, capsys, fmt):
     # spec has no rule for an agent file, so the one agent file is not checked.
