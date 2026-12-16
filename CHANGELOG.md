@@ -154,10 +154,12 @@ All notable changes to this project are listed here. The format follows
 - **`prefilter` on `text-absent`:** a repository rule's `text-absent` check may now have a
   `prefilter` key, which 0.15.0 rejected as a config error (exit `2`). A config that 0.15.0
   loaded loads and runs as before.
-- **A regular expression too large to compile:** a rule's `pattern` with a repeat count past
+- **A regular expression too large to compile:** the `pattern` of a `field-pattern` or
+  `text-absent` check, in a repository rule or a host profile, with a repeat count past
   Python's limit, such as `x{4294967296}`, or with more digits than Python converts, is now a
   config error (exit `2`); 0.15.0 stopped with a traceback (exit `1`). A `prefilter` is
-  checked the same way.
+  checked the same way. A JSON Schema `pattern`, such as in a `schema` rule, still stops the
+  run with a traceback.
 
 ### Added
 
@@ -197,8 +199,9 @@ All notable changes to this project are listed here. The format follows
   docs leave open keeps the warning, but a compatibility manifest's listing and review
   metadata, missing or not, does not stop its skills from loading;
   [docs/codex-plugins.md](docs/codex-plugins.md) lists it (#349).
-- A regular expression with a repeat count too large for Python, such as `x{4294967296}`, in a
-  rule's `pattern` is a config error; it stopped the run with a traceback.
+- A regular expression with a repeat count too large for Python, such as `x{4294967296}`, in the
+  `pattern` of a `field-pattern` or `text-absent` check is a config error; it stopped the run
+  with a traceback.
 
 ## [0.15.0] - 2026-12-15
 
