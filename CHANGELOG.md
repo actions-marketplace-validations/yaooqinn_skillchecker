@@ -11,32 +11,36 @@ All notable changes to this project are listed here. The format follows
 - The notes of 0.17.0 under "Upgrading from 0.16.0" said more than holds. They are narrowed
   here; the code does not change:
   - **Codex plugin manifests (#359, #398):** a `.codex-plugin/plugin.json` is also of the
-    `plugin-manifest` kind only where `copilot` reads it as the legacy manifest of the folder
-    `.codex-plugin`. Copilot CLI's order of manifest locations applies inside that folder, so
-    where a `.codex-plugin/.plugin/plugin.json` exists, that file comes first and is of the
-    kind, and a rule of the config on `plugin-manifest` checks it, not the outer file.
+    `plugin-manifest` kind only where `copilot` reads it as the manifest of the folder
+    `.codex-plugin`, in Copilot CLI's order of manifest locations inside that folder. So where
+    it can be read as JSON and does not target Agent Plugins, such as `{"name": "p"}`, and a
+    `.codex-plugin/.plugin/plugin.json` exists, that file comes first and is of the kind, and
+    a rule of the config on `plugin-manifest` checks it, not the outer file.
   - **Unused baseline entries (#358, #359, #399):** a baseline entry for a finding that goes is
     reported unused (`repo.baseline-unused`) only where it has a reason. An entry without one is
     reported as `repo.baseline-reason` (error), whether it matches a finding or not.
   - **Plugin manifests that repeat a key (#358, #400, #401, #403):**
     - The files that such a manifest no longer loads also change an `in-root` check that names
       `plugin-skills` or `plugin-agents`, of a repository rule of the config or of a host
-      profile of its `host-dirs`, with no plugin host selected and the file's kind unchanged:
-      the check no longer accepts them, so its finding comes, such as a repository rule's on a
-      skill in the folder that the manifest's `skills` key listed, and a run that 0.16.0
-      passed can fail.
-    - VS Code workspace settings are read only when a file of a kind whose checks read them is
-      linted. Where the last such file is one that a manifest that repeats a key no longer
-      loads, a finding on `.vscode/settings.json` goes with it, such as
-      `repo.settings-location-ignored`, and a baseline entry for it, with a reason, is reported
-      unused.
+      profile of its `host-dirs`, even with no plugin host selected and the file's kind
+      unchanged: the plugin no longer makes the check accept them, so where none of its other
+      locations does, its finding comes, such as `repo.location` on a skill in the folder that
+      the manifest's `skills` key listed, and a run that 0.16.0 passed can fail.
+    - VS Code workspace settings are read only when a file of a kind whose selected checks read
+      them is linted. Where no such file is left because a manifest that repeats a key no
+      longer loads it, such as the one agent of a kind given by `{claude-plugin: agents}`, a
+      finding on `.vscode/settings.json` goes, such as `repo.settings-location-ignored`, and a
+      baseline entry for it, with a reason, is reported unused unless another lint root that
+      shares the baseline still has the finding.
     - Of a Claude Code plugin's `skills/` folder, which the plugin's presence decides, the skills
       in its folders (`skills/*/SKILL.md`) still load. A `SKILL.md` directly in `skills/`, which
-      a `skills` key of `./skills` listed, no longer loads, and gets
-      `host.claude-code.not-in-root`.
-  - **A baseline that the `codex` checks read (#359, #402):** with `codex` selected, a baseline
-    named `plugin.json` at the lint root is a root `plugin.json` that cannot be read as JSON,
-    so it is of the `codex-plugin-manifest` kind and gets `host.codex.plugin-manifest-json`.
+      a `skills` key of `./skills` listed, no longer loads from that plugin, and gets
+      `host.claude-code.not-in-root` unless another location loads it, such as a plugin whose
+      root is `skills/`.
+  - **A baseline that the `codex` checks read (#359, #402):** with `codex` selected, a new
+    baseline named `plugin.json` at the lint root, where the `codex-plugin-manifest` kind takes
+    it (as `{codex-plugin: manifest}` does unless an `exclude` leaves it out), is a root
+    `plugin.json` that cannot be read as JSON, so it gets `host.codex.plugin-manifest-json`.
     `skillchecker baseline write` then refuses it (exit `2`, nothing written), as it refuses
     any baseline after which `lint` still reports a finding; 0.16.0 wrote it. Name the baseline
     another file, such as `baseline.yaml`.

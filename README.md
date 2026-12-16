@@ -713,8 +713,10 @@ A manifest that Claude Code does not install adds no skill: one that is not a JS
 string `name`, or has a `skills` value that is not a path or a list of such paths. Nor does one
 that repeats a key, whose listed skills skillchecker does not load, though no page says what
 Claude Code does with it. The skills in the folders of the plugin's `skills/` folder
-(`skills/*/SKILL.md`), which the plugin's presence decides, load in either case; a `SKILL.md`
-directly in `skills/`, which only a `skills` key can list, does not.
+(`skills/*/SKILL.md`), which the plugin's presence decides, load in either case. The `claude-code`
+host accepts them through its check's `plugin-roots`, not `plugin-skills`, so a rule with
+`plugin-skills` alone accepts them only where the manifest lists them. A `SKILL.md` directly in
+`skills/` loads from the plugin only where its `skills` key lists it.
 
 With `plugin-skills: copilot` or `plugin-agents: copilot`, `in-root` accepts a file that a
 Copilot CLI plugin inside the lint root loads, as the
