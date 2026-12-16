@@ -28,9 +28,13 @@ All notable changes to this project are listed here. The format follows
   Where no other selected host checks the file (`copilot` reads a `.codex-plugin/plugin.json`
   as the legacy manifest of the folder `.codex-plugin`), a manifest that cannot be read, such
   as one over 1 MiB, now gets `repo.not-checked` (error), as a file of any kind does, so a run
-  that 0.16.0 passed can fail. Which skills a Codex plugin loads does not change and, with the
-  default kinds, no finding of 0.16.0 goes or changes, so no fingerprint of an old one moves:
-  the new findings have rule ids of their own.
+  that 0.16.0 passed can fail. A JSON file of the kind that does not parse gets
+  `host.codex.plugin-manifest-json`, which stands in for the `repo.frontmatter-unchecked`
+  error that a rule of the config needing the file parsed got on it, such as a rule on the
+  `plugin-manifest` kind, which a `.codex-plugin/plugin.json` also is: with `codex` selected,
+  that error goes, and a run that 0.16.0 failed on it can pass. Which skills a Codex plugin
+  loads does not change, and no other finding of 0.16.0 goes or changes, so no fingerprint of
+  an old one moves: the new findings have rule ids of their own.
 - **The `codex-plugin-manifest` kind (#359):** the JSON summary and the SARIF run properties
   count `codex-plugin-manifest` files under `files`, `0` where there are none, and the text
   summary counts them among the files checked when `codex` is selected. A config whose `kinds`
@@ -38,10 +42,8 @@ All notable changes to this project are listed here. The format follows
   `codex-plugin-manifest: [{codex-plugin: manifest}]`, which 0.16.0 rejects (exit `2`). A config
   that already maps a kind of that name to its own globs keeps them, and now gets the `codex`
   manifest checks on the files they match: the field rules on a `.codex-plugin/plugin.json`,
-  and `host.codex.plugin-manifest-json` on any of them that does not parse. With `codex`
-  selected, that warning stands in for the `repo.frontmatter-unchecked` error that a rule of
-  the config needing the file parsed got, so that error goes and a run that 0.16.0 failed can
-  pass.
+  and `host.codex.plugin-manifest-json` on a JSON one that does not parse, as above. A Markdown
+  file of that kind keeps `repo.frontmatter-unchecked` for an unclosed frontmatter.
 - **Plugin manifests that repeat a key (#358):** for every plugin format, `claude-code`,
   `copilot` and `codex`, a plugin manifest that repeats a key in any object, such as two
   `skills` keys, or two `name` keys in `author`, is now read as one that cannot be read as JSON
@@ -64,7 +66,8 @@ All notable changes to this project are listed here. The format follows
     (warning) and `host.claude-code.plugin-manifest-json` (error) on a manifest that is not a
     JSON object, which the `claude-code` host reported nothing on. Where no other selected host
     checks it, a `.claude-plugin/plugin.json` that cannot be read, such as one over 1 MiB, now
-    gets `repo.not-checked` (error).
+    gets `repo.not-checked` (error), and one that does not parse gets the json error in place
+    of the `repo.frontmatter-unchecked` error that a rule of the config needing it parsed got.
   - A root `plugin.json` that repeats a key is the manifest that Copilot CLI and Codex read
     first, as one that is not JSON, so a `.plugin/plugin.json` or `.codex-plugin/plugin.json`
     beside it no longer stands in, and that file's manifest findings go.
@@ -85,6 +88,14 @@ All notable changes to this project are listed here. The format follows
   for the Codex format, leaving out what they give for submission or review only: one JSON
   Schema gives these findings and the two rules by which the host decides whether Codex
   installs the plugin ([docs/codex-plugins.md](docs/codex-plugins.md#manifest-checks), #359).
+
+### Fixed
+
+- Which files a plugin loads no longer depends on which value of a key repeated in its
+  manifest a JSON reader keeps: for every plugin format, such a manifest is read as one that
+  cannot be read as JSON, and each host reports the repeat on its manifest
+  ([docs/copilot-plugins.md](docs/copilot-plugins.md), question 13;
+  [docs/codex-plugins.md](docs/codex-plugins.md), question 7; #358).
 
 ## [0.16.0] - 2026-12-16
 

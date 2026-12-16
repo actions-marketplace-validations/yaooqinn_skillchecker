@@ -2376,9 +2376,9 @@ def test_codex_warns_about_a_value_not_of_the_type_or_form_the_openai_tables_giv
 def test_codex_checks_no_submission_limit_unknown_field_or_portable_manifest(tree):
     # Values the tables allow, null where they say so, past the limits they give for
     # submission only, and fields they do not list: no finding.
-    full = complete("Acme_Notes", version="v1", keywords=[f"k{i}" for i in range(26)],
-                    homepage="HTTPS://example.com", repository="git@example.com:a/b.git",
-                    license="MIT", skills="./skills/", mcpServers="./.mcp.json", id=7,
+    full = complete("Acme_Notes", version=1, keywords=[f"k{i}" for i in range(26)],
+                    homepage="HTTPS://example.com", repository=5,
+                    license=["MIT"], skills="./skills/", mcpServers="./.mcp.json", id=7,
                     hooks={}, apps="./.app.json", interface={
                         **CODEX_INTERFACE, "displayName": "d" * 31,
                         "capabilities": [f"c{i}" for i in range(21)],
@@ -2465,19 +2465,47 @@ def test_a_config_kind_named_codex_plugin_manifest_gets_the_codex_manifest_check
             "severity": "warning", "message": "repeated key", "source": "https://example.com/k",
             "check": {"type": "duplicate-keys"}}
     files = {"data/a.json": indented({"name": "a"}), "data/b.json": "[1]\n",
-             **codex_plugin("p", {"name": "p"})}
+             "data/c.md": "---\nname: c\n", **codex_plugin("p", {"name": "p"})}
     named = tree({**files, ".skillchecker.yaml": {"version": 1, "rules": [rule], "kinds": {
-        "skill": ["**/SKILL.md"], "codex-plugin-manifest": ["data/*.json", "**/plugin.json"]}}})
+        "skill": ["**/SKILL.md"],
+        "codex-plugin-manifest": ["data/*.json", "data/*.md", "**/plugin.json"]}}})
     # data/b.json does not parse: the codex json rule reports it, in place of the
-    # repo.frontmatter-unchecked error that a rule needing it parsed gets with no such rule.
-    assert found(f for f in run(named, ["codex"]) if f.path.endswith(".json")) == [
+    # repo.frontmatter-unchecked error that a rule needing it parsed gets with no such rule. An
+    # unclosed frontmatter is no JSON error, so data/c.md keeps that error.
+    assert found(f for f in run(named, ["codex"]) if f.path.startswith(("data/", "p/."))) == [
         ("host.codex.plugin-manifest-json", "data/b.json", 1)] + [
-        ("host.codex.plugin-manifest-required-field", f"p/{CODEX_MANIFEST}", 1)] * 4
+        ("host.codex.plugin-manifest-required-field", f"p/{CODEX_MANIFEST}", 1)] * 4 + [
+        ("repo.frontmatter-unchecked", "data/c.md", 1)]
     assert found(f for f in run(named, ["spec"]) if f.path.endswith(".json")) == [
         ("repo.frontmatter-unchecked", "data/b.json", 1)]
     unnamed = tree({**files, ".skillchecker.yaml": {"version": 1, "kinds": {
         "skill": ["**/SKILL.md"]}}})
     assert codex_manifest_findings(unnamed) == []
+
+
+def test_codex_reports_a_broken_manifest_that_a_rule_on_another_kind_needs_parsed(tree):
+    # A .codex-plugin/plugin.json is a plugin-manifest file too, the legacy manifest Copilot CLI
+    # reads for the folder .codex-plugin: the codex json rule reports its parse error, in place
+    # of repo.frontmatter-unchecked.
+    rule = {"id": "repo.manifest-keys", "kinds": ["plugin-manifest"], "severity": "warning",
+            "message": "repeated key", "source": "https://example.com/k",
+            "check": {"type": "duplicate-keys"}}
+    root = tree({**codex_plugin("p", '{"name": "p"\n'),
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule]}})
+    assert found(f for f in run(root, ["codex"]) if f.path.endswith(".json")) == [
+        ("host.codex.plugin-manifest-json", f"p/{CODEX_MANIFEST}", 2)]
+    assert found(f for f in run(root, ["spec"]) if f.path.endswith(".json")) == [
+        ("repo.frontmatter-unchecked", f"p/{CODEX_MANIFEST}", 2)]
+
+
+def test_codex_gives_no_compatibility_rule_to_a_portable_manifest_seen_from_above(tree):
+    # A lint root that is a .codex-plugin folder of a Git checkout: its plugin.json, a portable
+    # manifest of the lint root, is at .codex-plugin/plugin.json from the checkout's root.
+    root = tree({".git/HEAD": "ref: refs/heads/main\n",
+                 ".codex-plugin/plugin.json": json.dumps({"$schema": AP_1_0, "name": "x"}),
+                 ".codex-plugin/skills/a/SKILL.md": skill("a")}) / ".codex-plugin"
+    assert codex_manifest_findings(root) == []
+    assert codex_locations(root) == []
 
 
 def test_codex_reports_a_plugin_manifest_it_cannot_read(tree):
@@ -2526,6 +2554,19 @@ def test_claude_code_reports_a_plugin_manifest_it_cannot_read(tree):
     root = tree({"big/.claude-plugin/plugin.json": '{"name": "big"}' + " " * (1 << 20) + "\n"})
     assert found(run(root, ["claude-code"])) == [
         ("repo.not-checked", "big/.claude-plugin/plugin.json", None)]
+
+
+def test_claude_code_reports_a_broken_manifest_that_a_rule_on_another_kind_needs_parsed(tree):
+    # The only manifest of its folder is the legacy one Copilot CLI reads, a plugin-manifest file.
+    rule = {"id": "repo.manifest-keys", "kinds": ["plugin-manifest"], "severity": "warning",
+            "message": "repeated key", "source": "https://example.com/k",
+            "check": {"type": "duplicate-keys"}}
+    root = tree({"p/.claude-plugin/plugin.json": '{"name": "p"\n',
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule]}})
+    assert found(run(root, ["claude-code"])) == [
+        ("host.claude-code.plugin-manifest-json", "p/.claude-plugin/plugin.json", 2)]
+    assert found(run(root, ["spec"])) == [
+        ("repo.frontmatter-unchecked", "p/.claude-plugin/plugin.json", 2)]
 
 
 def test_a_root_plugin_json_that_repeats_a_key_is_the_copilot_manifest(tree):

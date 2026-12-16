@@ -181,7 +181,9 @@ when the portable one has no `extensions.com.openai` ("If it is absent, OpenAI r
 settings from `.codex-plugin/plugin.json`"): Codex does not read it as the plugin's manifest.
 Nor does one whose `$schema` targets Agent Plugins, which the model reads as an Agent Plugins
 manifest outside the plugin root, as for Copilot CLI: its plugin loads no skill, as before, and
-the `schema` rule does not report it.
+the `schema` rule does not report it. Nor do the field rules report any manifest whose `$schema`
+targets Agent Plugins, such as the root `plugin.json` of a lint root that is a `.codex-plugin`
+folder, which is at `.codex-plugin/plugin.json` from the checkout's root.
 
 **One schema.** [`plugin-manifest.schema.json`](../src/skillchecker/data/hosts/codex/plugin-manifest.schema.json)
 holds the rules, and `engine.Plugins` installs a compatibility plugin only when its manifest
@@ -235,6 +237,10 @@ The value checks, each as the tables give it:
   whitespace"; "tabs and other unsupported control characters are rejected", of which only a
   tab, and in a subtitle a line break, is checked, as the page names no other.
 
+A path is checked for its `./` start only, not that it stays inside the plugin: `./../x` passes
+here, though as a `skills` path it lists nothing (above). An HTTPS URL is checked for its
+scheme only, `https://` in any case, not that the rest is a URL.
+
 Left out, as the page gives them for submission or review only: the listing limits ("The
 limits here are for public submission; a package upload can accept longer draft text"), such
 as `displayName` "at most 30 characters", at most 20 `capabilities` and three `defaultPrompt`
@@ -246,7 +252,11 @@ descriptions within 4000 characters", and `tools_triggered` and `expected_behavi
 for positive cases at submission"), and `demo_recording_url` as required. Not checked either,
 as no schema can tell: that a country code is "recognized", that a color has "at least 2:1
 contrast", that an icon is an image of the formats and sizes "Icons" gives, that translated text
-uses "supported text characters", and that `onboardingSkill` "must refer to an included skill".
+uses "supported text characters", that `category` is a "category title from the dashboard",
+that the starter prompts are "unique and omit app @mentions", that plugin-level
+`review.test_cases` "requires exactly one server and can't be combined with per-server case
+declarations", which takes the MCP configuration, and that `onboardingSkill` "must refer to an
+included skill".
 The page does not say where "ZIP metadata rejects `test_credentials` and
 `reviewer_instructions`", so they are not reported. A field outside the tables, such as
 `hooks`, `apps` or `screenshots`, gets no finding, nor does the value of `id`, which the tables
@@ -336,4 +346,4 @@ question 4; the other would need a page, or a decision to follow the source.
 - Checks of a Codex marketplace file, hooks, MCP servers or apps; of a portable manifest's
   `extensions.com.openai`, and of a compatibility manifest beside a portable one, whose settings
   OpenAI reads when that object is absent ([Manifest checks](#manifest-checks)).
-- `extensions.com.openai.onboardingSkill`, which must name an included skill.
+- Whether `extensions.com.openai.onboardingSkill` names an included skill.
