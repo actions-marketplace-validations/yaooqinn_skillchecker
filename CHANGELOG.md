@@ -33,7 +33,27 @@ All notable changes to this project are listed here. The format follows
   So a run can fail where 0.15.0 passed, or pass where it failed. A finding of each check
   keeps its 16 hex digits; its `-N` changes where one before it with the same 16 hex digits
   comes or goes, and a baseline entry for a finding that goes, or for an old `-N`, can be
-  reported unused (`repo.baseline-unused`). On Linux and macOS nothing changes.
+  reported unused (`repo.baseline-unused`) or match another finding. On Linux and macOS
+  nothing changes.
+- **Extended-length link targets on Windows (#309):** a link whose target, as `os.readlink`
+  gives it, starts with `\\?\` and `UNC` in another case than upper, such as
+  `\\?\unc\host\share\Repo\a.txt`, now leads to the path on the share it names,
+  `\\host\share\Repo\a.txt`, as Windows reads it; 0.15.0 read the target as a path on another
+  drive, outside the lint root. A lint root whose real path is spelled so, such as
+  `\\?\unc\host\share\Repo`, is read in the same way, so a link inside it whose target is
+  `\\host\share\Repo\a.txt` now leads inside it. So where such a target is inside the root,
+  skillchecker follows the link wherever it looks up a path through it, as it follows any link
+  that stays inside the root, and findings come and go, such as:
+  - The link's `repo.not-checked` (error) "symlink to a path outside the lint root" goes, and
+    the file it leads to gets the checks of its kinds, or the folder it leads to is walked,
+    so their findings can come.
+  - A relative link that `links-exist` checks through it is looked up inside the root, so
+    its `repo.link-outside-root` (info) goes, and a `links-exist` finding comes where the
+    target is missing.
+
+  A run that 0.15.0 failed can pass, or fail on those findings, and a baseline entry for a
+  finding that goes can be reported unused (`repo.baseline-unused`). On Linux and macOS
+  nothing changes.
 - **Anchors, aliases and tags (#307):** `anchors-aliases-tags`, the check of
   `host.vscode.instructions-anchor-alias-tag` on the `vscode` host's `instructions` files and
   of any repository rule of that type, reports each anchor, alias and tag that PyYAML's scanner
@@ -161,6 +181,10 @@ All notable changes to this project are listed here. The format follows
 - On Windows, a VS Code settings location is joined and compared as VS Code does there: a
   `..` stops at a drive's root or the top of a share, and a name matches without case; it was
   joined and compared as a POSIX path (#309).
+- On Windows, a link target or a lint root that starts with `\\?\` and `UNC` in another case
+  than upper names the path on the share, as Windows reads it; it was read as a path on
+  another drive, so such a link that leads inside the lint root was reported as leading out
+  of it (#309).
 - The `vscode` and `copilot` hosts read an `instructions` header that YAML stops at a directive
   line, such as `%YAML 1.1`, as VS Code does, which skips the line; they reported it as a
   frontmatter that does not parse (#302).
