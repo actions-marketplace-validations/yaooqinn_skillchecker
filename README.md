@@ -439,7 +439,11 @@ as one JSON value rather than as Markdown with YAML frontmatter: its object is w
 checks, a key repeated in one object keeps its last value and is what a `duplicate-keys` rule
 reports, and JSON that is not an object is a parse error, which a `frontmatter-parses` rule
 reports. A file of the kind `skill`, `agent`, `agents-md`, `instructions` or `plugin-agent` is
-not: the hosts read such a file as Markdown whatever its name (#339). A file of a kind that a
+not: the hosts read such a file as Markdown whatever its name (#339). A `.json` file of one of
+these kinds and of another kind, such as a plugin manifest that a config also makes an `agent`,
+is read both ways, as each kind's reader reads it: the checks of the Markdown kind read the
+Markdown, the checks of the other kind, a host's manifest checks included, read the JSON value,
+and a repository rule of both kinds runs on each (#391, #394). A file of a kind that a
 plugin check gives is read to decide its kind only when no `exclude` of that kind leaves it out.
 
 To decide what a plugin loads, a plugin manifest that repeats a name in an object, at any

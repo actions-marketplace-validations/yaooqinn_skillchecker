@@ -1627,6 +1627,40 @@ def test_a_json_file_of_a_markdown_kind_is_read_as_markdown(tree):
         ("spec.missing-frontmatter", "skills/b/skill.json", 1)]
 
 
+CODEX_MANIFEST = json.dumps({
+    "name": "demo", "skills": "./custom", "version": "1", "description": "demo",
+    "author": {"name": "demo"},
+    "interface": {"displayName": "A", "shortDescription": "A", "longDescription": "A",
+                  "developerName": "A", "category": "A", "capabilities": [],
+                  "composerIcon": "./a", "logo": "./a"}})
+
+
+@pytest.mark.parametrize("host, manifest_kind, markdown_kind, manifest, text", [
+    ("codex", "codex-plugin-manifest", "agent", ".codex-plugin/plugin.json", CODEX_MANIFEST),
+    ("copilot", "plugin-manifest", "agents-md", "plugin.json",
+     '{"name": "demo", "description": "demo", "version": "1.0.0", "skills": "custom"}')],
+    ids=["codex", "copilot"])
+def test_a_json_file_of_a_manifest_kind_and_a_markdown_kind_is_read_by_each_kind(
+        tree, host, manifest_kind, markdown_kind, manifest, text):
+    # The host reads its manifest as JSON; the reader of a Markdown kind reads the same file as
+    # Markdown. So the manifest checks see the JSON object, which has every required field,
+    # and a rule of the Markdown kind sees no frontmatter, so no description. A rule of both
+    # kinds reads the file both ways: only the JSON object has a name that is not an integer.
+    rule = {"id": "repo.md-description", "kinds": [markdown_kind], "severity": "warning",
+            "message": "no description", "source": "https://example.com/data",
+            "check": {"type": "schema", "schema": {"required": ["description"]}}}
+    both = {"id": "repo.both-name", "kinds": [markdown_kind, manifest_kind],
+            "severity": "warning", "message": "name not an integer",
+            "source": "https://example.com/data",
+            "check": {"type": "schema", "schema": {"properties": {"name": {"type": "integer"}}}}}
+    root = tree({manifest: text + "\n", "custom/demo/SKILL.md": skill("demo"),
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule, both], "kinds": {
+                     markdown_kind: ["**/plugin.json"], "skill": ["**/SKILL.md"],
+                     manifest_kind: ["**/plugin.json"]}}})
+    assert found(run(root, [host])) == [("repo.both-name", manifest, 1),
+                                        ("repo.md-description", manifest, 1)]
+
+
 # A skill, an agent and an instructions file that each break one copilot rule other than the
 # location rule, so a test sees whether the copilot host loads them; and that rule's finding.
 BAD_SKILL = skill("a", "user-invocable: maybe")
