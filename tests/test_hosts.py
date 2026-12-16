@@ -3245,7 +3245,7 @@ def test_vscode_reads_on_after_a_directive_line_that_holds_a_nel(tree):
 
 @pytest.mark.parametrize("directive, line", [
     ("  %a", "  &a more"), ("  %a", '  &bad "open'), ("  %#foo", "  &a more"),
-    ("  %a: x", "  &a more")])
+    ("  %a: x", "  &a more"), ("\t%a", "  &a more"), ("  %a\tmore", "  &a more")])
 def test_vscode_keeps_a_value_that_an_indented_directive_line_sits_in(tree, directive, line):
     # YAML reads the indented '%' line, and the one after it, as text of the description, so
     # only the anchor of name is one; VS Code skips the '%' line.
@@ -3263,6 +3263,18 @@ def test_vscode_reads_on_after_an_indented_directive_line_at_the_top(tree, direc
         directive, "name: &a Python")})
     assert [(f.id, f.line) for f in run(root, ["vscode"])] == [
         ("host.vscode.instructions-anchor-alias-tag", 3)]
+
+
+@pytest.mark.parametrize("header, expected", [
+    # YAML reads a '%' line, at the start of a line or further in, as text of a flow value
+    # that it reads on, its indicators and quotes included; VS Code skips it.
+    (("applyTo: [first", "%a", "  &fake more]"), []),
+    (("applyTo: [first", '  %a, "open', "  , &a ok]"), [4]),
+])
+def test_vscode_reads_a_directive_line_in_a_flow_value_as_its_text(tree, header, expected):
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(*header)})
+    assert [f.line for f in run(root, ["vscode"])
+            if f.id == "host.vscode.instructions-anchor-alias-tag"] == expected
 
 
 @pytest.mark.parametrize("header, unchecked", [
@@ -3330,12 +3342,15 @@ def test_vscode_reports_the_markers_after_where_yaml_stops_in_instructions(tree,
     (("name: &\U0001f680 hello", "applyTo: &a x"), [(3, "an anchor")]),
     # An escape PyYAML cannot read, on the line of the markers.
     (('applyTo: ["bad\\q", &a x, *a]',), [(2, "an alias"), (2, "an anchor")]),
+    # VS Code's escape holds the quote and '#' after '\u1': YAML reads no end, no comment there.
+    (('applyTo: ["\\u1" #", &a x]',), [(2, "an anchor")]),
     # VS Code reads a block scalar's header to the end of its line, past a U+2028.
     (("description: | # note\u2028hidden: &a x", "  text", "name: &b ok"), [(4, "an anchor")]),
 ], ids=["collection", "verbatim-tag", "empty-tag", "bad-tag-escape", "terminators", "folded",
         "utf16", "quoted-comma", "quoted-at", "no-colon", "no-colon-comment", "no-colon-twice",
         "long-key", "quote-in-text", "top-flow-mapping", "mixed-quotes", "no-colon-u2028",
-        "percent-in-quoted", "astral-name", "escape-in-line", "block-header-u2028"])
+        "percent-in-quoted", "astral-name", "escape-in-line", "escape-holds-quote",
+        "block-header-u2028"])
 def test_vscode_reports_the_markers_yaml_reads_where_vscode_reads_text(tree, header, expected):
     root = tree({".github/instructions/a.instructions.md": vsc_agent(*header)})
     got = [(f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["vscode"])
