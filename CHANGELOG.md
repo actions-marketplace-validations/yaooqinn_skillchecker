@@ -151,9 +151,9 @@ All notable changes to this project are listed here. The format follows
   hidden folder there"; its fingerprint does not hash the message. A host profile from
   `host-dirs`, and a repository rule, may name `plugin-skills: codex` in an `in-root` check,
   which 0.15.0 rejects (exit `2`).
-- **`prefilter` on `text-absent`:** a repository rule's `text-absent` check may now have a
-  `prefilter` key, which 0.15.0 rejected as a config error (exit `2`). A config that 0.15.0
-  loaded loads and runs as before.
+- **`prefilter` on `text-absent`:** a `text-absent` check, in a repository rule or in a host
+  profile from `host-dirs`, may now have a `prefilter` key, which 0.15.0 rejected as a config
+  error (exit `2`). A config that 0.15.0 loaded loads and runs as before.
 - **A regular expression too large to compile:** the `pattern` of a `field-pattern` or
   `text-absent` check, in a repository rule or a host profile, with a repeat count past
   Python's limit, such as `x{4294967296}`, or with more digits than Python converts, is now a
