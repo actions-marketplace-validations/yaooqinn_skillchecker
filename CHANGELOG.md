@@ -47,16 +47,15 @@ All notable changes to this project are listed here. The format follows
 - **Plugin manifests that repeat a key (#358):** for every plugin format, `claude-code`,
   `copilot` and `codex`, a plugin manifest that repeats a key in any object, such as two
   `skills` keys, or two `name` keys in `author`, is now read as one that cannot be read as JSON
-  to decide what the plugin loads; 0.16.0 read the last value. The rule follows from RFC 8259,
-  section 4, which leaves the value of a repeated name to each reader, and no host's docs say
-  what its reader does. So, for example:
+  to decide what the plugin loads; 0.16.0 read the last value. This is skillchecker's choice:
+  RFC 8259, section 4, leaves the value of a repeated name to each reader, and no host's docs
+  say what its reader does. So, for example:
   - The plugin's files that the manifest decided no longer load where 0.16.0 loaded them: a
     skill in a listed folder gets the host's location warning (`host.claude-code.not-in-root`,
     `host.copilot.not-in-root`, `host.codex.not-in-root`), and so does a Copilot CLI agent
     (`host.copilot.agent-not-in-root`); a Claude Code plugin's subagent is no longer of the
-    `plugin-agent` kind, so its findings of that kind go. The host's other findings on those
-    files go too. A Claude Code plugin's `skills/` folder, which the plugin's presence decides,
-    still loads.
+    `plugin-agent` kind, so its findings of that kind go. A Claude Code plugin's `skills/`
+    folder, which the plugin's presence decides, still loads.
   - A file that 0.16.0 left with a location warning, as one in the folder the first of two
     `skills` keys listed, keeps it.
   - Each host's manifest kind reports the repeat: `host.copilot.plugin-manifest-duplicate-key`
@@ -64,22 +63,25 @@ All notable changes to this project are listed here. The format follows
     `claude-plugin-manifest` (`{claude-plugin: manifest}`, each `.claude-plugin/plugin.json`
     that is a regular file inside the root), `host.claude-code.plugin-manifest-duplicate-key`
     (warning) and `host.claude-code.plugin-manifest-json` (error) on a manifest that is not a
-    JSON object, which the `claude-code` host reported nothing on. Where no other selected host
-    checks it, a `.claude-plugin/plugin.json` that cannot be read, such as one over 1 MiB, now
+    JSON object, which the `claude-code` host reported nothing on. Where nothing checked it
+    before, a `.claude-plugin/plugin.json` that cannot be read, such as one over 1 MiB, now
     gets `repo.not-checked` (error), and one that does not parse gets the json error in place
     of the `repo.frontmatter-unchecked` error that a rule of the config needing it parsed got.
   - A root `plugin.json` that repeats a key is the manifest that Copilot CLI and Codex read
     first, as one that is not JSON, so a `.plugin/plugin.json` or `.codex-plugin/plugin.json`
-    beside it no longer stands in, and that file's manifest findings go.
+    beside it no longer stands in, and that file's manifest findings go. A manifest that targets
+    Agent Plugins outside its plugin root, which 0.16.0 did not read as one, is the plugin's
+    manifest when it repeats a key, and gets the `duplicate-key` warning.
 
-  So a run that 0.16.0 passed can fail, on a new error or, with `--fail-on warning`, a warning,
-  and one that it failed on a host's other findings of a plugin's files can pass. A finding's
-  `-N` changes where one before it with the same 16 hex digits comes or goes, and a baseline
-  entry for a finding that goes can be reported unused (`repo.baseline-unused`). The JSON
-  summary and the SARIF run properties count `claude-plugin-manifest` files under `files`, `0`
-  where there are none; a config whose `kinds` map replaces the defaults gets none unless it
-  lists `claude-plugin-manifest: [{claude-plugin: manifest}]`, which 0.16.0 rejects (exit `2`).
-  A marketplace file is read as before.
+  So a run that 0.16.0 passed can fail, on a new error or, with `--fail-on warning`, a warning.
+  The JSON summary and the SARIF run properties count `claude-plugin-manifest` files under
+  `files`, `0` where there are none, and the text summary counts them among the files checked
+  when `claude-code` is selected; a file that is a `plugin-manifest` too counts once in the
+  total. A config whose `kinds` map replaces the defaults gets no such files unless it lists
+  `claude-plugin-manifest: [{claude-plugin: manifest}]`, which 0.16.0 rejects (exit `2`), or
+  maps a kind of that name to its own globs, whose files now get the `claude-code` manifest
+  rules. A config's own `plugin-manifest` or `codex-plugin-manifest` kind gets the new
+  `duplicate-key` rules too. A marketplace file is read as before.
 
 ### Added
 

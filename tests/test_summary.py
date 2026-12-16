@@ -79,6 +79,22 @@ def test_the_summary_counts_the_manifest_codex_reads_for_a_plugin(tree, capsys, 
         assert summary["files"]["codex-plugin-manifest"] == 1
 
 
+@pytest.mark.parametrize("fmt", ["json", "sarif", "text"])
+def test_the_summary_counts_a_claude_code_manifest_once_under_each_kind_it_is(tree, capsys, fmt):
+    # Copilot CLI reads it too, as the only manifest of its folder.
+    root = tree({"p/.claude-plugin/plugin.json": '{"name": "p"}\n',
+                 "p/skills/a/SKILL.md": skill("a")})
+    main(["lint", str(root), "--hosts", "claude-code,copilot", "--format", fmt])
+    out = capsys.readouterr().out
+    if fmt == "text":
+        assert out.splitlines()[-1].startswith(
+            "skillchecker: 2 files checked (1 skill, 1 plugin-manifest, 1 claude-plugin-manifest); ")
+    else:
+        data = json.loads(out)
+        summary = data["summary"] if fmt == "json" else data["runs"][0]["properties"]
+        assert summary["files"]["claude-plugin-manifest"] == 1
+
+
 @pytest.mark.parametrize("fmt", HUMAN)
 def test_a_run_that_checks_no_file_says_so(tree, capsys, fmt):
     # spec has no rule for an agent file, so the one agent file is not checked.

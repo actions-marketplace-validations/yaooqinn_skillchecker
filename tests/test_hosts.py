@@ -2459,7 +2459,8 @@ def test_codex_warns_about_a_plugin_manifest_that_is_not_a_json_object(tree):
 
 def test_a_config_kind_named_codex_plugin_manifest_gets_the_codex_manifest_checks(tree):
     # The kind's name selects the rules, whatever its globs; the field rules check a
-    # .codex-plugin/plugin.json, and any other file of the kind gets the json rule only. A
+    # .codex-plugin/plugin.json, and any other file of the kind gets the json and duplicate-key
+    # rules only. A
     # config that replaces the default kinds and does not name it gets no manifest checks.
     rule = {"id": "repo.manifest-keys", "kinds": ["codex-plugin-manifest"],
             "severity": "warning", "message": "repeated key", "source": "https://example.com/k",
@@ -2576,6 +2577,43 @@ def test_a_root_plugin_json_that_repeats_a_key_is_the_copilot_manifest(tree):
                  "p/plugin.json": '{\n"name": "p",\n"name": "q"\n}\n'})
     assert manifest_findings(root) == [("duplicate-key", "p/plugin.json", 3, "warning")]
     assert copilot_locations(root) == [("host.copilot.not-in-root", "p/skills/a/SKILL.md", None)]
+
+
+def test_a_repeated_key_unloads_copilot_agents_and_claude_code_subagents_not_its_skills_folder(
+        tree):
+    twice = '{"name": "p", "name": "p"}\n'
+    copilot = tree(copilot_plugin("p", twice, ".plugin/plugin.json"))
+    assert found(f for f in run(copilot, ["copilot"]) if f.id.endswith("not-in-root")) == [
+        ("host.copilot.agent-not-in-root", "p/agents/r.agent.md", None),
+        ("host.copilot.not-in-root", "p/skills/a/SKILL.md", None)]
+    # A plugin subagent with an unknown key, and a skill in the skills/ folder, which loads by
+    # the plugin's presence.
+    files = {"c/agents/a.md": agent("a", "modle: x"), "c/skills/s/SKILL.md": skill("s")}
+    once = tree({**files, "c/.claude-plugin/plugin.json": '{"name": "c"}\n'})
+    assert found(f for f in run(once, ["claude-code"]) if f.path.startswith("c/")) == [
+        ("host.claude-code.plugin-agent-unknown-key", "c/agents/a.md", 4)]
+    repeated = tree({**files, "c/.claude-plugin/plugin.json": '{"name": "c", "name": "c"}\n'})
+    assert found(f for f in run(repeated, ["claude-code"]) if f.path.startswith("c/")) == [
+        ("host.claude-code.plugin-manifest-duplicate-key", "c/.claude-plugin/plugin.json", 1)]
+
+
+def test_a_manifest_that_targets_agent_plugins_outside_its_root_is_read_when_it_repeats_a_key(
+        tree):
+    # Which $schema counts decides whether it is an Agent Plugins manifest, which Codex does not
+    # read here, so it is the manifest, as one that is not JSON would be.
+    manifest = '{\n"$schema": "' + AP_1_0 + '",\n"name": "a",\n"name": "b"\n}\n'
+    root = tree(codex_plugin("p", manifest))
+    assert codex_manifest_findings(root) == [("duplicate-key", f"p/{CODEX_MANIFEST}", 4, "warning")]
+    assert codex_locations(root) == ["p/skills/a/SKILL.md"]
+
+
+def test_a_config_kind_named_claude_plugin_manifest_gets_the_claude_code_manifest_rules(tree):
+    root = tree({"data/a.json": "[]\n", "data/b.json": '{"x": 1, "x": 2}\n',
+                 ".skillchecker.yaml": {"version": 1, "kinds": {
+                     "skill": ["**/SKILL.md"], "claude-plugin-manifest": ["data/*.json"]}}})
+    assert found(run(root, ["claude-code"])) == [
+        ("host.claude-code.plugin-manifest-duplicate-key", "data/b.json", 1),
+        ("host.claude-code.plugin-manifest-json", "data/a.json", 1)]
 
 
 def test_claude_code_reports_a_plugin_manifest_that_is_not_a_json_object(tree):

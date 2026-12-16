@@ -123,6 +123,21 @@ def test_a_json_integer_past_the_digit_limit_keeps_its_value_and_text(
     assert type(read) is not float and read == value and str(read) == text
 
 
+@pytest.mark.parametrize("text", ['{"a": 1, "a": 2}', '{"a": 1, "\\u0061": 2}',
+                                  '{"x": [{"b": 1, "b": 2}]}', '{"x": {"y": {"c": 1, "c": 1}}}'],
+                         ids=["top", "escaped", "in-a-list", "nested"])
+def test_a_json_object_that_repeats_a_name_keeps_its_last_value_unless_names_must_be_unique(
+        text):
+    assert loads_json(text) is not None
+    with pytest.raises(ValueError):
+        loads_json(text, unique=True)
+
+
+def test_unique_json_names_read_as_without_the_check():
+    text = '{"a": 1, "b": {"a": 2}, "c": [{"a": 3}, {"a": 4}]}'
+    assert loads_json(text, unique=True) == loads_json(text)
+
+
 def test_an_alias_bomb_is_an_error():
     rows = ["a0: &a0 [x, x, x, x, x, x, x, x, x, x]"]
     rows += [f"a{i}: &a{i} [" + ", ".join([f"*a{i - 1}"] * 10) + "]" for i in range(1, 5)]

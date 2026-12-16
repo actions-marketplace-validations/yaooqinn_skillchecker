@@ -406,13 +406,15 @@ out of `.venv` or `node_modules`.
 Code plugin inside the lint root loads as subagents. A plugin is a directory of the lint root that
 holds `.claude-plugin/plugin.json` as a regular file inside the root, or that a marketplace entry
 adds (below). Its manifest is read, up to
-1 MiB and once per run. The plugin's subagents are the paths its `agents` key lists, which must
+1 MiB and once per run (a `claude-plugin-manifest` file is read once more to be checked). The
+plugin's subagents are the paths its `agents` key lists, which must
 start with `./`. A path that resolves outside the plugin, a link included, is dropped, as is one
 whose link leaves the lint root; one the OS cannot resolve, such as a dangling link, is kept, and
 reported as not checked. Without the key, they are every `*.md` under its `agents/` folder. A
-manifest that Claude Code does not install loads no subagent: one that is not a JSON object or
-repeats a key (below), has no string `name`, or has an `agents` value that is not a path or a
-list of such paths.
+manifest that Claude Code does not install loads no subagent: one that is not a JSON object, has
+no string `name`, or has an `agents` value that is not a path or a list of such paths. Nor does
+one that repeats a key, whose subagents skillchecker does not load, though no page says what
+Claude Code does with it (below).
 
 `{skill-folder: files}` in a kind's list is not a glob either. It stands for every file in or
 below a folder of the lint root, the root itself included, that holds a `SKILL.md`, as the
@@ -447,10 +449,13 @@ Many implementations report the last name/value pair only. Other implementations
 error or fail to parse the object" ([RFC 8259](https://www.rfc-editor.org/rfc/rfc8259#section-4),
 section 4), and no host's docs say what its reader does (#358). So which files a plugin loads
 does not depend on which value counts: it loads what it would with a manifest that is not
-JSON. Each host's manifest
+JSON. That is skillchecker's choice, not a host's documented behaviour. Each host's manifest
 kind reports the repeat as its `plugin-manifest-duplicate-key` warning. Two names count as one
-once their escapes are read, as `"a"` and `"\u0061"`. A marketplace file is read as before: a
-repeated key keeps its last value.
+once their escapes are read, as `"a"` and `"\u0061"`. As with a manifest that is not JSON, one
+that repeats a key is the manifest of its plugin even where it targets Agent Plugins outside
+the plugin root, such as a `.codex-plugin/plugin.json` with an Agent Plugins `$schema`, which
+is otherwise none: whether it targets Agent Plugins depends on which value counts. A
+marketplace file is read as before: a repeated key keeps its last value.
 
 A `.claude-plugin/marketplace.json` that is a regular file inside the lint root makes its folder
 a marketplace root, and is read up to 1 MiB, once per run. Each entry of its `plugins` list adds
@@ -691,7 +696,8 @@ whose `when` is `false` is never enabled; any other `when` counts as possibly tr
 
 With `plugin-skills: claude-code` (or `true`), `in-root` reads the plugin's manifests (its
 `plugin.json` and the marketplace entries that add it, as for `{claude-plugin: agents}`), each up
-to 1 MiB and once per run, and accepts a `SKILL.md` that any of them loads:
+to 1 MiB and once per run (a `claude-plugin-manifest` file is read once more to be checked), and
+accepts a `SKILL.md` that any of them loads:
 
 - in a folder that the manifest's `skills` key lists, or one folder below it. A listed path
   starts with `./`, or is `.` for the plugin root; one that resolves outside the plugin, a link
@@ -700,9 +706,11 @@ to 1 MiB and once per run, and accepts a `SKILL.md` that any of them loads:
   A `skills` link whose target leaves the lint root counts as a folder, as where it leads is
   not looked up.
 
-A manifest that Claude Code does not install adds no skill: one that is not a JSON object or
-repeats a key, has no string `name`, or has a `skills` value that is not a path or a list of
-such paths.
+A manifest that Claude Code does not install adds no skill: one that is not a JSON object, has no
+string `name`, or has a `skills` value that is not a path or a list of such paths. Nor does one
+that repeats a key, whose listed skills skillchecker does not load, though no page says what
+Claude Code does with it. The plugin's `skills/` folder, which the plugin's presence decides,
+loads in either case.
 
 With `plugin-skills: copilot` or `plugin-agents: copilot`, `in-root` accepts a file that a
 Copilot CLI plugin inside the lint root loads, as the
