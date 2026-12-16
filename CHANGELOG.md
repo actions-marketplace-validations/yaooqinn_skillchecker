@@ -71,13 +71,19 @@ All notable changes to this project are listed here. The format follows
     such as `host.vscode.instructions-field-value` or
     `host.copilot.instructions-exclude-agent`, both warnings. A run that 0.15.0 failed on the
     error can pass, or, with `--fail-on warning`, fail on one of those.
-  - Where a repository rule reads the same file, with PyYAML, which still stops there, its
-    `repo.frontmatter-unchecked` stays with the same fingerprint and names only `repo`, where
-    it also named the hosts.
+  - A host from `host-dirs` whose profile or kind names `yaml: text` reads such a header in the
+    same way, so the findings of its `frontmatter-parses` rules on it go, and its other checks
+    of the header run.
+  - Where a repository rule, or a host whose parser is not `text`, reads the same file and
+    still stops there, its `repo.frontmatter-unchecked` keeps its fingerprint and no longer
+    names the hosts that now parse the header, such as `(repo)` where it was
+    `(vscode, repo)`. Where 0.15.0 left it out because a `frontmatter-parses` rule of such a
+    `host-dirs` host reported the same error at the same line, it comes, an error, so a run
+    that 0.15.0 passed can fail.
 
   A finding's `-N` changes where one before it with the same 16 hex digits comes or goes, and
   a baseline entry for a finding that goes, or for an old `-N`, can be reported unused
-  (`repo.baseline-unused`).
+  (`repo.baseline-unused`) or match another finding.
 - **The YAML error of a plugin subagent (#350):** `host.claude-code.plugin-agent-frontmatter-yaml`
   (warning) now adds the same detail to its message as `host.claude-code.agent-frontmatter-yaml`
   does for a file in `.claude/agents`: the parser's message when it is one of the fixed set
