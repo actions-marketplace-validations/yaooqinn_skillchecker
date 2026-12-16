@@ -292,9 +292,10 @@ def test_a_release_whose_description_states_its_review_passes(repo, body):
     (REVIEW.replace("#12, #13", "later"), "Deferred findings"),
     (REVIEW.replace("#12", "#0"), "Deferred findings"),
     (REVIEW.replace("rounds: 3", "rounds: 4"), "4 review rounds"),
-    (REVIEW.replace("rounds: 3", "rounds: 0010"), "10 review rounds"),
+    (REVIEW.replace("rounds: 3", "rounds: 0010"), "it states 10 review rounds"),
     # More digits than int() reads: the length counts first.
-    (REVIEW.replace("rounds: 3", f"rounds: {'1' * 5000}"), f"{'1' * 5000} review rounds"),
+    (REVIEW.replace("rounds: 3", f"rounds: {'1' * 5000}"),
+     f"it states {'1' * 5000} review rounds"),
     (REVIEW + "- Review rounds: 2\n", "Review rounds"),
     (REVIEW + "- Deferred findings: none\n", "Deferred findings"),
     # The template's hint is a comment, which GitHub does not show; nor does it show the rest
