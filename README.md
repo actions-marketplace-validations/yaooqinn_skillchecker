@@ -360,7 +360,9 @@ agents. Some files are read in two roles: Claude Code reads `.claude/agents/AGEN
 file of its subagents folder and Codex as an `AGENTS.md`, and a `*.agent.md` in a skill folder
 is an agent and a file of the skill. Such a file runs, for each of its kinds, each selected
 host's rules for that kind and the repository rules that name it; a rule that two of its kinds
-share runs once. The order of the kinds does not matter (#32). The defaults:
+share runs once, or once for each way they read it where a `.json` file is of a Markdown kind
+and of another kind (below). The order of the kinds does not matter (#32).
+The defaults:
 
 | Kind | Glob |
 |---|---|
@@ -439,7 +441,11 @@ as one JSON value rather than as Markdown with YAML frontmatter: its object is w
 checks, a key repeated in one object keeps its last value and is what a `duplicate-keys` rule
 reports, and JSON that is not an object is a parse error, which a `frontmatter-parses` rule
 reports. A file of the kind `skill`, `agent`, `agents-md`, `instructions` or `plugin-agent` is
-not: the hosts read such a file as Markdown whatever its name (#339). A file of a kind that a
+not: the hosts read such a file as Markdown whatever its name (#339). A `.json` file of one of
+these kinds and of another kind, such as a plugin manifest that a config also makes an `agent`,
+is read both ways, as each kind's reader reads it: the checks of the Markdown kind read the
+Markdown, the checks of the other kind, a host's manifest checks included, read the JSON value,
+and a repository rule of both kinds runs on each (#391, #394). A file of a kind that a
 plugin check gives is read to decide its kind only when no `exclude` of that kind leaves it out.
 
 To decide what a plugin loads, a plugin manifest that repeats a name in an object, at any
@@ -510,7 +516,11 @@ schema, `repo.frontmatter-unchecked` (an error) reports it and names the hosts w
 not run (`repo` for repository rules), so the file cannot pass unchecked: once for the file,
 unless the hosts' parsers fail differently. Only the hosts whose `in-root` rules accept the
 file count here: one whose location warning the file gets is not named, and its rule for the
-error does not report it. For a file of two kinds this holds for each kind.
+error does not report it. For a file of two kinds this holds for each kind. A `.json` file of a
+Markdown kind and another kind is read with a YAML parser for the one and as JSON for the other
+([Files it checks](#files-it-checks)), so one host, or the repository rules, can meet two
+errors there, and a rule that reports one of them does not report the other; an error that
+comes before either parser, such as a NUL byte, is one error to both.
 
 YAML reads some keys as another type than a string, such as `1`, `true` or `null`. A schema
 pattern (`patternProperties`) cannot be matched against such a key, so a schema check that meets
