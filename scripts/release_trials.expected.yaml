@@ -1,3 +1,46 @@
-# The differences of the 0.15.0 release trials against 0.14.0 that the changelog explains:
-# none. Every tree gives the same exit code, output, summary and findings with both versions.
-[]
+# The differences of the 0.16.0 release trials against 0.15.0 that the changelog explains.
+# host.codex.not-in-root reads "outside .agents/skills, .codex/skills or a plugin's skills"
+# (#349): each finding that stays keeps its fingerprint, path and line, and changes its message
+# and its source, which now cites the plugin docs.
+- {target: fixtures/eval-trigger, rule: host.codex.not-in-root}
+- {target: fixtures/repo, rule: host.codex.not-in-root}
+- {target: skills-folder, rule: host.codex.not-in-root}
+- {target: a-archive, rule: host.codex.not-in-root}
+- {target: a-checkout, rule: host.codex.not-in-root}
+- {target: b-checkout, rule: host.codex.not-in-root}
+- {target: b-skills, rule: host.codex.not-in-root}
+- {target: plugin, rule: host.codex.not-in-root}
+- {target: anthropics_skills, rule: host.codex.not-in-root}
+- {target: github_awesome-copilot, rule: host.codex.not-in-root}
+- {target: microsoft_vscode-copilot-chat, rule: host.codex.not-in-root}
+- {target: NousResearch_hermes-agent, rule: host.codex.not-in-root}
+- {target: openai_codex, rule: host.codex.not-in-root}
+- {target: openai_skills, rule: host.codex.not-in-root}
+- {target: trailofbits_skills, rule: host.codex.not-in-root}
+- {target: anthropics_claude-plugins-official, rule: host.codex.not-in-root}
+# The codex host loads the skills of a Codex plugin inside the lint root (#349), so their
+# host.codex.not-in-root goes and the summary counts fewer findings. In the fixture plugin
+# portable-kit, also in archive and checkout, a root plugin.json has the Agent Plugins 1.0.0
+# $schema. obra_superpowers (15 skills) and wshobson_agents (186) have
+# .codex-plugin/plugin.json. K-Dense-AI_scientific-agent-skills (177) has a root plugin.json
+# with that $schema.
+# The host's other checks run on those skills: 99 of the K-Dense-AI ones get
+# host.codex.allowed-tools-ignored (info).
+- {target: fixtures/copilot-marketplace, rule: host.codex.not-in-root}
+- {target: fixtures/copilot-marketplace, rule: summary}
+- {target: archive, rule: host.codex.not-in-root}
+- {target: archive, rule: summary}
+- {target: checkout, rule: host.codex.not-in-root}
+- {target: checkout, rule: summary}
+- {target: obra_superpowers, rule: host.codex.not-in-root}
+- {target: obra_superpowers, rule: summary}
+- {target: wshobson_agents, rule: host.codex.not-in-root}
+- {target: wshobson_agents, rule: summary}
+- {target: K-Dense-AI_scientific-agent-skills, rule: host.codex.not-in-root}
+- {target: K-Dense-AI_scientific-agent-skills, rule: host.codex.allowed-tools-ignored}
+- {target: K-Dense-AI_scientific-agent-skills, rule: summary}
+# host.claude-code.plugin-agent-frontmatter-yaml shows the parser's message (#350): its one
+# finding in anthropics_claude-plugins-official keeps its path and line and gets other 16 hex
+# digits, since they hash that text.
+- {target: anthropics_claude-plugins-official,
+   rule: host.claude-code.plugin-agent-frontmatter-yaml}

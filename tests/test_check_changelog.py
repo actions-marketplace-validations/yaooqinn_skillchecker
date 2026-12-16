@@ -259,6 +259,82 @@ def test_a_release_that_drops_the_unreleased_heading_fails(repo):
     assert "[Unreleased]" in out
 
 
+REVIEW = "## Review\n\n- Review rounds: 3\n- Deferred findings: #12, #13\n"
+
+
+def described(root, body: str) -> str:
+    """The --pr-body option for a file outside the repository that holds `body` as it is."""
+    path = root.parent / "body.md"
+    path.write_bytes(body.encode("utf-8"))
+    return f"--pr-body={path}"
+
+
+@pytest.mark.parametrize("body", [
+    REVIEW,
+    "Review rounds: 0\r\nDeferred findings: none\r\n",
+    # Python's int() refuses a string of more than 4300 digits.
+    f"Review rounds: {'0' * 5000}3\nDeferred findings: none\n",
+], ids=["listed", "crlf", "zeros"])
+def test_a_release_whose_description_states_its_review_passes(repo, body):
+    root, _, commit = repo
+    commit(release())
+    code, out = check(root, described(root, body))
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("body, missing", [
+    ("", "Review rounds"),
+    (REVIEW.replace("- Review rounds: 3\n", ""), "Review rounds"),
+    (REVIEW.replace("- Deferred findings: #12, #13\n", ""), "Deferred findings"),
+    (REVIEW.replace("#12, #13", "later"), "Deferred findings"),
+    (REVIEW.replace("#12", "#0"), "Deferred findings"),
+    (REVIEW.replace("rounds: 3", "rounds: 4"), "4 review rounds"),
+    (REVIEW + "- Review rounds: 2\n", "Review rounds"),
+    (REVIEW + "- Deferred findings: none\n", "Deferred findings"),
+    # The template's hint is a comment, which GitHub does not show; nor does it show the rest
+    # of a description after a comment that is not closed.
+    (f"<!--\n{REVIEW}-->\n", "Review rounds"),
+    (f"<!--\n{REVIEW}", "Review rounds"),
+    # The lines on either side of a comment stay apart.
+    ("Review rounds: <!--\n-->3\nDeferred findings: none\n", "Review rounds"),
+    # The description is text, not rendered Markdown: a `<!--` in code starts a comment too.
+    (f"Write `<!--` for a comment.\n{REVIEW}", "Review rounds"),
+], ids=["empty", "no-rounds", "no-deferred", "bad-deferred", "issue-zero", "four-rounds",
+        "rounds-twice", "deferred-twice", "comment", "open-comment", "split-by-comment",
+        "comment-in-code"])
+def test_a_release_whose_description_does_not_state_its_review_fails(repo, body, missing):
+    root, _, commit = repo
+    commit(release())
+    code, out = check(root, described(root, body))
+    assert code == 1, out
+    assert missing in out and "Release review" in out
+
+
+def test_a_release_with_the_template_as_it_is_fails(repo):
+    """The template's hint names the lines, but in a comment, so it states no review."""
+    root, _, commit = repo
+    commit(release())
+    template = SCRIPT.parent.parent / ".github" / "pull_request_template.md"
+    code, out = check(root, f"--pr-body={template}")
+    assert code == 1, out
+    assert "Review rounds" in out and "Deferred findings" in out
+
+
+def test_a_change_that_is_not_a_release_needs_no_review_lines(repo):
+    root, _, commit = repo
+    commit({"src/example/a.py": "A = 2\n",
+            "CHANGELOG.md": BASE_CHANGELOG.replace(ENTRY, f"{ENTRY}- Read a tab as a tab.\n")})
+    code, out = check(root, described(root, ""))
+    assert code == 0, out
+
+
+def test_a_description_file_that_cannot_be_read_is_an_error(repo):
+    root, _, _ = repo
+    code, out = check(root, f"--pr-body={root.parent / 'no-such-file.md'}")
+    assert code == 2, out
+    assert "no-such-file.md" in out
+
+
 def test_indented_headings_and_link_definitions_are_structure(repo):
     """Markdown allows up to three spaces before a heading or a link definition."""
     root, _, commit = repo

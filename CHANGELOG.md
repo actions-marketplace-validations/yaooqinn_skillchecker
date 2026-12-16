@@ -6,6 +6,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-16
+
 ### Upgrading from 0.15.0
 
 - **VS Code settings locations on Windows (#309):** the locations that a
@@ -84,7 +86,13 @@ All notable changes to this project are listed here. The format follows
   repository rule of that type, reports each anchor, alias and tag that PyYAML's scanner
   reads where VS Code's YAML scanner reads text of a key or a value: none in what VS Code reads
   as a comment, a quoted or block scalar or a directive line. Where PyYAML's scanner stops, it
-  goes on from the next line; 0.15.0 stopped there.
+  goes on from the next line; 0.15.0 stopped there. PyYAML's scanner reads a copy of the
+  header where what VS Code reads as an escape, a comment or a directive line is masked: an
+  escape, and a line break of YAML's own in a comment, become text, and a directive line
+  text of the value it is in, or, at the start of a line out of a flow collection, a comment.
+  So after such text the check can find a marker that YAML does not read in the file, or miss
+  one that it does, such as where YAML reads a `,` or a quote in an escape or a directive
+  line, or a U+2028 in a comment as a line end.
 
   So its findings come and go, and where they count for the exit code, as the `vscode`
   warnings do with `--fail-on warning`, a run that 0.15.0 passed can fail and one that it
@@ -2422,7 +2430,8 @@ First preview release.
 - A GitHub Action that prints findings as annotations and sets an `exit-code` output.
 - Runs on Linux and macOS with Python 3.10 or later. Windows is not supported.
 
-[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/yaooqinn/skillchecker/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/yaooqinn/skillchecker/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/yaooqinn/skillchecker/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/yaooqinn/skillchecker/compare/v0.12.1...v0.13.0
