@@ -12,31 +12,34 @@ All notable changes to this project are listed here. The format follows
 
 - **VS Code settings locations on Windows (#309):** the locations that a
   `.vscode/settings.json` inside the lint root adds (`chat.agentSkillsLocations`,
-  `chat.agentFilesLocations`, `chat.instructionsFilesLocations`) are read by every `in-root`
-  check with `settings:`: the `vscode` host's, a host profile's from `host-dirs`, and a
-  repository rule's. On Windows, such a location is now joined to the folder that holds
-  `.vscode` as VS Code joins it there, by Windows' rules: `..` stops at a drive's root or the
-  top of a share, and a name matches the lint root's without case. So a location can name
-  another folder than in 0.15.0, from any lint root on a drive or share, for example:
+  `chat.agentFilesLocations`, `chat.instructionsFilesLocations`) are read by the `in-root`
+  checks with `settings:` that read them in 0.15.0: the `vscode` host's, and those of a host
+  profile from `host-dirs` or a repository rule. On Windows, such a location is now joined to
+  the folder that holds `.vscode` as VS Code joins it there, by Windows' rules: `..` stops at a
+  drive's root or the top of a share, and a name matches the lint root's without case. So a
+  location can name another folder than in 0.15.0, from any lint root on a drive or share, for
+  example:
   - It can be read where 0.15.0 did not read it, such as `../repo/skills` in a root named
     `Repo`, or `../my-skills` from the top of a share, which is the top's own `my-skills`. Its
     `repo.settings-location-ignored` (info) "outside the lint root" goes, unless another
     location of that setting in that file is outside the lint root too, and a file in it that
     no other location holds loses the finding of each such check (`host.vscode.not-in-root`,
     `host.vscode.agent-not-in-root` or `host.vscode.instructions-not-in-root` for `vscode`)
-    and gets the other checks of the host that loads it, so their findings can come, such as
-    `host.vscode.name-matches-dir` (error).
+    and can get the other checks of the host that loads it, so their findings can come, such
+    as `host.vscode.name-matches-dir` (error).
   - It can name a folder outside the root where 0.15.0 read one inside: from a folder `Repo`
     at the top of a share `s`, `../../s/Repo/skills` was `Repo/skills` and is now
     `s/Repo/skills` at the top, outside the root. Then its `repo.settings-location-ignored`
     comes, unless another location of that setting in that file was outside the lint root
     already, and a file in it that no other location holds gets the finding of each such check
-    and loses the other checks of a loaded file.
+    and can lose the other checks of a loaded file.
   - It can name another folder inside the root: from the top of a share `s`, `../s/skills`
     was `skills` and is now `s/skills`, with no `repo.settings-location-ignored` in either. A
     file in the old folder that no other location holds gets the finding of each such check
-    and loses the other checks of a loaded file, and one in the new folder the reverse.
+    and can lose the other checks of a loaded file, and one in the new folder the reverse.
 
+  A host runs its other checks of a file only where the file passes all of the host's
+  `in-root` checks of its kind, so where another of them fails, they neither start nor stop.
   A repository rule's `in-root` finding comes and goes the same way, but it does not stop the
   other checks of the file, which run either way.
 
@@ -67,11 +70,12 @@ All notable changes to this project are listed here. The format follows
     rejected as outside the lint root (exit `2`), is read, so its host profiles or entries
     load.
 
-  A run that 0.15.0 failed can pass, or fail on those findings. A finding's `-N` changes where
-  one before it with the same 16 hex digits comes or goes, such as a `repo.link-outside-root`
-  that goes, and a baseline entry for a finding that goes, or for an old `-N`, can be reported
-  unused (`repo.baseline-unused`) or match another finding. On Linux and macOS nothing
-  changes.
+  A run that 0.15.0 failed can pass, and one that it passed can fail on those findings, as
+  where a baseline entry hid the link's `repo.not-checked` and the file it leads to now gets
+  an error. A finding's `-N` changes where one before it with the same 16 hex digits comes or
+  goes, such as a `repo.link-outside-root` that goes, and a baseline entry for a finding that
+  goes, or for an old `-N`, can be reported unused (`repo.baseline-unused`) or match another
+  finding. On Linux and macOS nothing changes.
 - **Anchors, aliases and tags (#307):** `anchors-aliases-tags`, the check of
   `host.vscode.instructions-anchor-alias-tag` on the `vscode` host's `instructions` files, of
   any rule of that type in a host profile from `host-dirs`, on the kinds it names, and of any
