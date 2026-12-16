@@ -3222,6 +3222,18 @@ def test_vscode_reports_an_anchor_next_to_a_control_character_in_instructions(tr
         ("repo.frontmatter-unchecked", 2), ("host.vscode.instructions-anchor-alias-tag", 2)]
 
 
+@pytest.mark.parametrize("length, found", [(1024, True), (1025, False)])
+def test_vscode_counts_a_key_past_u_ffff_in_characters_for_an_anchor_after_it(tree, length,
+                                                                                found):
+    # YAML takes a key of at most 1,024 characters, so it reads the anchor after one of 1,024
+    # and not after one longer. A character past U+FFFF is one character to it, though VS Code
+    # counts it as two UTF-16 units.
+    key = "\U0001f600" * (length - 1) + "k"
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(f"{key}: &a x")})
+    rule = "host.vscode.instructions-anchor-alias-tag"
+    assert (rule in [f.id for f in run(root, ["vscode"])]) == found
+
+
 @pytest.mark.parametrize("header, unchecked", [
     # VS Code skips a directive line anywhere in the header, not only at its top.
     (("name: x", "%TAG !e! tag:example.com,2026:"), False),

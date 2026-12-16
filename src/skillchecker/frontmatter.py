@@ -2,7 +2,7 @@
 for a JSON file, into its lines and its object."""
 import json
 import re
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Hashable, Iterator
 from dataclasses import dataclass, field
 from itertools import islice
@@ -728,10 +728,11 @@ _UNREADABLE = re.compile("[^\t\n\r\x20-\x7e\x85\xa0-\ud7ff\ue000-\ufffd]")
 _YAML_BREAKS = ("\r", "\n", "\x85", "\u2028", "\u2029")
 
 
-def _yaml_view(header: str) -> tuple[str, list[tuple[int, int]]]:
-    """`header` as PyYAML's scanner is to read it, and the sorted (start, end) of each span where
+def _yaml_view(header: str) -> tuple[str, list[tuple[int, int]], list[int]]:
+    """`header` as PyYAML's scanner is to read it, the sorted (start, end) of each span where
     VS Code's scanner reads no text of a key or a value: a comment, a quoted or block scalar, a
-    directive line, and what follows a second '---'. Both count UTF-16 units, as VS Code does.
+    directive line, and what follows a second '---', and the sorted index of the second unit of
+    each character past U+FFFF. All count UTF-16 units, as VS Code does.
     The view is the header as written, so YAML reads it as before, but where PyYAML would stop
     at an error that VS Code does not have or read on where VS Code does not: each escape in a
     double-quoted scalar becomes 'x', a character PyYAML's reader refuses U+FFFD, a line break
@@ -740,6 +741,8 @@ def _yaml_view(header: str) -> tuple[str, list[tuple[int, int]]]:
     units = _utf16(header)
     scanner = _VSCodeScanner(units)
     view, spans = list(units), []
+    pairs = [i for i in range(1, len(units))
+             if "\udc00" <= units[i] <= "\udfff" and "\ud800" <= units[i - 1] <= "\udbff"]
     for token in scanner.scan():
         if token.kind == _COMMENT:
             for i in range(token.start, token.end):
@@ -760,13 +763,36 @@ def _yaml_view(header: str) -> tuple[str, list[tuple[int, int]]]:
     spans += scanner.directives + [(scanner.pos, len(units))]
     for start, end in scanner.directives:  # its '%' a '#', so YAML reads no directive either
         view[units.index("%", start, end)] = "#"
-    return _UNREADABLE.sub("\ufffd", "".join(view)), sorted(spans)
+    return _UNREADABLE.sub("\ufffd", "".join(view)), sorted(spans), pairs
 
 
-def _yaml_markers(view: str, spans: list[tuple[int, int]]) -> Iterator[tuple[int, str]]:
+class _MarkerScanner(_TextScalarLoader):
+    """PyYAML's scanner over a header view (_yaml_view), which holds a character past U+FFFF
+    as two UTF-16 units: it counts the length of a simple key in characters, as YAML does on
+    the header as written."""
+
+    pairs: list[int] = []  # the view's second units, as _yaml_view gives them
+
+    def stale_possible_simple_keys(self) -> None:
+        # yaml.scanner.Scanner's own, with its 1,024 counted in characters.
+        for level in list(self.possible_simple_keys):
+            key = self.possible_simple_keys[level]
+            chars = self.index - key.index - (bisect_left(self.pairs, self.index)
+                                              - bisect_right(self.pairs, key.index))
+            if key.line != self.line or chars > 1024:
+                if key.required:
+                    raise yaml.scanner.ScannerError("while scanning a simple key", key.mark,
+                                                    "could not find expected ':'",
+                                                    self.get_mark())
+                del self.possible_simple_keys[level]
+
+
+def _yaml_markers(view: str, spans: list[tuple[int, int]],
+                  pairs: list[int]) -> Iterator[tuple[int, str]]:
     """(index, "an anchor", "an alias" or "a tag") of each such token PyYAML's scanner reads in
-    `view` outside the sorted `spans`. Where the scanner stops, at its error or past MAX_DEPTH
-    open collections, a new one goes on from the next line."""
+    `view` outside the sorted `spans`, where `pairs` are the second units of the characters
+    past U+FFFF. Where the scanner stops, at its error or past MAX_DEPTH open collections, a new
+    one goes on from the next line."""
     starts = [span[0] for span in spans]
 
     def outside(index: int) -> bool:
@@ -778,7 +804,8 @@ def _yaml_markers(view: str, spans: list[tuple[int, int]]) -> Iterator[tuple[int
         # Each scanner reads the one buffer from `start`, which begins a line, so a restart
         # copies no text. One after a stop reads as inside the header's mapping: a line at
         # column 0 goes on no scalar.
-        scanner = _TextScalarLoader("")
+        scanner = _MarkerScanner("")
+        scanner.pairs = pairs
         scanner.buffer, scanner.pointer, scanner.index = buffer, start, start
         if start:
             scanner.indents, scanner.indent = [-1], 0
@@ -836,10 +863,10 @@ def anchors_aliases_tags(doc: Document, data: bytes) -> list[tuple[int, str]]:
     text = data.decode("utf-8")
     ends = [m.end() for m in islice(_LINE_BREAK.finditer(text), doc.body_line - 2)]
     # The header as VS Code takes it: its lines with their own line ends (promptFileParser.ts).
-    view, spans = _yaml_view(text[ends[0]:ends[-1]])
+    view, spans, pairs = _yaml_view(text[ends[0]:ends[-1]])
     line_in_view = line_numbers(view)
     # The header starts on file line 2.
-    return [(line_in_view(index) + 1, what) for index, what in _yaml_markers(view, spans)]
+    return [(line_in_view(index) + 1, what) for index, what in _yaml_markers(view, spans, pairs)]
 
 
 def parse_bytes(data: bytes, parser: str = "pyyaml") -> Document:
