@@ -1,11 +1,12 @@
 name: Changelog
 
 # A change writes its own changelog entry, and a release only moves the entries under its version
-# (CONTRIBUTING.md, Changelog). A label change runs the check again, so the no-changelog label
-# takes effect without a push.
+# (CONTRIBUTING.md, Changelog); a release also states its review in its description
+# (CONTRIBUTING.md, Release review). A label change or an edit of the description runs the check
+# again, so the no-changelog label or a new review line takes effect without a push.
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -26,4 +27,9 @@ jobs:
       - name: Check the changelog
         env:
           NO_CHANGELOG: ${{ contains(github.event.pull_request.labels.*.name, 'no-changelog') && '--no-changelog' || '' }}
-        run: python scripts/check_changelog.py --base HEAD^1 $NO_CHANGELOG
+        # The description comes with the event, so the job needs no other permission. A file
+        # holds it, so the shell runs no text of it and no size limit of an argument applies.
+        run: |
+          jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/body.md"
+          python scripts/check_changelog.py --base HEAD^1 $NO_CHANGELOG \
+            --pr-body "$RUNNER_TEMP/body.md"

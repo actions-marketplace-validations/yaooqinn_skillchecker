@@ -76,7 +76,8 @@ explains. Quote the test names or the output under Tests.
 The release pull request moves the entries under the version, then may reorder them, group
 them under headings, and update the compare links. It adds, rewords and drops no line of text.
 Where its review finds a claim wrong or missing, fix the entry in a pull request of its own,
-with its evidence, and merge it before the release.
+with its evidence, and merge it before the release; after the third review round, follow
+[Release review](#release-review).
 
 `scripts/check_changelog.py` checks the mechanical part on each pull request, and you can run
 it before you push:
@@ -135,6 +136,42 @@ the list:
 
 The release pull request commits the list as `scripts/release_trials.expected.yaml` and quotes
 the output under Tests.
+
+## Release review
+
+The release pull request gets at most three review rounds. A round is one review of the branch
+at one commit, by all its reviewers. After the third round, a new finding blocks the release
+only if it is one of these:
+
+- a regression: a case that the last release handles right and this one handles wrong. Show it
+  with `scripts/release_trials.py` or with the last release's wheel.
+- a crash, such as a traceback.
+- a security problem.
+
+Open an issue for each other finding, to fix in the next release, and list the issue in the
+release pull request.
+
+A feature that approximates another program, such as a port of its parser or a heuristic,
+states its bound when it lands, in its changelog entry and its docs: where it reads like that
+program, and where it may differ. A finding inside the stated bound does not block a release,
+in any round.
+
+When two rounds in a row find new edge cases of the same approximation, bound the claim
+instead of fixing the next case: state in the entry and the docs where the feature may differ.
+
+The release pull request states its review in its description, on two lines of their own:
+
+```text
+Review rounds: 3
+Deferred findings: #401, #402
+```
+
+Write `Deferred findings: none` when there are none. On a release, CI fails the `changelog`
+check without these lines, or with more than three rounds, and runs it again when you edit the
+description. It cannot count the rounds: it reads the number you write. It reads the
+description as text, not as rendered Markdown, and skips each `<!--` up to `-->` or the end,
+in code too. To check a description before you push, save it to a file and pass the file to
+`scripts/check_changelog.py` with `--pr-body`.
 
 ## Commit messages
 
