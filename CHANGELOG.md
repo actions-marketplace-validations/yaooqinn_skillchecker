@@ -40,12 +40,14 @@ All notable changes to this project are listed here. The format follows
   it, or the lint root's real path, that starts with `\\?\` and `UNC` in another case than
   upper, such as `\\?\unc\host\share\Repo`, now names the path on the share,
   `\\host\share\Repo`, as Windows reads it. 0.15.0 read such a path as one on another drive
-  than the share, so a link led inside the lint root only where its target and the root were
-  both spelled so or both not: a link to `\\?\unc\host\share\Repo\a.txt` in the root
-  `\\host\share\Repo`, or to `\\host\share\Repo\a.txt` in the root `\\?\unc\host\share\Repo`,
-  led outside it, and now leads inside it. Where it does, skillchecker follows the link
-  wherever it looks up a path through it, as it follows any link that stays inside the root,
-  so findings come and go and configs load, such as:
+  than the share, so a link whose target is a path from a drive or share led inside the lint
+  root only where its target and the root were both spelled so or both not: a link to
+  `\\?\unc\host\share\Repo\a.txt` in the root `\\host\share\Repo`, or to
+  `\\host\share\Repo\a.txt` in the root `\\?\unc\host\share\Repo`, led outside it, and now
+  leads inside it. A relative target, such as `a.txt`, is read from the link's folder as
+  before. Where a link now leads inside the root, skillchecker follows it wherever it looks up
+  a path through it, as it follows any link that stays inside the root, so findings come and
+  go and configs load, such as:
   - The link's `repo.not-checked` (error) "symlink to a path outside the lint root" goes, and
     the file it leads to gets the checks of its kinds, or the folder it leads to is walked,
     so their findings can come.
@@ -195,8 +197,8 @@ All notable changes to this project are listed here. The format follows
   joined and compared as a POSIX path (#309).
 - On Windows, a link target or a lint root that starts with `\\?\` and `UNC` in another case
   than upper names the path on the share, as Windows reads it; it was read as a path on
-  another drive, so a link whose target and lint root were not spelled alike was read as
-  leading out of the root (#309).
+  another drive, so a link whose target is a path from a drive or share, and whose target and
+  lint root were not spelled alike, was read as leading out of the root (#309).
 - The `vscode` and `copilot` hosts read an `instructions` header that YAML stops at a directive
   line, such as `%YAML 1.1`, as VS Code does, which skips the line; they reported it as a
   frontmatter that does not parse (#302).
