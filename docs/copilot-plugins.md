@@ -225,9 +225,10 @@ plugin folder that the model above reads as its manifest: a root `plugin.json` t
 Agent Plugins or cannot be read as JSON, else the first manifest location present. A
 `plugin.json` that an earlier location shadows, and an Agent Plugins manifest outside the plugin
 root (question 8), get no finding: Copilot CLI does not read them as the plugin's manifest. A
-manifest that repeats a key is the exception: whether it targets Agent Plugins depends on the
-value that counts, so it is the plugin's manifest and gets the `duplicate-key` warning
-(question 13).
+root `plugin.json` that repeats a key comes first, as one that cannot be read as JSON does. A
+manifest at the first location present is the manifest when it repeats a key even where it
+targets Agent Plugins outside the plugin root: the model reads no part of it, `$schema`
+included (question 13).
 
 **One schema.** [`plugin-manifest.schema.json`](../src/skillchecker/data/hosts/copilot/plugin-manifest.schema.json)
 holds the rules. The profile reports each break of it; `engine.Plugins` installs a plugin only

@@ -184,8 +184,8 @@ manifest outside the plugin root, as for Copilot CLI: its plugin loads no skill,
 the `schema` rule does not report it. Nor do the field rules report any manifest whose `$schema`
 targets Agent Plugins, such as the root `plugin.json` of a lint root that is a `.codex-plugin`
 folder, which is at `.codex-plugin/plugin.json` from the checkout's root. A manifest that
-repeats a key is the plugin's manifest wherever it would be one if it were not JSON, as whether
-it targets Agent Plugins depends on the value that counts: it gets the `duplicate-key` warning
+repeats a key is the plugin's manifest wherever it would be one if it were not JSON, as the
+model reads no part of it, `$schema` included: it gets the `duplicate-key` warning
 (question 7).
 
 **One schema.** [`plugin-manifest.schema.json`](../src/skillchecker/data/hosts/codex/plugin-manifest.schema.json)

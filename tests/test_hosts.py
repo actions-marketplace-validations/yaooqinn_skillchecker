@@ -2654,12 +2654,68 @@ def test_a_repeated_key_unloads_copilot_agents_and_claude_code_subagents_not_its
 
 def test_a_manifest_that_targets_agent_plugins_outside_its_root_is_read_when_it_repeats_a_key(
         tree):
-    # Which $schema counts decides whether it is an Agent Plugins manifest, which Codex does not
-    # read here, so it is the manifest, as one that is not JSON would be.
+    # An object that repeats a key is not read at all, its $schema included, so whether it
+    # targets Agent Plugins is not known: it is the manifest, as one that is not JSON would be.
     manifest = '{\n"$schema": "' + AP_1_0 + '",\n"name": "a",\n"name": "b"\n}\n'
     root = tree(codex_plugin("p", manifest))
     assert codex_manifest_findings(root) == [("duplicate-key", f"p/{CODEX_MANIFEST}", 4, "warning")]
     assert codex_locations(root) == ["p/skills/a/SKILL.md"]
+
+
+def test_a_root_plugin_json_that_repeats_a_key_takes_the_codex_field_rules_off_the_other(tree):
+    # The compatibility manifest beside it misses every field; it is no manifest of the plugin.
+    root = tree({**codex_plugin("p", {"name": "p"}),
+                 "p/plugin.json": '{\n"name": "p",\n"name": "q"\n}\n'})
+    assert codex_manifest_findings(root) == [("duplicate-key", "p/plugin.json", 3, "warning")]
+
+
+def test_a_failing_run_can_pass_once_a_repeated_key_unloads_a_file(tree):
+    # A Copilot CLI agent without a description is an error while it loads; outside its plugin
+    # it gets the location warning alone, and a baseline entry for the error is unused.
+    files = {"p/plugin.json": '{"name": "p"}\n', "p/agents/r.agent.md": "---\nname: r\n---\nBody\n"}
+    root = tree(files)
+    [error] = [f for f in run(root, ["copilot"])]
+    assert (error.id, error.severity.value) == ("host.copilot.agent-required-field", "error")
+    tree({"p/plugin.json": '{"name": "p", "name": "p"}\n', "baseline.yaml": (
+        f"entries:\n  - fingerprint: {error.fingerprint}\n    reason: known\n"),
+          ".skillchecker.yaml": {"version": 1, "baseline": "baseline.yaml"}})
+    assert sorted((f.id, f.severity.value) for f in run(root, ["copilot"])) == [
+        ("host.copilot.agent-not-in-root", "warning"),
+        ("host.copilot.plugin-manifest-duplicate-key", "warning"),
+        ("repo.baseline-unused", "info")]
+
+
+def test_a_marketplace_entry_that_repeats_a_key_keeps_its_last_value(tree):
+    entry = '{"name": "p", "source": "./p", "skills": "./first", "skills": "./extra"}'
+    root = tree({".claude-plugin/marketplace.json":
+                 '{"name": "m", "owner": {"name": "o"}, "plugins": [' + entry + ']}\n',
+                 "p/.claude-plugin/plugin.json": '{"name": "p"}\n',
+                 "p/first/a/SKILL.md": skill("a"), "p/extra/b/SKILL.md": skill("b")})
+    assert found(run(root, ["claude-code"])) == [
+        ("host.claude-code.not-in-root", "p/first/a/SKILL.md", None)]
+
+
+def test_a_config_that_replaces_the_kinds_lists_claude_plugin_manifest_by_its_item(tree):
+    files = {"p/.claude-plugin/plugin.json": '{"name": "p", "name": "p"}\n'}
+    named = tree({**files, ".skillchecker.yaml": {"version": 1, "kinds": {
+        "skill": ["**/SKILL.md"], "claude-plugin-manifest": [{"claude-plugin": "manifest"}]}}})
+    assert found(run(named, ["claude-code"])) == [
+        ("host.claude-code.plugin-manifest-duplicate-key", "p/.claude-plugin/plugin.json", 1)]
+    unnamed = tree({**files, ".skillchecker.yaml": {"version": 1, "kinds": {
+        "skill": ["**/SKILL.md"]}}})
+    assert found(run(unnamed, ["claude-code"])) == []
+
+
+def test_a_config_kind_of_the_copilot_or_codex_manifest_gets_the_repeat_rule(tree):
+    twice = '{"name": "a", "name": "b"}\n'
+    root = tree({"data/m.json": twice, "data/c/.codex-plugin/plugin.json": twice,
+                 ".skillchecker.yaml": {"version": 1, "kinds": {
+                     "skill": ["**/SKILL.md"], "plugin-manifest": ["data/*.json"],
+                     "codex-plugin-manifest": ["data/*/.codex-plugin/plugin.json"]}}})
+    assert [f for f in found(run(root, ["copilot", "codex"]))
+            if f[0].endswith("duplicate-key")] == [
+        ("host.codex.plugin-manifest-duplicate-key", "data/c/.codex-plugin/plugin.json", 1),
+        ("host.copilot.plugin-manifest-duplicate-key", "data/m.json", 1)]
 
 
 def test_a_config_kind_named_claude_plugin_manifest_gets_the_claude_code_manifest_rules(tree):

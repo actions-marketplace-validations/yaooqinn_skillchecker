@@ -372,6 +372,7 @@ share runs once. The order of the kinds does not matter (#32). The defaults:
 | `plugin-agent` | `{claude-plugin: agents}`: any file a Claude Code plugin loads as a subagent |
 | `plugin-manifest` | `{copilot-plugin: manifest}`: the `plugin.json` Copilot CLI reads as the manifest of a plugin |
 | `codex-plugin-manifest` | `{codex-plugin: manifest}`: the `plugin.json` Codex reads as the manifest of a plugin |
+| `claude-plugin-manifest` | `{claude-plugin: manifest}`: each `.claude-plugin/plugin.json`, the manifest Claude Code reads for a plugin |
 
 A non-empty `kinds` map in the config replaces this list, and its files get every kind of it
 that matches them too: a map that once relied on its order to keep a file out of a later kind,
@@ -450,11 +451,13 @@ error or fail to parse the object" ([RFC 8259](https://www.rfc-editor.org/rfc/rf
 section 4), and no host's docs say what its reader does (#358). So which files a plugin loads
 does not depend on which value counts: it loads what it would with a manifest that is not
 JSON. That is skillchecker's choice, not a host's documented behaviour. Each host's manifest
-kind reports the repeat as its `plugin-manifest-duplicate-key` warning. Two names count as one
-once their escapes are read, as `"a"` and `"\u0061"`. As with a manifest that is not JSON, one
-that repeats a key is the manifest of its plugin even where it targets Agent Plugins outside
-the plugin root, such as a `.codex-plugin/plugin.json` with an Agent Plugins `$schema`, which
-is otherwise none: whether it targets Agent Plugins depends on which value counts. A
+kind reports the repeat in a manifest that is a JSON object as its
+`plugin-manifest-duplicate-key` warning; one that is not an object gets its `plugin-manifest-json`
+finding only. Two names count as one once their escapes are read, as `"a"` and `"\u0061"`. As
+with a manifest that is not JSON, one that repeats a key is the manifest of its plugin even
+where it targets Agent Plugins outside the plugin root, such as a `.codex-plugin/plugin.json`
+with an Agent Plugins `$schema`, which is otherwise none: no part of it is read, `$schema`
+included. A
 marketplace file is read as before: a repeated key keeps its last value.
 
 A `.claude-plugin/marketplace.json` that is a regular file inside the lint root makes its folder

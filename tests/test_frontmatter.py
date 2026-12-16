@@ -123,12 +123,14 @@ def test_a_json_integer_past_the_digit_limit_keeps_its_value_and_text(
     assert type(read) is not float and read == value and str(read) == text
 
 
-@pytest.mark.parametrize("text", ['{"a": 1, "a": 2}', '{"a": 1, "\\u0061": 2}',
-                                  '{"x": [{"b": 1, "b": 2}]}', '{"x": {"y": {"c": 1, "c": 1}}}'],
+@pytest.mark.parametrize("text, last", [('{"a": 1, "a": 2}', {"a": 2}),
+                                        ('{"a": 1, "\\u0061": 2}', {"a": 2}),
+                                        ('{"x": [{"b": 1, "b": 2}]}', {"x": [{"b": 2}]}),
+                                        ('{"x": {"y": {"c": 1, "c": 3}}}', {"x": {"y": {"c": 3}}})],
                          ids=["top", "escaped", "in-a-list", "nested"])
 def test_a_json_object_that_repeats_a_name_keeps_its_last_value_unless_names_must_be_unique(
-        text):
-    assert loads_json(text) is not None
+        text, last):
+    assert loads_json(text) == last
     with pytest.raises(ValueError):
         loads_json(text, unique=True)
 
