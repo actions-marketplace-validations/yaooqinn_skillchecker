@@ -6,6 +6,51 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.17.0
+
+- **`.json` files of a Markdown kind and another kind (#391, #394):** a `.json` file of the kind
+  `skill`, `agent`, `agents-md`, `instructions` or `plugin-agent` and also of a kind that is not
+  one of these, such as a plugin manifest that a config also makes an `agent`, is now read as
+  JSON by the checks of the other kind, and still as Markdown by the checks of the Markdown
+  kind; a repository rule of both kinds runs on each. So the checks of the other kind, such as
+  the `copilot` and `codex` manifest checks and the config's rules on it, read the file as one
+  JSON value instead of the YAML frontmatter, or an empty mapping where there is none, and any
+  of their findings on such a file can come, go or change, such as:
+  - `host.copilot.plugin-manifest-name`, `host.codex.plugin-manifest-name` and
+    `host.codex.plugin-manifest-required-field` on a manifest that has the field go, so a run
+    with `--fail-on warning` that 0.17.0 failed can pass, and a baseline entry that accepted
+    one is reported unused (`repo.baseline-unused`);
+  - a finding of a rule that reads the JSON object, such as a value of the wrong type, comes, so
+    a run that 0.17.0 passed can fail; on a file that is not a JSON object, such as a Markdown
+    one, a check that reports a parse error, such as `host.copilot.plugin-manifest-json`, now
+    reports the JSON error, so its finding comes or changes;
+  - a finding whose hashed detail changes, such as a schema rule's that names a wrong type where
+    it named a missing key, gets other 16 hex digits, so the baseline entry that accepted it no
+    longer does and is reported unused; `repo.frontmatter-unchecked` hashes no detail, so it
+    keeps its 16 hex digits when its error changes;
+  - `repo.frontmatter-unchecked` (error) can come or go, as each reading's parse error stops
+    only the checks of that reading, and a rule that reports one reading's error does not
+    report a different error of the other reading; an error that comes before either parser,
+    such as a NUL byte, is one error to both. It comes, for example, where a rule of the other
+    kind needs a Markdown file parsed, which is not JSON, and no rule of that kind reports it;
+    it goes, for example, where the YAML error that stopped a rule of the other kind is now a
+    JSON error that a rule of that kind reports, such as `host.copilot.plugin-manifest-json` on
+    a frontmatter that does not close. So a run without `--fail-on` can fail where 0.17.0
+    passed, or pass where it failed.
+
+  Where a finding comes or goes that shares its 16 hex digits with another finding of the file,
+  as one of the same rule and message does, or another `repo.frontmatter-unchecked`, the other
+  can move to another `-N`, and the baseline entry for its old `-N` then accepts another finding
+  or is reported unused: a JSON error on line 1 that comes before a YAML error on line 2 takes
+  its `-1`, so the entry for the YAML error accepts the JSON one and the YAML error is reported
+  as `-2`. Other files do not change.
+
+### Fixed
+
+- A `.json` file of a Markdown kind and of another kind, such as a plugin manifest, is read as
+  each kind's reader reads it: the manifest checks no longer report fields missing from a
+  complete manifest ([README](README.md#files-it-checks), #391, #394).
+
 ## [0.17.0] - 2026-12-16
 
 ### Upgrading from 0.16.0
