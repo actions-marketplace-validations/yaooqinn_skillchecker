@@ -35,7 +35,27 @@ All notable changes to this project are listed here. The format follows
   So a run can fail where 0.15.0 passed, or pass where it failed. A finding of each check
   keeps its 16 hex digits; its `-N` changes where one before it with the same 16 hex digits
   comes or goes, and a baseline entry for a finding that goes, or for an old `-N`, can be
-  reported unused (`repo.baseline-unused`). On Linux and macOS nothing changes.
+  reported unused (`repo.baseline-unused`) or match another finding. On Linux and macOS
+  nothing changes.
+- **Extended-length link targets on Windows (#309):** a link whose target, as `os.readlink`
+  gives it, starts with `\\?\` and `UNC` in another case than upper, such as
+  `\\?\unc\host\share\Repo\a.txt`, now leads to the path on the share it names,
+  `\\host\share\Repo\a.txt`, as Windows reads it; 0.15.0 read the target as a path on another
+  drive, outside the lint root. A lint root whose real path is spelled so, such as
+  `\\?\unc\host\share\Repo`, is read in the same way, so a link inside it whose target is
+  `\\host\share\Repo\a.txt` now leads inside it. So where such a target is inside the root,
+  skillchecker follows the link wherever it looks up a path through it, as it follows any link
+  that stays inside the root, and findings come and go, such as:
+  - The link's `repo.not-checked` (error) "symlink to a path outside the lint root" goes, and
+    the file it leads to gets the checks of its kinds, or the folder it leads to is walked,
+    so their findings can come.
+  - A relative link that `links-exist` checks through it is looked up inside the root, so
+    its `repo.link-outside-root` (info) goes, and a `links-exist` finding comes where the
+    target is missing.
+
+  A run that 0.15.0 failed can pass, or fail on those findings, and a baseline entry for a
+  finding that goes can be reported unused (`repo.baseline-unused`). On Linux and macOS
+  nothing changes.
 - **Anchors, aliases and tags (#307):** `anchors-aliases-tags`, the check of
   `host.vscode.instructions-anchor-alias-tag` on the `vscode` host's `instructions` files and
   of any repository rule of that type, reports each anchor, alias and tag that PyYAML's scanner
@@ -73,13 +93,19 @@ All notable changes to this project are listed here. The format follows
     such as `host.vscode.instructions-field-value` or
     `host.copilot.instructions-exclude-agent`, both warnings. A run that 0.15.0 failed on the
     error can pass, or, with `--fail-on warning`, fail on one of those.
-  - Where a repository rule reads the same file, with PyYAML, which still stops there, its
-    `repo.frontmatter-unchecked` stays with the same fingerprint and names only `repo`, where
-    it also named the hosts.
+  - A host from `host-dirs` whose profile or kind names `yaml: text` reads such a header in the
+    same way, so the findings of its `frontmatter-parses` rules on it go, and its other checks
+    of the header run.
+  - Where a repository rule, or a host whose parser is not `text`, reads the same file and
+    still stops there, its `repo.frontmatter-unchecked` keeps its fingerprint and no longer
+    names the hosts that now parse the header, such as `(repo)` where it was
+    `(vscode, repo)`. Where 0.15.0 left it out because a `frontmatter-parses` rule of such a
+    `host-dirs` host reported the same error at the same line, it comes, an error, so a run
+    that 0.15.0 passed can fail.
 
   A finding's `-N` changes where one before it with the same 16 hex digits comes or goes, and
   a baseline entry for a finding that goes, or for an old `-N`, can be reported unused
-  (`repo.baseline-unused`).
+  (`repo.baseline-unused`) or match another finding.
 - **The YAML error of a plugin subagent (#350):** `host.claude-code.plugin-agent-frontmatter-yaml`
   (warning) now adds the same detail to its message as `host.claude-code.agent-frontmatter-yaml`
   does for a file in `.claude/agents`: the parser's message when it is one of the fixed set
@@ -130,10 +156,12 @@ All notable changes to this project are listed here. The format follows
 - **`prefilter` on `text-absent`:** a repository rule's `text-absent` check may now have a
   `prefilter` key, which 0.15.0 rejected as a config error (exit `2`). A config that 0.15.0
   loaded loads and runs as before.
-- **A regular expression too large to compile:** a rule's `pattern` with a repeat count past
+- **A regular expression too large to compile:** the `pattern` of a `field-pattern` or
+  `text-absent` check, in a repository rule or a host profile, with a repeat count past
   Python's limit, such as `x{4294967296}`, or with more digits than Python converts, is now a
   config error (exit `2`); 0.15.0 stopped with a traceback (exit `1`). A `prefilter` is
-  checked the same way.
+  checked the same way. A JSON Schema `pattern`, such as in a `schema` rule, still stops the
+  run with a traceback.
 
 ### Added
 
@@ -157,6 +185,10 @@ All notable changes to this project are listed here. The format follows
 - On Windows, a VS Code settings location is joined and compared as VS Code does there: a
   `..` stops at a drive's root or the top of a share, and a name matches without case; it was
   joined and compared as a POSIX path (#309).
+- On Windows, a link target or a lint root that starts with `\\?\` and `UNC` in another case
+  than upper names the path on the share, as Windows reads it; it was read as a path on
+  another drive, so such a link that leads inside the lint root was reported as leading out
+  of it (#309).
 - The `vscode` and `copilot` hosts read an `instructions` header that YAML stops at a directive
   line, such as `%YAML 1.1`, as VS Code does, which skips the line; they reported it as a
   frontmatter that does not parse (#302).
@@ -169,8 +201,9 @@ All notable changes to this project are listed here. The format follows
   docs leave open keeps the warning, but a compatibility manifest's listing and review
   metadata, missing or not, does not stop its skills from loading;
   [docs/codex-plugins.md](docs/codex-plugins.md) lists it (#349).
-- A regular expression with a repeat count too large for Python, such as `x{4294967296}`, in a
-  rule's `pattern` is a config error; it stopped the run with a traceback.
+- A regular expression with a repeat count too large for Python, such as `x{4294967296}`, in the
+  `pattern` of a `field-pattern` or `text-absent` check is a config error; it stopped the run
+  with a traceback.
 
 ## [0.15.0] - 2026-12-15
 
