@@ -28,9 +28,13 @@ All notable changes to this project are listed here. The format follows
   Where no other selected host checks the file (`copilot` reads a `.codex-plugin/plugin.json`
   as the legacy manifest of the folder `.codex-plugin`), a manifest that cannot be read, such
   as one over 1 MiB, now gets `repo.not-checked` (error), as a file of any kind does, so a run
-  that 0.16.0 passed can fail. Which skills a Codex plugin loads does not change and, with the
-  default kinds, no finding of 0.16.0 goes or changes, so no fingerprint of an old one moves:
-  the new findings have rule ids of their own.
+  that 0.16.0 passed can fail. A JSON file of the kind that does not parse gets
+  `host.codex.plugin-manifest-json`, which stands in for the `repo.frontmatter-unchecked`
+  error that a rule of the config needing the file parsed got on it, such as a rule on the
+  `plugin-manifest` kind, which a `.codex-plugin/plugin.json` also is: with `codex` selected,
+  that error goes, and a run that 0.16.0 failed on it can pass. Which skills a Codex plugin
+  loads does not change, and no other finding of 0.16.0 goes or changes, so no fingerprint of
+  an old one moves: the new findings have rule ids of their own.
 - **The `codex-plugin-manifest` kind (#359):** the JSON summary and the SARIF run properties
   count `codex-plugin-manifest` files under `files`, `0` where there are none, and the text
   summary counts them among the files checked when `codex` is selected. A config whose `kinds`
@@ -38,10 +42,8 @@ All notable changes to this project are listed here. The format follows
   `codex-plugin-manifest: [{codex-plugin: manifest}]`, which 0.16.0 rejects (exit `2`). A config
   that already maps a kind of that name to its own globs keeps them, and now gets the `codex`
   manifest checks on the files they match: the field rules on a `.codex-plugin/plugin.json`,
-  and `host.codex.plugin-manifest-json` on any of them that does not parse. With `codex`
-  selected, that warning stands in for the `repo.frontmatter-unchecked` error that a rule of
-  the config needing the file parsed got, so that error goes and a run that 0.16.0 failed can
-  pass.
+  and `host.codex.plugin-manifest-json` on a JSON one that does not parse, as above. A Markdown
+  file of that kind keeps `repo.frontmatter-unchecked` for an unclosed frontmatter.
 
 ### Added
 
