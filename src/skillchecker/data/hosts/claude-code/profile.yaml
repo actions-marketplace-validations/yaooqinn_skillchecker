@@ -102,3 +102,18 @@ kinds:
         severity: warning
         message: value not one the Claude Code subagent frontmatter reference documents
         source: "https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents (the only valid isolation value is worktree; see supported frontmatter fields for what each one does); https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields (tools and disallowedTools: a comma-separated string or a YAML list; memory, effort, isolation and color: the listed values; autoCompactWindow: a token count of 100000 or more; background and omitClaudeMd: set to true; experimental: a map whose cacheTtl is 5m or 1h, any other value is ignored)"
+  # The .claude-plugin/plugin.json of a plugin, read as JSON. Only what it takes to read it is
+  # checked: Claude Code cannot install a plugin whose manifest is not valid JSON, and no page
+  # says which value it reads for a repeated key.
+  claude-plugin-manifest:
+    rules:
+      - id: host.claude-code.plugin-manifest-json
+        severity: error
+        message: the plugin manifest is not a JSON object, and Claude Code cannot install the plugin
+        source: "https://code.claude.com/docs/en/plugins/troubleshooting (Plugin <name> has a corrupt manifest file or has an invalid manifest file: corrupt manifest file, followed by JSON parse error, the file isn't valid JSON; invalid manifest file, followed by Validation errors, the file parses but fails the schema; the plugin can't be installed until then); https://code.claude.com/docs/en/plugins-reference (plugin.json fields: name is the only required key)"
+        check: {type: frontmatter-parses}
+      - id: host.claude-code.plugin-manifest-duplicate-key
+        severity: warning
+        message: the plugin manifest repeats a key; JSON leaves which value counts to each reader, the Claude Code docs do not say which it reads, and skillchecker ignores the paths the manifest lists, so of the plugin only its skills/ folder loads here
+        source: "https://www.rfc-editor.org/rfc/rfc8259#section-4 (The names within an object SHOULD be unique; when they are not, the behavior of software that receives such an object is unpredictable: many implementations report the last name/value pair only, others report an error or fail to parse the object); https://code.claude.com/docs/en/plugins-reference (plugin.json; no rule for a repeated key)"
+        check: {type: duplicate-keys}

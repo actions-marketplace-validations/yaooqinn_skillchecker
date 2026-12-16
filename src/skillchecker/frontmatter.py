@@ -966,10 +966,22 @@ def _json_int(text: str) -> int:
         return value
 
 
-def loads_json(text: str) -> Any:
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict:
+    """A json.loads object_pairs_hook that refuses an object whose names repeat."""
+    value = dict(pairs)
+    if len(value) < len(pairs):
+        raise ValueError("a name repeats in an object")
+    return value
+
+
+def loads_json(text: str, unique: bool = False) -> Any:
     """The JSON value of `text`, as JSON.parse reads it: a repeated key keeps its last value.
-    Raises ValueError (json.JSONDecodeError for a syntax error) or RecursionError."""
-    return json.loads(text, parse_constant=not_json, parse_int=_json_int)
+    With `unique`, an object whose names repeat, after their escapes are read, raises
+    ValueError instead: RFC 8259, section 4, leaves to each reader whether it keeps the last
+    value, another, or refuses the object. Raises ValueError (json.JSONDecodeError for a syntax
+    error) or RecursionError."""
+    return json.loads(text, parse_constant=not_json, parse_int=_json_int,
+                      object_pairs_hook=_unique_object if unique else None)
 
 
 # The decoder's messages that a finding shows: each holds no text of the file. Others, such as

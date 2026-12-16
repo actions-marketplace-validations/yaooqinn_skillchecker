@@ -47,7 +47,8 @@ def test_json_has_a_summary_object(tree, capsys):
     assert len(data["findings"]) == 1
     assert data["summary"] == {
         "files": {"skill": 2, "agent": 0, "agents-md": 1, "skill-file": 0, "instructions": 0,
-                  "plugin-agent": 0, "plugin-manifest": 0},
+                  "plugin-agent": 0, "plugin-manifest": 0, "codex-plugin-manifest": 0,
+                  "claude-plugin-manifest": 0},
         "hosts": ["spec"], "packs": ["security"], "findings": 1, "accepted": 1}
 
 
@@ -57,8 +58,41 @@ def test_sarif_has_the_counts_in_the_run_properties(tree, capsys):
     assert len(sarif_run["results"]) == 1
     assert sarif_run["properties"] == {
         "files": {"skill": 2, "agent": 0, "agents-md": 1, "skill-file": 0, "instructions": 0,
-                  "plugin-agent": 0, "plugin-manifest": 0},
+                  "plugin-agent": 0, "plugin-manifest": 0, "codex-plugin-manifest": 0,
+                  "claude-plugin-manifest": 0},
         "hosts": ["spec"], "packs": ["security"], "findings": 1, "accepted": 1}
+
+
+@pytest.mark.parametrize("fmt", ["json", "sarif", "text"])
+def test_the_summary_counts_the_manifest_codex_reads_for_a_plugin(tree, capsys, fmt):
+    # Copilot CLI reads it too, as the legacy manifest of the folder .codex-plugin: one file.
+    root = tree({"p/.codex-plugin/plugin.json": '{"name": "p", "skills": "./skills/"}\n',
+                 "p/skills/a/SKILL.md": skill("a")})
+    main(["lint", str(root), "--hosts", "codex,copilot", "--format", fmt])
+    out = capsys.readouterr().out
+    if fmt == "text":
+        assert out.splitlines()[-1].startswith(
+            "skillchecker: 2 files checked (1 skill, 1 plugin-manifest, 1 codex-plugin-manifest); ")
+    else:
+        data = json.loads(out)
+        summary = data["summary"] if fmt == "json" else data["runs"][0]["properties"]
+        assert summary["files"]["codex-plugin-manifest"] == 1
+
+
+@pytest.mark.parametrize("fmt", ["json", "sarif", "text"])
+def test_the_summary_counts_a_claude_code_manifest_once_under_each_kind_it_is(tree, capsys, fmt):
+    # Copilot CLI reads it too, as the only manifest of its folder.
+    root = tree({"p/.claude-plugin/plugin.json": '{"name": "p"}\n',
+                 "p/skills/a/SKILL.md": skill("a")})
+    main(["lint", str(root), "--hosts", "claude-code,copilot", "--format", fmt])
+    out = capsys.readouterr().out
+    if fmt == "text":
+        assert out.splitlines()[-1].startswith(
+            "skillchecker: 2 files checked (1 skill, 1 plugin-manifest, 1 claude-plugin-manifest); ")
+    else:
+        data = json.loads(out)
+        summary = data["summary"] if fmt == "json" else data["runs"][0]["properties"]
+        assert summary["files"]["claude-plugin-manifest"] == 1
 
 
 @pytest.mark.parametrize("fmt", HUMAN)

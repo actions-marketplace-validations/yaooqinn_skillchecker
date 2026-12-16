@@ -341,7 +341,7 @@ each finding as a code scanning alert on its line, with the file path resolved f
 | `claude-code` | The [Claude Code skills docs](https://code.claude.com/docs/en/skills): the `.claude/skills` root, plugin skills and the frontmatter reference. The [subagents docs](https://code.claude.com/docs/en/sub-agents): the `.claude/agents` root and its subfolders, the subagent files Claude Code skips (no name or description, a bad name, frontmatter that is not closed or does not parse), and the frontmatter fields and values. The [plugin components docs](https://code.claude.com/docs/en/plugins/components#agents): the subagents a plugin loads (its `agents/` folder, or the files its manifest's `agents` key lists), with the fields a plugin subagent ignores, unknown fields, a name over 256 characters or with `:`, and frontmatter that is not closed or does not parse. |
 | `copilot` | [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills) 1.0.121: skill roots, custom agent roots and fields, and the user-level locations of skills, agents and instructions files that the config names (`user-dirs`). The [CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference): the skills and agents a plugin loads, and the fields of the manifest it reads ([design](docs/copilot-plugins.md)). The [CLI command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-frontmatter-fields): required string `name` and `description`, name format and length, description length, the types of the other skill fields. The [custom instructions docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions): `*.instructions.md` locations, a required `applyTo` and the `excludeAgent` values ([sources](docs/copilot-rules.md)). |
 | `vscode` | GitHub Copilot in VS Code: the [Agent Skills reference](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference) (skill roots and skills an extension lists in `chatSkills`, required non-empty string `name` and `description`, name format and length, name equal to the directory, description length) and the [custom agent file reference](https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference) (agent roots, field types and values, the `github` toolsets array and permissions map, the server definitions in `mcp-servers` for `target: github-copilot`, the event names and action arrays in `hooks` by target, `description` for `target: github-copilot` (info without a `target`), the deprecated `infer`, fields an explicit `target` does not accept; in `.claude/agents`, the Claude agent format: its required `name` and `description` and its own fields) and the [custom instructions reference](https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference) (`*.instructions.md` locations and fields, and the anchors, aliases and tags that VS Code's YAML parser reads as text). |
-| `codex` | OpenAI Codex CLI 0.166.0, as recorded in the [NVIDIA SkillEvaluator](https://github.com/NVIDIA/SkillEvaluator) v1.3.1 Codex profile: roots, BOM, repeated keys, description rules, ignored fields. OpenAI's [plugin packaging docs](https://developers.openai.com/plugins/build/plugins): the skills a Codex plugin loads ([design](docs/codex-plugins.md)). For `AGENTS.md`, the Codex 0.174.0 source and the [AGENTS.md guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md): the 32 KiB default size budget, empty files, and an `AGENTS.override.md` in the same folder. |
+| `codex` | OpenAI Codex CLI 0.166.0, as recorded in the [NVIDIA SkillEvaluator](https://github.com/NVIDIA/SkillEvaluator) v1.3.1 Codex profile: roots, BOM, repeated keys, description rules, ignored fields. OpenAI's [plugin packaging docs](https://developers.openai.com/plugins/build/plugins): the skills a Codex plugin loads ([design](docs/codex-plugins.md)), and the [manifest field tables](https://developers.openai.com/plugins/deploy/submission#manifest-fields): the fields of the manifest it reads. For `AGENTS.md`, the Codex 0.174.0 source and the [AGENTS.md guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md): the 32 KiB default size budget, empty files, and an `AGENTS.override.md` in the same folder. |
 | `hermes` | [Hermes Agent](https://github.com/NousResearch/hermes-agent) at caafe5389a: roots, the write-path validator and the advisory linter. |
 
 Read the `source` of a finding to see where its rule comes from. The rule files are in
@@ -371,6 +371,8 @@ share runs once. The order of the kinds does not matter (#32). The defaults:
 | `instructions` | `**/*.instructions.md` (VS Code and Copilot custom instructions files), but not under `.claude/rules` |
 | `plugin-agent` | `{claude-plugin: agents}`: any file a Claude Code plugin loads as a subagent |
 | `plugin-manifest` | `{copilot-plugin: manifest}`: the `plugin.json` Copilot CLI reads as the manifest of a plugin |
+| `codex-plugin-manifest` | `{codex-plugin: manifest}`: the `plugin.json` Codex reads as the manifest of a plugin |
+| `claude-plugin-manifest` | `{claude-plugin: manifest}`: each `.claude-plugin/plugin.json`, the manifest Claude Code reads for a plugin |
 
 A non-empty `kinds` map in the config replaces this list, and its files get every kind of it
 that matches them too: a map that once relied on its order to keep a file out of a later kind,
@@ -405,12 +407,15 @@ out of `.venv` or `node_modules`.
 Code plugin inside the lint root loads as subagents. A plugin is a directory of the lint root that
 holds `.claude-plugin/plugin.json` as a regular file inside the root, or that a marketplace entry
 adds (below). Its manifest is read, up to
-1 MiB and once per run. The plugin's subagents are the paths its `agents` key lists, which must
+1 MiB and once per run (a `claude-plugin-manifest` file is read once more to be checked). The
+plugin's subagents are the paths its `agents` key lists, which must
 start with `./`. A path that resolves outside the plugin, a link included, is dropped, as is one
 whose link leaves the lint root; one the OS cannot resolve, such as a dangling link, is kept, and
 reported as not checked. Without the key, they are every `*.md` under its `agents/` folder. A
 manifest that Claude Code does not install loads no subagent: one that is not a JSON object, has
-no string `name`, or has an `agents` value that is not a path or a list of such paths.
+no string `name`, or has an `agents` value that is not a path or a list of such paths. Nor does
+one that repeats a key, whose subagents skillchecker does not load, though no page says what
+Claude Code does with it (below).
 
 `{skill-folder: files}` in a kind's list is not a glob either. It stands for every file in or
 below a folder of the lint root, the root itself included, that holds a `SKILL.md`, as the
@@ -425,13 +430,35 @@ Copilot CLI reads as the manifest of each Copilot CLI plugin inside the lint roo
 not: the root `plugin.json` when it targets Agent Plugins or cannot be read as JSON, else the
 first of the four manifest locations it checks (see `plugin-skills: copilot` below). A
 `plugin.json` that an earlier location shadows, or an Agent Plugins manifest outside the plugin
-root, which Copilot CLI does not read as one, is none. A file whose name ends in `.json` is read
+root, which Copilot CLI does not read as one, is none. `{codex-plugin: manifest}` stands for the
+one that Codex reads, in the same way: the root `plugin.json` when it targets Agent Plugins or
+cannot be read as JSON, else `.codex-plugin/plugin.json` (see `plugin-skills: codex` below).
+`{claude-plugin: manifest}` stands for each `.claude-plugin/plugin.json`, the manifest Claude Code
+reads. A file whose name ends in `.json` is read
 as one JSON value rather than as Markdown with YAML frontmatter: its object is what a schema
 checks, a key repeated in one object keeps its last value and is what a `duplicate-keys` rule
 reports, and JSON that is not an object is a parse error, which a `frontmatter-parses` rule
 reports. A file of the kind `skill`, `agent`, `agents-md`, `instructions` or `plugin-agent` is
 not: the hosts read such a file as Markdown whatever its name (#339). A file of a kind that a
 plugin check gives is read to decide its kind only when no `exclude` of that kind leaves it out.
+
+To decide what a plugin loads, a plugin manifest that repeats a name in an object, at any
+depth, such as `{"name": "p", "skills": "./a", "skills": "./b"}`, is read as one that cannot be
+read as JSON, for every plugin format. JSON leaves it to each reader: "When the names within an
+object are not unique, the behavior of software that receives such an object is unpredictable.
+Many implementations report the last name/value pair only. Other implementations report an
+error or fail to parse the object" ([RFC 8259](https://www.rfc-editor.org/rfc/rfc8259#section-4),
+section 4), and no host's docs say what its reader does (#358). So which files a plugin loads
+does not depend on which value counts: it loads what it would with a manifest that is not
+JSON. That is skillchecker's choice, not a host's documented behaviour. Each host's manifest
+kind reports the repeat in a manifest that is a JSON object as its
+`plugin-manifest-duplicate-key` warning; one that is not an object gets its `plugin-manifest-json`
+finding only. Two names count as one once their escapes are read, as `"a"` and `"\u0061"`. As
+with a manifest that is not JSON, one that repeats a key is the manifest of its plugin even
+where it targets Agent Plugins outside the plugin root, such as a `.codex-plugin/plugin.json`
+with an Agent Plugins `$schema`, which is otherwise none: no part of it is read, `$schema`
+included. A
+marketplace file is read as before: a repeated key keeps its last value.
 
 A `.claude-plugin/marketplace.json` that is a regular file inside the lint root makes its folder
 a marketplace root, and is read up to 1 MiB, once per run. Each entry of its `plugins` list adds
@@ -672,7 +699,8 @@ whose `when` is `false` is never enabled; any other `when` counts as possibly tr
 
 With `plugin-skills: claude-code` (or `true`), `in-root` reads the plugin's manifests (its
 `plugin.json` and the marketplace entries that add it, as for `{claude-plugin: agents}`), each up
-to 1 MiB and once per run, and accepts a `SKILL.md` that any of them loads:
+to 1 MiB and once per run (a `claude-plugin-manifest` file is read once more to be checked), and
+accepts a `SKILL.md` that any of them loads:
 
 - in a folder that the manifest's `skills` key lists, or one folder below it. A listed path
   starts with `./`, or is `.` for the plugin root; one that resolves outside the plugin, a link
@@ -681,8 +709,11 @@ to 1 MiB and once per run, and accepts a `SKILL.md` that any of them loads:
   A `skills` link whose target leaves the lint root counts as a folder, as where it leads is
   not looked up.
 
-A manifest that Claude Code does not install adds no skill: one that is not a JSON object,
-has no string `name`, or has a `skills` value that is not a path or a list of such paths.
+A manifest that Claude Code does not install adds no skill: one that is not a JSON object, has no
+string `name`, or has a `skills` value that is not a path or a list of such paths. Nor does one
+that repeats a key, whose listed skills skillchecker does not load, though no page says what
+Claude Code does with it. The plugin's `skills/` folder, which the plugin's presence decides,
+loads in either case.
 
 With `plugin-skills: copilot` or `plugin-agents: copilot`, `in-root` accepts a file that a
 Copilot CLI plugin inside the lint root loads, as the
@@ -743,17 +774,28 @@ above whether it installs the plugin:
   characters, or a `version` that is not a [semantic version](https://semver.org/spec/v2.0.0.html).
   A field outside the tables is not reported, as the reference does not say they are closed,
   nor the type of an author's `name`, `email` or `url`, which they do not give;
-- `host.copilot.plugin-manifest-json` (warning): a manifest that is not a JSON object.
+- `host.copilot.plugin-manifest-json` (warning): a manifest that is not a JSON object;
+- `host.copilot.plugin-manifest-duplicate-key` (warning): a manifest that repeats a key (see
+  [Files it checks](#files-it-checks)). The docs do not say which value Copilot CLI reads, so it
+  is a warning, but its plugin loads no file here.
 
-The `claude-code` host reports nothing on a manifest. A `.claude-plugin/plugin.json` that
-Copilot CLI reads, as the only manifest of its folder, gets the `copilot` findings above.
+The `claude-code` host checks each `.claude-plugin/plugin.json`, of the
+`claude-plugin-manifest` kind, only as far as reading it: `host.claude-code.plugin-manifest-json`
+(error) on one that is not a JSON object, as the
+[troubleshooting page](https://code.claude.com/docs/en/plugins/troubleshooting) says Claude
+Code cannot install a plugin whose manifest "isn't valid JSON" or "parses but fails the
+schema", and `host.claude-code.plugin-manifest-duplicate-key` (warning) on one that repeats a
+key, whose listed paths are ignored here: its subagents do not load, and of its skills only
+those in its `skills/` folder do. A `.claude-plugin/plugin.json` that
+Copilot CLI reads, as the only manifest of its folder, also gets the `copilot` findings above.
 
 With `plugin-skills: codex`, `in-root` accepts a `SKILL.md` that a Codex plugin inside the lint
 root loads, as OpenAI's
 [plugin packaging docs](https://developers.openai.com/plugins/build/plugins) document it
 ([design](docs/codex-plugins.md)). A folder is such a plugin when it holds `plugin.json` or
 `.codex-plugin/plugin.json` as a regular file inside the root, and Codex installs it by its
-manifest, read up to 1 MiB and once per run for all plugin formats:
+manifest, read up to 1 MiB and once per run for all plugin formats (a `codex-plugin-manifest`
+file is read once more to be checked):
 
 - a root `plugin.json` whose `$schema` targets Agent Plugins comes first. It is the manifest if
   its `$schema` is the 1.0.0 identifier and it passes the specification's rules, as for Copilot
@@ -763,8 +805,9 @@ manifest, read up to 1 MiB and once per run for all plugin formats:
   `.codex-plugin/plugin.json` does not stand in for it;
 - otherwise, when the root `plugin.json` is missing or does not target Agent Plugins,
   `.codex-plugin/plugin.json` is the manifest if it is a JSON object without `$schema`, which
-  the docs say to omit, with a string `name` of 1 to 64 characters. Its listing and review
-  metadata, such as `version`, `author` or `interface`, is not looked at, missing or not
+  the docs say to omit, with a string `name` of 1 to 64 characters: one that breaks neither the
+  `schema` nor the `name` rule below. Its listing and review metadata, such as `version`,
+  `author` or `interface`, does not decide it, missing or not
   ([docs/codex-plugins.md](docs/codex-plugins.md), question 4). The plugin loads the
   `SKILL.md` one folder below each folder its `skills` key lists:
   a string or a list of strings, each a path that starts with `./` and names a folder below the
@@ -775,8 +818,47 @@ manifest, read up to 1 MiB and once per run for all plugin formats:
 
 A skill in a folder whose name starts with `.` does not load, nor one that resolves outside its
 plugin or below a folder of it that does, nor one whose manifest resolves outside the plugin. The
-folder `.codex-plugin/` is part of the plugin above it. Marketplace files are not read. The
-`codex` host checks no manifest.
+folder `.codex-plugin/` is part of the plugin above it. Marketplace files are not read.
+
+The `codex` host checks the manifest that Codex reads for each plugin, of the
+`codex-plugin-manifest` kind, against the
+[schema](src/skillchecker/data/hosts/codex/plugin-manifest.schema.json) whose `schema` and `name`
+rules decide above whether a `.codex-plugin/plugin.json` installs the plugin. Its rules come
+from the field tables of OpenAI's
+[submission page](https://developers.openai.com/plugins/deploy/submission#manifest-fields), as
+they give them for the Codex format. No page says what Codex does with a manifest that breaks
+them, so all are warnings:
+
+- `host.codex.plugin-manifest-schema`: a compatibility manifest with `$schema`, which the table
+  says to omit; its plugin loads no skill here;
+- `host.codex.plugin-manifest-name`: a compatibility manifest without a `name` as above; its
+  plugin loads no skill here;
+- `host.codex.plugin-manifest-required-field`: a field that the tables require in the Codex
+  format is missing: `version`, `description`, `author` and its `name`, `interface` and, in
+  it, `displayName`, `shortDescription`, `longDescription`, `developerName`, `category`,
+  `capabilities`, `composerIcon` and `logo`, or a review test case's `description` or `prompt`;
+- `host.codex.plugin-manifest-field-value`: a value of another type, form or length than the
+  tables give, such as a `description` over 4,000 characters, a `homepage` or listing URL that
+  is not HTTPS, a `brandColor` that is not `#RRGGBB`, a translated subtitle over 30
+  characters, or a path, such as `skills` or `logo`, that does not start with `./`;
+- `host.codex.plugin-manifest-json`: a manifest that is not a JSON object;
+- `host.codex.plugin-manifest-duplicate-key`: a manifest that repeats a key (see
+  [Files it checks](#files-it-checks)), whose plugin loads no skill here. The Codex source reads
+  a compatibility manifest into a struct, whose derived serde reader refuses a repeated field
+  of the struct, but ignores a key it does not read, repeated or not, and keeps one value of a
+  key repeated inside `extensions`; there skillchecker loads no skill either, though the
+  source may load them.
+
+The field rules check a `.codex-plugin/plugin.json`; a root `plugin.json` of the kind gets the
+`json` and `duplicate-key` rules only. A `.codex-plugin/plugin.json` whose `$schema` targets
+Agent Plugins is no manifest of its plugin, as for Copilot CLI, so it gets no finding, unless it
+repeats a key (see [Files it checks](#files-it-checks)). A path and an HTTPS URL are checked by
+their start, `./` and `https://`, and an `onboardingSkill` by its `SKILL.md` end too.
+The limits that the page
+gives for submission or review only, such as a `displayName` of at most 30 characters or at
+most 25 keywords, are not checked, nor is a field outside the tables, nor a portable
+manifest's `extensions.com.openai`
+([docs/codex-plugins.md](docs/codex-plugins.md#manifest-checks) lists each).
 
 With `settings: chat.agentSkillsLocations`, `chat.agentFilesLocations` or
 `chat.instructionsFilesLocations`, `in-root` also accepts a file in a location that the setting
@@ -1120,7 +1202,10 @@ keeps the old values.
   either get a location warning, and so do those that a marketplace above the lint root, or one
   kept elsewhere and declared in `extraKnownMarketplaces`, adds. Of the manifest schema, only
   `name`, `skills` and `agents` are checked, so a manifest that fails it on another field still
-  loads its skills and subagents, and the `claude-code` host reports nothing on a manifest.
+  loads its skills and subagents, and the `claude-code` host reports only a manifest that is not
+  a JSON object or repeats a key. A plugin whose manifest repeats a key still loads the skills
+  of its `skills/` folder, which the plugin's presence decides, as with a manifest that is not
+  JSON. A marketplace file that repeats a key is read with its last value.
   Of the marketplace schema, only `name`, `owner.name`,
   `metadata.pluginRoot`, `plugins` and each entry's `name`, `source`, `strict`, `skills` and
   `agents` are checked. The
@@ -1138,7 +1223,8 @@ keeps the old values.
   plugin. Plugins outside the lint root, such as those in `~/.copilot/installed-plugins` while
   a project is linted, are not looked at. Of a manifest, only the one Copilot CLI reads gets
   findings, by the field tables of the reference and the Agent Plugins specification: not a
-  shadowed `plugin.json` nor an Agent Plugins manifest outside the plugin root. No finding says
+  shadowed `plugin.json` nor an Agent Plugins manifest outside the plugin root that does not
+  repeat a key (see [Files it checks](#files-it-checks)). No finding says
   that a manifest which resolves outside its plugin through a link rejects the plugin, that a
   legacy component path leaves the plugin, what an inline `hooks`, `mcpServers` or
   `lspServers` object or a legacy `extensions` object holds, or that an `extensions` key is no
@@ -1158,8 +1244,12 @@ keeps the old values.
   tables, such as one without the `version`, `description`, `author` or `interface` they call
   required for Codex. The Codex source loads one with such a field missing; some fields of
   another JSON type, such as a number `version`, stop it from reading the manifest, so loading
-  that one is skillchecker's choice. Plugins outside the lint root, such as those in
-  `~/.codex/plugins`, are not looked at, nor whether a plugin is enabled.
+  that one is skillchecker's choice. Of a manifest, only the one Codex reads gets findings, by
+  the field tables of OpenAI's submission page for the Codex format: not a compatibility
+  manifest beside a portable one, whose settings OpenAI reads when the portable one has no
+  `extensions.com.openai`, nor that object itself. The page gives no load behaviour for a
+  manifest that fails its tables, so those findings are warnings. Plugins outside the lint
+  root, such as those in `~/.codex/plugins`, are not looked at, nor whether a plugin is enabled.
 - `links-exist` reads raw HTML, in an HTML block or inline, and autolinks as text: a Markdown
   link in them counts, and an `href` or `src` in raw HTML is not checked, as CommonMark links
   only Markdown syntax and passes raw HTML through. It reads block quotes and list items nested

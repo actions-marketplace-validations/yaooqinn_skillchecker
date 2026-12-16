@@ -146,11 +146,11 @@ def kinds_of(rel: str, above: tuple[str, ...], kinds: dict[str, KindGlobs],
              plugins: dict[str, "Plugins"], skills: "SkillFolders") -> tuple[str, ...]:
     """Every kind, in the order of `kinds`, whose globs match the file's path from the root or
     a directory above it (`above`: the root's prefixes), or, for a kind of plugin subagents,
-    that a Claude Code plugin loads, or, for a kind of plugin manifests, that Copilot CLI reads
-    as a plugin's manifest, or, for a kind of skill folders, that is in or below a folder of the
-    root that holds a SKILL.md; and whose `exclude` matches none of the paths from the root or
-    above it. `plugins`: by format (PLUGIN_FORMATS). A host or a skill may read one file in
-    several roles (#32)."""
+    that a Claude Code plugin loads, or, for a kind of plugin manifests, that a plugin format of
+    the kind (KindGlobs.plugin_manifests) reads as a plugin's manifest, or, for a kind of skill
+    folders, that is in or below a folder of the root that holds a SKILL.md; and whose
+    `exclude` matches none of the paths from the root or above it. `plugins`: by format
+    (PLUGIN_FORMATS). A host or a skill may read one file in several roles (#32)."""
     paths = [p + rel for p in above]
 
     def gets(spec: KindGlobs) -> bool:
@@ -160,7 +160,7 @@ def kinds_of(rel: str, above: tuple[str, ...], kinds: dict[str, KindGlobs],
         return bool(spec.plugin_agents or spec.plugin_manifests or spec.skill_folders) and (
             not any(matches(p, spec.exclude) for p in paths)
             and (spec.plugin_agents and plugins["claude-code"].loads_agent(rel)
-                 or spec.plugin_manifests and plugins["copilot"].reads_manifest(rel)
+                 or any(plugins[fmt].reads_manifest(rel) for fmt in spec.plugin_manifests)
                  or spec.skill_folders and skills.holds(rel)))
     return tuple(k for k, spec in kinds.items() if gets(spec))
 
@@ -631,12 +631,12 @@ class PluginSkills:
 _UNREAD = object()  # what _json_file may return for a file it cannot read as JSON
 
 
-def _json_file(path: Path, root: Path, failed: Any = None) -> Any:
+def _json_file(path: Path, root: Path, failed: Any = None, unique: bool = False) -> Any:
     """The JSON value of the file at `path`, read as read reads it; `failed` when it cannot be
-    read or is not JSON."""
+    read or is not JSON, or, with `unique`, when an object of it repeats a name (loads_json)."""
     data = read(path, root)
     try:
-        return (loads_json(data.decode("utf-8"))
+        return (loads_json(data.decode("utf-8"), unique)
                 if isinstance(data, bytes) else failed)
     except (UnicodeDecodeError, ValueError, RecursionError):
         return failed
@@ -644,7 +644,10 @@ def _json_file(path: Path, root: Path, failed: Any = None) -> Any:
 
 class JsonFiles:
     """The JSON value of each manifest that the plugin formats read, read once per lint run
-    however many formats read it; _UNREAD for one that cannot be read as JSON."""
+    however many formats read it; _UNREAD for one that cannot be read as JSON, or that repeats a
+    name in an object, at any depth. Which value a host reads for such a name is not documented
+    for any format, and a reader may refuse the object (RFC 8259, section 4), so it is read as
+    one that cannot be read: what it installs does not depend on which value counts (#358)."""
 
     def __init__(self, root: Path):
         self.root = root
@@ -652,13 +655,16 @@ class JsonFiles:
 
     def __call__(self, path: Path) -> Any:
         if path not in self._values:
-            self._values[path] = _json_file(path, self.root, _UNREAD)
+            self._values[path] = _json_file(path, self.root, _UNREAD, unique=True)
         return self._values[path]
 
 
-def _claude_manifest(plugin: Path, root: Path, json_of: JsonFiles) -> tuple[str, object]:
+def _claude_manifest(plugin: Path, root: Path, json_of: JsonFiles) -> tuple[str, object] | None:
     """The manifest file Claude Code reads for `plugin`: its path from the plugin and its JSON
-    value, None when it cannot be read or is not JSON."""
+    value, None when it cannot be read or is not JSON; None when it is not a regular file
+    inside the root, as for the other formats."""
+    if file_state(plugin / PLUGIN_MANIFEST, root) is not True:
+        return None
     value = json_of(plugin / PLUGIN_MANIFEST)
     return PLUGIN_MANIFEST, None if value is _UNREAD else value
 
@@ -764,6 +770,18 @@ _COPILOT_SCHEMA = SchemaValidator(json.loads(
 _COPILOT_REFUSING = frozenset({"host.copilot.plugin-manifest-rejected",
                                "host.copilot.plugin-manifest-schema",
                                "host.copilot.plugin-manifest-name"})
+# The codex host's schema, as the copilot one: a compatibility manifest with a $schema, or
+# without a name, installs no plugin (docs/codex-plugins.md, question 4).
+_CODEX_SCHEMA = SchemaValidator(json.loads(
+    (Path(__file__).parent / "data" / "hosts" / "codex" / "plugin-manifest.schema.json")
+    .read_text(encoding="utf-8")), format_checker=FORMATS)
+_CODEX_REFUSING = frozenset({"host.codex.plugin-manifest-schema",
+                             "host.codex.plugin-manifest-name"})
+
+
+def _passes(validator: Validator, refusing: frozenset[str], manifest: dict) -> bool:
+    """Whether `manifest` breaks none of the `refusing` rules of a host's manifest schema."""
+    return not any(_x_rule(err) in refusing for err in validator.iter_errors(manifest))
 
 
 def _agent_plugins_first(locations: tuple[str, ...]) -> Callable[
@@ -809,8 +827,7 @@ def _copilot_installs(plugin: Path, at: str, manifest: object, root: Path) -> bo
     """Whether Copilot CLI installs `plugin` by `manifest`, its file at `at`: a JSON object that
     breaks no rule of _COPILOT_REFUSING and resolves inside the plugin."""
     return (isinstance(manifest, dict) and _resolves_inside(plugin / at, plugin, root)
-            and not any(_x_rule(err) in _COPILOT_REFUSING
-                        for err in _COPILOT_SCHEMA.iter_errors(manifest)))
+            and _passes(_COPILOT_SCHEMA, _COPILOT_REFUSING, manifest))
 
 
 def _agent_plugins_schema(manifest: dict) -> bool:
@@ -881,14 +898,15 @@ def _codex_installs(plugin: Path, at: str, manifest: object, root: Path) -> bool
     """Whether Codex installs `plugin` by `manifest`, its file at `at`, which resolves inside
     the plugin: a root plugin.json that targets Agent Plugins 1.0.0, the one version the OpenAI
     docs give, and breaks none of its rules (the copilot schema holds them, see
-    _copilot_installs); or a .codex-plugin/plugin.json object without `$schema` whose `name`
-    is a string of 1 to 64 characters. Its listing and review metadata does not decide it
-    (docs/codex-plugins.md, question 4)."""
+    _copilot_installs); or a .codex-plugin/plugin.json object that breaks no rule of
+    _CODEX_REFUSING: it has no `$schema` and a `name` of 1 to 64 characters. Its listing and
+    review metadata does not decide it (docs/codex-plugins.md, question 4). PluginFormat.reads
+    gives no compatibility manifest whose `$schema` targets Agent Plugins outside the plugin
+    root, as for Copilot CLI."""
     if at == "plugin.json":
         return (isinstance(manifest, dict) and _agent_plugins_version(manifest) == "1.0.0"
                 and _copilot_installs(plugin, at, manifest, root))
-    return (isinstance(manifest, dict) and "$schema" not in manifest
-            and isinstance(manifest.get("name"), str) and 0 < len(manifest["name"]) <= 64
+    return (isinstance(manifest, dict) and _passes(_CODEX_SCHEMA, _CODEX_REFUSING, manifest)
             and _resolves_inside(plugin / at, plugin, root))
 
 

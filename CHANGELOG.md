@@ -6,6 +6,130 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.16.0
+
+- **Codex plugin manifests (#359):** the `codex` host now checks the manifest that Codex reads
+  for each Codex plugin inside the lint root, a file of the new default kind
+  `codex-plugin-manifest`: a `.codex-plugin/plugin.json`, against the field tables that OpenAI's
+  submission page gives for the Codex format, and a root `plugin.json` that cannot be read as
+  JSON. A root `plugin.json` that targets Agent Plugins is of the kind too, but gets no finding
+  of these rules unless it is not a JSON object. So warnings come on such files, and a run with
+  `--fail-on warning` that 0.16.0 passed can fail, for example:
+  - `host.codex.plugin-manifest-required-field` for each field missing that the tables require
+    for Codex, such as `version`, `author` or `interface`, or `interface.logo`;
+  - `host.codex.plugin-manifest-field-value` on a value of another type, form or length, such
+    as an `http://` `homepage`, a translated subtitle over 30 characters, or a `logo` or
+    `skills` path that does not start with `./`;
+  - `host.codex.plugin-manifest-name` and `host.codex.plugin-manifest-schema` on a manifest
+    without a `name` of 1 to 64 characters, or with a `$schema` that does not target Agent
+    Plugins, whose skills 0.16.0 did not load either;
+  - `host.codex.plugin-manifest-json` on a manifest that is not a JSON object.
+
+  Where nothing checked the file before (no other selected host, and no rule of the config on a
+  kind it is: `copilot` reads a `.codex-plugin/plugin.json` as the legacy `plugin-manifest` of
+  the folder `.codex-plugin`), a manifest that cannot be read, such as one over 1 MiB, now gets
+  `repo.not-checked` (error), as a file of any kind does, so a run that 0.16.0 passed can fail.
+  A file of the kind that does not parse gets `host.codex.plugin-manifest-json`, which stands
+  in for the `repo.frontmatter-unchecked` error that a rule of the config needing the file
+  parsed got on it, such as a rule on the `plugin-manifest` kind, which a
+  `.codex-plugin/plugin.json` also is: with `codex` selected, that error goes, a baseline entry
+  that accepted it is reported unused (`repo.baseline-unused`) and does not accept the warning,
+  and a run that 0.16.0 failed on it can pass. Which skills a Codex plugin loads does not
+  change, and no other finding of 0.16.0 goes or changes, so no fingerprint of an old one
+  moves: the new findings have rule ids of their own. These are the shipped host profiles' new
+  checks; a host profile of a config's `host-dirs` that declares a `codex-plugin-manifest`
+  entry now gets these files too.
+- **The `codex-plugin-manifest` kind (#359):** the JSON summary and the SARIF run properties
+  count `codex-plugin-manifest` files under `files`, `0` where there are none, and the text
+  summary counts them among the files checked when `codex` is selected. A config whose `kinds`
+  map replaces the defaults gets no such files: to have them checked, it lists
+  `codex-plugin-manifest: [{codex-plugin: manifest}]`, which 0.16.0 rejects (exit `2`). A rule
+  of the config that names the `codex-plugin-manifest` kind, which 0.16.0 rejected as an unknown
+  kind (exit `2`), now runs on its files, whichever hosts are selected. A config
+  that already maps a kind of that name to its own globs keeps them, and now gets the `codex`
+  manifest checks on the files they match: the field rules on a `.codex-plugin/plugin.json`,
+  and `host.codex.plugin-manifest-json` on one that does not parse, as above. That includes a
+  Markdown file of the kind whose frontmatter closes but is not valid YAML. One whose
+  frontmatter does not close gets `repo.frontmatter-unchecked` (error), with the fingerprint it
+  had where a rule of the config needing the file parsed got it in 0.16.0; where none did, it
+  is new, and a run that 0.16.0 passed can fail.
+- **Plugin manifests that repeat a key (#358):** for every plugin format, `claude-code`,
+  `copilot` and `codex`, a plugin manifest that repeats a key in any object, such as two
+  `skills` keys, or two `name` keys in `author`, is now read as one that cannot be read as JSON
+  to decide what the plugin loads; 0.16.0 read the last value. This is skillchecker's choice:
+  RFC 8259, section 4, leaves the value of a repeated name to each reader, and no host's docs
+  say what its reader does. It can differ from Codex, whose source refuses a repeated field it
+  reads but ignores a key it does not read and keeps a value of one repeated inside
+  `extensions` ([docs/codex-plugins.md](docs/codex-plugins.md), question 7). It also changes
+  the `codex` claims above for such a manifest: its plugin loads no skill, and a portable root
+  `plugin.json` that repeats a key gets the `duplicate-key` warning. So, for example:
+  - The plugin's files that the manifest decided no longer load where 0.16.0 loaded them: a
+    skill in a listed folder gets the host's location warning (`host.claude-code.not-in-root`,
+    `host.copilot.not-in-root`, `host.codex.not-in-root`), and so does a Copilot CLI agent
+    (`host.copilot.agent-not-in-root`), in place of the host's other findings on it, an error
+    among them; a Claude Code plugin's subagent is no longer of the `plugin-agent` kind, so
+    its findings of that kind go. Where its frontmatter is not valid YAML and a rule of the
+    config on another of its kinds needs it parsed, it then gets `repo.frontmatter-unchecked`
+    (error), which `host.claude-code.plugin-agent-frontmatter-yaml` stood in for, so a run that
+    0.16.0 passed can fail. A Claude Code plugin's `skills/` folder, which the plugin's
+    presence decides, still loads.
+  - A file that 0.16.0 left with a location warning, as one in the folder the first of two
+    `skills` keys listed, keeps it.
+  - Each host's manifest kind reports the repeat in a manifest that is a JSON object:
+    `host.copilot.plugin-manifest-duplicate-key` and `host.codex.plugin-manifest-duplicate-key`
+    (warnings), and, on the new default kind `claude-plugin-manifest`
+    (`{claude-plugin: manifest}`, each `.claude-plugin/plugin.json` that is a regular file
+    inside the root), `host.claude-code.plugin-manifest-duplicate-key` (warning) and
+    `host.claude-code.plugin-manifest-json` (error) on a manifest that is not a JSON object,
+    which the `claude-code` host reported nothing on. Where nothing checked it before, a
+    `.claude-plugin/plugin.json` that cannot be read, such as one over 1 MiB, now gets
+    `repo.not-checked` (error), and one that does not parse gets the json error in place of
+    the `repo.frontmatter-unchecked` error that a rule of the config needing it parsed got.
+  - A root `plugin.json` that repeats a key is the manifest that Copilot CLI and Codex read
+    first, as one that is not JSON: a `.plugin/plugin.json` beside it is no longer the copilot
+    manifest, and its `copilot` manifest findings go, and a `.codex-plugin/plugin.json` beside
+    it gets no `codex` field finding. A manifest that targets Agent Plugins outside its plugin
+    root, which 0.16.0 did not read as one, is the plugin's manifest when it repeats a key, and
+    gets the `duplicate-key` warning and the host's other manifest findings, checked on the
+    last value of each repeated key, such as `host.copilot.plugin-manifest-rejected` (error)
+    for a last `name` that is not a string. A JSON array that holds an object that repeats a
+    key gets the json finding only, and, as a root `plugin.json`, comes first as one that is
+    not JSON does.
+
+  So a run that 0.16.0 passed can fail, on a new error or, with `--fail-on warning`, a warning,
+  and one that it failed on an error of a file that no longer loads can pass. The findings that
+  come have fingerprints of their own; a baseline entry for one that goes is reported unused
+  (`repo.baseline-unused`) and does not accept the one that comes in its place.
+  The JSON summary and the SARIF run properties count `claude-plugin-manifest` files under
+  `files`, `0` where there are none, and the text summary counts them among the files checked
+  when `claude-code` is selected; a file that is a `plugin-manifest` too counts once in the
+  total. A config whose `kinds` map replaces the defaults gets no such files unless it lists
+  `claude-plugin-manifest: [{claude-plugin: manifest}]`, which 0.16.0 rejects (exit `2`), or
+  maps a kind of that name to its own globs, whose files now get the `claude-code` manifest
+  rules; a Markdown file of the kind whose frontmatter does not close gets
+  `repo.frontmatter-unchecked`, as one of the `codex-plugin-manifest` kind does above. A rule of
+  the config that names the `claude-plugin-manifest` kind, which 0.16.0 rejected as an unknown
+  kind (exit `2`), now runs on its files, whichever hosts are selected,
+  and a host profile of a config's `host-dirs` that declares a `claude-plugin-manifest` entry
+  now gets these files. A config's own `plugin-manifest` or `codex-plugin-manifest` kind gets
+  the new `duplicate-key` rules too. A marketplace file is read as before.
+
+### Added
+
+- The `codex` host checks a Codex plugin's `.codex-plugin/plugin.json` against the field tables
+  of OpenAI's [submission page](https://developers.openai.com/plugins/deploy/submission#manifest-fields)
+  for the Codex format, leaving out what they give for submission or review only: one JSON
+  Schema gives these findings and the two rules by which the host decides whether Codex
+  installs the plugin ([docs/codex-plugins.md](docs/codex-plugins.md#manifest-checks), #359).
+
+### Fixed
+
+- Which files a plugin loads no longer depends on which value of a key repeated in its
+  manifest a JSON reader keeps: for every plugin format, such a manifest is read as one that
+  cannot be read as JSON, and each host reports the repeat in a manifest that is a JSON object
+  ([docs/copilot-plugins.md](docs/copilot-plugins.md), question 13;
+  [docs/codex-plugins.md](docs/codex-plugins.md), question 7; #358).
+
 ## [0.16.0] - 2026-12-16
 
 ### Upgrading from 0.15.0
