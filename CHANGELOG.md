@@ -27,8 +27,9 @@ All notable changes to this project are listed here. The format follows
   - It can name a folder outside the root where 0.15.0 read one inside: from a folder `Repo`
     at the top of a share `s`, `../../s/Repo/skills` was `Repo/skills` and is now
     `s/Repo/skills` at the top, outside the root. Then its `repo.settings-location-ignored`
-    comes, and a file in it that no other location holds gets its location finding and loses
-    the checks of a loaded file.
+    comes, unless another location of that setting in that file was outside the lint root
+    already, and a file in it that no other location holds gets its location finding and
+    loses the checks of a loaded file.
 
   So a run can fail where 0.15.0 passed, or pass where it failed. A finding of each check
   keeps its 16 hex digits; its `-N` changes where one before it with the same 16 hex digits
