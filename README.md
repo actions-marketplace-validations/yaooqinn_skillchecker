@@ -516,7 +516,10 @@ schema, `repo.frontmatter-unchecked` (an error) reports it and names the hosts w
 not run (`repo` for repository rules), so the file cannot pass unchecked: once for the file,
 unless the hosts' parsers fail differently. Only the hosts whose `in-root` rules accept the
 file count here: one whose location warning the file gets is not named, and its rule for the
-error does not report it. For a file of two kinds this holds for each kind.
+error does not report it. For a file of two kinds this holds for each kind. A `.json` file of a
+Markdown kind and another kind is read with a YAML parser for the one and as JSON for the other
+([Files it checks](#files-it-checks)), so one host, or the repository rules, can meet two
+errors there, and a rule that reports one reading's error does not report the other's.
 
 YAML reads some keys as another type than a string, such as `1`, `true` or `null`. A schema
 pattern (`patternProperties`) cannot be matched against such a key, so a schema check that meets

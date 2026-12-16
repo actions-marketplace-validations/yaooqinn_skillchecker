@@ -1684,6 +1684,27 @@ def test_a_complete_manifest_that_is_also_an_agent_passes_and_frees_its_baseline
         "repo.baseline-unused"]
 
 
+@pytest.mark.parametrize("files, kinds, hosts, expected", [
+    # The repository rules of skill-file read the skill as JSON, which it is not, and no rule
+    # reports that.
+    ({"skills/a/skill.json": skill("a")},
+     {"skill": ["**/skill.json"], "skill-file": ["**/skills/*/**"]}, ["spec"],
+     [("repo.frontmatter-unchecked", "skills/a/skill.json", 1)]),
+    # The copilot manifest json rule reports the JSON error, and nothing reads the Markdown's
+    # unclosed frontmatter as a mapping.
+    ({"plugin.json": "---\nname: [unclosed\n"},
+     {"agents-md": ["plugin.json"], "plugin-manifest": [{"copilot-plugin": "manifest"}]},
+     ["copilot"], [("host.copilot.plugin-manifest-json", "plugin.json", 1)]),
+], ids=["comes", "goes"])
+def test_each_reading_of_a_json_file_of_a_markdown_kind_has_its_own_parse_error(
+        tree, files, kinds, hosts, expected):
+    rule = {"id": "repo.data", "kinds": [next(k for k in kinds if k not in engine.MARKDOWN_KINDS)],
+            "severity": "warning", "message": "no data", "source": "https://example.com/data",
+            "check": {"type": "schema", "schema": {"type": "object"}}}
+    root = tree({**files, ".skillchecker.yaml": {"version": 1, "rules": [rule], "kinds": kinds}})
+    assert found(run(root, hosts)) == expected
+
+
 # A skill, an agent and an instructions file that each break one copilot rule other than the
 # location rule, so a test sees whether the copilot host loads them; and that rule's finding.
 BAD_SKILL = skill("a", "user-invocable: maybe")
