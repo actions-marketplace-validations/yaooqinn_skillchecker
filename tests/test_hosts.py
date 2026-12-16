@@ -3370,6 +3370,17 @@ def test_vscode_reads_an_instructions_header_with_its_own_line_ends(tree):
     assert got == [(4, "an anchor")]
 
 
+def test_vscode_skips_a_directive_line_it_finds_with_the_header_s_own_line_ends(tree):
+    # With CRLF the escape's four units are '1', CR, LF and ' ', so the quote after them closes
+    # the scalar and '%skip' starts a line VS Code skips; with LF alone it would be quoted.
+    root = tree({})
+    path = root / ".github/instructions/a.instructions.md"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b'---\r\ndescription: first\r\n  "\\u1\r\n "\r\n%skip\r\nname: ok\r\n'
+                     b'---\r\nUse it.\r\n')
+    assert [f.id for f in run(root, ["vscode"])] == []
+
+
 @pytest.mark.parametrize("header, expected", [
     # VS Code reads '&a "x' as text and the rest of the line as a comment.
     (('applyTo: [&a "x # comment", *a', "  ]"), [(2, "an anchor")]),
