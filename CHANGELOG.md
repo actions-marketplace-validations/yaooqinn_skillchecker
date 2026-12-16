@@ -33,10 +33,17 @@ All notable changes to this project are listed here. The format follows
   in for the `repo.frontmatter-unchecked` error that a rule of the config needing the file
   parsed got on it, such as a rule on the `plugin-manifest` kind, which a
   `.codex-plugin/plugin.json` also is: with `codex` selected, that error goes, a baseline entry
-  that accepted it is reported unused (`repo.baseline-unused`) and does not accept the warning,
-  and a run that 0.16.0 failed on it can pass. Which skills a Codex plugin loads does not
-  change, and no other finding of 0.16.0 goes or changes, so no fingerprint of an old one
-  moves: the new findings have rule ids of their own. These are the shipped host profiles' new
+  that accepted it does not accept the warning and is reported unused (`repo.baseline-unused`)
+  unless another lint root that shares the baseline still has the finding, and a run that
+  0.16.0 failed on it can pass. Which skills a Codex plugin loads does not change, and no other
+  finding of 0.16.0 goes or changes its 16 hex digits: the new findings have rule ids of their
+  own; a `-N` can move (the `repo.frontmatter-unchecked` item below). As `copilot` reads a
+  `.codex-plugin/plugin.json` as the legacy manifest of the folder `.codex-plugin`, `codex`
+  reads a `plugin.json` in `.claude-plugin`, `.plugin` or `.github/plugin` as the root
+  `plugin.json` of that folder, so one there that targets Agent Plugins or cannot be read as
+  JSON, such as one that repeats a key (below), is of the kind too, and a run with `codex`
+  selected can get these findings on a Claude Code or Copilot CLI manifest, such as
+  `host.codex.plugin-manifest-duplicate-key`. These are the shipped host profiles' new
   checks; a host profile of a config's `host-dirs` that declares a `codex-plugin-manifest`
   entry now gets these files too.
 - **The `codex-plugin-manifest` kind (#359):** the JSON summary and the SARIF run properties
@@ -50,9 +57,8 @@ All notable changes to this project are listed here. The format follows
   manifest checks on the files they match: the field rules on a `.codex-plugin/plugin.json`,
   and `host.codex.plugin-manifest-json` on one that does not parse, as above. That includes a
   Markdown file of the kind whose frontmatter closes but is not valid YAML. One whose
-  frontmatter does not close gets `repo.frontmatter-unchecked` (error), with the fingerprint it
-  had where a rule of the config needing the file parsed got it in 0.16.0; where none did, it
-  is new, and a run that 0.16.0 passed can fail.
+  frontmatter does not close can get `repo.frontmatter-unchecked` (error), as the item on that
+  finding below says.
 - **Plugin manifests that repeat a key (#358):** for every plugin format, `claude-code`,
   `copilot` and `codex`, a plugin manifest that repeats a key in any object, such as two
   `skills` keys, or two `name` keys in `author`, is now read as one that cannot be read as JSON
@@ -68,13 +74,14 @@ All notable changes to this project are listed here. The format follows
     `host.copilot.not-in-root`, `host.codex.not-in-root`), and so does a Copilot CLI agent
     (`host.copilot.agent-not-in-root`), in place of the host's other findings on it, an error
     among them; a Claude Code plugin's subagent is no longer of the `plugin-agent` kind, so
-    its findings of that kind go. Where its frontmatter is not valid YAML and a rule of the
-    config on another of its kinds needs it parsed, it then gets `repo.frontmatter-unchecked`
-    (error), which `host.claude-code.plugin-agent-frontmatter-yaml` stood in for, so a run that
-    0.16.0 passed can fail. A Claude Code plugin's `skills/` folder, which the plugin's
-    presence decides, still loads.
+    its findings of that kind go, and `repo.frontmatter-unchecked` can come in their place (the
+    item on that finding below). A
+    kind that a config gives by a plugin selector, such as `agent: [{claude-plugin: agents}]`,
+    loses such files too, so every check of that kind, a host's or the config's, stops on them,
+    such as `host.copilot.agent-not-in-root`. A Claude Code plugin's `skills/` folder, which
+    the plugin's presence decides, still loads.
   - A file that 0.16.0 left with a location warning, as one in the folder the first of two
-    `skills` keys listed, keeps it.
+    `skills` keys listed, keeps it where it stays of the kind.
   - Each host's manifest kind reports the repeat in a manifest that is a JSON object:
     `host.copilot.plugin-manifest-duplicate-key` and `host.codex.plugin-manifest-duplicate-key`
     (warnings), and, on the new default kind `claude-plugin-manifest`
@@ -87,7 +94,10 @@ All notable changes to this project are listed here. The format follows
     the `repo.frontmatter-unchecked` error that a rule of the config needing it parsed got.
   - A root `plugin.json` that repeats a key is the manifest that Copilot CLI and Codex read
     first, as one that is not JSON: a `.plugin/plugin.json` beside it is no longer the copilot
-    manifest, and its `copilot` manifest findings go, and a `.codex-plugin/plugin.json` beside
+    manifest, and its `copilot` manifest findings go; the root `plugin.json` is of the
+    `plugin-manifest` kind (`{copilot-plugin: manifest}`) in its place, so the checks of that
+    kind, a host's or the config's, run on it instead, whichever hosts are selected, such as a
+    `duplicate-keys` rule of the config. A `.codex-plugin/plugin.json` beside
     it gets no `codex` field finding. A manifest that targets Agent Plugins outside its plugin
     root, which 0.16.0 did not read as one, is the plugin's manifest when it repeats a key, and
     gets the `duplicate-key` warning and the host's other manifest findings, checked on the
@@ -98,21 +108,43 @@ All notable changes to this project are listed here. The format follows
 
   So a run that 0.16.0 passed can fail, on a new error or, with `--fail-on warning`, a warning,
   and one that it failed on an error of a file that no longer loads can pass. The findings that
-  come have fingerprints of their own; a baseline entry for one that goes is reported unused
-  (`repo.baseline-unused`) and does not accept the one that comes in its place.
+  come have 16 hex digits of their own, and a `-N` can move as above; a baseline entry for one
+  that goes does not accept the one that comes in its place, and is reported unused
+  (`repo.baseline-unused`) unless another lint root that shares the baseline still has it.
   The JSON summary and the SARIF run properties count `claude-plugin-manifest` files under
   `files`, `0` where there are none, and the text summary counts them among the files checked
   when `claude-code` is selected; a file that is a `plugin-manifest` too counts once in the
   total. A config whose `kinds` map replaces the defaults gets no such files unless it lists
   `claude-plugin-manifest: [{claude-plugin: manifest}]`, which 0.16.0 rejects (exit `2`), or
   maps a kind of that name to its own globs, whose files now get the `claude-code` manifest
-  rules; a Markdown file of the kind whose frontmatter does not close gets
-  `repo.frontmatter-unchecked`, as one of the `codex-plugin-manifest` kind does above. A rule of
+  rules; a Markdown file of the kind whose frontmatter does not close can get
+  `repo.frontmatter-unchecked`, as below. A rule of
   the config that names the `claude-plugin-manifest` kind, which 0.16.0 rejected as an unknown
   kind (exit `2`), now runs on its files, whichever hosts are selected,
   and a host profile of a config's `host-dirs` that declares a `claude-plugin-manifest` entry
   now gets these files. A config's own `plugin-manifest` or `codex-plugin-manifest` kind gets
   the new `duplicate-key` rules too. A marketplace file is read as before.
+- **`repo.frontmatter-unchecked` (#358, #359):** where these changes give a file a rule or take
+  one away, a host's or the config's, its `repo.frontmatter-unchecked` (error) can come, go, or
+  name other hosts, by the rule of [Frontmatter that does not
+  parse](README.md#frontmatter-that-does-not-parse): it reports a parse error that stops a
+  check that reads the frontmatter and that no selected rule on the file reports. So where it
+  comes, a run that 0.16.0 passed can fail, for example:
+  - on a Markdown file of a config's own `codex-plugin-manifest` or `claude-plugin-manifest`
+    kind whose frontmatter does not close, which the new rules need parsed and none reports,
+    unless another check stopped on it in 0.16.0, or another rule on the file reports it, such
+    as `spec.unclosed-frontmatter` on a file that is a `skill` too;
+  - on a Claude Code plugin subagent that no longer loads, whose frontmatter does not parse:
+    `host.claude-code.plugin-agent-frontmatter-yaml` and
+    `host.claude-code.plugin-agent-frontmatter-closed`, which reported the error, go, so another
+    check of the file that needs it parsed stops unreported, such as a rule of the config on its
+    `agent` kind, or the `copilot` host's on one in `.github/agents`, unless another rule
+    reports it, such as `host.claude-code.agent-frontmatter-yaml` on one in `.claude/agents`.
+
+  One that stays keeps its 16 hex digits, as it hashes neither the error nor the hosts. All the
+  `repo.frontmatter-unchecked` findings of a file share their 16 hex digits and are numbered in
+  order, so where one comes or goes, another of the file can move to another `-N`, and the
+  baseline entry for its old `-N` then accepts another finding or is reported unused.
 
 ### Added
 
