@@ -2644,6 +2644,16 @@ def test_a_copilot_manifest_that_targets_agent_plugins_outside_its_root_is_read_
     root = tree(copilot_plugin("p", manifest, ".plugin/plugin.json", agents=()))
     assert manifest_findings(root) == [("duplicate-key", "p/.plugin/plugin.json", 4, "warning")]
     assert copilot_locations(root) == [("host.copilot.not-in-root", "p/skills/a/SKILL.md", None)]
+    # Its findings are checked on the last value: a name that is no string is an error.
+    tree({"p/.plugin/plugin.json": '{\n"$schema": "' + AP_1_0 + '",\n"name": "a",\n"name": 5\n}\n'})
+    assert [(rule, level) for rule, _, _, level in manifest_findings(root)] == [
+        ("duplicate-key", "warning"), ("rejected", "error")]
+
+
+def test_a_root_json_array_holding_a_repeat_gets_the_json_finding_and_comes_first(tree):
+    root = tree({**codex_plugin("p", complete("p")), "p/plugin.json": '[{"a": 1, "a": 2}]\n'})
+    assert codex_manifest_findings(root) == [("json", "p/plugin.json", 1, "warning")]
+    assert codex_locations(root) == ["p/skills/a/SKILL.md"]
 
 
 def test_a_repeated_key_unloads_copilot_agents_and_claude_code_subagents_not_its_skills_folder(
@@ -2710,7 +2720,8 @@ def test_a_marketplace_entry_that_repeats_a_key_keeps_its_last_value(tree):
 
 
 def test_a_repo_rule_or_host_profile_may_name_the_claude_plugin_manifest_kind(tree):
-    # 0.16.0 stopped on either as an unknown kind (exit 2).
+    # 0.16.0 stopped on the repo rule as an unknown kind (exit 2), and gave the profile's
+    # entry no files.
     rule = {"id": "repo.manifest-keys", "kinds": ["claude-plugin-manifest"],
             "severity": "warning", "message": "repeated key", "source": "https://example.com/k",
             "check": {"type": "duplicate-keys"}}

@@ -85,7 +85,11 @@ All notable changes to this project are listed here. The format follows
     manifest, and its `copilot` manifest findings go, and a `.codex-plugin/plugin.json` beside
     it gets no `codex` field finding. A manifest that targets Agent Plugins outside its plugin
     root, which 0.16.0 did not read as one, is the plugin's manifest when it repeats a key, and
-    gets the `duplicate-key` warning.
+    gets the `duplicate-key` warning and the host's other manifest findings, checked on the
+    last value of each repeated key, such as `host.copilot.plugin-manifest-rejected` (error)
+    for a last `name` that is not a string. A JSON array that holds an object that repeats a
+    key gets the json finding only, and, as a root `plugin.json`, comes first as one that is
+    not JSON does.
 
   So a run that 0.16.0 passed can fail, on a new error or, with `--fail-on warning`, a warning,
   and one that it failed on an error of a file that no longer loads can pass. The findings that
@@ -115,7 +119,7 @@ All notable changes to this project are listed here. The format follows
 
 - Which files a plugin loads no longer depends on which value of a key repeated in its
   manifest a JSON reader keeps: for every plugin format, such a manifest is read as one that
-  cannot be read as JSON, and each host reports the repeat on its manifest
+  cannot be read as JSON, and each host reports the repeat in a manifest that is a JSON object
   ([docs/copilot-plugins.md](docs/copilot-plugins.md), question 13;
   [docs/codex-plugins.md](docs/codex-plugins.md), question 7; #358).
 
