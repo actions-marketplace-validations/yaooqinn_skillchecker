@@ -11,13 +11,19 @@ under its version (CONTRIBUTING.md, Changelog). Against the commit where HEAD le
   and leaves no text line under [Unreleased]. It may move lines, and add or drop blank lines,
   headings and link definitions: it moves the entries under its version, can group them under
   headings, and updates the compare links. --no-changelog does not change this;
-- either keeps one `## [Unreleased]` heading, which the next pull request reads.
+- either keeps one `## [Unreleased]` heading, which the next pull request reads;
+- a release states its review in the pull request's description, which the file that
+  --pr-body names holds (CI passes it; without it, the description is not checked): one line
+  `Review rounds: N`, N at most 3, and one line `Deferred findings: none` or
+  `Deferred findings: #N, #M`, outside an HTML comment, a `- ` before each allowed
+  (CONTRIBUTING.md, Release review).
 
 A text line is one that is not blank, not a heading and not a link definition, trailing spaces
 aside. It reads the commits, not the working tree. It exits 0 when the changelog goes with the
-change, 1 when it does not, and 2 when it cannot tell, such as for an unknown BASE.
+change, 1 when it does not, and 2 when it cannot tell, such as for an unknown BASE or a
+--pr-body file it cannot read.
 
-Usage: python scripts/check_changelog.py [--base REF] [--no-changelog]
+Usage: python scripts/check_changelog.py [--base REF] [--no-changelog] [--pr-body FILE]
 """
 import argparse
 import re
@@ -39,6 +45,12 @@ HEADING = r" {0,3}#{1,6}(?:[ \t]|$)"
 LINK_DEFINITION = (r" {0,3}\[[^\]]+\]:[ \t]*(?:<[^>]*>|\S+)"
                    r"""(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$""")
 STRUCTURE = re.compile(f"{HEADING}|{LINK_DEFINITION}")
+MAX_ROUNDS = 3
+# A comment, such as the template's hint, is not shown, so it states nothing; nor is the rest of
+# a description after a comment that is not closed.
+COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.DOTALL)
+ROUNDS = re.compile(r"(?:- )?Review rounds: 0*([0-9]+)")
+DEFERRED = re.compile(r"(?:- )?Deferred findings: (?:none|#[1-9][0-9]*(?:, #[1-9][0-9]*)*)")
 
 
 class Unknown(Exception):
@@ -119,7 +131,33 @@ def check_release(old: str, new: str, left: list[str], sources: list[str], old_v
     return 1
 
 
-def check(base: str, no_changelog: bool) -> int:
+def check_review(body: str) -> int:
+    lines = [line.strip() for line in COMMENT.sub("", body).splitlines()]
+    # Leading zeros dropped. int() refuses more than 4300 digits, so the length counts first.
+    rounds = [found[1] for line in lines if (found := ROUNDS.fullmatch(line))]
+    deferred = [line for line in lines if DEFERRED.fullmatch(line)]
+    problems = []
+    if len(rounds) != 1:
+        problems.append(f"one line `Review rounds: N`, N at most {MAX_ROUNDS}; it has "
+                        f"{len(rounds)}")
+    elif len(rounds[0]) > len(str(MAX_ROUNDS)) or int(rounds[0]) > MAX_ROUNDS:
+        problems.append(f"at most {MAX_ROUNDS} review rounds; it states {rounds[0]} review "
+                        f"rounds")
+    if len(deferred) != 1:
+        problems.append(f"one line `Deferred findings: none` or `Deferred findings: #N, #M`; "
+                        f"it has {len(deferred)}")
+    if not problems:
+        print(f"check_changelog: the release's description states {rounds[0]} review rounds "
+              f"and its deferred findings")
+        return 0
+    print("check_changelog: the description of a release states its review outside a comment "
+          "(CONTRIBUTING.md, Release review). It needs:")
+    for problem in problems:
+        print(f"  {problem}")
+    return 1
+
+
+def check(base: str, no_changelog: bool, pr_body: str | None = None) -> int:
     fork = git("merge-base", base, "HEAD").strip()
     old, new = show(fork, CHANGELOG), show("HEAD", CHANGELOG)
     headings = sum(1 for line in new.splitlines() if UNRELEASED.match(line))
@@ -135,7 +173,11 @@ def check(base: str, no_changelog: bool) -> int:
                                     "--", f":(top){SOURCE}").split("\0") if path]
     old_version, new_version = version(fork), version("HEAD")
     if old_version != new_version:
-        return check_release(old, new, text_lines(section), sources, old_version, new_version)
+        code = check_release(old, new, text_lines(section), sources, old_version, new_version)
+        if pr_body is None:
+            print("check_changelog: without --pr-body, the description is not checked")
+            return code
+        return max(code, check_review(pr_body))
     # A base without the heading has an empty section, so a pull request can restore it. Lines
     # that only move or go are other changes' entries, not one for this change.
     entry_added = missing(text_lines(section), text_lines(unreleased(old)))
@@ -167,9 +209,18 @@ def main(argv: list[str] | None = None) -> int:
                         help="the branch the pull request merges into (default: origin/main)")
     parser.add_argument("--no-changelog", action="store_true",
                         help="a change under src/ that no user can see needs no entry")
+    parser.add_argument("--pr-body", metavar="FILE",
+                        help="a file with the description, where a release states its review")
     args = parser.parse_args(argv)
     try:
-        return check(args.base, args.no_changelog)
+        body = None
+        if args.pr_body is not None:
+            try:
+                with open(args.pr_body, encoding="utf-8", errors="replace") as f:
+                    body = f.read()
+            except OSError as e:
+                raise Unknown(f"--pr-body: {e}") from e
+        return check(args.base, args.no_changelog, body)
     except Unknown as e:
         print(f"check_changelog: {e}", file=sys.stderr)
         return 2

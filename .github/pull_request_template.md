@@ -18,3 +18,7 @@ Release trials). -->
   Tests shows the test or release trials output that verifies each claim; or it has the
   `no-changelog` label, because no user can see it. A release adds, rewords and drops no claim
   (CONTRIBUTING.md, Changelog).
+
+<!-- A release also states its review in this description, on two lines of their own, outside
+this comment (CONTRIBUTING.md, Release review): `Review rounds: N`, N at most 3, and
+`Deferred findings: #N, #M`, or `Deferred findings: none`. -->
