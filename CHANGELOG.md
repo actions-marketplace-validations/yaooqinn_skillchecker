@@ -51,8 +51,10 @@ All notable changes to this project are listed here. The format follows
   that already maps a kind of that name to its own globs keeps them, and now gets the `codex`
   manifest checks on the files they match: the field rules on a `.codex-plugin/plugin.json`,
   and `host.codex.plugin-manifest-json` on one that does not parse, as above. That includes a
-  Markdown file of the kind whose frontmatter closes but is not valid YAML; one whose
-  frontmatter does not close keeps `repo.frontmatter-unchecked`.
+  Markdown file of the kind whose frontmatter closes but is not valid YAML. One whose
+  frontmatter does not close gets `repo.frontmatter-unchecked` (error), with the fingerprint it
+  had where a rule of the config needing the file parsed got it in 0.16.0; where none did, it
+  is new, and a run that 0.16.0 passed can fail.
 - **Plugin manifests that repeat a key (#358):** for every plugin format, `claude-code`,
   `copilot` and `codex`, a plugin manifest that repeats a key in any object, such as two
   `skills` keys, or two `name` keys in `author`, is now read as one that cannot be read as JSON
@@ -68,7 +70,10 @@ All notable changes to this project are listed here. The format follows
     `host.copilot.not-in-root`, `host.codex.not-in-root`), and so does a Copilot CLI agent
     (`host.copilot.agent-not-in-root`), in place of the host's other findings on it, an error
     among them; a Claude Code plugin's subagent is no longer of the `plugin-agent` kind, so
-    its findings of that kind go. A Claude Code plugin's `skills/` folder, which the plugin's
+    its findings of that kind go. Where its frontmatter is not valid YAML and a rule of the
+    config on another of its kinds needs it parsed, it then gets `repo.frontmatter-unchecked`
+    (error), which `host.claude-code.plugin-agent-frontmatter-yaml` stood in for, so a run that
+    0.16.0 passed can fail. A Claude Code plugin's `skills/` folder, which the plugin's
     presence decides, still loads.
   - A file that 0.16.0 left with a location warning, as one in the folder the first of two
     `skills` keys listed, keeps it.
@@ -103,8 +108,10 @@ All notable changes to this project are listed here. The format follows
   total. A config whose `kinds` map replaces the defaults gets no such files unless it lists
   `claude-plugin-manifest: [{claude-plugin: manifest}]`, which 0.16.0 rejects (exit `2`), or
   maps a kind of that name to its own globs, whose files now get the `claude-code` manifest
-  rules. A rule of the config that names the `claude-plugin-manifest` kind, which 0.16.0
-  rejected as an unknown kind (exit `2`), now runs on its files, whichever hosts are selected,
+  rules; a Markdown file of the kind whose frontmatter does not close gets
+  `repo.frontmatter-unchecked`, as one of the `codex-plugin-manifest` kind does above. A rule of
+  the config that names the `claude-plugin-manifest` kind, which 0.16.0 rejected as an unknown
+  kind (exit `2`), now runs on its files, whichever hosts are selected,
   and a host profile of a config's `host-dirs` that declares a `claude-plugin-manifest` entry
   now gets these files. A config's own `plugin-manifest` or `codex-plugin-manifest` kind gets
   the new `duplicate-key` rules too. A marketplace file is read as before.
