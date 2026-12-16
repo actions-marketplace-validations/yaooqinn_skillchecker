@@ -62,10 +62,11 @@ All notable changes to this project are listed here. The format follows
   go and configs load, such as:
   - The link's `repo.not-checked` (error) "symlink to a path outside the lint root" goes, and
     the file it leads to gets the checks of its kinds, or the folder it leads to is walked,
-    so their findings can come. Where nothing is there and a kind takes the link's name, such
-    as `x/SKILL.md`, another `repo.not-checked` (error) with other 16 hex digits takes its
-    place, such as "broken symlink", which a baseline entry for the old one does not hide;
-    where no kind takes it, nothing does.
+    so their findings can come. Where nothing is there and a selected host or repository rule
+    checks the file the link names, such as `x/SKILL.md` under `spec`, another
+    `repo.not-checked` (error) with other 16 hex digits takes its place, such as "broken
+    symlink", which a baseline entry for the old one does not hide; where none checks it,
+    nothing does.
   - A relative link that `links-exist` checks through it is looked up inside the root, so
     its `repo.link-outside-root` (info) goes, and a `links-exist` finding comes where the
     target is missing.

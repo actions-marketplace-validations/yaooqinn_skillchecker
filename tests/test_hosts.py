@@ -3243,6 +3243,16 @@ def test_vscode_reads_on_after_a_directive_line_that_holds_a_nel(tree):
         ("host.vscode.instructions-anchor-alias-tag", 3)]
 
 
+@pytest.mark.parametrize("line", ["  &a more", '  &bad "open'])
+def test_vscode_keeps_a_value_that_an_indented_directive_line_sits_in(tree, line):
+    # YAML reads the indented '%a' line, and the one after it, as text of the description, so
+    # only the anchor of name is one; VS Code skips the '%a' line.
+    root = tree({".github/instructions/a.instructions.md": vsc_agent(
+        "description: first", "  %a", line, "name: &b ok")})
+    assert [(f.id, f.line, f.fingerprint[-2:]) for f in run(root, ["vscode"])] == [
+        ("host.vscode.instructions-anchor-alias-tag", 5, "-1")]
+
+
 @pytest.mark.parametrize("header, unchecked", [
     # VS Code skips a directive line anywhere in the header, not only at its top.
     (("name: x", "%TAG !e! tag:example.com,2026:"), False),

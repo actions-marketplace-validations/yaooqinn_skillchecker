@@ -737,8 +737,8 @@ def _yaml_view(header: str) -> tuple[str, list[tuple[int, int]], list[int]]:
     at an error that VS Code does not have or read on where VS Code does not: each escape in a
     double-quoted scalar becomes 'x', a character PyYAML's reader refuses U+FFFD, a line break
     other than CR or LF in a comment or a directive line a space, and the '%' of a directive
-    line a '#', which is a comment to YAML where it starts a line or follows a space and text
-    in a quoted scalar."""
+    line a '#' at the start of the line, which is a comment to YAML there, and a space further
+    in, where YAML can read the line as text of a scalar it reads on."""
     units = _utf16(header)
     scanner = _VSCodeScanner(units)
     view, spans = list(units), []
@@ -762,8 +762,9 @@ def _yaml_view(header: str) -> tuple[str, list[tuple[int, int]], list[int]]:
                 i += 1
         spans.append((token.start, token.end))
     spans += scanner.directives + [(scanner.pos, len(units))]
-    for start, end in scanner.directives:  # its '%' a '#', so YAML reads no directive either
-        view[units.index("%", start, end)] = "#"
+    for start, end in scanner.directives:
+        at = units.index("%", start, end)
+        view[at] = "#" if at == start else " "
         for i in range(start, end):
             if view[i] in _YAML_BREAKS:
                 view[i] = " "
