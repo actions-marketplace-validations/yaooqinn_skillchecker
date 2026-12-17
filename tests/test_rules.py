@@ -15,7 +15,7 @@ from jsonschema import Draft202012Validator
 
 from helpers import link_chain, needs_symlinks, skill, v2
 from skillchecker import config as config_module
-from skillchecker import engine
+from skillchecker import engine, frontmatter
 from skillchecker.cli import main, run
 from skillchecker.config import ConfigError, load_config, load_profiles
 from skillchecker.frontmatter import parse_bytes
@@ -66,14 +66,26 @@ def test_frontmatter_parse_error_is_a_spec_finding(tree):
 
 def test_files_with_one_frontmatter_each_get_their_findings_by_each_hosts_parser(tree):
     # strictyaml (spec) rejects the flow mapping that PyYAML (hermes) reads, so each host keeps
-    # its own reading of the one header, and each file its own findings.
-    text = "---\nname: a\ndescription: Use when testing. Short.\nmetadata: {tags: x}\n---\n# A\n"
-    root = tree({".agents/skills/a/SKILL.md": text, ".agents/skills/b/SKILL.md": text})
+    # its own reading of the one header, and each file its own findings: b has no body.
+    head = "---\nname: a\ndescription: Use when testing. Short.\nmetadata: {tags: x}\n---\n"
+    root = tree({".agents/skills/a/SKILL.md": head + "# A\n", ".agents/skills/b/SKILL.md": head})
     assert found(run(root, ["spec", "hermes"])) == [
+        ("host.hermes.empty-body", ".agents/skills/b/SKILL.md", 5),
         ("host.hermes.name-matches-dir", ".agents/skills/b/SKILL.md", 2),
         ("spec.frontmatter-yaml", ".agents/skills/a/SKILL.md", 4),
         ("spec.frontmatter-yaml", ".agents/skills/b/SKILL.md", 4)]
     assert found(run(root, ["hermes", "spec"])) == found(run(root, ["spec", "hermes"]))
+
+
+def test_a_header_that_files_repeat_is_parsed_once_per_yaml_parser(tree, monkeypatch):
+    loaded = []
+    real = frontmatter._load
+    monkeypatch.setattr(frontmatter, "_load",
+                        lambda block, parser: loaded.append(parser) or real(block, parser))
+    root = tree({f".agents/skills/{name}/SKILL.md": skill("a", body=f"# {name}\n")
+                 for name in ("a", "b", "c")})
+    run(root, ["spec", "hermes"])
+    assert sorted(loaded) == ["pyyaml", "strictyaml"]
 
 
 def test_repo_rules_are_data_text_and_schema_checks(tree):
