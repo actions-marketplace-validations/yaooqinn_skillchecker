@@ -477,6 +477,48 @@ def test_a_finding_that_goes_below_a_leading_any_folder_glob_renumbers_its_twin(
         ("repo.baseline-unused", f"baseline entry matches no finding: {second}")]
 
 
+def _location_rule(glob):
+    return {"id": "repo.loc", "kinds": ["skill"], "severity": "error", "message": "m",
+            "source": "https://example.test",
+            "check": {"type": "in-root", "roots": [glob], "skip-dirs": [".*"]}}
+
+
+def test_a_finding_that_names_another_skipped_folder_can_split_from_its_twin(tree):
+    # Findings equal in every field are one. 0.18.0 named .cache for the first two rules, so
+    # they gave one finding, -1, and the third rule's was -2; the first now names the folder
+    # below where its scan starts, so the two are two and the third's finding is -3.
+    rel = ".cache/team/.draft/SKILL.md"
+    rules = [_location_rule("**/team/*/SKILL.md"), _location_rule("**/SKILL.md"),
+             _location_rule("other/*/SKILL.md")]
+    root = tree({rel: skill("draft"), ".skillchecker.yaml": {"version": 1, "rules": rules}})
+    first, second, third = (v2("repo.loc", rel, "repo", "not in a root", n) for n in (1, 2, 3))
+    assert sorted((f.fingerprint, f.message) for f in run(root, ["spec"])
+                  if f.id == "repo.loc") == [
+        (first, "m: it skips the folder .cache/team/.draft"),
+        (second, "m: it skips the folder .cache"), (third, "m: roots other/*/SKILL.md")]
+    # Entries for the two findings 0.18.0 gave: the third rule's finding is now reported.
+    tree({".skillchecker.yaml": {"version": 1, "baseline": "b.yaml", "rules": rules},
+          "b.yaml": f"entries:\n  - fingerprint: {first}\n    reason: r\n"
+                    f"  - fingerprint: {second}\n    reason: r\n"})
+    assert [(f.id, f.fingerprint) for f in run(root, ["spec"]) if f.id.startswith("repo.")] == [
+        ("repo.loc", third)]
+
+
+def test_a_finding_that_names_another_skipped_folder_can_merge_with_its_twin(tree):
+    # 0.18.0 named .cache for the first rule and .cache/team/.draft for the second, -1 and -2;
+    # the first now names .cache/team/.draft too, so the two are one, the -1.
+    rel = ".cache/team/.draft/SKILL.md"
+    rules = [_location_rule("**/team/*/SKILL.md"), _location_rule(".cache/team/*/SKILL.md")]
+    root = tree({rel: skill("draft"), ".skillchecker.yaml": {"version": 1, "rules": rules}})
+    first = v2("repo.loc", rel, "repo", "not in a root", 1)
+    assert [(f.fingerprint, f.message) for f in run(root, ["spec"]) if f.id == "repo.loc"] == [
+        (first, "m: it skips the folder .cache/team/.draft")]
+    # An entry for the old -1 alone: 0.18.0 reported the -2; now nothing is reported.
+    tree({".skillchecker.yaml": {"version": 1, "baseline": "b.yaml", "rules": rules},
+          "b.yaml": f"entries:\n  - fingerprint: {first}\n    reason: r\n"})
+    assert [f for f in run(root, ["spec"]) if f.id.startswith("repo.")] == []
+
+
 def test_a_host_that_now_takes_a_file_below_a_leading_any_folder_glob_reports_its_error(tree):
     # Hermes skips venv/: with the folder above where its scan starts, it reads the file and
     # reports the parse error itself, so no repo.frontmatter-unchecked names copilot for it.
