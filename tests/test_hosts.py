@@ -296,6 +296,23 @@ def test_a_lint_root_linked_into_a_git_checkout_keeps_the_names_of_its_path(tree
         for host in ("codex", "copilot", "hermes")]
 
 
+@needs_symlinks
+def test_a_lint_root_linked_into_a_git_checkout_names_a_skipped_folder_through_the_link(tree):
+    # With no .git on the link's side, the root keeps the names of the link's path (#425): the
+    # skipped folder is named by its path through the link, neither from the lint root
+    # (`.draft`) nor from the Git root of the folder the link leads to (`real/.draft`).
+    base = tree({"checkout/.git/HEAD": "ref: refs/heads/main\n",
+                 "checkout/real/.draft/a/SKILL.md": skill("a"), "out/.agents/skills/x": ""})
+    os.symlink(os.path.normpath("../../../checkout/real"), base / "out/.agents/skills/alias",
+               target_is_directory=True)
+    if any(os.path.exists(folder / ".git") for folder in base.parents):
+        pytest.skip("the test folder is inside a Git checkout")
+    findings = run(base / "out/.agents/skills/alias", ["codex"])
+    assert [(f.id, f.path, f.message.rpartition(": ")[2]) for f in findings] == [
+        ("host.codex.not-in-root", ".draft/a/SKILL.md",
+         "it skips the folder .agents/skills/alias/.draft")]
+
+
 def test_the_files_of_a_skill_are_checked_wherever_the_lint_root_is(tree):
     # An installed personal skills folder, such as ~/.copilot/skills, is linted as the root and
     # is not a Git checkout: a file in the folder of a SKILL.md is still a file of that skill.
