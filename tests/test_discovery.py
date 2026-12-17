@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from helpers import link_chain, needs_fifo, needs_symlinks, skill
+from helpers import link_chain, needs_fifo, needs_symlinks, skill, v2
 from skillchecker import config, engine, files
 from skillchecker.cli import main, run
 
@@ -1017,6 +1017,69 @@ def test_a_manifest_that_is_not_utf8_fails(tree):
         b"---\nname: a\ndescription: Use when caf\xe9.\n---\n# A\n")
     assert [(f.id, f.line) for f in run(root, ["spec"])] == [("spec.frontmatter-yaml", 3)]
     assert [(f.id, f.line) for f in run(root, ["codex"])] == [("repo.frontmatter-unchecked", 3)]
+
+
+def test_a_nul_byte_in_the_body_leaves_the_frontmatter_checked(tree):
+    # A NUL is UTF-8 text: the reference parser reads the file as text and parses only the
+    # frontmatter, so a NUL in the body stops no frontmatter check (#415).
+    root = tree({".agents/skills/a/SKILL.md": skill("a", "foo: 1", body="A NUL \0 here.\n")})
+    assert [(f.id, f.line) for f in run(root, ["spec"])] == [("spec.unknown-key", 4)]
+    assert run(root, ["codex"]) == []
+
+
+def test_a_nul_byte_in_a_json_file_is_a_json_error(tree):
+    # JSON allows no control character in a string, so the decoder stops at the NUL.
+    root = tree({"p/.claude-plugin/plugin.json": '{\n"name": "p\0"\n}\n'})
+    assert [(f.id, f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["claude-code"])] == [
+        ("host.claude-code.plugin-manifest-json", 2, "Invalid control character at")]
+
+
+def test_a_nul_byte_in_the_frontmatter_does_not_parse(tree):
+    # YAML does not allow a NUL in a stream; strictyaml's reader refuses one at its position.
+    root = tree({".agents/skills/a/SKILL.md": skill("a", "foo: a\0b", body="A NUL \0 here.\n")})
+    [finding] = run(root, ["spec"])
+    assert (finding.id, finding.line) == ("spec.frontmatter-yaml", 4)
+    assert "unacceptable character #x0000" in finding.message
+
+
+def test_a_nul_byte_in_the_body_leaves_the_frontmatter_error_its_own(tree):
+    root = tree({".agents/skills/a/SKILL.md": "---\nname: [\n---\nA NUL \0 here.\n"})
+    assert [(f.id, f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["spec"])] == [
+        ("spec.frontmatter-yaml", 2, "strictyaml does not allow flow style ({...} or [...])")]
+
+
+def test_an_unclosed_frontmatter_with_a_nul_byte_is_reported_unclosed(tree):
+    root = tree({".agents/skills/a/SKILL.md": "---\nname: a\0\ndescription: d\n"})
+    assert [(f.id, f.line) for f in run(root, ["spec"])] == [("spec.unclosed-frontmatter", 1)]
+
+
+def test_a_nul_byte_gives_each_reading_of_a_json_file_its_own_error(tree):
+    # A plugin manifest that a config also makes instructions is read as JSON and as Markdown.
+    rule = {"id": "repo.inst-schema", "kinds": ["instructions"], "severity": "warning",
+            "message": "m", "source": "https://example.com/x",
+            "check": {"type": "schema", "schema": {"type": "object"}}}
+    root = tree({"plug/.codex-plugin/plugin.json": '---\napplyTo: "**"\0\n---\n',
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule], "kinds": {
+                     "instructions": ["plug/.codex-plugin/*.json"],
+                     "codex-plugin-manifest": ["**/.codex-plugin/plugin.json"]}}})
+    assert [(f.id, f.line) for f in run(root, ["codex"])] == [
+        ("host.codex.plugin-manifest-json", 1), ("repo.frontmatter-unchecked", 2)]
+
+
+def test_a_baseline_entry_for_a_nul_byte_parse_error_of_0_18_0(tree):
+    # 0.18.0 reported `not text: NUL byte` for a NUL anywhere. spec.frontmatter-yaml hashes
+    # the error it shows, so its entry no longer matches; repo.frontmatter-unchecked hashes
+    # none, so its entry still accepts the error YAML gives.
+    path = ".agents/skills/a/SKILL.md"
+    old = {"spec": v2("spec.frontmatter-yaml", path, "spec", "not text: NUL byte"),
+           "codex": v2("repo.frontmatter-unchecked", path, "repo", "frontmatter not checked")}
+    for host, fingerprint in old.items():
+        root = tree({path: skill("a", "foo: a\0b"),
+                     "baseline.yaml": f"entries:\n  - fingerprint: {fingerprint}\n    reason: known\n",
+                     ".skillchecker.yaml": {"version": 1, "baseline": "baseline.yaml"}})
+        found = sorted(f.id for f in run(root, [host]))
+        assert found == {"spec": ["repo.baseline-unused", "spec.frontmatter-yaml"],
+                         "codex": []}[host]
 
 
 @needs_symlinks

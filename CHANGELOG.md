@@ -6,16 +6,63 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.18.0
+
+- **A NUL byte is text (#415, #416):** a file that holds a NUL byte is now read as UTF-8 text
+  where it is one, with the NUL a character of its line. 0.18.0 read any file with a NUL as
+  binary: no lines for text rules, and the parse error `not text: NUL byte`, at the NUL's line,
+  for each check that reads the frontmatter or the JSON. Only files that hold a NUL are checked
+  differently, of any kind, for every host and the repository rules; the baseline then matches
+  their findings as the last paragraph says. So:
+  - on a file that is not UTF-8, the parse error names its first byte that is not UTF-8, such as
+    `not UTF-8: byte 0xff`, at that byte's line, where 0.18.0 named the NUL; text rules still
+    skip the file;
+  - findings of the rules that read the file's text can come, such as the security pack's
+    (`security.download-and-run`, `security.decode-and-run`, `security.invisible-unicode`) and
+    a repository rule's `text-absent` or `links-exist` check, which reads a NUL as U+FFFD, as
+    CommonMark does; so a run that 0.18.0 passed can fail;
+  - `not text: NUL byte` goes: each reading of the file now gets what its parser gives on the
+    text. It parses, as where the parser does not read the NUL, such as one in the body or on a
+    directive line (`%`) that the `text` parser skips; or it gives its own error, such as one
+    of these: a frontmatter with no closing `---`, which a `frontmatter-closed` rule such as
+    `spec.unclosed-frontmatter` reports instead of a `frontmatter-parses` rule such as
+    `spec.frontmatter-yaml`; `unacceptable character #x0000: special characters are not
+    allowed`, which YAML gives where it reads the NUL; a JSON error. A `.json` file of a
+    Markdown kind and another kind gets an error for each reading that fails, not one for both
+    (#391). So any finding of the rules that report a parse error, or that read the frontmatter
+    or the JSON, can come, go or change its message and line on such a file, such as
+    `repo.frontmatter-unchecked`, `spec.unknown-key`, or
+    `host.vscode.instructions-anchor-alias-tag`, which now runs on a frontmatter that holds a
+    NUL as on one that holds another control character; a run that 0.18.0 passed can fail, and
+    one it failed can pass.
+
+  A finding that goes, or whose fingerprint changes, is no longer accepted by the baseline entry
+  for its old fingerprint, which can be reported unused (`repo.baseline-unused`). A rule that
+  shows the parse error in its message, such as `spec.frontmatter-yaml`, hashes it, so where its
+  error changes it gets other 16 hex digits (one with `redact: true` keeps them);
+  `repo.frontmatter-unchecked` hashes no detail, so its entry accepts the new error. Where a
+  finding comes or goes that shares its 16 hex digits with another finding of the file, the
+  other can move to another `-N`, and the baseline entry for its old `-N` then accepts another
+  finding or can be reported unused.
+
 ### Changed
 
-- `lint` looks up each folder inside the lint root once per run, not again for each file
-  below it and each check that asks, so a large tree is checked faster. On
-  hashgraph-online/awesome-codex-plugins at 0378fb6 (4,985 SKILL.md files), with all six hosts
-  and the `security` pack, a run took 33.9 s instead of 38.7 s, and on
-  sickn33/agentic-awesome-skills at 2819eb0 66.5 s instead of 71.1 s (median of 3 runs each).
-  The findings, their fingerprints, the summary and the exit code do not change.
+- `lint` remembers, for each lint root, the folders it has looked up with no link on the way,
+  and does not look them up again for another file below them or another check, so a large
+  tree is checked faster. On hashgraph-online/awesome-codex-plugins at 0378fb6 (4,985 SKILL.md
+  files), with all six hosts and the `security` pack, a run took 33.9 s instead of 38.7 s, and
+  on sickn33/agentic-awesome-skills at 2819eb0 66.5 s instead of 71.1 s (median of 3 runs
+  each). The findings, their fingerprints, the summary and the exit code do not change.
 
 ### Fixed
+
+- A NUL byte in a file that is otherwise UTF-8 text made the file binary to every check. In the
+  body of a `SKILL.md` it gave `spec.frontmatter-yaml` (`not text: NUL byte`) and stopped the
+  other `spec` checks, where the reference parser of the `spec` host, skills-ref, reads the file
+  as text and parses only the frontmatter (#415). In a skill file, an `AGENTS.md` or an agent it
+  turned off every rule of the security pack for the file, with no finding (#416). A NUL is now
+  a character of its line, as hosts read it; only a parser that reads it stops at it, as YAML
+  does in the frontmatter ([README](README.md#files-it-checks)).
 
 - The notes of 0.17.0 under "Upgrading from 0.16.0", and their correction under 0.18.0,
   "Fixed", say in places that a baseline entry for a finding that goes is reported unused unless
