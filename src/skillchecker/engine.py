@@ -1222,6 +1222,25 @@ def _scanned_from(glob: str) -> str:
     return "" if first in ("**/", "**", "*") else first[:first.rfind("/") + 1]
 
 
+def _scan_starts(glob: str, path: str) -> list[str]:
+    """Where the host starts its scan of the root `glob` for `path`, a path the glob matches:
+    the folders before its first wildcard (_scanned_from), or, for a glob of `**/` and folders,
+    such as '**/.agents/skills/*/SKILL.md', those folders wherever the path holds them with the
+    rest of the glob below ('pkg/.agents/skills/' of 'pkg/.agents/skills/a/SKILL.md')."""
+    parts = _glob_parts(glob)
+    folders = parts[1][:parts[1].rfind("/") + 1] if parts[0] == "**/" and len(parts) > 1 else ""
+    if not folders:
+        return [_scanned_from(glob)]
+    rest = glob[len("**/") + len(folders):]
+    starts = []
+    for i in range(len(path)):
+        end = i + len(folders)
+        if (i == 0 or path[i - 1] == "/") and path.startswith(folders, i) and glob_match(
+                rest, path[end:]):
+            starts.append(path[:end])
+    return starts
+
+
 def _holds_skill_md(folder: Path, root: Path | None) -> bool:
     """Whether a walk of `folder` lists a SKILL.md among its files, as os.walk does: an entry
     that is not a directory once links are followed, a dangling link included. The entry is
@@ -1318,10 +1337,11 @@ def check_in_root(check: dict, ctx: Context) -> Iterator[Hit]:
                 if from_git_root and not _scanned_from(glob) and any(
                         glob_match(glob, above + ctx.path) for above in ctx.above[i + 1:]):
                     continue
-                why = _skipped_folder(check, ctx, prefix, _scanned_from(glob))
-                if why is None:
-                    return
-                skipped = skipped or why
+                for start in _scan_starts(glob, prefix + ctx.path):
+                    why = _skipped_folder(check, ctx, prefix, start)
+                    if why is None:
+                        return
+                    skipped = skipped or why
     # A user location is a folder of the lint root, so its globs match the path from the root
     # only: from a folder above, `*/SKILL.md` would take a SKILL.md at its top for a skill.
     if ctx.user_dirs and "user-roots" in check:

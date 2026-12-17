@@ -381,6 +381,28 @@ def test_codex_skips_a_skill_in_a_hidden_folder_below_its_root(tree):
         ("a/SKILL.md", "it skips the folder .agents/skills/.drafts")]
 
 
+def test_codex_loads_the_project_roots_of_any_folder_of_the_checkout(tree):
+    # Codex scans .agents/skills and .codex/skills in each folder from its working directory up
+    # to the project root, and it can start in any folder (#417). Below each such root its
+    # depth limit and its hidden-folder skip hold; a hidden folder above the root is not
+    # scanned past, so it does not count.
+    nested, codex, hidden_above = ("services/api/.agents/skills/deploy/SKILL.md",
+                                   "services/api/.codex/skills/ship/SKILL.md",
+                                   "tools/.local/.agents/skills/a/SKILL.md")
+    hidden, deep = ("services/api/.agents/skills/.drafts/d/SKILL.md",
+                    "services/api/.agents/skills/1/2/3/4/5/6/e/SKILL.md")
+    root = tree({".git/HEAD": "ref: refs/heads/main\n", nested: skill("deploy"),
+                 codex: skill("ship"), hidden_above: skill("a"), hidden: skill("d"),
+                 deep: skill("e")})
+    for folder in ("", "services"):
+        rel = {path: path.removeprefix(f"{folder}/") for path in (hidden, deep)}
+        findings = run(root / folder, ["codex"])
+        assert found(findings) == [("host.codex.not-in-root", rel[hidden], None),
+                                   ("host.codex.not-in-root", rel[deep], None)]
+        assert [f.message.rpartition(": ")[2] for f in findings if f.path == rel[hidden]] == [
+            "it skips the folder services/api/.agents/skills/.drafts"]
+
+
 def test_skip_dirs_apply_below_where_a_host_root_starts(tree):
     # A config root's scan starts at the folders before its first wildcard, so it may name a
     # hidden folder itself; one that a wildcard matches is skipped.
