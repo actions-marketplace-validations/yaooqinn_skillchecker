@@ -11,15 +11,16 @@ All notable changes to this project are listed here. The format follows
 - The 0.19.0 notes under "Upgrading from 0.18.0", in the item on the `codex` host's roots in
   any folder of the tree (#417), say that where `host.codex.not-in-root` names a skipped folder
   below a root that starts with `**/`, it names the folder by its path from the Git root (from
-  the lint root outside a checkout). A lint root reached through a link, with no `.git` above
-  the link's path, whose target is in a Git checkout, can get neither (#425): as the README's
-  Limitations say, such a root is matched by the names of the link's path up to the file
-  system root, not from the Git root, so the finding names the folder by its path from the
-  nearest of those folders where a root matches, the lint root first. For example, with
-  `out/.agents/skills/alias` a link to the folder `real` of a checkout, linting the link gives
-  `.draft/a/SKILL.md` the message `it skips the folder .agents/skills/alias/.draft`, where the
-  path from the lint root is `.draft` and from the Git root `real/.draft`. 0.18.0 gives the
-  same message. The code does not change.
+  the lint root outside a checkout). A lint root with no `.git` at or above its path, which a
+  link leads into a Git checkout, can get neither (#425): as the README's Limitations say, such
+  a root is matched by the names of its path up to the file system root, not from the Git root,
+  so the finding names the folder by its path from the nearest of those folders where a root
+  matches, the lint root first. For example, with `out/.agents/skills/alias` a link to the
+  folder `real` of a checkout, linting the link reports `.draft/a/SKILL.md` with
+  `it skips the folder .agents/skills/alias/.draft`, where the path from the lint root is
+  `.draft` and from the Git root `real/.draft`; 0.18.0 reports the same there. A root that
+  matches at the lint root names the folder from there: `sub/.agents/skills/.draft/b/SKILL.md`
+  gets `it skips the folder sub/.agents/skills/.draft`. The code does not change.
 
 ## [0.19.0] - 2026-12-17
 

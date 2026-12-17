@@ -297,13 +297,16 @@ def test_a_lint_root_linked_into_a_git_checkout_keeps_the_names_of_its_path(tree
 
 
 @needs_symlinks
-def test_a_lint_root_linked_into_a_git_checkout_names_a_skipped_folder_through_the_link(tree):
-    # With no .git on the link's side, the root keeps the names of the link's path (#425): the
-    # skipped folder is named from the nearest of its folders where a root matches (`out`),
-    # neither from the lint root (`.draft`) nor from the Git root of the folder the link leads
-    # to (`real/.draft`).
+def test_a_lint_root_linked_into_a_git_checkout_names_a_skipped_folder_from_where_a_root_matches(
+        tree):
+    # With no .git at or above its path, the root keeps the names of that path (#425): a skipped
+    # folder is named from the nearest of them where a root matches, the lint root first. Here
+    # that is `out` for `.draft`, neither the lint root (`.draft`) nor the Git root of the
+    # folder the link leads to (`real/.draft`), and the lint root for `sub/.agents/skills`.
     base = tree({"checkout/.git/HEAD": "ref: refs/heads/main\n",
-                 "checkout/real/.draft/a/SKILL.md": skill("a"), "out/.agents/skills/x": ""})
+                 "checkout/real/.draft/a/SKILL.md": skill("a"),
+                 "checkout/real/sub/.agents/skills/.draft/b/SKILL.md": skill("b"),
+                 "out/.agents/skills/x": ""})
     os.symlink(os.path.normpath("../../../checkout/real"), base / "out/.agents/skills/alias",
                target_is_directory=True)
     if any(os.path.exists(folder / ".git") for folder in base.parents):
@@ -311,7 +314,9 @@ def test_a_lint_root_linked_into_a_git_checkout_names_a_skipped_folder_through_t
     findings = run(base / "out/.agents/skills/alias", ["codex"])
     assert [(f.id, f.path, f.message.rpartition(": ")[2]) for f in findings] == [
         ("host.codex.not-in-root", ".draft/a/SKILL.md",
-         "it skips the folder .agents/skills/alias/.draft")]
+         "it skips the folder .agents/skills/alias/.draft"),
+        ("host.codex.not-in-root", "sub/.agents/skills/.draft/b/SKILL.md",
+         "it skips the folder sub/.agents/skills/.draft")]
 
 
 def test_the_files_of_a_skill_are_checked_wherever_the_lint_root_is(tree):
