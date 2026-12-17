@@ -17,8 +17,8 @@ All notable changes to this project are listed here. The format follows
   (`repo.baseline-unused`); a run with `--fail-on warning` that 0.18.0 failed can pass. The
   host runs its other checks on such a file instead, as on one in a root, so their findings
   come, such as `host.codex.description-required` or `host.codex.description-cut`, and so does
-  a `repo.frontmatter-unchecked` that names `codex` where the frontmatter does not parse; a run
-  that 0.18.0 passed can fail.
+  a `repo.frontmatter-unchecked` that names `codex` where the frontmatter does not parse and no
+  selected rule reports that error; a run that 0.18.0 passed can fail.
 
   A file the rule still does not take keeps its finding and its fingerprint, and the message
   can change: where it lists the roots, each now has `**/` before it, such as
@@ -29,11 +29,13 @@ All notable changes to this project are listed here. The format follows
   16 hex digits nor its `-N` move ([fingerprints](docs/fingerprints.md)).
 
   A `repo.frontmatter-unchecked` finding's `-N` can move. Where Codex now reads a file whose
-  frontmatter does not parse, its error comes on the line of the other hosts' errors; when it
-  shows differently from another and sorts before it, that one's `-N` grows by one, such as
-  `-1` to `-2`. A baseline entry for the old number then accepts the other error and is not
-  reported unused. Where Codex's error shows as another host's does, `codex` is added to the
-  hosts that finding names, and no number moves.
+  frontmatter does not parse, and no selected rule reports Codex's error, that error takes its
+  place among the file's `repo.frontmatter-unchecked` findings, which share their 16 hex digits
+  and are numbered by line, then on one line by the error as shown; each finding after it gets
+  the next number, such as `-1` to `-2`. A baseline entry for the old `-1` then accepts Codex's
+  error instead, and the finding that moved is reported unless an entry has its new number.
+  Where Codex's error shows as another host's does on that line, `codex` is added to the hosts
+  that finding names, and no number moves.
 
   `skillchecker baseline write` exits `2` where `lint` after writing reports any finding
   ([README](README.md#write-a-baseline)), so it can refuse to write a baseline that 0.18.0
@@ -45,13 +47,18 @@ All notable changes to this project are listed here. The format follows
   repository rule's own roots, a skipped or support folder now counts only below those folders,
   where the path holds them with the rest of the glob matching below, and no longer above them.
   So the check's finding on a file below such a folder can go, and a baseline entry that
-  accepted it can be reported unused; a run that 0.18.0 failed can pass. Where another finding
-  of the file shares its 16 hex digits, such as one of another repository rule with the same
-  `id`, that one's `-N` can drop by one. For a host's location rule, the host's other checks
-  then run on the file, so their findings can come, and a run that 0.18.0 passed can fail; a
-  `repo.frontmatter-unchecked` can come or change as above, or go where that host reports the
-  parse error itself. A repository rule's own finding gates no other check. The location
-  finding's own fingerprint does not move.
+  accepted it can be reported unused; a run that 0.18.0 failed can pass. A finding that stays
+  can name another skipped folder: the first below where the scan now starts, such as
+  `.cache/team/.draft` in place of `.cache` for `.cache/team/.draft/SKILL.md`. For a host's
+  location rule, the host's other checks then run on a file it now takes, so their findings
+  can come, and a run that 0.18.0 passed can fail; a `repo.frontmatter-unchecked` can come or
+  change as above, or go where that host reports the parse error itself; and
+  `skillchecker baseline write` can refuse, as above, a baseline file that such a glob now
+  gives the host. A repository rule's own finding gates no other check. No finding's 16 hex
+  digits move, but where a finding that goes shares them with another finding of the file,
+  such as one of another repository rule with the same `id`, that one's `-N` drops by one: a
+  baseline entry for the old `-1` then accepts the finding that stays, and one for its old
+  number can be reported unused.
 
 ### Fixed
 
