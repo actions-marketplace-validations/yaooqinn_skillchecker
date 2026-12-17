@@ -394,7 +394,7 @@ def test_codex_loads_the_project_roots_of_any_folder_of_the_checkout(tree):
     root = tree({".git/HEAD": "ref: refs/heads/main\n", nested: skill("deploy"),
                  codex: skill("ship"), hidden_above: skill("a"), hidden: skill("d"),
                  deep: skill("e")})
-    for folder in ("", "services"):
+    for folder in ("", "services", "services/api"):
         rel = {path: path.removeprefix(f"{folder}/") for path in (hidden, deep)}
         findings = run(root / folder, ["codex"])
         assert found(findings) == [("host.codex.not-in-root", rel[hidden], None),
@@ -464,11 +464,17 @@ def test_a_finding_that_goes_below_a_leading_any_folder_glob_renumbers_its_twin(
         return {"id": "repo.loc", "kinds": ["skill"], "severity": "warning", "message": "m",
                 "source": "https://example.test", "check": {"type": "in-root", **check}}
     rel = ".cache/team/a/SKILL.md"
-    root = tree({rel: skill("a"), ".skillchecker.yaml": {"version": 1, "rules": [
-        rule({"roots": ["**/team/*/SKILL.md"], "skip-dirs": [".*"]}),
-        rule({"roots": ["other/*/SKILL.md"]})]}})
-    assert [f.fingerprint for f in run(root, ["spec"]) if f.id == "repo.loc"] == [
-        v2("repo.loc", rel, "repo", "not in a root")]
+    rules = [rule({"roots": ["**/team/*/SKILL.md"], "skip-dirs": [".*"]}),
+             rule({"roots": ["other/*/SKILL.md"]})]
+    root = tree({rel: skill("a"), ".skillchecker.yaml": {"version": 1, "rules": rules}})
+    first, second = (v2("repo.loc", rel, "repo", "not in a root", n) for n in (1, 2))
+    assert [f.fingerprint for f in run(root, ["spec"]) if f.id == "repo.loc"] == [first]
+    # Entries for the two findings 0.18.0 gave: the old -1 now accepts the one that stays.
+    tree({".skillchecker.yaml": {"version": 1, "baseline": "b.yaml", "rules": rules},
+          "b.yaml": f"entries:\n  - fingerprint: {first}\n    reason: r\n"
+                    f"  - fingerprint: {second}\n    reason: r\n"})
+    assert [(f.id, f.message) for f in run(root, ["spec"])] == [
+        ("repo.baseline-unused", f"baseline entry matches no finding: {second}")]
 
 
 def test_a_host_that_now_takes_a_file_below_a_leading_any_folder_glob_reports_its_error(tree):

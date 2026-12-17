@@ -56,11 +56,15 @@ All notable changes to this project are listed here. The format follows
   a `repo.frontmatter-unchecked` that names `codex` where the frontmatter does not parse and no
   selected rule reports that error; a run that 0.18.0 passed can fail.
 
-  A file the rule still does not take keeps its finding and its fingerprint, and the message
-  can change: where it lists the roots, each now has `**/` before it, such as
-  `roots **/.agents/skills/SKILL.md, ...`; a file in a hidden folder below a subfolder's root,
-  such as `services/api/.agents/skills/.drafts/a/SKILL.md`, now names that folder,
-  `it skips the folder services/api/.agents/skills/.drafts`, in place of the roots. An
+  A file the rule still does not take keeps its finding and its fingerprint, and its message
+  can change. Where it lists the roots, each now has `**/` before it, such as
+  `roots **/.agents/skills/SKILL.md, ...`. Where it names a skipped folder, it names one below
+  where a matching root's scan now starts, by its path from the Git root (from the lint root
+  outside a checkout), so it can name another folder or another path than 0.18.0 did, or a
+  folder in place of the roots. For example,
+  `services/api/.agents/skills/.drafts/a/SKILL.md` now gets
+  `it skips the folder services/api/.agents/skills/.drafts`, where 0.18.0 listed the roots
+  when linting the checkout and named `.agents/skills/.drafts` when linting `services/api`. An
   `in-root` finding hashes a fixed text, not the roots or the folder it shows, so neither its
   16 hex digits nor its `-N` move ([fingerprints](docs/fingerprints.md)).
 
@@ -76,12 +80,14 @@ All notable changes to this project are listed here. The format follows
   `skillchecker baseline write` exits `2` where `lint` after writing reports any finding
   ([README](README.md#write-a-baseline)), so it can refuse to write a baseline that 0.18.0
   wrote where the baseline file is itself such a `SKILL.md`, which Codex's checks now read.
-- **`skip-dirs` and `support-dirs` below a root glob of `**/` and folders (#417):** for a root
-  glob that starts with `**/` (once or more) and folder names, such as `**/team/*/SKILL.md`, of
-  an `in-root` check with `skip-dirs` or `support-dirs`, in its `roots`, a config's
-  `host-roots` or its `user-roots`, such as a `codex` or `hermes` glob in `host-roots` or a
-  repository rule's own roots, a skipped or support folder now counts only below those folders,
-  where the path holds them with the rest of the glob matching below, and no longer above them.
+- **`skip-dirs` and `support-dirs` below a root glob of `**/` and folders (#417):** a root
+  glob that starts with `**/`, once or more, and folder names, such as `**/team/*/SKILL.md`,
+  now starts its scan at those folders, where the path holds them with the rest of the glob
+  matching below. So an `in-root` check's `skip-dirs` and `support-dirs` count only below
+  those folders, and no longer above them. This holds for such a glob in the check's `roots`,
+  in a config's `host-roots` or in `user-roots`, such as a `codex` or `hermes` glob in
+  `host-roots` or a repository rule's own roots.
+
   So the check's finding on a file below such a folder can go, and a baseline entry that
   accepted it can be reported unused; a run that 0.18.0 failed can pass. A finding that stays
   can name another skipped folder: the first below where the scan now starts, such as
@@ -90,11 +96,13 @@ All notable changes to this project are listed here. The format follows
   can come, and a run that 0.18.0 passed can fail; a `repo.frontmatter-unchecked` can come or
   change as above, or go where that host reports the parse error itself; and
   `skillchecker baseline write` can refuse, as above, a baseline file that such a glob now
-  gives the host. A repository rule's own finding gates no other check. No finding's 16 hex
-  digits move, but where a finding that goes shares them with another finding of the file,
-  such as one of another repository rule with the same `id`, that one's `-N` drops by one: a
-  baseline entry for the old `-1` then accepts the finding that stays, and one for its old
-  number can be reported unused.
+  gives the host. A repository rule's own finding gates no other check.
+
+  No finding's 16 hex digits move. A file's findings that share them are numbered by line,
+  then in the order of the checks, so a finding that shares them with findings before it that
+  go, such as those of other repository rules with the same `id`, gets a `-N` lower by one for
+  each of them. If the first of two such findings goes, a baseline entry for the old
+  `-1` then accepts the one that stays, and the entry for the old `-2` can be reported unused.
 
 ### Fixed
 
