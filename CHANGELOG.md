@@ -53,21 +53,19 @@ All notable changes to this project are listed here. The format follows
   settings read, so findings of any check that depend on them can come, go or change, and a run
   that 0.17.0 passed can fail, or one that it failed can pass, such as:
   - the entry's `in-root` finding on a file in a location the settings add goes, so a run with
-    `--fail-on warning` that 0.17.0 failed can pass, and a baseline entry that accepted it, with
-    a reason, is reported unused (`repo.baseline-unused`) unless another lint root that shares
-    the baseline still has the finding; the entry's other checks then run on the file, so their
-    findings come, and a run that 0.17.0 passed can fail;
-  - `repo.frontmatter-unchecked` on such a file can come, go or name one more host, where the
-    entry's checks need the file parsed as a mapping: a finding for the parser of the entry's
-    host comes where that parser fails otherwise than another reading's; where it fails alike,
-    the finding of the other reading names the entry's host too and keeps its fingerprint; and
-    the finding goes where a rule of the entry, such as a `frontmatter-parses` rule, reports
-    that error, so a run without `--fail-on` that 0.17.0 failed on it can pass;
+    `--fail-on warning` that 0.17.0 failed can pass, and a baseline entry that accepted it can
+    be reported unused (the last item); where no other location check of the entry rejects the
+    file, the entry's other checks then run on it, so their findings come, and a run that
+    0.17.0 passed can fail;
+  - `repo.frontmatter-unchecked` on such a file can come, go or change the hosts it names, as
+    the location checks start or stop letting the entry's checks, or another host's, run beside
+    those of the file's other readings (the first item); where only its hosts change, it keeps
+    its fingerprint;
   - `repo.settings-location-ignored` (info) on a settings file comes where it is now read, and
     goes where it is no longer read.
 
   Where a finding comes or goes that shares its 16 hex digits with another finding of the file,
-  as another `repo.frontmatter-unchecked` does, the other can move to another `-N`. A baseline
+  such as another `repo.frontmatter-unchecked`, the other can move to another `-N`. A baseline
   entry with a reason that accepted it by its old `-N` then accepts the finding that takes that
   `-N`, or, where none does in any lint root that shares the baseline, is reported unused. For
   example, on a frontmatter `{[a]: b}`, the entry's error under the `text` parser, `found
@@ -79,9 +77,10 @@ All notable changes to this project are listed here. The format follows
   run has its fingerprint, in any reading of the file and any lint root that shares the
   baseline ([README](README.md#baseline)); for example, a schema rule of both kinds still
   reports a manifest's missing `name` on the Markdown reading. `skillchecker baseline write`
-  puts every file back and exits `2` where `lint` after writing reports any finding, so it can
-  refuse to write a baseline that 0.17.0 wrote, where one of these changes reads the new file,
-  or write one that 0.17.0 refused, where one stops reading it, such as:
+  exits `2` where `lint` after writing reports any finding, and puts back the files it wrote
+  where it can ([README](README.md#write-a-baseline)), so it can refuse to write a baseline
+  that 0.17.0 wrote, where one of these changes reads the new file, or write one that 0.17.0
+  refused, where one stops reading it, such as:
   - a `.json` baseline of a Markdown kind and of a kind that a `frontmatter-parses` rule
     checks, which now reads the YAML as JSON (#391, #394);
   - a `.vscode/settings.json` baseline above a file of such an entry's kind, which is now read
