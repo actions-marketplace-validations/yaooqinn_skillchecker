@@ -299,8 +299,9 @@ def test_a_lint_root_linked_into_a_git_checkout_keeps_the_names_of_its_path(tree
 @needs_symlinks
 def test_a_lint_root_linked_into_a_git_checkout_names_a_skipped_folder_through_the_link(tree):
     # With no .git on the link's side, the root keeps the names of the link's path (#425): the
-    # skipped folder is named by its path through the link, neither from the lint root
-    # (`.draft`) nor from the Git root of the folder the link leads to (`real/.draft`).
+    # skipped folder is named from the nearest of its folders where a root matches (`out`),
+    # neither from the lint root (`.draft`) nor from the Git root of the folder the link leads
+    # to (`real/.draft`).
     base = tree({"checkout/.git/HEAD": "ref: refs/heads/main\n",
                  "checkout/real/.draft/a/SKILL.md": skill("a"), "out/.agents/skills/x": ""})
     os.symlink(os.path.normpath("../../../checkout/real"), base / "out/.agents/skills/alias",
