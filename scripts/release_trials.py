@@ -35,7 +35,8 @@ command it runs, so neither version can import the other's code.
 Usage: python scripts/release_trials.py --old VERSION|WHEEL [--new build|WHEEL]
        [--target [NAME=]PATH]... [--expect FILE] [@FILE]...
 
-An argument @FILE stands for the lines of FILE, each one argument, such as --target=NAME=PATH.
+An argument that starts with @, such as @FILE, stands for the lines of FILE, each one argument,
+such as --target=NAME=PATH; write --target=@NAME=PATH for a name that starts with @.
 """
 import argparse
 import io

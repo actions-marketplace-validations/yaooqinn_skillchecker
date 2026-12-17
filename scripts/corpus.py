@@ -8,9 +8,10 @@ it is; one at another commit or with changed or extra files is checked out again
 untracked files are removed, after a fetch of the commit if the clone does not hold it.
 
 It prints `--target=OWNER_NAME=PATH` for each repository, one argument per line, which
-scripts/release_trials.py reads from a file named after `@`:
+scripts/release_trials.py reads from a file named after `@`; `&&` keeps a failed run from
+leaving the trials an empty file:
 
-    python scripts/corpus.py > targets.txt
+    python scripts/corpus.py > targets.txt &&
     python scripts/release_trials.py --old VERSION @targets.txt
 
 CACHE is by default `skillchecker-corpus` in the user's cache folder; it may not be in this
@@ -31,14 +32,28 @@ import yaml
 
 REPO = Path(__file__).resolve().parent.parent
 LIST = Path(__file__).resolve().parent / "corpus.yaml"
-GITHUB_REPO = re.compile(r"[A-Za-z0-9-]+/(?!\.\.?$)[A-Za-z0-9._-]+")
+GITHUB_REPO = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/(?!\.\.?$)[A-Za-z0-9._-]+")
 COMMIT = re.compile(r"[0-9a-f]{40}")
+
+
+class _Loader(yaml.SafeLoader):
+    """safe_load that refuses a key repeated in a mapping, where it would keep the last value."""
+
+
+def _mapping(loader: _Loader, node: yaml.MappingNode) -> dict:
+    keys = [loader.construct_object(key) for key, _ in node.value]
+    if any(key in keys[:i] for i, key in enumerate(keys)):
+        raise yaml.constructor.ConstructorError(None, None, "a key repeats", node.start_mark)
+    return loader.construct_mapping(node)
+
+
+_Loader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _mapping)
 
 
 @dataclass(frozen=True)
 class Entry:
-    repo: str  # OWNER/NAME on GitHub
-    commit: str  # a full commit id
+    repo: str
+    commit: str
     slow: bool
 
     @property
@@ -51,7 +66,7 @@ class Entry:
 
 
 def load(path: Path) -> list[Entry]:
-    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    raw = yaml.load(path.read_text(encoding="utf-8"), Loader=_Loader)
     if not isinstance(raw, list):
         raise ValueError(f"{path}: expected a list of {{repo, commit}} entries")
     out: list[Entry] = []
@@ -67,7 +82,8 @@ def load(path: Path) -> list[Entry]:
         if not isinstance(slow, bool):
             raise ValueError(f"{path}: entry {i}: slow is not true or false: {slow!r}")
         entry = Entry(repo, commit, slow)
-        if any(e.name == entry.name for e in out):
+        # GitHub names, and some file systems, ignore case: two such entries share one clone.
+        if any(e.name.lower() == entry.name.lower() for e in out):
             raise ValueError(f"{path}: entry {i} repeats the repository {repo}")
         out.append(entry)
     return out
@@ -96,23 +112,28 @@ def _check(*args) -> str:
 def clone(dest: Path, url: str, commit: str) -> str:
     """Make `dest` a clone of `url` with `commit` checked out and no other change; what it did:
     `present` (nothing), `checked out` or `fetched`."""
-    if not (dest / ".git").is_dir():
-        if dest.exists() and any(dest.iterdir()):
-            raise RuntimeError(f"{dest} is neither a Git clone nor empty")
-        dest.mkdir(parents=True, exist_ok=True)
-        _check("init", "--quiet", dest)
-    # The files as committed, whatever the user's settings, so each host lints the same bytes.
-    _check("-C", dest, "config", "core.autocrlf", "false")
-    head = _git("-C", dest, "rev-parse", "--verify", "--quiet", "HEAD^{commit}").stdout.strip()
-    status = _check("-C", dest, "status", "--porcelain", "--ignored", "--untracked-files=all")
+    # Each command names the clone's own Git folder and work tree, so none of them can reach a
+    # repository above it, and a link cannot lead them to one elsewhere.
+    if dest.is_symlink() or (dest / ".git").is_symlink():
+        raise RuntimeError(f"{dest} is a link, or its .git is")
+    if not (dest / ".git").is_dir() and dest.exists() and any(dest.iterdir()):
+        raise RuntimeError(f"{dest} is neither a Git clone nor empty")
+    dest.mkdir(parents=True, exist_ok=True)
+    _check("init", "--quiet", dest)  # also completes one that an earlier run left half made
+    git = ("-C", dest, "--git-dir=.git", "--work-tree=.")
+    # Line endings as committed, or as the repository's .gitattributes say, on every system.
+    _check(*git, "config", "core.autocrlf", "false")
+    _check(*git, "config", "core.eol", "lf")
+    head = _git(*git, "rev-parse", "--verify", "--quiet", "HEAD^{commit}").stdout.strip()
+    status = _check(*git, "status", "--porcelain", "--ignored", "--untracked-files=all")
     if head == commit and not status:
         return "present"
     done = "checked out"
-    if _git("-C", dest, "cat-file", "-e", f"{commit}^{{commit}}").returncode != 0:
-        _check("-C", dest, "fetch", "--quiet", "--depth", "1", url, commit)
+    if _git(*git, "cat-file", "-e", f"{commit}^{{commit}}").returncode != 0:
+        _check(*git, "fetch", "--quiet", "--depth", "1", url, commit)
         done = "fetched"
-    _check("-C", dest, "checkout", "--quiet", "--force", "--detach", commit)
-    _check("-C", dest, "clean", "-ffdxq")
+    _check(*git, "checkout", "--quiet", "--force", "--detach", commit)
+    _check(*git, "clean", "-ffdxq")
     return done
 
 

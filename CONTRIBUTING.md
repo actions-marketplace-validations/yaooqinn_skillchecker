@@ -127,10 +127,10 @@ the commit the list pins, into a cache folder outside this repository (`--cache 
 default `skillchecker-corpus` in the user's cache folder), and prints a `--target` for each,
 one per line. A second run fetches only what is missing, and puts back a clone that changed.
 The list marks `slow: true` the repositories whose trials take over a minute a case; only
-`--slow` adds them. Pass the targets in a file, after `@`:
+`--slow` adds them. Pass the targets in a file, after `@`, and only when the clones are made:
 
 ```bash
-.venv/bin/python scripts/corpus.py > ../corpus-targets.txt
+.venv/bin/python scripts/corpus.py > ../corpus-targets.txt &&
 .venv/bin/python scripts/release_trials.py --old 0.12.1 @../corpus-targets.txt
 ```
 

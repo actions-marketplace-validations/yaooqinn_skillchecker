@@ -1,10 +1,14 @@
 """scripts/corpus.py: its list, the arguments it prints for scripts/release_trials.py, and its
 clones, made here from a local repository: nothing reaches the network."""
 import importlib.util
+import os
 import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
+
+from helpers import needs_symlinks
 
 SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 COMMIT_A, COMMIT_B = "a" * 40, "b" * 40
@@ -28,10 +32,10 @@ def trials():
     return _load("release_trials")
 
 
-def git(*args):
+def git(*args, check=True):
     return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.test",
                            "-c", "commit.gpgsign=false", *map(str, args)],
-                          capture_output=True, text=True, check=True).stdout.strip()
+                          capture_output=True, text=True, check=check).stdout.strip()
 
 
 def test_the_list_pins_each_repository_and_marks_the_slow_ones(corpus):
@@ -57,15 +61,18 @@ def test_an_entry_is_a_github_repository_a_commit_and_whether_it_is_slow(corpus,
 @pytest.mark.parametrize("text", [
     "", f"{{repo: a/b, commit: {COMMIT_A}}}\n", "- {repo: a/b}\n", f"- {{commit: {COMMIT_A}}}\n",
     f"- {{repo: a/b, commit: {COMMIT_A}, config: {{version: 1}}}}\n",
+    f"- {{repo: a/b, commit: {COMMIT_A}, commit: {COMMIT_B}}}\n",
     "- {repo: a/b, commit: abc1234}\n", f"- {{repo: a/b, commit: {COMMIT_A.upper()}}}\n",
     f"- {{repo: b, commit: {COMMIT_A}}}\n", f"- {{repo: a/b/c, commit: {COMMIT_A}}}\n",
     f"- {{repo: a/.., commit: {COMMIT_A}}}\n", f"- {{repo: 'a/b c', commit: {COMMIT_A}}}\n",
+    f"- {{repo: -a/b, commit: {COMMIT_A}}}\n", f"- {{repo: a-/b, commit: {COMMIT_A}}}\n",
     f"- {{repo: a/b, commit: {COMMIT_A}, slow: 'yes'}}\n",
-    f"- {{repo: a/b, commit: {COMMIT_A}}}\n- {{repo: a/b, commit: {COMMIT_B}}}\n"])
+    f"- {{repo: a/b, commit: {COMMIT_A}}}\n- {{repo: a/b, commit: {COMMIT_B}}}\n",
+    f"- {{repo: a/b, commit: {COMMIT_A}}}\n- {{repo: A/B, commit: {COMMIT_B}}}\n"])
 def test_a_malformed_list_is_refused(corpus, tmp_path, text):
     path = tmp_path / "corpus.yaml"
     path.write_text(text)
-    with pytest.raises(ValueError):
+    with pytest.raises((ValueError, yaml.YAMLError)):
         corpus.load(path)
 
 
@@ -152,3 +159,36 @@ def test_a_folder_that_is_not_a_clone_is_left_alone(corpus, tmp_path):
     with pytest.raises(RuntimeError, match="neither a Git clone nor empty"):
         corpus.clone(dest, tmp_path / "source", COMMIT_A)
     assert sorted(p.name for p in dest.iterdir()) == ["notes.md"]
+
+
+def one_commit_repository(path):
+    git("init", "--quiet", path)
+    (path / "SKILL.md").write_text("pinned\n")
+    git("-C", path, "add", "SKILL.md")
+    git("-C", path, "commit", "--quiet", "--no-verify", "-m", "pinned")
+    return git("-C", path, "rev-parse", "HEAD")
+
+
+@needs_symlinks
+def test_a_clone_that_is_a_link_is_refused_and_left_alone(corpus, tmp_path):
+    other = tmp_path / "other"
+    commit = one_commit_repository(other)
+    (other / "SKILL.md").write_text("my edit\n")
+    os.symlink(other, tmp_path / "a_b", target_is_directory=True)
+    with pytest.raises(RuntimeError, match="is a link"):
+        corpus.clone(tmp_path / "a_b", other, commit)
+    assert (other / "SKILL.md").read_text() == "my edit\n"
+
+
+def test_a_clone_left_half_made_in_another_checkout_is_completed_there(corpus, tmp_path):
+    # Git started in a folder whose .git is not yet a repository would look for one above it.
+    source, outer = tmp_path / "source", tmp_path / "outer"
+    commit = one_commit_repository(source)
+    one_commit_repository(outer)
+    (outer / "SKILL.md").write_text("my edit\n")
+    dest = outer / "cache" / "a_b"
+    (dest / ".git").mkdir(parents=True)
+    assert corpus.clone(dest, source, commit) == "fetched"
+    assert (dest / "SKILL.md").read_text() == "pinned\n"
+    assert (outer / "SKILL.md").read_text() == "my edit\n"
+    assert git("-C", outer, "config", "--get", "core.autocrlf", check=False) == ""
