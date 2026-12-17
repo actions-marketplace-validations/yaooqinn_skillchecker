@@ -11,8 +11,9 @@ All notable changes to this project are listed here. The format follows
 - **A NUL byte is text (#415, #416):** a file that holds a NUL byte is now read as UTF-8 text
   where it is one, with the NUL a character of its line. 0.18.0 read any file with a NUL as
   binary: no lines for text rules, and the parse error `not text: NUL byte`, at the NUL's line,
-  for each check that reads the frontmatter or the JSON. This changes the findings on files that
-  hold a NUL only, of any kind, for every host and the repository rules. So:
+  for each check that reads the frontmatter or the JSON. Only files that hold a NUL are checked
+  differently, of any kind, for every host and the repository rules; the baseline then matches
+  their findings as the last paragraph says. So:
   - on a file that is not UTF-8, the parse error names its first byte that is not UTF-8, such as
     `not UTF-8: byte 0xff`, at that byte's line, where 0.18.0 named the NUL; text rules still
     skip the file;
