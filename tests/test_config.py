@@ -517,6 +517,49 @@ kinds:
     assert [f.id for f in run(root, ["acme"])] == ["host.acme.short"]
 
 
+def _settings_entry(tree, name: str, kind: str, setting: str, *files):
+    profile = f"""host: acme
+title: Acme agent
+kinds:
+  {name}:
+    kind: {kind}
+    rules:
+      - {{id: host.acme.where, severity: warning, message: m, source: https://example.test, check: {{type: in-root, roots: [none/*], settings: {setting}}}}}
+      - {{id: host.acme.short, severity: error, message: m, source: https://example.test, check: {{type: max-lines, max: 1}}}}
+"""
+    return tree({"hosts/acme/profile.yaml": profile,
+                 ".skillchecker.yaml": {"version": 1, "host-dirs": ["hosts"]}, **dict(files)})
+
+
+def test_a_host_entry_named_other_than_its_kind_takes_the_settings_locations(tree):
+    # The location is accepted, so the entry's other checks run; the absolute path is noted.
+    settings = '{"chat.agentSkillsLocations": {"my-skills": true, "/abs": true}}'
+    root = _settings_entry(tree, "acme-skill", "skill", "chat.agentSkillsLocations",
+                           (".vscode/settings.json", settings), ("my-skills/a/SKILL.md", skill("a")))
+    assert [(f.id, f.path) for f in run(root, ["acme"])] == [
+        ("repo.settings-location-ignored", ".vscode/settings.json"),
+        ("host.acme.short", "my-skills/a/SKILL.md")]
+
+
+def test_a_host_entry_named_after_another_kind_reads_no_settings_above_that_kind(tree):
+    # The settings do not parse, so a read would note them; no file is of the entry's kind.
+    root = _settings_entry(tree, "skill", "agent", "chat.agentFilesLocations",
+                           (".vscode/settings.json", "{"), (".agents/skills/a/SKILL.md", skill("a")))
+    assert run(root, ["acme"]) == []
+
+
+def test_the_settings_a_host_entry_reads_add_locations_for_every_host(tree):
+    # Only AGENTS.md makes pkg/.vscode/settings.json read; vscode's skill check takes it then.
+    settings = '{"chat.agentSkillsLocations": {"../shared": true}}'
+    root = _settings_entry(tree, "acme-agents", "agents-md", "chat.agentFilesLocations",
+                           ("pkg/.vscode/settings.json", settings),
+                           ("pkg/AGENTS.md", "# Agents\n"), ("shared/a/SKILL.md", skill("a")))
+    def skill_findings(hosts):
+        return [f.id for f in run(root, hosts) if f.path == "shared/a/SKILL.md"]
+    assert skill_findings(["vscode"]) == ["host.vscode.not-in-root"]
+    assert skill_findings(["vscode", "acme"]) == []
+
+
 @pytest.mark.parametrize("keys, loaded", [
     # true is the Claude Code plugin format, as before plugin formats had names.
     ("plugin-skills: true", ["claude/skills/a/SKILL.md"]),

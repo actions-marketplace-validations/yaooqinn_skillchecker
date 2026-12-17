@@ -29,10 +29,17 @@ from .model import number as number_findings
 MAPPING_CHECKS = frozenset({"schema", "name-matches-dir", "duplicate-keys", "field-pattern",
                             "field-max-length", "field-true"})
 
-# The kinds whose files the hosts read as Markdown, whatever their name: a file of one of them
-# is never read as JSON. The files of any other kind are read as JSON when their name ends in
-# .json.
+# The kinds whose files the hosts read as Markdown, whatever their name. In the role of one of
+# them a file is never read as JSON; in the role of any other kind it is read as JSON when its
+# name ends in .json.
 MARKDOWN_KINDS = frozenset({"skill", "agent", "agents-md", "instructions", "plugin-agent"})
+
+
+def _parser(kind: str, rel: str, parser: str) -> str:
+    """The parser that reads the file at `rel` in the role of `kind`, whose readers' YAML
+    parser is `parser`."""
+    return "json" if rel.endswith(".json") and kind not in MARKDOWN_KINDS else parser
+
 
 FRONTMATTER_UNCHECKED = Rule(
     id="repo.frontmatter-unchecked", host="repo", severity=Severity.ERROR,
@@ -2324,7 +2331,7 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
     # Read only when a selected in-root rule takes the locations VS Code settings add, and only
     # above the files of a kind such a rule checks.
     settings_kinds = {kind for kind, rules in [
-        *((kind, kp.rules) for p in selected for kind, kp in p.kinds.items()),
+        *((kp.kind, kp.rules) for p in selected for kp in p.kinds.values()),
         *config.rules.items()]
         for r in rules if r.check and r.check["type"] == "in-root" and "settings" in r.check}
     settings = (workspace_settings(root, [rel for rel, kinds, _ in files
@@ -2345,13 +2352,19 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
                        if (name := _entry(p, kind, rel, above)) is not None]
             by_kind[kind] = [
                 (p.host, p.kinds[name].rules, validators.get((p.host, name)),
-                 p.kinds[name].parser or p.parser, config.host_roots.get(p.host, ()))
+                 _parser(kind, rel, p.kinds[name].parser or p.parser),
+                 config.host_roots.get(p.host, ()))
                 for p, name in entries
                 if not _in_plugin(p.kinds[name].skip_in_plugin, rel, claude)]
         by_host = [owner for owners in by_kind.values() for owner in owners]
-        # A repository rule that two of the kinds name runs once.
-        shared = tuple({id(r): r for kind in kinds for r in config.rules.get(kind, ())}.values())
-        repo: list[Owner] = [("repo", shared, None, "pyyaml", ())] if shared else []
+        # A repository rule that two of the kinds name runs once for each parser they read the
+        # file with.
+        shared: dict[str, dict[int, Rule]] = {}
+        for kind in kinds:
+            for r in config.rules.get(kind, ()):
+                shared.setdefault(_parser(kind, rel, "pyyaml"), {})[id(r)] = r
+        repo: list[Owner] = [("repo", tuple(rules.values()), None, parser, ())
+                             for parser, rules in shared.items()]
         if not by_host and not repo:
             continue  # no selected rule reads this file, so it is never opened
         data = read(path, root)
@@ -2363,10 +2376,7 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
                  or any(rules or schema for _, rules, schema, _, _ in owners)]
         checked.update(roles)
         read_files += bool(roles)
-        # A JSON file, such as a plugin manifest, is one JSON value, whatever YAML a host reads.
-        json_file = rel.endswith(".json") and MARKDOWN_KINDS.isdisjoint(kinds)
-        docs = {parser: parse_bytes(data, "json" if json_file else parser)
-                for parser in {o[3] for o in by_host + repo}}
+        docs = {parser: parse_bytes(data, parser) for parser in {o[3] for o in by_host + repo}}
 
         def context(owner: Owner) -> Context:
             return Context(rel, docs[owner[3]], root, real_root, above, data, checks,

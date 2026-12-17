@@ -6,6 +6,133 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.17.0
+
+- **`.json` files of a Markdown kind and another kind (#391, #394):** a `.json` file of the kind
+  `skill`, `agent`, `agents-md`, `instructions` or `plugin-agent` and also of a kind that is not
+  one of these, such as a plugin manifest that a config also makes an `agent`, is now read as
+  JSON by the checks of the other kind, and still as Markdown by the checks of the Markdown
+  kind; a repository rule of both kinds runs on each. So the checks of the other kind, such as
+  the `copilot` and `codex` manifest checks and the config's rules on it, read the file as one
+  JSON value instead of the YAML frontmatter, or an empty mapping where there is none, and any
+  of their findings on such a file can come, go or change, such as:
+  - `host.copilot.plugin-manifest-name`, `host.codex.plugin-manifest-name` and
+    `host.codex.plugin-manifest-required-field` on a manifest that has the field go, so a run
+    with `--fail-on warning` that 0.17.0 failed can pass, and a baseline entry that accepted
+    one is reported unused (`repo.baseline-unused`);
+  - a finding of a rule that reads the JSON object, such as a value of the wrong type, comes, so
+    a run that 0.17.0 passed can fail; on a file that is not a JSON object, such as a Markdown
+    one, a check that reports a parse error, such as `host.copilot.plugin-manifest-json`, now
+    reports the JSON error, so its finding comes or changes;
+  - a finding whose hashed detail changes, such as a schema rule's that names a wrong type where
+    it named a missing key, gets other 16 hex digits, so the baseline entry that accepted it no
+    longer does and is reported unused; `repo.frontmatter-unchecked` hashes no detail, so it
+    keeps its 16 hex digits when its error changes;
+  - `repo.frontmatter-unchecked` (error) can come or go, as each reading's parse error stops
+    only the checks of that reading, and a rule that reports one reading's error does not
+    report a different error of the other reading; an error that comes before either parser,
+    such as a NUL byte, is one error to both. It comes, for example, where a rule of the other
+    kind needs a Markdown file parsed, which is not JSON, and no rule of that kind reports it;
+    it goes, for example, where the YAML error that stopped a rule of the other kind is now a
+    JSON error that a rule of that kind reports, such as `host.copilot.plugin-manifest-json` on
+    a frontmatter that does not close. So a run without `--fail-on` can fail where 0.17.0
+    passed, or pass where it failed.
+
+  Where a finding comes or goes that shares its 16 hex digits with another finding of the file,
+  as one of the same rule and message does, or another `repo.frontmatter-unchecked`, the other
+  can move to another `-N`, and the baseline entry for its old `-N` then accepts another finding
+  or is reported unused: a JSON error on line 1 that comes before a YAML error on line 2 takes
+  its `-1`, so the entry for the YAML error accepts the JSON one and the YAML error is reported
+  as `-2`. Other files do not change.
+- **Host profile entries named other than their kind (#407):** for a selected host profile of
+  the config's `host-dirs` with an entry under `kinds` whose name is not its `kind` and whose
+  `in-root` check names `settings`, the entry's `kind` now makes `lint` read the VS Code
+  workspace settings above the files of that kind, and the kind that only its name gives no
+  longer does. Each selected `in-root` check that names `settings` takes the locations of the
+  settings read, so findings of any check that depend on them can come, go or change, and a run
+  that 0.17.0 passed can fail, or one that it failed can pass, such as:
+  - the entry's `in-root` finding on a file in a location the settings add goes, so a run with
+    `--fail-on warning` that 0.17.0 failed can pass, and a baseline entry that accepted it, with
+    a reason, is reported unused (`repo.baseline-unused`) unless another lint root that shares
+    the baseline still has the finding; the entry's other checks then run on the file, so their
+    findings come, and a run that 0.17.0 passed can fail;
+  - a `repo.frontmatter-unchecked` for the parser of the entry's host comes on such a file where
+    that parser fails otherwise than another reading's, or, where it fails alike, the finding of
+    the other reading names the entry's host too and keeps its fingerprint;
+  - `repo.settings-location-ignored` (info) on a settings file comes where it is now read, and
+    goes where it is no longer read.
+
+  Where a finding comes or goes that shares its 16 hex digits with another finding of the file,
+  as another `repo.frontmatter-unchecked` does, the other can move to another `-N`. A baseline
+  entry with a reason that accepted it by its old `-N` then accepts the finding that takes that
+  `-N`, or, where none does in any lint root that shares the baseline, is reported unused. For
+  example, on a frontmatter `{[a]: b}`, the entry's error under the `text` parser, `found
+  unhashable key`, sorts before a `strictyaml` host's on the same line, so it takes the `-1`:
+  the baseline entry that accepted the `strictyaml` error accepts the new one, and the
+  `strictyaml` error is reported as `-2`.
+
+### Fixed
+
+- A host profile entry whose name is not its `kind` takes the locations that VS Code workspace
+  settings add when its `in-root` check names `settings`, as an entry named after its kind
+  does, and the kind that only its name gives no longer makes `lint` read the settings above
+  its files ([README](README.md#add-a-host), #407).
+- A `.json` file of a Markdown kind and of another kind, such as a plugin manifest, is read as
+  each kind's reader reads it: the manifest checks no longer report fields missing from a
+  complete manifest ([README](README.md#files-it-checks), #391, #394).
+- The notes of 0.17.0 under "Upgrading from 0.16.0" said more than holds in some places and
+  left cases out in others. They are corrected here; the code does not change. Each correction
+  states a rule; the cases after "such as" are examples:
+  - **Codex plugin manifests (#359, #398):** a `.codex-plugin/plugin.json` is also of the
+    `plugin-manifest` kind only where it is the file that `{copilot-plugin: manifest}` gives
+    for the folder `.codex-plugin` ([README](README.md#files-it-checks)), by Copilot CLI's
+    order of manifest locations inside that folder. It is not, for example, where it is
+    `{"name": "p"}` and a `.codex-plugin/.plugin/plugin.json` comes first: a rule of the config
+    on `plugin-manifest` then checks the nested file, or neither file where Copilot CLI reads
+    neither as a manifest.
+  - **Unused baseline entries (#358, #359, #399):** a baseline entry for a finding that goes is
+    reported unused (`repo.baseline-unused`) only where its reason is not blank. An entry
+    without one is reported as `repo.baseline-reason` (error), whether it matches a finding or
+    not.
+  - **Plugin manifests that repeat a key (#358, #400, #401, #403):**
+    - The files that such a manifest no longer loads also change an `in-root` check that names
+      `plugin-skills` or `plugin-agents` with the file's kind unchanged: a repository rule's,
+      whichever hosts are selected, and a check of a host profile of the config's `host-dirs`,
+      when its host is selected. The plugin no longer makes the check accept them. Where no
+      other location of the check accepts such a file, its finding comes, such as
+      `repo.location` on a skill in the folder that the manifest's `skills` key listed, so a run
+      that 0.16.0 passed can fail; for a host profile's check, the finding stops the profile's
+      checks of that kind that are not `in-root` checks, so their findings go, and a run that
+      0.16.0 failed can pass.
+    - The VS Code workspace settings in a folder are read only when a file in or below it is of
+      a kind whose selected checks read them. Where such a manifest leaves no file in or below
+      the folder of any such kind, as it does where it takes out the one agent of a kind given
+      by `{claude-plugin: agents}`, the folder's settings are no longer read, so findings that
+      depend on them can come, go or change, such as `repo.settings-location-ignored` on that
+      folder's `.vscode/settings.json`, which goes, or an `in-root` finding with `settings` on a
+      file in a location those settings add elsewhere, which comes; a baseline entry for a
+      finding that goes, with a reason, is reported unused unless another lint root that shares
+      the baseline still has the finding. Where such a manifest puts a file into such a kind,
+      these findings can change the other way.
+    - Of a Claude Code plugin's `skills/` folder, which the plugin's presence decides, the skills
+      in its folders (`skills/*/SKILL.md`) still load, as the `claude-code` host's
+      `plugin-roots` says. A `SKILL.md` directly in `skills/`, which a `skills` key such as
+      `./skills` listed, no longer loads from that plugin, and gets
+      `host.claude-code.not-in-root` unless another location loads it, such as a plugin whose
+      root is `skills/`.
+  - **A baseline that a manifest kind takes (#358, #359, #402):** a baseline file is checked
+    like any file of a kind that takes it. `skillchecker baseline write` writes YAML that is
+    not JSON, so with `codex` selected, such a baseline named `plugin.json` at the lint root is
+    a root `plugin.json` that cannot be read as JSON, which `{codex-plugin: manifest}` takes
+    unless an `exclude` leaves it out: `lint` reports `host.codex.plugin-manifest-json` on one
+    that 0.16.0 wrote, and `baseline write` refuses to create one (exit `2`, nothing written),
+    as it refuses any baseline after which `lint` still reports a finding. 0.16.0 wrote it
+    where no other check of the run reported it, as one did with `copilot` selected, which
+    takes such a root `plugin.json` too, or with a rule of the config on a kind that takes it.
+    The same holds for other paths that a new manifest kind of a selected host takes, such as
+    a `.claude-plugin/plugin.json` with `claude-code` selected. Name the baseline another file,
+    such as `baseline.yaml`.
+
 ## [0.17.0] - 2026-12-16
 
 ### Upgrading from 0.16.0

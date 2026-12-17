@@ -76,8 +76,9 @@ Before step 2, the README listed the first case under Limitations. The issue als
   of globs. The default `skill-file` kind excludes `**/SKILL.md`, so it keeps its meaning: the
   other files of a skill. Only `kinds` gets exclusions ([Other glob lists](#other-glob-lists)).
 - For each of its kinds, a file runs every selected host's rules and the repository rules. A
-  rule that two of its kinds share runs once on the file. Its findings are not merged: one
-  check that hits two lines still gives two findings.
+  rule that two of its kinds share runs once on the file, or once on each reading where a
+  `.json` file is of a Markdown kind and another kind, which read it as Markdown and as JSON
+  (#391). Its findings are not merged: one check that hits two lines still gives two findings.
 - Findings, fingerprints and output formats do not change shape. A baseline entry keeps
   matching, because the fingerprint does not hash the kind
   ([`Finding.make`](../src/skillchecker/model.py)), with one exception
@@ -232,7 +233,8 @@ output formats keep their shape.
   `host.claude-code.not-in-root` for the skill role and `host.claude-code.agent-not-in-root`
   for the agent role.
 - **What runs once.** A repository rule, or a rule pack's, that names two kinds of a file runs
-  once on it. A host rule belongs to one entry of its profile, and an entry checks one kind, so
+  once on it, or once on each reading where the kinds read a `.json` file two ways (#391). A
+  host rule belongs to one entry of its profile, and an entry checks one kind, so
   no host rule is shared; for each kind, a host gives the file its first entry that checks that
   kind, as before.
 - **Schemas and `allowed-keys`.** Each role's schema validates the frontmatter with the

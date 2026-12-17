@@ -10,7 +10,7 @@ import pytest
 
 from helpers import TOO_LONG, link_chain, needs_symlinks, skill, v2
 from skillchecker import engine
-from skillchecker.cli import run
+from skillchecker.cli import main, run
 
 
 def found(findings):
@@ -1625,6 +1625,100 @@ def test_a_json_file_of_a_markdown_kind_is_read_as_markdown(tree):
         ("host.copilot.not-in-root", "skills/b/skill.json", None),
         ("repo.skill-description", "skills/b/skill.json", 1),
         ("spec.missing-frontmatter", "skills/b/skill.json", 1)]
+
+
+COMPLETE_CODEX_MANIFEST = json.dumps({
+    "name": "demo", "skills": "./custom", "version": "1", "description": "demo",
+    "author": {"name": "demo"},
+    "interface": {"displayName": "A", "shortDescription": "A", "longDescription": "A",
+                  "developerName": "A", "category": "A", "capabilities": [],
+                  "composerIcon": "./a", "logo": "./a"}})
+
+
+@pytest.mark.parametrize("host, manifest_kind, markdown_kind, manifest, text", [
+    ("codex", "codex-plugin-manifest", "agent", ".codex-plugin/plugin.json",
+     COMPLETE_CODEX_MANIFEST),
+    ("copilot", "plugin-manifest", "agents-md", "plugin.json",
+     '{"name": "demo", "description": "demo", "version": "1.0.0", "skills": "custom"}')],
+    ids=["codex", "copilot"])
+def test_a_json_file_of_a_manifest_kind_and_a_markdown_kind_is_read_by_each_kind(
+        tree, host, manifest_kind, markdown_kind, manifest, text):
+    # The host reads its manifest as JSON; the reader of a Markdown kind reads the same file as
+    # Markdown. So the manifest checks see the JSON object, which has every required field,
+    # and a rule of the Markdown kind sees no frontmatter, so no description. A rule of both
+    # kinds reads the file both ways: the Markdown has no name, the JSON a name that is not an
+    # integer.
+    rule = {"id": "repo.md-description", "kinds": [markdown_kind], "severity": "warning",
+            "message": "no description", "source": "https://example.com/data",
+            "check": {"type": "schema", "schema": {"required": ["description"]}}}
+    both = {"id": "repo.both-name", "kinds": [markdown_kind, manifest_kind],
+            "severity": "warning", "message": "integer name",
+            "source": "https://example.com/data",
+            "check": {"type": "schema", "schema": {
+                "required": ["name"], "properties": {"name": {"type": "integer"}}}}}
+    root = tree({manifest: text + "\n", "custom/demo/SKILL.md": skill("demo"),
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule, both], "kinds": {
+                     markdown_kind: ["**/plugin.json"], "skill": ["**/SKILL.md"],
+                     manifest_kind: ["**/plugin.json"]}}})
+    findings = run(root, [host])
+    assert found(findings) == [("repo.both-name", manifest, 1), ("repo.both-name", manifest, 1),
+                               ("repo.md-description", manifest, 1)]
+    assert sorted(f.message.split(": ", 1)[1] for f in findings if f.id == "repo.both-name") == [
+        "'name' is a required property", "name (type)"]
+
+
+def test_a_complete_manifest_that_is_also_an_agent_passes_and_frees_its_baseline_entry(
+        tree, capsys):
+    # The tree of #394 failed with --fail-on warning on 0.17.0, on a name the manifest has. The
+    # baseline entry that accepted that warning matches nothing now.
+    root = tree({".codex-plugin/plugin.json": COMPLETE_CODEX_MANIFEST + "\n",
+                 "custom/demo/SKILL.md": skill("demo"),
+                 "baseline.yaml": "entries:\n  - fingerprint: 8cf7a52a8917b8e7-1\n"
+                                  "    reason: known\n",
+                 ".skillchecker.yaml": {"version": 1, "hosts": ["codex"],
+                                        "baseline": "baseline.yaml", "kinds": {
+                     "agent": ["**/plugin.json"], "skill": ["**/SKILL.md"],
+                     "codex-plugin-manifest": ["**/plugin.json"]}}})
+    assert main(["lint", str(root), "--format", "json", "--fail-on", "warning"]) == 0
+    assert [f["id"] for f in json.loads(capsys.readouterr().out)["findings"]] == [
+        "repo.baseline-unused"]
+
+
+@pytest.mark.parametrize("files, kinds, hosts, expected", [
+    # The repository rules of skill-file read the skill as JSON, which it is not, and no rule
+    # reports that.
+    ({"skills/a/skill.json": skill("a")},
+     {"skill": ["**/skill.json"], "skill-file": ["**/skills/*/**"]}, ["spec"],
+     [("repo.frontmatter-unchecked", "skills/a/skill.json", 1)]),
+    # The copilot manifest json rule reports the JSON error, and nothing reads the Markdown's
+    # unclosed frontmatter as a mapping.
+    ({"plugin.json": "---\nname: [unclosed\n"},
+     {"agents-md": ["plugin.json"], "plugin-manifest": [{"copilot-plugin": "manifest"}]},
+     ["copilot"], [("host.copilot.plugin-manifest-json", "plugin.json", 1)]),
+], ids=["comes", "goes"])
+def test_each_reading_of_a_json_file_of_a_markdown_kind_has_its_own_parse_error(
+        tree, files, kinds, hosts, expected):
+    rule = {"id": "repo.data", "kinds": [next(k for k in kinds if k not in engine.MARKDOWN_KINDS)],
+            "severity": "warning", "message": "no data", "source": "https://example.com/data",
+            "check": {"type": "schema", "schema": {"type": "object"}}}
+    root = tree({**files, ".skillchecker.yaml": {"version": 1, "rules": [rule], "kinds": kinds}})
+    assert found(run(root, hosts)) == expected
+
+
+def test_a_parse_error_of_the_json_reading_takes_the_n_of_the_markdown_one(tree):
+    # repo.frontmatter-unchecked hashes no detail, so the findings of a file share their 16 hex
+    # digits. 0.17.0 gave the YAML error of line 2 the -1; the JSON error of line 1 comes before
+    # it, so the entry for -1 accepts that one, and the YAML error is reported as -2.
+    rule = {"id": "repo.object", "kinds": ["agents-md", "data"], "severity": "warning",
+            "message": "not an object", "source": "https://example.com/data",
+            "check": {"type": "schema", "schema": {"type": "object"}}}
+    root = tree({"x.json": "---\nname: [a\n---\nBody.\n",
+                 "baseline.yaml": "entries:\n  - fingerprint: 1abfa8ba43ebb0f7-1\n"
+                                  "    reason: known\n",
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule], "baseline": "baseline.yaml",
+                                        "kinds": {"agents-md": ["x.json"], "data": ["x.json"]}}})
+    assert [(f.id, f.line, f.fingerprint) for f in run(root, ["spec"])] == [
+        ("repo.frontmatter-unchecked", 2, "1abfa8ba43ebb0f7-2")]
 
 
 # A skill, an agent and an instructions file that each break one copilot rule other than the
