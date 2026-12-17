@@ -897,20 +897,19 @@ Header = tuple[dict, dict[KeyPath, int], tuple[str, int] | None, str | None,
 def parse_bytes(data: bytes, parser: str = "pyyaml",
                 loaded: dict[tuple[str, str], Header] | None = None) -> Document:
     """A file's bytes as a Document; `parser` "json" reads the whole file as JSON (parse_json).
-    Bytes that are not UTF-8 text (a NUL byte, an invalid
-    sequence) give no lines, so text rules skip the file, and an error at the bad byte's line,
-    so a manifest that needs its frontmatter cannot pass. `loaded`: see parse."""
-    first = re.split(rb"\r\n|\r|\n", data, maxsplit=1)[0].removeprefix(b"\xef\xbb\xbf").rstrip()
-    if b"\0" in data:
-        offset, problem = data.index(b"\0"), "not text: NUL byte"
-    else:
-        try:
-            text = data.decode("utf-8")
-            return parse_json(text) if parser == "json" else parse(text, parser, loaded)
-        except UnicodeDecodeError as exc:
-            offset, problem = exc.start, f"not UTF-8: byte 0x{data[exc.start]:02x}"
-    line = len(re.findall(rb"\r\n|\r|\n", data[:offset])) + 1
-    return Document([], {}, error=(problem, line), present=first == b"---", text=False)
+    Bytes that are not UTF-8 (an invalid sequence) give no lines, so text rules skip the file,
+    and an error at the bad byte's line, so a manifest that needs its frontmatter cannot pass.
+    A NUL byte is UTF-8 text, as hosts read it: a character of its line to text rules, which
+    only a parser that reads it refuses, as YAML does in the frontmatter. `loaded`: see
+    parse."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        first = re.split(rb"\r\n|\r|\n", data, maxsplit=1)[0].removeprefix(b"\xef\xbb\xbf")
+        line = len(re.findall(rb"\r\n|\r|\n", data[:exc.start])) + 1
+        return Document([], {}, error=(f"not UTF-8: byte 0x{data[exc.start]:02x}", line),
+                        present=first.rstrip() == b"---", text=False)
+    return parse_json(text) if parser == "json" else parse(text, parser, loaded)
 
 
 def parse(text: str, parser: str = "pyyaml", loaded: dict[tuple[str, str], Header] | None = None

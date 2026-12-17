@@ -181,7 +181,9 @@ def test_a_bare_cr_ends_a_line():
     doc = parse("---\rname: a\rlicense: MIT\r---\rbody\r")
     assert doc.error is None and doc.frontmatter == {"name": "a", "license": "MIT"}
     assert doc.line_of(("license",)) == 3 and doc.body_line == 5
-    assert parse_bytes(b"---\rname: a\x00\r---\r").error == ("not text: NUL byte", 2)
+    unacceptable = ('unacceptable character #x0000: special characters are not allowed\n'
+                    '  in "<unicode string>", position 7')
+    assert parse_bytes(b"---\rname: a\x00\r---\r").error == (unacceptable, 2)
     assert parse_bytes(b"---\rname: a\x00\r---\r").present
 
 

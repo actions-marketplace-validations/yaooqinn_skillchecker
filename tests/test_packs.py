@@ -247,6 +247,23 @@ def test_each_rule_reads_all_four_kinds(tree, rule):
         (".github/agents/x.agent.md", rule), ("AGENTS.md", rule)]
 
 
+@pytest.mark.parametrize("rule", list(POSITIVE))
+def test_a_nul_byte_does_not_hide_a_file_from_the_pack(tree, rule):
+    # A NUL is UTF-8 text, and hosts read a file that holds one (#416): the pack reads each
+    # line, the one that holds the NUL included.
+    line = POSITIVE[rule][0]
+    lines = f"{line}\nUploads named shell.php\0.jpg are refused.\n\0 {line}\n"
+    root = tree({".agents/skills/a/SKILL.md": skill("a", body=lines),
+                 ".agents/skills/a/references/install.md": lines, "AGENTS.md": lines,
+                 ".github/agents/x.agent.md": "---\nname: x\ndescription: d\n---\n" + lines,
+                 ".skillchecker.yaml": PACK})
+    assert sorted((f.path, f.line) for f in _pack_findings(root)) == [
+        (".agents/skills/a/SKILL.md", 5), (".agents/skills/a/SKILL.md", 7),
+        (".agents/skills/a/references/install.md", 1), (".agents/skills/a/references/install.md", 3),
+        (".github/agents/x.agent.md", 5), (".github/agents/x.agent.md", 7),
+        ("AGENTS.md", 1), ("AGENTS.md", 3)]
+
+
 def _swaps(line: str, words: list[str]) -> list[str]:
     """`line`, and `line` with a word that is also a word of the pattern (`words`) replaced by
     each word of the pattern: branches of the pattern that the line does not take."""
