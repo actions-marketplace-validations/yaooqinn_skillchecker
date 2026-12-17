@@ -381,9 +381,47 @@ def test_codex_skips_a_skill_in_a_hidden_folder_below_its_root(tree):
         ("a/SKILL.md", "it skips the folder .agents/skills/.drafts")]
 
 
+def test_codex_loads_the_project_roots_of_any_folder_of_the_checkout(tree):
+    # Codex scans .agents/skills and .codex/skills in each folder from its working directory up
+    # to the project root, and it can start in any folder (#417). Below each such root its
+    # depth limit and its hidden-folder skip hold; a hidden folder above the root is not
+    # scanned past, so it does not count.
+    nested, codex, hidden_above = ("services/api/.agents/skills/deploy/SKILL.md",
+                                   "services/api/.codex/skills/ship/SKILL.md",
+                                   "tools/.local/.agents/skills/a/SKILL.md")
+    hidden, deep = ("services/api/.agents/skills/.drafts/d/SKILL.md",
+                    "services/api/.agents/skills/1/2/3/4/5/6/e/SKILL.md")
+    root = tree({".git/HEAD": "ref: refs/heads/main\n", nested: skill("deploy"),
+                 codex: skill("ship"), hidden_above: skill("a"), hidden: skill("d"),
+                 deep: skill("e")})
+    for folder in ("", "services", "services/api"):
+        rel = {path: path.removeprefix(f"{folder}/") for path in (hidden, deep)}
+        findings = run(root / folder, ["codex"])
+        assert found(findings) == [("host.codex.not-in-root", rel[hidden], None),
+                                   ("host.codex.not-in-root", rel[deep], None)]
+        assert [f.message.rpartition(": ")[2] for f in findings if f.path == rel[hidden]] == [
+            "it skips the folder services/api/.agents/skills/.drafts"]
+
+
+def test_a_nested_codex_skill_leaves_its_old_baseline_entry_unused_and_gets_codex_checks(tree):
+    # The location finding that 0.18.0 gave a skill in a subfolder's .agents/skills (#417),
+    # written out from its definition, matches nothing now; Codex's other checks run instead.
+    rel = "services/api/.agents/skills/a/SKILL.md"
+    old = v2("host.codex.not-in-root", rel, "codex", "not in a root")
+    root = tree({".git/HEAD": "ref: refs/heads/main\n", rel: skill("a")})
+    assert main(["lint", str(root), "--hosts", "codex", "--fail-on", "warning"]) == 0
+    tree({".skillchecker.yaml": {"version": 1, "baseline": "baseline.yaml"},
+          "baseline.yaml": f"entries:\n  - fingerprint: {old}\n    reason: reviewed\n"})
+    assert found(run(root, ["codex"])) == [("repo.baseline-unused", "baseline.yaml", 2)]
+    tree({rel: "---\nname: a\n---\n# A\n"})
+    assert ("host.codex.description-required", rel, 1) in found(run(root, ["codex"]))
+    assert main(["lint", str(root), "--hosts", "codex"]) == 1
+
+
 def test_skip_dirs_apply_below_where_a_host_root_starts(tree):
-    # A config root's scan starts at the folders before its first wildcard, so it may name a
-    # hidden folder itself; one that a wildcard matches is skipped.
+    # A config root's scan starts at the folders before its first wildcard (or right after a
+    # leading `**/`), so it may name a hidden folder itself; one that a wildcard matches is
+    # skipped.
     staged, hidden = "stage/.drafts/a/SKILL.md", "other/.drafts/b/SKILL.md"
     root = tree({staged: skill("a"), hidden: skill("b"),
                  ".skillchecker.yaml": {"version": 1, "host-roots": {
@@ -393,7 +431,77 @@ def test_skip_dirs_apply_below_where_a_host_root_starts(tree):
         ("host.codex.not-in-root", hidden, "it skips the folder other/.drafts")]
 
 
-@pytest.mark.parametrize("glob", ["**/SKILL.md", "*/**/SKILL.md"])
+@pytest.mark.parametrize("glob", ["**/stage/*/SKILL.md", "**/**/stage/*/SKILL.md"])
+def test_skip_and_support_dirs_count_below_the_folders_after_a_leading_any_folder_glob(tree,
+                                                                                      glob):
+    # A root of `**/` and folders starts its scan at those folders wherever the path holds
+    # them, so a skipped or support folder above them is not on the scan's way; a hidden one
+    # below them is, and the finding names that one.
+    hidden, support, below = (".cache/stage/a/SKILL.md", "tool/scripts/stage/b/SKILL.md",
+                              ".cache/stage/.c/SKILL.md")
+    staged = {"id": "repo.staged", "kinds": ["skill"], "severity": "warning", "message": "m",
+              "source": "https://example.test", "check": {
+                  "type": "in-root", "roots": [glob], "skip-dirs": [".*"]}}
+    root = tree({".git/HEAD": "ref: refs/heads/main\n", hidden: skill("a"),
+                 support: skill("b"), below: skill("c"), "tool/SKILL.md": skill("tool"),
+                 ".skillchecker.yaml": {"version": 1, "rules": [staged], "host-roots": {
+                     "codex": [glob], "hermes": [glob]}}})
+    located = [(f.id, f.path, f.message.rpartition(": ")[2])
+               for f in run(root, ["codex", "hermes"])
+               if "not-in-root" in f.id or f.id == "repo.staged"]
+    skips = "it skips the folder .cache/stage/.c"
+    assert [entry[:2] for entry in located] == [
+        ("host.codex.not-in-root", below), ("repo.staged", below),
+        ("host.codex.not-in-root", "tool/SKILL.md"), ("host.hermes.not-in-root", "tool/SKILL.md"),
+        ("repo.staged", "tool/SKILL.md")]
+    assert [message for _, path, message in located if path == below] == [skips, skips]
+
+
+def test_a_finding_that_goes_below_a_leading_any_folder_glob_renumbers_its_twin(tree):
+    # Two repository rules with one id give a file location findings with one set of 16 hex
+    # digits; once the first takes the file, the second's finding is the -1.
+    def rule(check):
+        return {"id": "repo.loc", "kinds": ["skill"], "severity": "warning", "message": "m",
+                "source": "https://example.test", "check": {"type": "in-root", **check}}
+    rel = ".cache/team/a/SKILL.md"
+    rules = [rule({"roots": ["**/team/*/SKILL.md"], "skip-dirs": [".*"]}),
+             rule({"roots": ["other/*/SKILL.md"]})]
+    root = tree({rel: skill("a"), ".skillchecker.yaml": {"version": 1, "rules": rules}})
+    first, second = (v2("repo.loc", rel, "repo", "not in a root", n) for n in (1, 2))
+    assert [f.fingerprint for f in run(root, ["spec"]) if f.id == "repo.loc"] == [first]
+    # Entries for the two findings 0.18.0 gave: the old -1 now accepts the one that stays.
+    tree({".skillchecker.yaml": {"version": 1, "baseline": "b.yaml", "rules": rules},
+          "b.yaml": f"entries:\n  - fingerprint: {first}\n    reason: r\n"
+                    f"  - fingerprint: {second}\n    reason: r\n"})
+    assert [(f.id, f.message) for f in run(root, ["spec"])] == [
+        ("repo.baseline-unused", f"baseline entry matches no finding: {second}")]
+
+
+def test_a_host_that_now_takes_a_file_below_a_leading_any_folder_glob_reports_its_error(tree):
+    # Hermes skips venv/: with the folder above where its scan starts, it reads the file and
+    # reports the parse error itself, so no repo.frontmatter-unchecked names copilot for it.
+    rel = "venv/stage/a/SKILL.md"
+    root = tree({rel: "---\nname: [a\n---\n# A\n", ".skillchecker.yaml": {
+        "version": 1, "host-roots": {"copilot": ["**/stage/*/SKILL.md"],
+                                     "hermes": ["**/stage/*/SKILL.md"]}}})
+    ids = {f.id for f in run(root, ["copilot", "hermes"]) if f.path == rel}
+    assert "host.hermes.frontmatter-yaml" in ids and "repo.frontmatter-unchecked" not in ids
+
+
+def test_a_user_root_of_a_leading_any_folder_glob_starts_at_its_folders(tree):
+    rule = {"id": "repo.placed", "kinds": ["skill"], "severity": "warning", "message": "m",
+            "source": "https://example.test",
+            "check": {"type": "in-root", "roots": ["placed/**"], "skip-dirs": [".*"],
+                      "user-roots": {"~/.copilot/skills": ["**/stage/*/SKILL.md"]}}}
+    root = tree({"vendor/.cache/stage/a/SKILL.md": skill("a"),
+                 "vendor/stage/.b/SKILL.md": skill("b"),
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule],
+                                        "user-dirs": {"~/.copilot/skills": ["vendor"]}}})
+    assert [(f.id, f.path) for f in run(root, ["spec"]) if f.id == "repo.placed"] == [
+        ("repo.placed", "vendor/stage/.b/SKILL.md")]
+
+
+@pytest.mark.parametrize("glob", ["**/SKILL.md", "*/**/SKILL.md", "**/**/SKILL.md"])
 def test_a_root_glob_that_matches_from_any_folder_is_judged_from_the_git_root(tree, glob):
     # Judged from below the Git root, such a glob would leave a skipped folder above the lint
     # root off the path: linting a folder must find what linting the checkout finds.
