@@ -177,19 +177,45 @@ def test_a_cache_in_this_repository_or_above_it_is_refused(corpus, monkeypatch, 
     assert not out.exists()
 
 
-def test_a_targets_file_in_the_cache_is_refused(corpus, monkeypatch, tmp_path):
+def test_a_targets_file_in_the_cache_is_refused_and_left_alone(corpus, monkeypatch, tmp_path):
     # It could land in a clone, which then differs from its commit.
     monkeypatch.setattr(corpus, "clone", lambda *a: pytest.fail("cloned"))
+    tracked = tmp_path / "cache/a_b/SKILL.md"
+    tracked.parent.mkdir(parents=True)
+    tracked.write_text("pinned\n")
     with pytest.raises(SystemExit) as e:
-        corpus.main(["--out", str(tmp_path / "cache/a_b/t.txt"), "--cache",
-                     str(tmp_path / "cache")])
+        corpus.main(["--out", str(tracked), "--cache", str(tmp_path / "cache")])
+    assert e.value.code == 2
+    assert tracked.read_text() == "pinned\n"
+
+
+def test_a_cache_with_a_line_break_is_refused(corpus, monkeypatch, tmp_path):
+    monkeypatch.setattr(corpus, "clone", lambda *a: pytest.fail("cloned"))
+    with pytest.raises(SystemExit) as e:
+        corpus.main(["--out", str(tmp_path / "t.txt"), "--cache", str(tmp_path / "a\nb")])
     assert e.value.code == 2
 
 
+@needs_symlinks
+def test_a_targets_file_that_is_a_link_is_replaced_not_its_target(corpus, monkeypatch, tmp_path):
+    monkeypatch.setattr(corpus, "LIST", tmp_path / "corpus.yaml")
+    (tmp_path / "corpus.yaml").write_text("[]\n")
+    (tmp_path / "mine.txt").write_text("mine\n")
+    os.symlink(tmp_path / "mine.txt", tmp_path / "t.txt")
+    assert corpus.main(["--out", str(tmp_path / "t.txt"), "--cache",
+                        str(tmp_path / "cache")]) == 0
+    assert (tmp_path / "mine.txt").read_text() == "mine\n"
+    assert not (tmp_path / "t.txt").is_symlink()
+    assert (tmp_path / "t.txt").read_text() == ""
+
+
 def test_a_clone_is_fetched_once_and_put_back_at_its_commit(corpus, tmp_path, monkeypatch):
-    # A user's settings that would change the files on checkout do not apply.
+    # A user's settings that would change the files on checkout do not apply, from the global
+    # config or from the environment.
     (tmp_path / "gitconfig").write_text("[core]\n\tautocrlf = true\n")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+    for name, value in (("COUNT", "1"), ("KEY_0", "core.autocrlf"), ("VALUE_0", "true")):
+        monkeypatch.setenv(f"GIT_CONFIG_{name}", value)
     source = tmp_path / "source"
     git("init", "--quiet", source)
     (source / ".gitignore").write_text("*.log\n")

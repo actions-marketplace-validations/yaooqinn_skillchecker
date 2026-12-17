@@ -2,9 +2,9 @@
 
 scripts/corpus.yaml lists them: entries `{repo: OWNER/NAME, commit: SHA}`, a GitHub repository
 and the full id of one of its commits, with `slow: true` on one whose trials take long. Each is
-fetched with that commit alone (a shallow fetch) into CACHE/OWNER_NAME and checked out there,
-detached. A run fetches only what is missing: a clone at its commit with no change is left as
-it is; one at another commit or with changed or extra files is checked out again, and its
+fetched with that commit alone (a shallow fetch) into CACHE/OWNER_NAME and checked out there.
+A run fetches only what is missing: a clone at its commit with no change is left as it is; one
+at another commit or with changed or extra files is checked out again, detached, and its
 untracked files are removed, after a fetch of the commit if the clone does not hold it.
 
 It then writes the targets file OUT, UTF-8, one `OWNER_NAME=PATH` per line, which
@@ -25,6 +25,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -35,6 +36,11 @@ LIST = Path(__file__).resolve().parent / "corpus.yaml"
 GITHUB_REPO = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
                          r"/[A-Za-z0-9._-]+(?<!\.git)(?<!\.)")
 COMMIT = re.compile(r"[0-9a-f]{40}")
+GIT_LOCAL_ENV = frozenset((
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT",
+    "GIT_OBJECT_DIRECTORY", "GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE",
+    "GIT_GRAFT_FILE", "GIT_INDEX_FILE", "GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE",
+    "GIT_PREFIX", "GIT_SHALLOW_FILE", "GIT_COMMON_DIR"))
 
 
 class _Loader(yaml.SafeLoader):
@@ -96,9 +102,10 @@ def targets(entries: list[Entry], cache: Path) -> str:
 
 
 def _git(*args) -> subprocess.CompletedProcess:
-    # As release_trials: no Git variables that point the commands at another repository.
-    env = {k: v for k, v in os.environ.items()
-           if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
+    # No variable that points Git at another repository, its storage or its config: those that
+    # `git rev-parse --local-env-vars` lists (Git 2.53), so only the clone's own config applies
+    # over the user's and the system's.
+    env = {k: v for k, v in os.environ.items() if k not in GIT_LOCAL_ENV}
     return subprocess.run(["git", *map(str, args)], env=env, capture_output=True,
                           encoding="utf-8", errors="replace")
 
@@ -112,8 +119,10 @@ def _check(*args) -> str:
 
 
 def _redirected(path: Path) -> bool:
-    """Whether `path` is a link or a Windows junction (which is_symlink() does not tell)."""
-    return os.path.lexists(path) and os.path.realpath(path) != os.path.abspath(path)
+    """Whether `path` is a link or a Windows junction (which is_symlink() does not tell).
+    normcase: Windows gives the name's case on disk, which an entry may spell otherwise."""
+    return os.path.lexists(path) and (os.path.normcase(os.path.realpath(path))
+                                      != os.path.normcase(os.path.abspath(path)))
 
 
 def clone(dest: Path, url: str, commit: str) -> str:
@@ -163,24 +172,38 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--slow", action="store_true",
                         help="also the repositories marked `slow: true`")
     args = parser.parse_args(argv)
-    cache, out = (args.cache or default_cache()).resolve(), args.out.resolve()
+    # Before Python 3.13, resolve() raises RuntimeError on a link loop.
+    try:
+        out = args.out.parent.resolve() / args.out.name  # the file, not where a link leads
+    except (OSError, RuntimeError) as e:
+        parser.error(f"--out {args.out}: {e}")
+    try:
+        cache, cache_error = (args.cache or default_cache()).resolve(), ""
+    except (OSError, RuntimeError) as e:
+        cache, cache_error = None, f"--cache {args.cache}: {e}"
+    if cache is not None and cache in out.parents:
+        parser.error(f"--out {out}: a file in the cache, which a clone may hold")
     try:
         out.unlink(missing_ok=True)
     except OSError as e:
         parser.error(f"--out {out}: {e}")
+    if cache is None:
+        parser.error(cache_error)
     if cache == REPO or REPO in cache.parents or cache in REPO.parents:
         parser.error(f"--cache {cache}: this repository, a folder of it or one above it")
-    if cache in out.parents:
-        parser.error(f"--out {out}: a file in the cache, which a clone may hold")
+    if len(str(cache).splitlines()) != 1:
+        parser.error(f"--cache {cache!r}: a line break, which the targets file cannot hold")
     try:
         entries = [e for e in load(LIST) if args.slow or not e.slow]
         for entry in entries:
             done = clone(cache / entry.name, entry.url, entry.commit)
             print(f"{entry.repo} at {entry.commit[:12]}: {done}", file=sys.stderr, flush=True)
-        # Whole or not at all: a run stopped while writing leaves no targets file either.
-        partial = out.with_name(out.name + ".partial")
-        partial.write_text(targets(entries, cache), encoding="utf-8")
-        partial.replace(out)
+        # Whole or not at all: a run stopped while writing leaves no targets file either. The
+        # temporary file is a new one of its own, never an existing file or link.
+        fd, partial = tempfile.mkstemp(dir=out.parent, prefix=f".{out.name}.")
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(targets(entries, cache))
+        os.replace(partial, out)
     except (OSError, RuntimeError, ValueError, yaml.YAMLError) as e:
         print(f"corpus: {e}", file=sys.stderr)
         return 2
