@@ -1,0 +1,35 @@
+# The public repositories that the release trials lint, each at the commit the last trials
+# used, for scripts/corpus.py to clone. `slow: true` marks one whose trials take over a minute
+# a case; corpus.py leaves it out unless it is given --slow.
+- {repo: addyosmani/agent-skills, commit: 57d90c8b288b6d87787e6451f24af6e095ef4488}
+- {repo: alirezarezvani/claude-skills, commit: 40b19f35dbeb989f87fae219f700cbc7af635a61, slow: true}
+- {repo: anthropics/claude-plugins-official, commit: 03ee161f621d745fa84a4b88e935cebdbf446fd3}
+- {repo: anthropics/skills, commit: c82f95bc9d46711013adb11f692bcd915f559ce0}
+- {repo: athola/claude-night-market, commit: 43ac7a87f2fa0dc4fac8621c6465899bb587cba4}
+- {repo: ChuckSRQ/awesome-hermes-skills, commit: 73c44e7bd40e9d5e1e8f7f27902bd85c1494f1b5}
+- {repo: Everyone-Needs-A-Copilot/claude-copilot, commit: 0f57aa588a5c2c7da021b976edc1b176ea602022}
+- {repo: fabioc-aloha/Alex_Skill_Mall, commit: f96a1cd9d97e7b970b6323b9e45ac026ff08034e}
+- {repo: geekjourneyx/md2wechat-skill, commit: f5d29d5b2cd664ab2e08b4b1d7d85ed225215ddf}
+- {repo: github/awesome-copilot, commit: 7e25b7e1497d9680694f7839bc048a695f14f85b}
+- {repo: github/plugin-marketplace-starter, commit: 6641683103f418e7d77b1573991580b30b503481}
+- {repo: hanimaru1121/claude-skills, commit: f6a7d05547ad2dfe2fbb9f246cbad1ff3c60525b}
+- {repo: hashgraph-online/awesome-codex-plugins, commit: 0378fb6d154a91c1436e5e2297649a919e4d3087, slow: true}
+- {repo: itgoyo/hermes-skills, commit: a171e7acf60042229ae5c4469f5501374fb9aa30}
+- {repo: Jeffallan/claude-skills, commit: b93fbf264e79fdd16964494a4e4452e73de15756}
+- {repo: jonathan-vella/apex-accelerator, commit: 88589db82f5189d841e735ad320946c7dc1834f0}
+- {repo: K-Dense-AI/scientific-agent-skills, commit: 157fc7be3a4b6784821be0b58fa19d69b26990e0}
+- {repo: microsoft/skills, commit: a50fc3f32c922763fef923d8ce4623fd5badbf73}
+- {repo: microsoft/vscode-copilot-chat, commit: 5863f5a7088958050792b5dccbe8b46c6e13eccc}
+- {repo: mvanhorn/last30days-skill, commit: 736e2ea715d52645f14542f448980166d49d5a05}
+- {repo: navikt/copilot, commit: f7633de780f4a703d8135628c9938ecf0a0935be}
+- {repo: NousResearch/hermes-agent, commit: 08af6faba91fba69f6d98ba6f35556b0421467ed}
+- {repo: obra/superpowers, commit: 522986dabe61efd8bee711a6ffe30df679cf6195}
+- {repo: openai/codex, commit: fc20a54317edd6c76c6c40687d05274c69691051}
+- {repo: openai/skills, commit: 49f948faa9258a0c61caceaf225e179651397431}
+- {repo: PabloLION/bmad-plugin, commit: 17efb6ce67d3aa01190bc95ab3beb12b5b8e4c06}
+- {repo: sickn33/agentic-awesome-skills, commit: 2819eb0e7273bf8f72f8e6beef4b74c4d23faa8a, slow: true}
+- {repo: trailofbits/skills, commit: c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5}
+- {repo: TrudAX/d365fo-xpp-skills, commit: 71f0d1727c1f30fce4a2c0cb15b022668a82d757}
+- {repo: vchelaru/FlatRedBall2, commit: 69389565b1bf736a6f7788622f3258e8310ba017}
+- {repo: VoltAgent/awesome-claude-code-subagents, commit: d58092ecba03def44ffe690bd7deeecef6f01a07}
+- {repo: wshobson/agents, commit: ec7a90c03fcb6a453bf79e14de611b23d04c1c53}
