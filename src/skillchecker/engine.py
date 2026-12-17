@@ -1327,22 +1327,21 @@ def _folder_at(ctx: Context, prefix: str, folder: str) -> tuple[Path, Path | Non
 def check_in_root(check: dict, ctx: Context) -> Iterator[Hit]:
     roots = tuple(check["roots"])
     skipped = None  # why the first root that matches skips the file
-    # A glob that scans from the directory it is matched from, one with no folder before its
-    # first wildcard nor right after a leading `**/` (_scan_starts), may match from several.
-    # Inside a Git checkout it is then judged from the outermost, so linting a folder sees the
-    # skipped folders above it as linting the checkout does. A root linked into a checkout keeps
-    # the names of its path up to the file system root, whose folders are not the tree's: then
-    # any counts.
+    # A glob with no folder before its first wildcard may match from several of the directories
+    # (with folders after a leading `**/`, its scan starts at them: _scan_starts). Inside a Git
+    # checkout it is then judged from the outermost, so linting a folder sees, and names, the
+    # skipped folders as linting the checkout does. A root linked into a checkout keeps the
+    # names of its path up to the file system root, whose folders are not the tree's: then any
+    # counts.
     from_git_root = len(ctx.above) > 1 and os.path.exists(
         _directory_of(ctx, ctx.above[-1]) / ".git")
     for i, prefix in enumerate(ctx.above):
         for glob in roots + ctx.host_roots:
             if glob_match(glob, prefix + ctx.path):
-                starts = _scan_starts(glob, prefix + ctx.path)
-                if from_git_root and starts == [""] and any(
+                if from_git_root and not _scanned_from(glob) and any(
                         glob_match(glob, above + ctx.path) for above in ctx.above[i + 1:]):
                     continue
-                for start in starts:
+                for start in _scan_starts(glob, prefix + ctx.path):
                     why = _skipped_folder(check, ctx, prefix, start)
                     if why is None:
                         return
