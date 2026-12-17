@@ -6,6 +6,15 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `lint` looks up each folder inside the lint root once per run, not again for each file
+  below it and each check that asks, so a large tree is checked faster. On
+  hashgraph-online/awesome-codex-plugins at 0378fb6 (4,985 SKILL.md files), with all six hosts
+  and the `security` pack, a run took 33.9 s instead of 38.7 s, and on
+  sickn33/agentic-awesome-skills at 2819eb0 66.5 s instead of 71.1 s (median of 3 runs each).
+  The findings, their fingerprints, the summary and the exit code do not change.
+
 ### Fixed
 
 - The notes of 0.17.0 under "Upgrading from 0.16.0", and their correction under 0.18.0,
