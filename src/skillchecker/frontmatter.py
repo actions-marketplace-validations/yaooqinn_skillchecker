@@ -889,26 +889,35 @@ def anchors_aliases_tags(doc: Document, data: bytes) -> list[tuple[int, str]]:
     return [(line_in_view(index) + 1, what) for index, what in _yaml_markers(view, spans, pairs)]
 
 
-def parse_bytes(data: bytes, parser: str = "pyyaml") -> Document:
+# What a header gives the Document: (frontmatter, key lines, error, error text, repeated keys).
+Header = tuple[dict, dict[KeyPath, int], tuple[str, int] | None, str | None,
+               tuple[tuple[KeyPath, int], ...]]
+
+
+def parse_bytes(data: bytes, parser: str = "pyyaml",
+                loaded: dict[tuple[str, str], Header] | None = None) -> Document:
     """A file's bytes as a Document; `parser` "json" reads the whole file as JSON (parse_json).
-    Bytes that are not UTF-8 text (a NUL byte, an invalid
-    sequence) give no lines, so text rules skip the file, and an error at the bad byte's line,
-    so a manifest that needs its frontmatter cannot pass."""
-    first = re.split(rb"\r\n|\r|\n", data, maxsplit=1)[0].removeprefix(b"\xef\xbb\xbf").rstrip()
-    if b"\0" in data:
-        offset, problem = data.index(b"\0"), "not text: NUL byte"
-    else:
-        try:
-            text = data.decode("utf-8")
-            return parse_json(text) if parser == "json" else parse(text, parser)
-        except UnicodeDecodeError as exc:
-            offset, problem = exc.start, f"not UTF-8: byte 0x{data[exc.start]:02x}"
-    line = len(re.findall(rb"\r\n|\r|\n", data[:offset])) + 1
-    return Document([], {}, error=(problem, line), present=first == b"---", text=False)
+    Bytes that are not UTF-8 (an invalid sequence) give no lines, so text rules skip the file,
+    and an error at the bad byte's line, so a manifest that needs its frontmatter cannot pass.
+    A NUL byte is UTF-8 text, as hosts read it: a character of its line to text rules, which
+    only a parser that reads it refuses, as YAML does in the frontmatter. `loaded`: see
+    parse."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        first = re.split(rb"\r\n|\r|\n", data, maxsplit=1)[0].removeprefix(b"\xef\xbb\xbf")
+        line = len(re.findall(rb"\r\n|\r|\n", data[:exc.start])) + 1
+        return Document([], {}, error=(f"not UTF-8: byte 0x{data[exc.start]:02x}", line),
+                        present=first.rstrip() == b"---", text=False)
+    return parse_json(text) if parser == "json" else parse(text, parser, loaded)
 
 
-def parse(text: str, parser: str = "pyyaml") -> Document:
-    """`parser`: a key of PARSERS, the YAML parser to follow."""
+def parse(text: str, parser: str = "pyyaml", loaded: dict[tuple[str, str], Header] | None = None
+          ) -> Document:
+    """`parser`: a key of PARSERS, the YAML parser to follow. `loaded`: the headers read so far,
+    by (parser, header), which this fills: a tree often holds copies of one file, and a header
+    gives the same frontmatter wherever it is. Its Documents share their frontmatter, which no
+    check changes."""
     lines = split_lines(text)
     # A BOM is part of the text (rules may look for it) but does not hide the frontmatter.
     if not lines or lines[0].lstrip("\ufeff").rstrip() != "---":
@@ -917,27 +926,34 @@ def parse(text: str, parser: str = "pyyaml") -> Document:
     if end is None:
         return Document(lines, {}, error=("frontmatter has no closing '---'", 1), present=True,
                         unclosed=True)
-    block, body_line = "\n".join(lines[1:end]), end + 2
+    # The header as VS Code's scanner reads it: its lines with their own line ends.
+    ends = [m.end() for m in islice(_LINE_BREAK.finditer(text), end)]
+    header = text[ends[0]:ends[-1]]
+    if loaded is None:
+        found = _header(lines[1:end], header, parser)
+    elif (found := loaded.get((parser, header))) is None:
+        found = loaded[parser, header] = _header(lines[1:end], header, parser)
+    frontmatter, key_lines, error, error_text, repeats = found
+    return Document(lines, frontmatter, key_lines, error, repeats, present=True,
+                    body_line=end + 2, error_text=error_text)
+
+
+def _header(lines: list[str], header: str, parser: str) -> Header:
+    """What the header `lines`, written as `header`, gives a Document (see parse)."""
+    block = "\n".join(lines)
     try:
         data, lines_of_keys, repeats = _load(block, parser)
     except (yaml.YAMLError, Unwalkable) as exc:
-        loaded = None
-        if parser == "text":
-            # The header as VS Code's scanner reads it: its lines with their own line ends.
-            ends = [m.end() for m in islice(_LINE_BREAK.finditer(text), end)]
-            loaded = _load_without_directives(text[ends[0]:ends[-1]])
+        loaded = _load_without_directives(header) if parser == "text" else None
         if loaded is None:
             shown, line, problem = _shown_error(exc, block)
-            return Document(lines, {}, error=(shown, line), error_text=problem, present=True,
-                            body_line=body_line)
+            return {}, {}, (shown, line), problem, ()
         data, lines_of_keys, repeats = loaded
     if data is None:
         data = {}
     if not isinstance(data, dict):
-        return Document(lines, {}, error=("frontmatter is not a mapping", 2), present=True,
-                        body_line=body_line)
-    return Document(lines, data, lines_of_keys, None, tuple(repeats), present=True,
-                    body_line=body_line)
+        return {}, {}, ("frontmatter is not a mapping", 2), None, ()
+    return data, lines_of_keys, None, None, tuple(repeats)
 
 
 def not_json(constant: str) -> object:

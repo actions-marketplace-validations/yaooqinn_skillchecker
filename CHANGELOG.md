@@ -6,6 +6,180 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.18.0
+
+- **A NUL byte is text (#415, #416):** a file that holds a NUL byte is now read as UTF-8 text
+  where it is one, with the NUL a character of its line. 0.18.0 read any file with a NUL as
+  binary: no lines for text rules, and the parse error `not text: NUL byte`, at the NUL's line,
+  for each check that reads the frontmatter or the JSON. Only files that hold a NUL are checked
+  differently, of any kind, for every host and the repository rules; the baseline then matches
+  their findings as the last paragraph says. So:
+  - on a file that is not UTF-8, the parse error names its first byte that is not UTF-8, such as
+    `not UTF-8: byte 0xff`, at that byte's line, where 0.18.0 named the NUL; text rules still
+    skip the file;
+  - findings of the rules that read the file's text can come, such as the security pack's
+    (`security.download-and-run`, `security.decode-and-run`, `security.invisible-unicode`) and
+    a repository rule's `text-absent` or `links-exist` check, which reads a NUL as U+FFFD, as
+    CommonMark does; so a run that 0.18.0 passed can fail;
+  - `not text: NUL byte` goes: each reading of the file now gets what its parser gives on the
+    text. It parses, as where the parser does not read the NUL, such as one in the body or on a
+    directive line (`%`) that the `text` parser skips; or it gives its own error, such as one
+    of these: a frontmatter with no closing `---`, which a `frontmatter-closed` rule such as
+    `spec.unclosed-frontmatter` reports instead of a `frontmatter-parses` rule such as
+    `spec.frontmatter-yaml`; `unacceptable character #x0000: special characters are not
+    allowed`, which YAML gives where it reads the NUL; a JSON error. A `.json` file of a
+    Markdown kind and another kind gets an error for each reading that fails, not one for both
+    (#391). So any finding of the rules that report a parse error, or that read the frontmatter
+    or the JSON, can come, go or change its message and line on such a file, such as
+    `repo.frontmatter-unchecked`, `spec.unknown-key`, or
+    `host.vscode.instructions-anchor-alias-tag`, which now runs on a frontmatter that holds a
+    NUL as on one that holds another control character; a run that 0.18.0 passed can fail, and
+    one it failed can pass.
+
+  A finding that goes, or whose fingerprint changes, is no longer accepted by the baseline entry
+  for its old fingerprint, which can be reported unused (`repo.baseline-unused`). A rule that
+  shows the parse error in its message, such as `spec.frontmatter-yaml`, hashes it, so where its
+  error changes it gets other 16 hex digits (one with `redact: true` keeps them);
+  `repo.frontmatter-unchecked` hashes no detail, so its entry accepts the new error. Where a
+  finding comes or goes that shares its 16 hex digits with another finding of the file, the
+  other can move to another `-N`, and the baseline entry for its old `-N` then accepts another
+  finding or can be reported unused.
+- **Codex skills in a subfolder's `.agents/skills` or `.codex/skills` (#417):** the `codex`
+  host's location rule, `host.codex.not-in-root`, now takes these two folders in any folder of
+  the tree for project skill roots, where 0.18.0 took them only in the lint root and the
+  folders above it, up to the Git root. So on a `SKILL.md` in such a folder of a subfolder,
+  within the six folders below it that the rule allows and in no hidden folder below it, the
+  finding goes, and a baseline entry that accepted it can be reported unused
+  (`repo.baseline-unused`); a run with `--fail-on warning` that 0.18.0 failed can pass. The
+  host runs its other checks on such a file instead, as on one in a root, so their findings
+  come, such as `host.codex.description-required` or `host.codex.description-cut`, and so does
+  a `repo.frontmatter-unchecked` that names `codex` where the frontmatter does not parse and no
+  selected rule reports that error; a run that 0.18.0 passed can fail.
+
+  A file the rule still does not take keeps its finding and its fingerprint, and its message
+  can change. Where it lists the roots, each now has `**/` before it, such as
+  `roots **/.agents/skills/SKILL.md, ...`. Where it names a skipped folder, it names one below
+  where a matching root's scan now starts, by its path from the Git root (from the lint root
+  outside a checkout), so it can name another folder or another path than 0.18.0 did, or a
+  folder in place of the roots. For example,
+  `services/api/.agents/skills/.drafts/a/SKILL.md` now gets
+  `it skips the folder services/api/.agents/skills/.drafts`, where 0.18.0 listed the roots
+  when linting the checkout and named `.agents/skills/.drafts` when linting `services/api`. An
+  `in-root` finding hashes a fixed text, not the roots or the folder it shows, so neither its
+  16 hex digits nor its `-N` move ([fingerprints](docs/fingerprints.md)).
+
+  A `repo.frontmatter-unchecked` finding's `-N` can move. Where Codex now reads a file whose
+  frontmatter does not parse, and no selected rule reports Codex's error, that error takes its
+  place among the file's `repo.frontmatter-unchecked` findings, which share their 16 hex digits
+  and are numbered by line, then on one line by the error as shown; each finding after it gets
+  the next number, such as `-1` to `-2`. A baseline entry for the old `-1` then accepts Codex's
+  error instead, and the finding that moved is reported unless an entry has its new number.
+  Where Codex's error shows as another host's does on that line, `codex` is added to the hosts
+  that finding names, and no number moves.
+
+  `skillchecker baseline write` exits `2` where `lint` after writing reports any finding
+  ([README](README.md#write-a-baseline)), so it can refuse to write a baseline that 0.18.0
+  wrote where the baseline file is itself such a `SKILL.md`, which Codex's checks now read.
+- **`skip-dirs` and `support-dirs` below a root glob of `**/` and folders (#417):** a root
+  glob that starts with `**/`, once or more, and folder names, such as `**/team/*/SKILL.md`,
+  now starts its scan at those folders, where the path holds them with the rest of the glob
+  matching below. So an `in-root` check's `skip-dirs` and `support-dirs` count only below
+  those folders, and no longer above them. This holds for such a glob in the check's `roots`,
+  in a config's `host-roots` or in `user-roots`, such as a `codex` or `hermes` glob in
+  `host-roots` or a repository rule's own roots.
+
+  So the check's finding on a file below such a folder can go, and a baseline entry that
+  accepted it can be reported unused; a run that 0.18.0 failed can pass. A finding that stays
+  can name another skipped folder: the first below where the scan now starts, such as
+  `.cache/team/.draft` in place of `.cache` for `.cache/team/.draft/SKILL.md`. For a host's
+  location rule, the host's other checks then run on a file it now takes, so their findings
+  can come, and a run that 0.18.0 passed can fail; a `repo.frontmatter-unchecked` can come or
+  change as above, or go where that host reports the parse error itself; and
+  `skillchecker baseline write` can refuse, as above, a baseline file that such a glob now
+  gives the host. A repository rule's own finding gates no other check.
+
+  No finding's 16 hex digits move. A file's findings that share them are numbered by line,
+  then in the order of the checks, so a finding that shares them with findings before it that
+  go, such as those of other repository rules with the same `id`, gets a `-N` lower by one for
+  each of them. If the first of two such findings goes, a baseline entry for the old
+  `-1` then accepts the one that stays, and the entry for the old `-2` can be reported unused.
+
+  Findings on one line that are equal in every field are reported once
+  ([README](README.md#frontmatter-text-in-findings)). So where a finding now names another
+  skipped folder, it can now differ from a finding it was equal to, or equal one it differed
+  from, such as that of another repository rule with the same `id` and another glob: a finding
+  of the file comes or goes, and each finding after it that shares its 16 hex digits gets a
+  `-N` higher or lower by one. A baseline entry for an old `-N` then accepts another finding, or
+  can be reported unused, and a run that 0.18.0 passed can fail, or one that it failed can pass.
+
+### Changed
+
+- `lint` reads each frontmatter, as written to its line ends, once per YAML parser and lint
+  root, however many files repeat it, so a tree that holds many copies of its skills can be
+  checked faster. On sickn33/agentic-awesome-skills at 2819eb0 (12,102 SKILL.md files, 4,145
+  distinct), with all six hosts and the `security` pack, a run took 57.9 s instead of 71.7 s
+  (median of 3 runs each). `lint` keeps each frontmatter it read until it is done with the lint
+  root, so its peak memory grows with the frontmatter of the tree: there from 458 MB to 509 MB,
+  and on hashgraph-online/awesome-codex-plugins at 0378fb6, whose frontmatter seldom repeats,
+  from 203 MB to 272 MB, at about the same speed (38.8 s before, 39.3 s now). The findings,
+  their fingerprints, the summary and the exit code do not change.
+- `lint` remembers, for each lint root, the folders it has looked up with no link on the way,
+  and does not look one up again on the way to another file or folder that a path reaches
+  through it with no link before it, so a large tree is checked faster. Without the change
+  above, on hashgraph-online/awesome-codex-plugins at 0378fb6 (4,985 SKILL.md files), with
+  all six hosts and the `security` pack, a run took 33.3 s instead of 38.5 s, and on
+  sickn33/agentic-awesome-skills at 2819eb0 66.0 s instead of 71.8 s (median of 3 runs each);
+  with it, 33.7 s and 52.6 s. The findings, their fingerprints, the summary and the exit code
+  do not change.
+
+### Fixed
+
+- A NUL byte in a file that is otherwise UTF-8 text made the file binary to every check. In the
+  body of a `SKILL.md` it gave `spec.frontmatter-yaml` (`not text: NUL byte`) and stopped the
+  other `spec` checks, where the reference parser of the `spec` host, skills-ref, reads the file
+  as text and parses only the frontmatter (#415). In a skill file, an `AGENTS.md` or an agent it
+  turned off every rule of the security pack for the file, with no finding (#416). A NUL is now
+  a character of its line, as hosts read it; only a parser that reads it stops at it, as YAML
+  does in the frontmatter ([README](README.md#files-it-checks)).
+- `host.codex.not-in-root` warned about a skill in `.agents/skills` of a subfolder, such as
+  `services/api/.agents/skills/deploy/SKILL.md`, which Codex loads when started in that
+  subfolder or below it. Codex scans `.agents/skills` "in every directory from your current
+  working directory up to the repository root"
+  ([Codex docs](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills)),
+  and the `skills` folder of the `.codex` folder in each of them
+  ([Codex 0.166.0 source](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/config/src/loader/mod.rs#L1844-L1862)).
+  The rule's roots now start with `**/`, as those of the `copilot`, `vscode` and `claude-code`
+  hosts do, and its depth limit and hidden-folder skip count below each such folder (#417).
+  Bound: skillchecker takes any folder of the tree for one that Codex may be started in, so it
+  does not tell which of these skills load from a given working directory
+  ([Limitations](README.md#limitations)).
+
+- The notes of 0.17.0 under "Upgrading from 0.16.0", and their correction under 0.18.0,
+  "Fixed", say in places that a baseline entry for a finding that goes is reported unused unless
+  another lint root that shares the baseline still has the finding, as the items on Codex plugin
+  manifests and on plugin manifests that repeat a key do (#358, #359, #413). That leaves out the
+  other findings of the same lint root. Read each such place by the rule of the 0.18.0
+  "Baselines" item: the entry is reported unused (`repo.baseline-unused`) only where its reason
+  is not blank and no finding of the run, in any reading of the file and any lint root that
+  shares the baseline, has its fingerprint ([README](README.md#baseline)). So where the finding
+  that goes shares its 16 hex digits with another finding of its lint root, the other can move
+  to its `-N`. The entry then matches that finding, so it is not reported unused, and hides it
+  as any entry hides its finding: one with a `size` hides only a line or byte limit finding.
+  The code does not change.
+
+  For example, take a Claude Code plugin `pkg` whose one subagent, `pkg/agents/a.md`, is of the
+  `plugin-agent` kind that an `in-root` check naming `settings` checks, so `lint` reads
+  `pkg/.vscode/settings.json`, which adds `../shared` to `chat.agentSkillsLocations`; and two
+  host profiles of the config's `host-dirs` that check `shared/a/SKILL.md`, whose frontmatter
+  is `{[a]: b}`: one with the `text` parser, whose schema runs only where an `in-root` check
+  that names that setting accepts the file, and one with `strictyaml`. 0.16.0 reports the
+  `text` error, `found unhashable key`, as the `repo.frontmatter-unchecked` `-1` and the
+  `strictyaml` error as `-2`. Where `pkg/.claude-plugin/plugin.json` repeats a key, 0.17.0
+  loads no subagent from the plugin, so it does not read the settings, the `text` error goes,
+  and the `strictyaml` error takes the `-1`: an entry with a reason and no `size` for the old
+  `-1` hides the `strictyaml` error and is not reported unused; with a `size`, it hides nothing
+  and is still not reported unused. Without the `strictyaml` host, it is reported unused.
+
 ## [0.18.0] - 2026-12-17
 
 ### Upgrading from 0.17.0

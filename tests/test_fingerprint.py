@@ -469,6 +469,22 @@ def test_a_host_that_joins_an_unchecked_parse_error_renumbers_nothing(tree):
     assert after == [(f"{digits}-1", 2, "found unhashable key (acme, codex)"), strict]
 
 
+def test_codex_loading_a_nested_skill_can_renumber_an_unchecked_parse_error(tree):
+    # Codex loads a skill in a subfolder's .agents/skills (#417), so its own parse error comes
+    # on the line of acme's. It shows first, so acme's error moves from -1 to -2.
+    path = "services/api/.agents/skills/a/SKILL.md"
+    root = _parsers(tree, path, "{!!foo a: x, [b]: c}")
+    digits = v2("repo.frontmatter-unchecked", path, "repo", "frontmatter not checked")[:-2]
+    assert _numbered(root, ["acme", "codex"]) == [
+        (f"{digits}-1", 2, "YAML error at line 2, column 2 (codex)"),
+        (f"{digits}-2", 2, "found unhashable key (acme)")]
+    # An entry made for acme's error when it was the -1 now accepts Codex's.
+    tree({".skillchecker.yaml": {"version": 1, "host-dirs": ["hosts"], "baseline": "b.yaml"},
+          "b.yaml": f"entries:\n  - fingerprint: {digits}-1\n    reason: reviewed\n"})
+    assert _numbered(root, ["acme", "codex"]) == [
+        (f"{digits}-2", 2, "found unhashable key (acme)")]
+
+
 def test_an_entry_that_settings_let_parse_a_file_can_take_another_errors_number(tree):
     # acme's entry, named other than its kind, checks only files in a location: the settings
     # add my-skills, so its schema runs too. Its error sorts before strict's on the line, or
