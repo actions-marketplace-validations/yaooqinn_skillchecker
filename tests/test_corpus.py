@@ -174,7 +174,8 @@ def test_a_cache_in_this_repository_or_above_it_is_refused(corpus, monkeypatch, 
     with pytest.raises(SystemExit) as e:
         corpus.main(["--out", str(out), "--cache", str(cache)])
     assert e.value.code == 2
-    assert not out.exists()
+    # The old targets file goes, unless it is in that cache, where it is left alone.
+    assert out.exists() == (cache.resolve() in out.resolve().parents)
 
 
 def test_a_targets_file_in_the_cache_is_refused_and_left_alone(corpus, monkeypatch, tmp_path):
@@ -183,9 +184,10 @@ def test_a_targets_file_in_the_cache_is_refused_and_left_alone(corpus, monkeypat
     tracked = tmp_path / "cache/a_b/SKILL.md"
     tracked.parent.mkdir(parents=True)
     tracked.write_text("pinned\n")
-    with pytest.raises(SystemExit) as e:
-        corpus.main(["--out", str(tracked), "--cache", str(tmp_path / "cache")])
-    assert e.value.code == 2
+    for out in (tracked, tmp_path / "cache"):
+        with pytest.raises(SystemExit) as e:
+            corpus.main(["--out", str(out), "--cache", str(tmp_path / "cache")])
+        assert e.value.code == 2
     assert tracked.read_text() == "pinned\n"
 
 
@@ -274,6 +276,15 @@ def test_a_clone_that_is_a_link_is_refused_and_left_alone(corpus, tmp_path):
     os.symlink(other, tmp_path / "a_b", target_is_directory=True)
     with pytest.raises(RuntimeError, match="is a link"):
         corpus.clone(tmp_path / "a_b", other, commit)
+    assert (other / "SKILL.md").read_text() == "my edit\n"
+    # So is a link to itself, and a .git that is a link.
+    os.symlink("loop", tmp_path / "loop")
+    with pytest.raises(RuntimeError, match="is a link"):
+        corpus.clone(tmp_path / "loop", other, commit)
+    (tmp_path / "c_d").mkdir()
+    os.symlink(other / ".git", tmp_path / "c_d/.git", target_is_directory=True)
+    with pytest.raises(RuntimeError, match="is a link"):
+        corpus.clone(tmp_path / "c_d", other, commit)
     assert (other / "SKILL.md").read_text() == "my edit\n"
 
 

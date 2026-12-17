@@ -23,6 +23,7 @@ Usage: python scripts/corpus.py --out FILE [--cache DIR] [--slow]
 import argparse
 import os
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -119,10 +120,14 @@ def _check(*args) -> str:
 
 
 def _redirected(path: Path) -> bool:
-    """Whether `path` is a link or a Windows junction (which is_symlink() does not tell).
-    normcase: Windows gives the name's case on disk, which an entry may spell otherwise."""
-    return os.path.lexists(path) and (os.path.normcase(os.path.realpath(path))
-                                      != os.path.normcase(os.path.abspath(path)))
+    """Whether `path` is a link or, on Windows, a reparse point such as a junction, by its
+    lstat, as skillchecker.files.is_link tells it."""
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        return False
+    return stat.S_ISLNK(st.st_mode) or bool(
+        getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
 def clone(dest: Path, url: str, commit: str) -> str:
@@ -181,8 +186,8 @@ def main(argv: list[str] | None = None) -> int:
         cache, cache_error = (args.cache or default_cache()).resolve(), ""
     except (OSError, RuntimeError) as e:
         cache, cache_error = None, f"--cache {args.cache}: {e}"
-    if cache is not None and cache in out.parents:
-        parser.error(f"--out {out}: a file in the cache, which a clone may hold")
+    if cache is not None and (cache == out or cache in out.parents):
+        parser.error(f"--out {out}: the cache or a file in it, which a clone may hold")
     try:
         out.unlink(missing_ok=True)
     except OSError as e:
@@ -201,9 +206,13 @@ def main(argv: list[str] | None = None) -> int:
         # Whole or not at all: a run stopped while writing leaves no targets file either. The
         # temporary file is a new one of its own, never an existing file or link.
         fd, partial = tempfile.mkstemp(dir=out.parent, prefix=f".{out.name}.")
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(targets(entries, cache))
-        os.replace(partial, out)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(targets(entries, cache))
+            os.replace(partial, out)
+        except OSError:
+            os.unlink(partial)
+            raise
     except (OSError, RuntimeError, ValueError, yaml.YAMLError) as e:
         print(f"corpus: {e}", file=sys.stderr)
         return 2
