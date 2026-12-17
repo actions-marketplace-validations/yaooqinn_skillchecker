@@ -403,6 +403,21 @@ def test_codex_loads_the_project_roots_of_any_folder_of_the_checkout(tree):
             "it skips the folder services/api/.agents/skills/.drafts"]
 
 
+def test_a_nested_codex_skill_leaves_its_old_baseline_entry_unused_and_gets_codex_checks(tree):
+    # The location finding that 0.18.0 gave a skill in a subfolder's .agents/skills (#417),
+    # written out from its definition, matches nothing now; Codex's other checks run instead.
+    rel = "services/api/.agents/skills/a/SKILL.md"
+    old = v2("host.codex.not-in-root", rel, "codex", "not in a root")
+    root = tree({".git/HEAD": "ref: refs/heads/main\n", rel: skill("a"),
+                 ".skillchecker.yaml": {"version": 1, "baseline": "baseline.yaml"},
+                 "baseline.yaml": f"entries:\n  - fingerprint: {old}\n    reason: reviewed\n"})
+    assert found(run(root, ["codex"])) == [("repo.baseline-unused", "baseline.yaml", 2)]
+    assert main(["lint", str(root), "--hosts", "codex", "--fail-on", "warning"]) == 0
+    tree({rel: "---\nname: a\n---\n# A\n"})
+    assert ("host.codex.description-required", rel, 1) in found(run(root, ["codex"]))
+    assert main(["lint", str(root), "--hosts", "codex"]) == 1
+
+
 def test_skip_dirs_apply_below_where_a_host_root_starts(tree):
     # A config root's scan starts at the folders before its first wildcard, so it may name a
     # hidden folder itself; one that a wildcard matches is skipped.
@@ -428,7 +443,7 @@ def test_skip_and_support_dirs_count_below_the_folders_after_a_leading_any_folde
                        ("host.hermes.not-in-root", "tool/SKILL.md")]
 
 
-@pytest.mark.parametrize("glob", ["**/SKILL.md", "*/**/SKILL.md"])
+@pytest.mark.parametrize("glob", ["**/SKILL.md", "*/**/SKILL.md", "**/**/SKILL.md"])
 def test_a_root_glob_that_matches_from_any_folder_is_judged_from_the_git_root(tree, glob):
     # Judged from below the Git root, such a glob would leave a skipped folder above the lint
     # root off the path: linting a folder must find what linting the checkout finds.
