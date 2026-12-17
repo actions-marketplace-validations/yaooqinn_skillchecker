@@ -2331,7 +2331,7 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
     # Read only when a selected in-root rule takes the locations VS Code settings add, and only
     # above the files of a kind such a rule checks.
     settings_kinds = {kind for kind, rules in [
-        *((kind, kp.rules) for p in selected for kind, kp in p.kinds.items()),
+        *((kp.kind, kp.rules) for p in selected for kp in p.kinds.values()),
         *config.rules.items()]
         for r in rules if r.check and r.check["type"] == "in-root" and "settings" in r.check}
     settings = (workspace_settings(root, [rel for rel, kinds, _ in files

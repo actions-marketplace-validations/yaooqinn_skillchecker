@@ -44,9 +44,39 @@ All notable changes to this project are listed here. The format follows
   or is reported unused: a JSON error on line 1 that comes before a YAML error on line 2 takes
   its `-1`, so the entry for the YAML error accepts the JSON one and the YAML error is reported
   as `-2`. Other files do not change.
+- **Host profile entries named other than their kind (#407):** for a selected host profile of
+  the config's `host-dirs` with an entry under `kinds` whose name is not its `kind` and whose
+  `in-root` check names `settings`, the entry's `kind` now makes `lint` read the VS Code
+  workspace settings above the files of that kind, and the kind that only its name gives no
+  longer does. Each selected `in-root` check that names `settings` takes the locations of the
+  settings read, so findings of any check that depend on them can come, go or change, and a run
+  that 0.17.0 passed can fail, or one that it failed can pass, such as:
+  - the entry's `in-root` finding on a file in a location the settings add goes, so a run with
+    `--fail-on warning` that 0.17.0 failed can pass, and a baseline entry that accepted it, with
+    a reason, is reported unused (`repo.baseline-unused`) unless another lint root that shares
+    the baseline still has the finding; the entry's other checks then run on the file, so their
+    findings come, and a run that 0.17.0 passed can fail;
+  - a `repo.frontmatter-unchecked` for the parser of the entry's host comes on such a file where
+    that parser fails otherwise than another reading's, or, where it fails alike, the finding of
+    the other reading names the entry's host too and keeps its fingerprint;
+  - `repo.settings-location-ignored` (info) on a settings file comes where it is now read, and
+    goes where it is no longer read.
+
+  Where a finding comes or goes that shares its 16 hex digits with another finding of the file,
+  as another `repo.frontmatter-unchecked` does, the other can move to another `-N`. A baseline
+  entry with a reason that accepted it by its old `-N` then accepts the finding that takes that
+  `-N`, or, where none does in any lint root that shares the baseline, is reported unused. For
+  example, on a frontmatter `{[a]: b}`, the entry's error under the `text` parser, `found
+  unhashable key`, sorts before a `strictyaml` host's on the same line, so it takes the `-1`:
+  the baseline entry that accepted the `strictyaml` error accepts the new one, and the
+  `strictyaml` error is reported as `-2`.
 
 ### Fixed
 
+- A host profile entry whose name is not its `kind` takes the locations that VS Code workspace
+  settings add when its `in-root` check names `settings`, as an entry named after its kind
+  does, and the kind that only its name gives no longer makes `lint` read the settings above
+  its files ([README](README.md#add-a-host), #407).
 - A `.json` file of a Markdown kind and of another kind, such as a plugin manifest, is read as
   each kind's reader reads it: the manifest checks no longer report fields missing from a
   complete manifest ([README](README.md#files-it-checks), #391, #394).
