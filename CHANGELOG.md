@@ -6,6 +6,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-17
+
 ### Upgrading from 0.18.0
 
 - **A NUL byte is text (#415, #416):** a file that holds a NUL byte is now read as UTF-8 text
@@ -2901,7 +2903,8 @@ First preview release.
 - A GitHub Action that prints findings as annotations and sets an `exit-code` output.
 - Runs on Linux and macOS with Python 3.10 or later. Windows is not supported.
 
-[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/yaooqinn/skillchecker/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/yaooqinn/skillchecker/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/yaooqinn/skillchecker/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/yaooqinn/skillchecker/compare/v0.15.0...v0.16.0

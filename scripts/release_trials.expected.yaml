@@ -1,3 +1,50 @@
-# The differences of the 0.18.0 release trials against 0.17.0 that the changelog explains:
-# none. Every tree gives the same exit code, output, summary and findings with both versions.
-[]
+# The differences of the 0.19.0 release trials against 0.18.0 that the changelog explains. All
+# come from the `codex` host's roots in any folder of the tree (#417), with all six hosts:
+# - host.codex.not-in-root: its message now lists each root with `**/` before it, with the same
+#   fingerprint, in every tree with such a finding; it goes on a SKILL.md in `.agents/skills`
+#   of a subfolder (fixtures/eval-trigger, and the fixtures in archive and checkout).
+# - host.codex.description-cut and host.codex.dmi-ignored come on two such skills of the
+#   fixtures in archive and checkout, as the host's other checks now run on them.
+# - summary: the finding counts of those three trees.
+# No exit code or count of files checked changes, and no tree with its own config changes.
+- {target: fixtures/copilot-marketplace, rule: host.codex.not-in-root}
+- {target: fixtures/eval-trigger, rule: host.codex.not-in-root}
+- {target: fixtures/eval-trigger, rule: summary}
+- {target: fixtures/repo, rule: host.codex.not-in-root}
+- {target: archive, rule: host.codex.description-cut}
+- {target: archive, rule: host.codex.dmi-ignored}
+- {target: archive, rule: host.codex.not-in-root}
+- {target: archive, rule: summary}
+- {target: checkout, rule: host.codex.description-cut}
+- {target: checkout, rule: host.codex.dmi-ignored}
+- {target: checkout, rule: host.codex.not-in-root}
+- {target: checkout, rule: summary}
+- {target: skills-folder, rule: host.codex.not-in-root}
+- {target: a-archive, rule: host.codex.not-in-root}
+- {target: a-checkout, rule: host.codex.not-in-root}
+- {target: b-checkout, rule: host.codex.not-in-root}
+- {target: b-skills, rule: host.codex.not-in-root}
+- {target: plugin, rule: host.codex.not-in-root}
+- {target: anthropics_skills, rule: host.codex.not-in-root}
+- {target: github_awesome-copilot, rule: host.codex.not-in-root}
+- {target: openai_codex, rule: host.codex.not-in-root}
+- {target: NousResearch_hermes-agent, rule: host.codex.not-in-root}
+- {target: microsoft_vscode-copilot-chat, rule: host.codex.not-in-root}
+- {target: openai_skills, rule: host.codex.not-in-root}
+- {target: trailofbits_skills, rule: host.codex.not-in-root}
+- {target: anthropics_claude-plugins-official, rule: host.codex.not-in-root}
+- {target: Jeffallan_claude-skills, rule: host.codex.not-in-root}
+- {target: addyosmani_agent-skills, rule: host.codex.not-in-root}
+- {target: athola_claude-night-market, rule: host.codex.not-in-root}
+- {target: geekjourneyx_md2wechat-skill, rule: host.codex.not-in-root}
+- {target: navikt_copilot, rule: host.codex.not-in-root}
+- {target: Everyone-Needs-A-Copilot_claude-copilot, rule: host.codex.not-in-root}
+- {target: TrudAX_d365fo-xpp-skills, rule: host.codex.not-in-root}
+- {target: jonathan-vella_apex-accelerator, rule: host.codex.not-in-root}
+- {target: PabloLION_bmad-plugin, rule: host.codex.not-in-root}
+- {target: vchelaru_FlatRedBall2, rule: host.codex.not-in-root}
+- {target: itgoyo_hermes-skills, rule: host.codex.not-in-root}
+- {target: hanimaru1121_claude-skills, rule: host.codex.not-in-root}
+- {target: fabioc-aloha_Alex_Skill_Mall, rule: host.codex.not-in-root}
+- {target: microsoft_skills, rule: host.codex.not-in-root}
+- {target: ChuckSRQ_awesome-hermes-skills, rule: host.codex.not-in-root}
