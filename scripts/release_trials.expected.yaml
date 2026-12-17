@@ -1,8 +1,8 @@
 # The differences of the 0.19.0 release trials against 0.18.0 that the changelog explains. All
 # come from the `codex` host's roots in any folder of the tree (#417), with all six hosts:
-# - host.codex.not-in-root: its message now lists each root with `**/` before it, and its
-#   source also cites the Codex docs and code on these roots, with the same fingerprint, in
-#   every tree with such a finding; it goes on a SKILL.md in `.agents/skills` of a subfolder
+# - host.codex.not-in-root: every such finding keeps its fingerprint, but its message now
+#   lists each root with `**/` before it, and its source also cites the Codex docs and code on
+#   these roots. The finding goes on a SKILL.md in `.agents/skills` of a subfolder
 #   (fixtures/eval-trigger, and the fixtures in archive and checkout).
 # - host.codex.description-cut and host.codex.dmi-ignored come on two such skills of the
 #   fixtures in archive and checkout, as the host's other checks now run on them.
