@@ -1,0 +1,152 @@
+"""Clone the public repositories that the release trials lint, each at a pinned commit.
+
+scripts/corpus.yaml lists them: entries `{repo: OWNER/NAME, commit: SHA}`, a GitHub repository
+and the full id of one of its commits, with `slow: true` on one whose trials take long. Each is
+fetched with that commit alone (a shallow fetch) into CACHE/OWNER_NAME and checked out there,
+detached. A run fetches only what is missing: a clone at its commit with no change is left as
+it is; one at another commit or with changed or extra files is checked out again, and its
+untracked files are removed, after a fetch of the commit if the clone does not hold it.
+
+It prints `--target=OWNER_NAME=PATH` for each repository, one argument per line, which
+scripts/release_trials.py reads from a file named after `@`:
+
+    python scripts/corpus.py > targets.txt
+    python scripts/release_trials.py --old VERSION @targets.txt
+
+CACHE is by default `skillchecker-corpus` in the user's cache folder; it may not be in this
+repository. Exit 0 when each repository is at its commit, 2 when the list is not valid or a
+clone or a fetch fails. Fetching needs the network.
+
+Usage: python scripts/corpus.py [--cache DIR] [--slow]
+"""
+import argparse
+import os
+import re
+import subprocess
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+REPO = Path(__file__).resolve().parent.parent
+LIST = Path(__file__).resolve().parent / "corpus.yaml"
+GITHUB_REPO = re.compile(r"[A-Za-z0-9-]+/(?!\.\.?$)[A-Za-z0-9._-]+")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+
+
+@dataclass(frozen=True)
+class Entry:
+    repo: str  # OWNER/NAME on GitHub
+    commit: str  # a full commit id
+    slow: bool
+
+    @property
+    def name(self) -> str:
+        return self.repo.replace("/", "_")
+
+    @property
+    def url(self) -> str:
+        return f"https://github.com/{self.repo}.git"
+
+
+def load(path: Path) -> list[Entry]:
+    raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, list):
+        raise ValueError(f"{path}: expected a list of {{repo, commit}} entries")
+    out: list[Entry] = []
+    for i, item in enumerate(raw, 1):
+        if not (isinstance(item, dict) and {"repo", "commit"} <= set(item) <= {
+                "repo", "commit", "slow"}):
+            raise ValueError(f"{path}: entry {i} is not {{repo, commit[, slow]}}: {item!r}")
+        repo, commit, slow = item["repo"], item["commit"], item.get("slow", False)
+        if not (isinstance(repo, str) and GITHUB_REPO.fullmatch(repo)):
+            raise ValueError(f"{path}: entry {i}: repo is not OWNER/NAME: {repo!r}")
+        if not (isinstance(commit, str) and COMMIT.fullmatch(commit)):
+            raise ValueError(f"{path}: entry {i}: commit is not a full commit id: {commit!r}")
+        if not isinstance(slow, bool):
+            raise ValueError(f"{path}: entry {i}: slow is not true or false: {slow!r}")
+        entry = Entry(repo, commit, slow)
+        if any(e.name == entry.name for e in out):
+            raise ValueError(f"{path}: entry {i} repeats the repository {repo}")
+        out.append(entry)
+    return out
+
+
+def targets(entries: list[Entry], cache: Path) -> list[str]:
+    """The release_trials arguments that lint each of `entries` in its clone in `cache`."""
+    return [f"--target={e.name}={cache / e.name}" for e in entries]
+
+
+def _git(*args) -> subprocess.CompletedProcess:
+    # As release_trials: no Git variables that point the commands at another repository.
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
+    return subprocess.run(["git", *map(str, args)], env=env, capture_output=True, text=True)
+
+
+def _check(*args) -> str:
+    proc = _git(*args)
+    if proc.returncode != 0:
+        raise RuntimeError(f"git {' '.join(map(str, args))} exited {proc.returncode}:\n"
+                           f"{proc.stdout}{proc.stderr}")
+    return proc.stdout
+
+
+def clone(dest: Path, url: str, commit: str) -> str:
+    """Make `dest` a clone of `url` with `commit` checked out and no other change; what it did:
+    `present` (nothing), `checked out` or `fetched`."""
+    if not (dest / ".git").is_dir():
+        if dest.exists() and any(dest.iterdir()):
+            raise RuntimeError(f"{dest} is neither a Git clone nor empty")
+        dest.mkdir(parents=True, exist_ok=True)
+        _check("init", "--quiet", dest)
+    # The files as committed, whatever the user's settings, so each host lints the same bytes.
+    _check("-C", dest, "config", "core.autocrlf", "false")
+    head = _git("-C", dest, "rev-parse", "--verify", "--quiet", "HEAD^{commit}").stdout.strip()
+    status = _check("-C", dest, "status", "--porcelain", "--ignored", "--untracked-files=all")
+    if head == commit and not status:
+        return "present"
+    done = "checked out"
+    if _git("-C", dest, "cat-file", "-e", f"{commit}^{{commit}}").returncode != 0:
+        _check("-C", dest, "fetch", "--quiet", "--depth", "1", url, commit)
+        done = "fetched"
+    _check("-C", dest, "checkout", "--quiet", "--force", "--detach", commit)
+    _check("-C", dest, "clean", "-ffdxq")
+    return done
+
+
+def default_cache() -> Path:
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local"
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Caches"
+    else:
+        base = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
+    return Path(base) / "skillchecker-corpus"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--cache", type=Path, default=None,
+                        help=f"the folder of the clones (default: {default_cache()})")
+    parser.add_argument("--slow", action="store_true",
+                        help="also the repositories marked `slow: true`")
+    args = parser.parse_args(argv)
+    cache = (args.cache or default_cache()).resolve()
+    if cache == REPO or REPO in cache.parents:
+        parser.error(f"--cache {cache}: a folder of this repository")
+    try:
+        entries = [e for e in load(LIST) if args.slow or not e.slow]
+        for entry in entries:
+            done = clone(cache / entry.name, entry.url, entry.commit)
+            print(f"{entry.repo} at {entry.commit[:12]}: {done}", file=sys.stderr, flush=True)
+    except (OSError, RuntimeError, ValueError, yaml.YAMLError) as e:
+        print(f"corpus: {e}", file=sys.stderr)
+        return 2
+    print("\n".join(targets(entries, cache)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
