@@ -6,6 +6,34 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The notes of 0.17.0 under "Upgrading from 0.16.0", and their correction under 0.18.0,
+  "Fixed", say in places that a baseline entry for a finding that goes is reported unused unless
+  another lint root that shares the baseline still has the finding, as the items on Codex plugin
+  manifests and on plugin manifests that repeat a key do (#358, #359, #413). That leaves out the
+  other findings of the same lint root. Read each such place by the rule of the 0.18.0
+  "Baselines" item: the entry is reported unused (`repo.baseline-unused`) only where its reason
+  is not blank and no finding of the run, in any reading of the file and any lint root that
+  shares the baseline, has its fingerprint ([README](README.md#baseline)). So where the finding
+  that goes shares its 16 hex digits with another finding of its lint root, the other can move
+  to its `-N`. The entry then matches that finding, so it is not reported unused, and hides it
+  as any entry hides its finding: one with a `size` hides only a line or byte limit finding.
+  The code does not change.
+
+  For example, take a Claude Code plugin `pkg` whose one subagent, `pkg/agents/a.md`, is of the
+  `plugin-agent` kind that an `in-root` check naming `settings` checks, so `lint` reads
+  `pkg/.vscode/settings.json`, which adds `../shared` to `chat.agentSkillsLocations`; and two
+  host profiles of the config's `host-dirs` that check `shared/a/SKILL.md`, whose frontmatter
+  is `{[a]: b}`: one with the `text` parser, whose schema runs only where an `in-root` check
+  that names that setting accepts the file, and one with `strictyaml`. 0.16.0 reports the
+  `text` error, `found unhashable key`, as the `repo.frontmatter-unchecked` `-1` and the
+  `strictyaml` error as `-2`. Where `pkg/.claude-plugin/plugin.json` repeats a key, 0.17.0
+  loads no subagent from the plugin, so it does not read the settings, the `text` error goes,
+  and the `strictyaml` error takes the `-1`: an entry with a reason and no `size` for the old
+  `-1` hides the `strictyaml` error and is not reported unused; with a `size`, it hides nothing
+  and is still not reported unused. Without the `strictyaml` host, it is reported unused.
+
 ## [0.18.0] - 2026-12-17
 
 ### Upgrading from 0.17.0
