@@ -478,6 +478,11 @@ def test_codex_loading_a_nested_skill_can_renumber_an_unchecked_parse_error(tree
     assert _numbered(root, ["acme", "codex"]) == [
         (f"{digits}-1", 2, "YAML error at line 2, column 2 (codex)"),
         (f"{digits}-2", 2, "found unhashable key (acme)")]
+    # An entry made for acme's error when it was the -1 now accepts Codex's.
+    tree({".skillchecker.yaml": {"version": 1, "host-dirs": ["hosts"], "baseline": "b.yaml"},
+          "b.yaml": f"entries:\n  - fingerprint: {digits}-1\n    reason: reviewed\n"})
+    assert _numbered(root, ["acme", "codex"]) == [
+        (f"{digits}-2", 2, "found unhashable key (acme)")]
 
 
 def test_an_entry_that_settings_let_parse_a_file_can_take_another_errors_number(tree):

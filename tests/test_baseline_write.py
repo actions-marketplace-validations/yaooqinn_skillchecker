@@ -183,12 +183,17 @@ def test_write_puts_back_a_baseline_that_lint_then_reads_differently(tree, capsy
     assert _files(one.parent) == before
 
 
-def test_write_refuses_a_baseline_in_a_subfolders_codex_root_that_lint_then_checks(tree, capsys):
-    # Codex checks a SKILL.md in a subfolder's .agents/skills (#417), so a baseline written over
-    # one is read as a skill after the write; 0.18.0 gave it only its location finding there.
-    rel = "services/api/.agents/skills/b/SKILL.md"
+@pytest.mark.parametrize("rel, roots", [
+    # A subfolder's .agents/skills (#417).
+    ("services/api/.agents/skills/b/SKILL.md", {}),
+    # A host root of `**/` and folders, below a hidden folder above them.
+    (".cache/stage/b/SKILL.md", {"codex": ["**/stage/*/SKILL.md"]})])
+def test_write_refuses_a_baseline_in_a_codex_root_that_lint_then_checks(tree, capsys, rel,
+                                                                        roots):
+    # Codex now checks such a SKILL.md, so a baseline written over one is read as a skill after
+    # the write; 0.18.0 gave it only its location finding there.
     root = tree({".git/HEAD": "ref: refs/heads/main\n", rel: skill("b"),
-                 ".skillchecker.yaml": {"version": 1, "baseline": rel}})
+                 ".skillchecker.yaml": {"version": 1, "baseline": rel, "host-roots": roots}})
     code = main(["baseline", "write", str(root), "--hosts", "codex", "--reason", "r", "--force"])
     out, err = capsys.readouterr()
     assert (code, out) == (2, "") and "such as host.codex.description-required" in err
