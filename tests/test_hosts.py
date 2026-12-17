@@ -415,6 +415,19 @@ def test_skip_dirs_apply_below_where_a_host_root_starts(tree):
         ("host.codex.not-in-root", hidden, "it skips the folder other/.drafts")]
 
 
+def test_skip_and_support_dirs_count_below_the_folders_after_a_leading_any_folder_glob(tree):
+    # A root of `**/` and folders starts its scan at those folders wherever the path holds
+    # them, so a skipped or support folder above them is not on the scan's way.
+    hidden, support = ".cache/stage/a/SKILL.md", "tool/scripts/stage/b/SKILL.md"
+    root = tree({".git/HEAD": "ref: refs/heads/main\n", hidden: skill("a"),
+                 support: skill("b"), "tool/SKILL.md": skill("tool"),
+                 ".skillchecker.yaml": {"version": 1, "host-roots": {
+                     "codex": ["**/stage/*/SKILL.md"], "hermes": ["**/stage/*/SKILL.md"]}}})
+    located = [(f.id, f.path) for f in run(root, ["codex", "hermes"]) if "not-in-root" in f.id]
+    assert located == [("host.codex.not-in-root", "tool/SKILL.md"),
+                       ("host.hermes.not-in-root", "tool/SKILL.md")]
+
+
 @pytest.mark.parametrize("glob", ["**/SKILL.md", "*/**/SKILL.md"])
 def test_a_root_glob_that_matches_from_any_folder_is_judged_from_the_git_root(tree, glob):
     # Judged from below the Git root, such a glob would leave a skipped folder above the lint

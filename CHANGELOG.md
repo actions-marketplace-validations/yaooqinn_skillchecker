@@ -6,7 +6,43 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.18.0
+
+- **Codex skills in a subfolder's `.agents/skills` or `.codex/skills` (#417):** the `codex`
+  host's location rule, `host.codex.not-in-root`, now takes these two folders in any folder of
+  the tree for project skill roots, where 0.18.0 took them only in the lint root and the
+  folders above it, up to the Git root. So on a `SKILL.md` in such a folder of a subfolder,
+  within the six folders below it that the rule allows and in no hidden folder below it, the
+  finding goes, and a baseline entry that accepted it can be reported unused
+  (`repo.baseline-unused`); a run with `--fail-on warning` that 0.18.0 failed can pass. The
+  host runs its other checks on such a file instead, as on one in a root, so their findings
+  come, such as `host.codex.description-cut` or `host.codex.dmi-ignored`, and a run that 0.18.0
+  passed can fail. Each `host.codex.not-in-root` finding that stays lists its roots with `**/`
+  before each one, such as `roots **/.agents/skills/SKILL.md, ...`, in its message. No
+  fingerprint moves, neither its 16 hex digits nor its `-N`: an `in-root` finding hashes a
+  fixed text, not the roots it lists ([fingerprints](docs/fingerprints.md)).
+- **`skip-dirs` and `support-dirs` below a root glob of `**/` and folders (#417):** for a root
+  glob of an `in-root` check that starts with `**/` and folders, such as
+  `**/team/*/SKILL.md` in a config's `host-roots` or rule, a skipped or support folder now
+  counts only below those folders, where the path holds them, and no longer above them. So a
+  finding of that check on a file below such a folder can go, and a baseline entry that
+  accepted it can be reported unused; the host's other checks then run on the file, so their
+  findings can come. No fingerprint moves.
+
 ### Fixed
+
+- `host.codex.not-in-root` warned about a skill in `.agents/skills` of a subfolder, such as
+  `services/api/.agents/skills/deploy/SKILL.md`, which Codex loads when started in that
+  subfolder or below it. Codex scans `.agents/skills` "in every directory from your current
+  working directory up to the repository root"
+  ([Codex docs](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills)),
+  and the `skills` folder of the `.codex` folder in each of them
+  ([Codex 0.166.0 source](https://github.com/openai/codex/blob/rust-v0.166.0/codex-rs/config/src/loader/mod.rs#L1844-L1862)).
+  The rule's roots now start with `**/`, as those of the `copilot`, `vscode` and `claude-code`
+  hosts do, and its depth limit and hidden-folder skip count below each such folder (#417).
+  Bound: skillchecker takes any folder of the tree for one that Codex may be started in, so it
+  does not tell which of these skills load from a given working directory
+  ([Limitations](README.md#limitations)).
 
 - The notes of 0.17.0 under "Upgrading from 0.16.0", and their correction under 0.18.0,
   "Fixed", say in places that a baseline entry for a finding that goes is reported unused unless
