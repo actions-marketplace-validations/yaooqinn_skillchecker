@@ -14,8 +14,9 @@ JSON summary, and the findings by id, fingerprint, path, line and message. The t
 - skills-folder: the skills of tests/fixtures/repo copied to a directory outside any Git
   checkout and linted as the root, as an installed personal skills folder is, with a
   `host-roots` config (0.12.0 skipped the files beside each SKILL.md there, #314);
-- each --target: a directory given on the command line, linted where it is; scripts/corpus.py
-  clones a list of public repositories and prints a --target for each.
+- each --target: a directory given on the command line, linted where it is, and each line
+  [NAME=]PATH of the --targets file, such as the one scripts/corpus.py writes for the public
+  repositories it clones.
 
 A json difference is named by the rule of the finding that comes, goes or changes, or by
 `summary`. Such a difference covers the findings of that rule wherever they are printed, and in
@@ -33,10 +34,7 @@ Installing from PyPI and building the wheel need the network. PYTHONPATH is clea
 command it runs, so neither version can import the other's code.
 
 Usage: python scripts/release_trials.py --old VERSION|WHEEL [--new build|WHEEL]
-       [--target [NAME=]PATH]... [--expect FILE] [@FILE]...
-
-An argument that starts with @, such as @FILE, stands for the lines of FILE, each one argument,
-such as --target=NAME=PATH; write --target=@NAME=PATH for a name that starts with @.
+       [--target [NAME=]PATH]... [--targets FILE] [--expect FILE]
 """
 import argparse
 import io
@@ -612,17 +610,25 @@ def run_trials(work: Path, args: argparse.Namespace) -> tuple[list, list[Differe
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
-                                     fromfile_prefix_chars="@")
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--old", type=_spec, required=True,
                         help="the version to compare with: a version on PyPI or a wheel")
     parser.add_argument("--new", type=_wheel, default="build",
                         help="a wheel, or 'build' to build one from HEAD (default)")
     parser.add_argument("--target", type=_target, action="append", default=[],
                         metavar="[NAME=]PATH", help="one more tree to lint (repeatable)")
+    parser.add_argument("--targets", type=Path, metavar="FILE",
+                        help="more trees: a UTF-8 file of one [NAME=]PATH per line, as "
+                             "scripts/corpus.py writes")
     parser.add_argument("--expect", type=Path,
                         help="a YAML or JSON list of {target, rule}: the expected differences")
     args = parser.parse_args(argv)
+    if args.targets:
+        try:
+            lines = args.targets.read_text(encoding="utf-8").splitlines()
+            args.target += [_target(line) for line in lines if line.strip()]
+        except (OSError, ValueError, argparse.ArgumentTypeError) as e:
+            parser.error(f"--targets {args.targets}: {e}")
     names = [name for name, _ in args.target]
     for name in names:
         if name in BUILTIN_TREES or name.startswith("fixtures/") or names.count(name) > 1:

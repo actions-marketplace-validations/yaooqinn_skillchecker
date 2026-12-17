@@ -7,18 +7,18 @@ detached. A run fetches only what is missing: a clone at its commit with no chan
 it is; one at another commit or with changed or extra files is checked out again, and its
 untracked files are removed, after a fetch of the commit if the clone does not hold it.
 
-It prints `--target=OWNER_NAME=PATH` for each repository, one argument per line, which
-scripts/release_trials.py reads from a file named after `@`; `&&` keeps a failed run from
-leaving the trials an empty file:
+It then writes the targets file OUT, UTF-8, one `OWNER_NAME=PATH` per line, which
+scripts/release_trials.py reads with `--targets OUT`:
 
-    python scripts/corpus.py > targets.txt &&
-    python scripts/release_trials.py --old VERSION @targets.txt
+    python scripts/corpus.py --out targets.txt
+    python scripts/release_trials.py --old VERSION --targets targets.txt
 
-CACHE is by default `skillchecker-corpus` in the user's cache folder; it may not be in this
-repository. Exit 0 when each repository is at its commit, 2 when the list is not valid or a
-clone or a fetch fails. Fetching needs the network.
+OUT is removed first, so a run that fails leaves none. CACHE is by default
+`skillchecker-corpus` in the user's cache folder; it may not be in this repository, nor hold
+it. Exit 0 when each repository is at its commit, 2 when the list is not valid or a clone or a
+fetch fails. Fetching needs the network.
 
-Usage: python scripts/corpus.py [--cache DIR] [--slow]
+Usage: python scripts/corpus.py --out FILE [--cache DIR] [--slow]
 """
 import argparse
 import os
@@ -32,7 +32,8 @@ import yaml
 
 REPO = Path(__file__).resolve().parent.parent
 LIST = Path(__file__).resolve().parent / "corpus.yaml"
-GITHUB_REPO = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/(?!\.\.?$)[A-Za-z0-9._-]+")
+GITHUB_REPO = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
+                         r"/[A-Za-z0-9._-]+(?<!\.git)(?<!\.)")
 COMMIT = re.compile(r"[0-9a-f]{40}")
 
 
@@ -89,16 +90,17 @@ def load(path: Path) -> list[Entry]:
     return out
 
 
-def targets(entries: list[Entry], cache: Path) -> list[str]:
-    """The release_trials arguments that lint each of `entries` in its clone in `cache`."""
-    return [f"--target={e.name}={cache / e.name}" for e in entries]
+def targets(entries: list[Entry], cache: Path) -> str:
+    """The targets file that lints each of `entries` in its clone in `cache`."""
+    return "".join(f"{e.name}={cache / e.name}\n" for e in entries)
 
 
 def _git(*args) -> subprocess.CompletedProcess:
     # As release_trials: no Git variables that point the commands at another repository.
     env = {k: v for k, v in os.environ.items()
            if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
-    return subprocess.run(["git", *map(str, args)], env=env, capture_output=True, text=True)
+    return subprocess.run(["git", *map(str, args)], env=env, capture_output=True,
+                          encoding="utf-8", errors="replace")
 
 
 def _check(*args) -> str:
@@ -149,23 +151,27 @@ def default_cache() -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--out", type=Path, required=True,
+                        help="the targets file to write, for release_trials.py --targets")
     parser.add_argument("--cache", type=Path, default=None,
                         help=f"the folder of the clones (default: {default_cache()})")
     parser.add_argument("--slow", action="store_true",
                         help="also the repositories marked `slow: true`")
     args = parser.parse_args(argv)
     cache = (args.cache or default_cache()).resolve()
-    if cache == REPO or REPO in cache.parents:
-        parser.error(f"--cache {cache}: a folder of this repository")
+    if cache == REPO or REPO in cache.parents or cache in REPO.parents:
+        parser.error(f"--cache {cache}: this repository, a folder of it or one above it")
     try:
+        args.out.unlink(missing_ok=True)
         entries = [e for e in load(LIST) if args.slow or not e.slow]
         for entry in entries:
             done = clone(cache / entry.name, entry.url, entry.commit)
             print(f"{entry.repo} at {entry.commit[:12]}: {done}", file=sys.stderr, flush=True)
+        args.out.write_text(targets(entries, cache), encoding="utf-8")
     except (OSError, RuntimeError, ValueError, yaml.YAMLError) as e:
         print(f"corpus: {e}", file=sys.stderr)
         return 2
-    print("\n".join(targets(entries, cache)))
+    print(f"{len(entries)} targets in {args.out}", file=sys.stderr)
     return 0
 
 

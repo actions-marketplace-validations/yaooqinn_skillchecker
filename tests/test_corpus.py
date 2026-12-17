@@ -66,6 +66,7 @@ def test_an_entry_is_a_github_repository_a_commit_and_whether_it_is_slow(corpus,
     f"- {{repo: b, commit: {COMMIT_A}}}\n", f"- {{repo: a/b/c, commit: {COMMIT_A}}}\n",
     f"- {{repo: a/.., commit: {COMMIT_A}}}\n", f"- {{repo: 'a/b c', commit: {COMMIT_A}}}\n",
     f"- {{repo: -a/b, commit: {COMMIT_A}}}\n", f"- {{repo: a-/b, commit: {COMMIT_A}}}\n",
+    f"- {{repo: a/b.git, commit: {COMMIT_A}}}\n", f"- {{repo: a/b., commit: {COMMIT_A}}}\n",
     f"- {{repo: a/b, commit: {COMMIT_A}, slow: 'yes'}}\n",
     f"- {{repo: a/b, commit: {COMMIT_A}}}\n- {{repo: a/b, commit: {COMMIT_B}}}\n",
     f"- {{repo: a/b, commit: {COMMIT_A}}}\n- {{repo: A/B, commit: {COMMIT_B}}}\n"])
@@ -76,80 +77,113 @@ def test_a_malformed_list_is_refused(corpus, tmp_path, text):
         corpus.load(path)
 
 
-def test_release_trials_reads_the_printed_targets_from_a_file(corpus, trials, tmp_path,
-                                                              monkeypatch):
-    # A path with a space stays one argument: each line of the file is one.
-    cache = tmp_path / "cache dir"
+def test_release_trials_reads_the_targets_file_corpus_writes(corpus, trials, tmp_path,
+                                                             monkeypatch):
+    # UTF-8 on both sides, whatever the system's encoding; a path with a space is one path.
+    cache = tmp_path / "cache d\u00e9j\u00e0"
     entries = [corpus.Entry("openai/skills", COMMIT_A, False),
                corpus.Entry("obra/superpowers", COMMIT_B, False)]
     for entry in entries:
         (cache / entry.name).mkdir(parents=True)
-    lines = corpus.targets(entries, cache)
-    assert lines == [f"--target=openai_skills={cache / 'openai_skills'}",
-                     f"--target=obra_superpowers={cache / 'obra_superpowers'}"]
-    (tmp_path / "targets.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    text = corpus.targets(entries, cache)
+    assert text == (f"openai_skills={cache / 'openai_skills'}\n"
+                    f"obra_superpowers={cache / 'obra_superpowers'}\n")
+    (tmp_path / "targets.txt").write_bytes(text.encode("utf-8"))
     seen = []
     monkeypatch.setattr(trials, "run_trials", lambda work, args: seen.append(args.target)
                         or ([], []))
-    assert trials.main(["--old", "0.19.0", f"@{tmp_path / 'targets.txt'}"]) == 0
-    assert seen == [[("openai_skills", (cache / "openai_skills").resolve()),
+    assert trials.main(["--old", "0.19.0", "--target", f"x={tmp_path}",
+                        "--targets", str(tmp_path / "targets.txt")]) == 0
+    assert seen == [[("x", tmp_path.resolve()),
+                     ("openai_skills", (cache / "openai_skills").resolve()),
                      ("obra_superpowers", (cache / "obra_superpowers").resolve())]]
+
+
+@pytest.mark.parametrize("text", ["missing=/no/such/folder\n", "=.\n", "archive=.\n",
+                                  b"\xff\n"])
+def test_a_targets_file_with_a_bad_line_is_refused_before_any_setup(trials, tmp_path,
+                                                                    monkeypatch, text):
+    path = tmp_path / "targets.txt"
+    path.write_bytes(text if isinstance(text, bytes) else text.encode("utf-8"))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(trials, "run_trials", lambda *a: pytest.fail("set up"))
+    with pytest.raises(SystemExit) as e:
+        trials.main(["--old", "0.19.0", "--targets", str(path)])
+    assert e.value.code == 2
 
 
 @pytest.mark.parametrize("argv,repos", [([], ["openai/skills"]),
                                         (["--slow"], ["openai/skills", "sickn33/big"])])
-def test_slow_repositories_are_left_out_unless_asked_for(corpus, tmp_path, monkeypatch, capsys,
-                                                         argv, repos):
+def test_slow_repositories_are_left_out_unless_asked_for(corpus, tmp_path, monkeypatch, argv,
+                                                         repos):
     listed = tmp_path / "corpus.yaml"
     listed.write_text(f"- {{repo: openai/skills, commit: {COMMIT_A}}}\n"
                       f"- {{repo: sickn33/big, commit: {COMMIT_B}, slow: true}}\n")
     cloned = []
     monkeypatch.setattr(corpus, "LIST", listed)
     monkeypatch.setattr(corpus, "clone", lambda dest, url, commit: cloned.append(url) or "present")
-    cache = tmp_path / "cache"
-    assert corpus.main(["--cache", str(cache), *argv]) == 0
+    cache, out = tmp_path / "cache", tmp_path / "targets.txt"
+    assert corpus.main(["--out", str(out), "--cache", str(cache), *argv]) == 0
     assert cloned == [f"https://github.com/{repo}.git" for repo in repos]
-    assert capsys.readouterr().out.splitlines() == [
-        f"--target={name}={cache.resolve() / name}"
-        for name in (repo.replace("/", "_") for repo in repos)]
+    assert out.read_text(encoding="utf-8").splitlines() == [
+        f"{name}={cache.resolve() / name}" for name in (r.replace("/", "_") for r in repos)]
 
 
-def test_a_cache_in_this_repository_is_refused(corpus, monkeypatch):
+def test_a_run_that_fails_exits_2_and_leaves_no_targets_file(corpus, tmp_path, monkeypatch):
+    def fail(dest, url, commit):
+        raise RuntimeError("git fetch exited 128")
+    monkeypatch.setattr(corpus, "clone", fail)
+    out = tmp_path / "targets.txt"
+    out.write_text("old=.\n")
+    assert corpus.main(["--out", str(out), "--cache", str(tmp_path / "cache")]) == 2
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("where", ["inside", "itself", "above"])
+def test_a_cache_in_this_repository_or_above_it_is_refused(corpus, monkeypatch, tmp_path, where):
+    cache = {"inside": corpus.REPO / "corpus", "itself": corpus.REPO,
+             "above": corpus.REPO.parent}[where]
     monkeypatch.setattr(corpus, "clone", lambda *a: pytest.fail("cloned"))
     with pytest.raises(SystemExit) as e:
-        corpus.main(["--cache", str(corpus.REPO / "corpus")])
+        corpus.main(["--out", str(tmp_path / "t.txt"), "--cache", str(cache)])
     assert e.value.code == 2
 
 
-def test_a_clone_is_fetched_once_and_put_back_at_its_commit(corpus, tmp_path):
+def test_a_clone_is_fetched_once_and_put_back_at_its_commit(corpus, tmp_path, monkeypatch):
+    # A user's settings that would change the files on checkout do not apply.
+    (tmp_path / "gitconfig").write_text("[core]\n\tautocrlf = true\n")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
     source = tmp_path / "source"
     git("init", "--quiet", source)
-    (source / "SKILL.md").write_text("first\n")
-    git("-C", source, "add", "SKILL.md")
-    git("-C", source, "commit", "--quiet", "--no-verify", "-m", "first")
-    first = git("-C", source, "rev-parse", "HEAD")
-    (source / "SKILL.md").write_text("second\n")
-    git("-C", source, "commit", "--quiet", "--no-verify", "-am", "second")
-    second = git("-C", source, "rev-parse", "HEAD")
+    (source / ".gitignore").write_text("*.log\n")
+    commits = []
+    for text in ("first\n", "second\n", "third\n"):
+        (source / "SKILL.md").write_text(text)
+        git("-C", source, "add", "SKILL.md", ".gitignore")
+        git("-C", source, "commit", "--quiet", "--no-verify", "-m", text.strip())
+        commits.append(git("-C", source, "rev-parse", "HEAD"))
+    _, second, third = commits
     dest = tmp_path / "cache" / "a_b"
     # A commit below the branch tip, fetched alone.
-    assert corpus.clone(dest, source, first) == "fetched"
-    assert (dest / "SKILL.md").read_text() == "first\n"
+    assert corpus.clone(dest, source, second) == "fetched"
+    assert (dest / "SKILL.md").read_bytes() == b"second\n"
     assert git("-C", dest, "rev-list", "--count", "HEAD") == "1"
     # Once there, nothing is fetched: the source can be gone.
     (source / ".git").rename(tmp_path / "moved.git")
-    assert corpus.clone(dest, source, first) == "present"
+    assert corpus.clone(dest, source, second) == "present"
     (dest / "SKILL.md").write_text("changed\n")
     (dest / "extra.md").write_text("extra\n")
-    assert corpus.clone(dest, source, first) == "checked out"
-    assert sorted(p.name for p in dest.iterdir()) == [".git", "SKILL.md"]
-    assert (dest / "SKILL.md").read_text() == "first\n"
+    assert corpus.clone(dest, source, second) == "checked out"
+    (dest / "run.log").write_text("ignored\n")
+    assert corpus.clone(dest, source, second) == "checked out"
+    assert sorted(p.name for p in dest.iterdir()) == [".git", ".gitignore", "SKILL.md"]
+    assert (dest / "SKILL.md").read_bytes() == b"second\n"
     # Another commit is fetched; a fetch that fails stops the run.
     with pytest.raises(RuntimeError, match="fetch"):
-        corpus.clone(dest, source, second)
+        corpus.clone(dest, source, third)
     (tmp_path / "moved.git").rename(source / ".git")
-    assert corpus.clone(dest, source, second) == "fetched"
-    assert (dest / "SKILL.md").read_text() == "second\n"
+    assert corpus.clone(dest, source, third) == "fetched"
+    assert (dest / "SKILL.md").read_bytes() == b"third\n"
 
 
 def test_a_folder_that_is_not_a_clone_is_left_alone(corpus, tmp_path):
