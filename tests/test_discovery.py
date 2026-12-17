@@ -925,6 +925,24 @@ def test_a_nul_byte_in_the_body_leaves_the_frontmatter_error_its_own(tree):
         ("spec.frontmatter-yaml", 2, "strictyaml does not allow flow style ({...} or [...])")]
 
 
+def test_an_unclosed_frontmatter_with_a_nul_byte_is_reported_unclosed(tree):
+    root = tree({".agents/skills/a/SKILL.md": "---\nname: a\0\ndescription: d\n"})
+    assert [(f.id, f.line) for f in run(root, ["spec"])] == [("spec.unclosed-frontmatter", 1)]
+
+
+def test_a_nul_byte_gives_each_reading_of_a_json_file_its_own_error(tree):
+    # A plugin manifest that a config also makes instructions is read as JSON and as Markdown.
+    rule = {"id": "repo.inst-schema", "kinds": ["instructions"], "severity": "warning",
+            "message": "m", "source": "https://example.com/x",
+            "check": {"type": "schema", "schema": {"type": "object"}}}
+    root = tree({"plug/.codex-plugin/plugin.json": '---\napplyTo: "**"\0\n---\n',
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule], "kinds": {
+                     "instructions": ["plug/.codex-plugin/*.json"],
+                     "codex-plugin-manifest": ["**/.codex-plugin/plugin.json"]}}})
+    assert [(f.id, f.line) for f in run(root, ["codex"])] == [
+        ("host.codex.plugin-manifest-json", 1), ("repo.frontmatter-unchecked", 2)]
+
+
 def test_a_baseline_entry_for_a_nul_byte_parse_error_of_0_18_0(tree):
     # 0.18.0 reported `not text: NUL byte` for a NUL anywhere. spec.frontmatter-yaml hashes
     # the error it shows, so its entry no longer matches; repo.frontmatter-unchecked hashes

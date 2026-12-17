@@ -20,25 +20,29 @@ All notable changes to this project are listed here. The format follows
     (`security.download-and-run`, `security.decode-and-run`, `security.invisible-unicode`) and
     a repository rule's `text-absent` or `links-exist` check, which reads a NUL as U+FFFD, as
     CommonMark does; so a run that 0.18.0 passed can fail;
-  - `not text: NUL byte` goes. Where the parser does not read the NUL, as for one in the body,
-    or on a directive line (`%`) that the `text` parser skips, the frontmatter or JSON parses,
-    or gives its own error; where it reads it, it gives its own error, such as
-    `unacceptable character #x0000: special characters are not allowed`, which YAML gives, or a
-    JSON error. So a parse error finding, such as `spec.frontmatter-yaml` or
-    `repo.frontmatter-unchecked`, can go or change its message and line, and where the file
-    parses, the checks the error stopped run, so their findings can come, such as
-    `spec.unknown-key`; a run that 0.18.0 failed can pass, or one it passed can fail. The checks
-    of a host whose parser reads the frontmatter as text, such as
-    `host.vscode.instructions-anchor-alias-tag`, now run on a frontmatter that holds a NUL, as on
-    one that holds another control character, so their findings can come.
+  - `not text: NUL byte` goes: each reading of the file now gets what its parser gives on the
+    text. It parses, as where the parser does not read the NUL, such as one in the body or on a
+    directive line (`%`) that the `text` parser skips; or it gives its own error, such as one
+    of these: a frontmatter with no closing `---`, which a `frontmatter-closed` rule such as
+    `spec.unclosed-frontmatter` reports instead of a `frontmatter-parses` rule such as
+    `spec.frontmatter-yaml`; `unacceptable character #x0000: special characters are not
+    allowed`, which YAML gives where it reads the NUL; a JSON error. A `.json` file of a
+    Markdown kind and another kind gets an error for each reading that fails, not one for both
+    (#391). So any finding of the rules that report a parse error, or that read the frontmatter
+    or the JSON, can come, go or change its message and line on such a file, such as
+    `repo.frontmatter-unchecked`, `spec.unknown-key`, or
+    `host.vscode.instructions-anchor-alias-tag`, which now runs on a frontmatter that holds a
+    NUL as on one that holds another control character; a run that 0.18.0 passed can fail, and
+    one it failed can pass.
 
-  A rule that shows the parse error in its message, such as `spec.frontmatter-yaml`, hashes it,
-  so where its error changes it gets other 16 hex digits (one with `redact: true` keeps them):
-  the baseline entry for its old finding, like one for a finding that goes, no longer accepts it
-  and can be reported unused (`repo.baseline-unused`). `repo.frontmatter-unchecked` hashes no
-  detail, so its entry accepts the new error. Where a finding comes or goes that shares its 16
-  hex digits with another finding of the file, the other can move to another `-N`, and the
-  baseline entry for its old `-N` then accepts another finding or can be reported unused.
+  A finding that goes, or whose fingerprint changes, is no longer accepted by the baseline entry
+  for its old fingerprint, which can be reported unused (`repo.baseline-unused`). A rule that
+  shows the parse error in its message, such as `spec.frontmatter-yaml`, hashes it, so where its
+  error changes it gets other 16 hex digits (one with `redact: true` keeps them);
+  `repo.frontmatter-unchecked` hashes no detail, so its entry accepts the new error. Where a
+  finding comes or goes that shares its 16 hex digits with another finding of the file, the
+  other can move to another `-N`, and the baseline entry for its old `-N` then accepts another
+  finding or can be reported unused.
 
 ### Fixed
 

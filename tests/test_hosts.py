@@ -1598,7 +1598,7 @@ def test_a_rule_that_reads_a_long_json_integer_as_text_reads_its_digits(
 
 
 def test_a_blank_json_file_is_blank_to_a_text_present_rule(tree):
-    # It is no JSON value, but its text is blank; a NUL byte is no text, so not blank.
+    # It is no JSON value, but its text is blank; a NUL is not whitespace, so not blank.
     rule = {"id": "repo.data-text", "kinds": ["data"], "severity": "warning",
             "message": "empty", "source": "https://example.com/data",
             "check": {"type": "text-present"}}
