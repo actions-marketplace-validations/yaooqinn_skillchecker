@@ -3,6 +3,8 @@ import errno
 import os
 import stat
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 
 SKIP_DIRS = frozenset({".git"})
@@ -125,6 +127,24 @@ def _target(target: str) -> tuple[str, list[str]]:
     return drive, parts
 
 
+# What _resolve_inside found after the first names of a path, by (real root, *those names):
+# the names below the root, whether that is a folder, and the links followed, in one lint run.
+_RESOLVED: ContextVar[dict[tuple[str, ...], tuple[tuple[str, ...], bool, int]] | None] = (
+    ContextVar("resolved", default=None))
+
+
+@contextmanager
+def same_tree() -> Iterator[None]:
+    """While it runs, _resolve_inside remembers the folders it resolves, so the folders above
+    many files are each looked up once. The tree must not change meanwhile, as each lookup
+    assumes anyway."""
+    token = _RESOLVED.set({})
+    try:
+        yield
+    finally:
+        _RESOLVED.reset(token)
+
+
 def _resolve_inside(root: str, names: list[str]) -> list[str] | None:
     """The names below `root`, a real path, of the path `names` from it as the OS resolves it,
     or None when resolving it leaves `root` or meets a name that is not one entry of a folder.
@@ -133,10 +153,24 @@ def _resolve_inside(root: str, names: list[str]) -> list[str] | None:
     is looked up: a '..' above the root leaves it, even when the path comes back into it. A name
     that cannot be looked up raises the OSError of the lookup, or its ValueError for a name
     longer than Windows allows; a name after a file raises ENOTDIR, and one more link than
-    MAX_LINKS ELOOP. The file system must not change while it runs."""
-    pending, below = names[::-1], []  # names left, last first; the folders resolved so far
-    is_dir, links = True, 0
+    MAX_LINKS ELOOP. The file system must not change while it runs, nor, in same_tree, while
+    that runs: there a path goes on from the longest of its starts, short of the whole path,
+    resolved before."""
+    known, below, is_dir, links, done = _RESOLVED.get(), [], True, 0, 0
+    if known is not None:
+        for done in range(len(names) - 1, 0, -1):
+            if (state := known.get((root, *names[:done]))) is not None:
+                below, is_dir, links = list(state[0]), state[1], state[2]
+                break
+        else:
+            done = 0
+    pending = names[done:][::-1]  # names left, last first, and above them a link's target's
     while pending:
+        # Each name pops one name and pushes none but a link's: fewer than the names not done
+        # are left once a name and the target of each link on its way are resolved.
+        if known is not None and len(pending) < len(names) - done:
+            done = len(names) - len(pending)
+            known[(root, *names[:done])] = (tuple(below), is_dir, links)
         name = pending.pop()
         if not is_dir:
             raise NotADirectoryError(errno.ENOTDIR, os.strerror(errno.ENOTDIR),

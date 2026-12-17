@@ -513,6 +513,21 @@ def test_the_walk_counts_the_folder_links_on_the_way_toward_the_link_limit(tree)
 
 
 @needs_symlinks
+def test_the_files_of_one_linked_folder_each_count_its_links_toward_the_link_limit(tree):
+    # A run looks the folder d up once for all its files, and each still counts the 40 links
+    # that reach it: d/a.md is read, and d/b.md, one link more, is not.
+    root = tree({".skillchecker.yaml": {"version": 1, "kinds": {"note": ["d/*.md"]},
+                                        "rules": [TODO_RULE]},
+                 "real/a.md": "TODO\n", "real/target.md": "TODO\n"})
+    link_chain(root / "d", "real", length=40, directory=True)
+    os.symlink("target.md", root / "real/b.md")
+    assert found(run(root, ["spec"])) == [
+        ("repo.not-checked", "d/b.md", None, "not checked: broken symlink"),
+        ("repo.todo", "d/a.md", 1, "todo: 'TODO'"),
+        ("repo.todo", "d/target.md", 1, "todo: 'TODO'")]
+
+
+@needs_symlinks
 @pytest.mark.parametrize("check", [
     {"type": "sibling-absent", "file": "target.md"},
     {"type": "max-bytes", "max": 0, "unless-sibling": "target.md"},
