@@ -4106,13 +4106,17 @@ def test_vscode_reads_an_instructions_header_with_its_own_line_ends(tree):
 
 def test_vscode_skips_a_directive_line_it_finds_with_the_header_s_own_line_ends(tree):
     # With CRLF the escape's four units are '1', CR, LF and ' ', so the quote after them closes
-    # the scalar and '%skip' starts a line VS Code skips; with LF alone it would be quoted.
+    # the scalar and '%skip' starts a line VS Code skips; with LF alone it would be quoted, so
+    # b, the same lines with LF, keeps YAML's error and its frontmatter goes unchecked.
     root = tree({})
-    path = root / ".github/instructions/a.instructions.md"
-    path.parent.mkdir(parents=True)
-    path.write_bytes(b'---\r\ndescription: first\r\n  "\\u1\r\n "\r\n%skip\r\nname: ok\r\n'
-                     b'---\r\nUse it.\r\n')
-    assert [f.id for f in run(root, ["vscode"])] == []
+    folder = root / ".github/instructions"
+    folder.mkdir(parents=True)
+    crlf = (b'---\r\ndescription: first\r\n  "\\u1\r\n "\r\n%skip\r\nname: ok\r\n'
+            b'---\r\nUse it.\r\n')
+    (folder / "a.instructions.md").write_bytes(crlf)
+    (folder / "b.instructions.md").write_bytes(crlf.replace(b"\r\n", b"\n"))
+    assert [(f.id, f.path) for f in run(root, ["vscode"])] == [
+        ("repo.frontmatter-unchecked", ".github/instructions/b.instructions.md")]
 
 
 @pytest.mark.parametrize("header, expected", [
