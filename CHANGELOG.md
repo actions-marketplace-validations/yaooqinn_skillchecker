@@ -6,7 +6,45 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.18.0
+
+- **A NUL byte is text (#415, #416):** a file that is UTF-8 text but holds a NUL byte is now
+  read as text, with the NUL a character of its line, where 0.18.0 read it as binary: no lines
+  for text rules, and the parse error `not text: NUL byte` for each check that reads the
+  frontmatter or the JSON. This changes the findings on such files only, of any kind, for every
+  host and the repository rules; a file that is not UTF-8 is still read as binary. So:
+  - findings of the rules that read the file's text can come, such as the security pack's
+    (`security.download-and-run`, `security.decode-and-run`, `security.invisible-unicode`) and
+    a repository rule's `text-absent` or `links-exist` check, which reads a NUL as U+FFFD, as
+    CommonMark does; so a run that 0.18.0 passed can fail;
+  - where the NUL is outside the frontmatter, the parse error goes, such as
+    `spec.frontmatter-yaml` or `repo.frontmatter-unchecked`, and the checks it stopped run, so
+    their findings can come, such as `spec.unknown-key`; a run that 0.18.0 failed can pass, or
+    one it passed can fail. A baseline entry for the error is reported unused
+    (`repo.baseline-unused`) unless another finding takes its fingerprint;
+  - where the NUL is in the YAML frontmatter or a JSON file, the parser's own error replaces
+    `not text: NUL byte`, such as `unacceptable character #x0000: special characters are not
+    allowed`, which YAML gives, or a JSON error. A rule that shows the error in its message,
+    such as `spec.frontmatter-yaml`, then hashes other 16 hex digits (one with `redact: true`
+    keeps them), so the baseline entry for its old finding no longer accepts it and can be
+    reported unused; `repo.frontmatter-unchecked` hashes no detail, so it keeps them. The checks
+    of a host whose parser reads the frontmatter as text, such as
+    `host.vscode.instructions-anchor-alias-tag`, now run on it, as on a frontmatter that holds
+    another control character, so their findings can come.
+
+  Where a finding comes or goes that shares its 16 hex digits with another finding of the file,
+  the other can move to another `-N`, and the baseline entry for its old `-N` then accepts
+  another finding or can be reported unused.
+
 ### Fixed
+
+- A NUL byte in a file that is otherwise UTF-8 text made the file binary to every check. In the
+  body of a `SKILL.md` it gave `spec.frontmatter-yaml` (`not text: NUL byte`) and stopped the
+  other `spec` checks, where the reference parser of the `spec` host, skills-ref, reads the file
+  as text and parses only the frontmatter (#415). In a skill file, an `AGENTS.md` or an agent it
+  turned off every rule of the security pack for the file, with no finding (#416). A NUL is now
+  a character of its line, as hosts read it; only a parser that reads it stops at it, as YAML
+  does in the frontmatter ([README](README.md#files-it-checks)).
 
 - The notes of 0.17.0 under "Upgrading from 0.16.0", and their correction under 0.18.0,
   "Fixed", say in places that a baseline entry for a finding that goes is reported unused unless

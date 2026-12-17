@@ -502,8 +502,12 @@ a path through more than 40 links (skillchecker's limit, which is Linux's; macOS
 Windows more), a special file such as a FIFO, a file over 1 MiB, or a directory that cannot be
 listed.
 
-A file that is not UTF-8 text, or holds a NUL byte, is treated as binary: text rules skip it,
-and a file whose frontmatter rules apply gets a parse error.
+A file that is not UTF-8 text is treated as binary: text rules skip it, and a file whose
+frontmatter rules apply gets a parse error. A NUL byte is UTF-8 text, and hosts read a file that
+holds one: it is a character of its line to every rule, such as the [security rule
+pack](#security-rule-pack)'s, and only a parser that reads it stops at it. So a NUL in the YAML
+frontmatter is a parse error, as YAML allows none, and one in the body stops no frontmatter
+check, as in the reference parser of the `spec` host, which parses only the frontmatter.
 
 ## Frontmatter that does not parse
 
@@ -520,7 +524,7 @@ error does not report it. For a file of two kinds this holds for each kind. A `.
 Markdown kind and another kind is read with a YAML parser for the one and as JSON for the other
 ([Files it checks](#files-it-checks)), so one host, or the repository rules, can meet two
 errors there, and a rule that reports one of them does not report the other; an error that
-comes before either parser, such as a NUL byte, is one error to both.
+comes before either parser, such as a byte that is not UTF-8, is one error to both.
 
 YAML reads some keys as another type than a string, such as `1`, `true` or `null`. A schema
 pattern (`patternProperties`) cannot be matched against such a key, so a schema check that meets
@@ -684,7 +688,7 @@ Check types:
 | `field-true` | A `field` that is `true` or the string `true`, unless the YAML file `unless.file` next to the file holds `unless.equals` at `unless.path`. `unless.file` is a path from the file's folder with names joined by `/`, such as `agents/openai.yaml`: not rooted, and with no `\` or `:`. |
 | `frontmatter-present` | A file whose first line is not `---`. With `allow-bom: false`, also a UTF-8 BOM before the `---`. |
 | `frontmatter-closed` | Frontmatter with no closing `---`. |
-| `frontmatter-parses` | Frontmatter that is not a valid YAML mapping. The finding adds the parser's message or the error's line and column to its message, masked as [Frontmatter text in findings](#frontmatter-text-in-findings) says, or for a file that is not text, the byte that stops it, such as `not UTF-8: byte 0xff` or `not text: NUL byte`; with `redact: true`, it adds none of these, and only its line number tells where the error is. |
+| `frontmatter-parses` | Frontmatter that is not a valid YAML mapping. The finding adds the parser's message or the error's line and column to its message, masked as [Frontmatter text in findings](#frontmatter-text-in-findings) says, or for a file that is not text, the byte that stops it, such as `not UTF-8: byte 0xff`; with `redact: true`, it adds none of these, and only its line number tells where the error is. |
 | `duplicate-keys` | A frontmatter key that appears twice in one mapping. |
 | `anchors-aliases-tags` | Each anchor (`&a`), alias (`*a`) and tag (`!t`, `!!str`) in the frontmatter, at its own line, for a host whose YAML parser has none of them: each that PyYAML's scanner reads where VS Code's scanner ([yaml.ts](https://github.com/microsoft/vscode/blob/a0a27bd31de88356f7d2987455c630a646d66462/src/vs/base/common/yaml.ts#L216-L945)) reads text of a key or a value, not a comment, a quoted or block scalar, a directive line or what follows a second `---`. Where PyYAML's scanner stops, at an error or past 100 levels of nesting, it goes on from the next line. |
 | `links-exist` | Relative Markdown links in the body, outside code blocks (fenced or indented) and code spans, whose target inside the lint root does not exist. It reads the blocks of the body as CommonMark 0.31.2 does, lazy continuation lines and tab stops included, with the exceptions under [Limitations](#limitations), and decodes a target's backslash escapes and entity and numeric character references (`&amp;`, `&#35;`) before the lookup. Inline links (`[text](target)`) and reference links (`[text][label]`, `[label][]`, `[label]`) count, and images too. A reference link takes the target of the first link reference definition (`[label]: target`) with its label anywhere in the body, labels compared as CommonMark 0.31.2 compares them (case-folded, runs of spaces as one). It is reported at the line of the `]` that closes its text. A target outside the root is not looked up and gets one `repo.link-outside-root` finding (info) per link: one that leaves the root by `..` or through a link in the root, or that is rooted on Linux, macOS or Windows (`/x`, `\x`, `c:x`, `\\server\share`), even once decoded. |

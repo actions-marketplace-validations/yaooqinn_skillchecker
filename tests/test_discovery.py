@@ -896,6 +896,29 @@ def test_a_manifest_that_is_not_utf8_fails(tree):
     assert [(f.id, f.line) for f in run(root, ["codex"])] == [("repo.frontmatter-unchecked", 3)]
 
 
+def test_a_nul_byte_in_the_body_leaves_the_frontmatter_checked(tree):
+    # A NUL is UTF-8 text: the reference parser reads the file as text and parses only the
+    # frontmatter, so a NUL in the body stops no frontmatter check (#415).
+    root = tree({".agents/skills/a/SKILL.md": skill("a", "foo: 1", body="A NUL \0 here.\n")})
+    assert [(f.id, f.line) for f in run(root, ["spec"])] == [("spec.unknown-key", 4)]
+    assert run(root, ["codex"]) == []
+
+
+def test_a_nul_byte_in_a_json_file_is_a_json_error(tree):
+    # JSON allows no control character in a string, so the decoder stops at the NUL.
+    root = tree({"p/.claude-plugin/plugin.json": '{\n"name": "p\0"\n}\n'})
+    assert [(f.id, f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["claude-code"])] == [
+        ("host.claude-code.plugin-manifest-json", 2, "Invalid control character at")]
+
+
+def test_a_nul_byte_in_the_frontmatter_does_not_parse(tree):
+    # YAML does not allow a NUL in a stream; strictyaml's reader refuses one at its position.
+    root = tree({".agents/skills/a/SKILL.md": skill("a", "foo: a\0b", body="A NUL \0 here.\n")})
+    [finding] = run(root, ["spec"])
+    assert (finding.id, finding.line) == ("spec.frontmatter-yaml", 4)
+    assert "unacceptable character #x0000" in finding.message
+
+
 @needs_symlinks
 def test_a_folder_link_through_more_links_than_skillchecker_follows_is_not_walked(tree):
     # skillchecker follows 40 links on every OS, as Linux does; Windows follows 63, macOS 32.
