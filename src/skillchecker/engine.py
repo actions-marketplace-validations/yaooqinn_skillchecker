@@ -1225,13 +1225,16 @@ def _scanned_from(glob: str) -> str:
 def _scan_starts(glob: str, path: str) -> list[str]:
     """Where the host starts its scan of the root `glob` for `path`, a path the glob matches:
     the folders before its first wildcard (_scanned_from), or, for a glob of `**/` and folders,
-    such as '**/.agents/skills/*/SKILL.md', those folders wherever the path holds them with the
-    rest of the glob below ('pkg/.agents/skills/' of 'pkg/.agents/skills/a/SKILL.md')."""
+    such as '**/.agents/skills/*/SKILL.md', those folders at each place in the path that holds
+    them with the rest of the glob matching below ('pkg/.agents/skills/' of
+    'pkg/.agents/skills/a/SKILL.md'). `**/**/` is `**/`."""
     parts = _glob_parts(glob)
-    folders = parts[1][:parts[1].rfind("/") + 1] if parts[0] == "**/" and len(parts) > 1 else ""
+    k = next((k for k, part in enumerate(parts) if part != "**/"), len(parts))
+    literal = 0 < k < len(parts) and parts[k] not in ("**", "*")
+    folders = parts[k][:parts[k].rfind("/") + 1] if literal else ""
     if not folders:
         return [_scanned_from(glob)]
-    rest = glob[len("**/") + len(folders):]
+    rest = "".join(parts[k:])[len(folders):]
     starts = []
     for i in range(len(path)):
         end = i + len(folders)
@@ -1324,20 +1327,22 @@ def _folder_at(ctx: Context, prefix: str, folder: str) -> tuple[Path, Path | Non
 def check_in_root(check: dict, ctx: Context) -> Iterator[Hit]:
     roots = tuple(check["roots"])
     skipped = None  # why the first root that matches skips the file
-    # A glob with no folder before its first wildcard scans from the directory it is matched
-    # from. When it matches from several inside a Git checkout, it is judged from the
-    # outermost, so linting a folder sees the skipped folders above it as linting the checkout
-    # does. A root linked into a checkout keeps the names of its path up to the file system
-    # root, whose folders are not the tree's: then any counts.
+    # A glob that scans from the directory it is matched from, one with no folder before its
+    # first wildcard nor right after a leading `**/` (_scan_starts), may match from several.
+    # Inside a Git checkout it is then judged from the outermost, so linting a folder sees the
+    # skipped folders above it as linting the checkout does. A root linked into a checkout keeps
+    # the names of its path up to the file system root, whose folders are not the tree's: then
+    # any counts.
     from_git_root = len(ctx.above) > 1 and os.path.exists(
         _directory_of(ctx, ctx.above[-1]) / ".git")
     for i, prefix in enumerate(ctx.above):
         for glob in roots + ctx.host_roots:
             if glob_match(glob, prefix + ctx.path):
-                if from_git_root and not _scanned_from(glob) and any(
+                starts = _scan_starts(glob, prefix + ctx.path)
+                if from_git_root and starts == [""] and any(
                         glob_match(glob, above + ctx.path) for above in ctx.above[i + 1:]):
                     continue
-                for start in _scan_starts(glob, prefix + ctx.path):
+                for start in starts:
                     why = _skipped_folder(check, ctx, prefix, start)
                     if why is None:
                         return
@@ -1348,11 +1353,12 @@ def check_in_root(check: dict, ctx: Context) -> Iterator[Hit]:
         for location, glob in _user_locations_of(ctx.path, check["user-roots"], ctx.user_dirs):
             # The host scans from the location, a folder name and no glob, so a skipped folder
             # counts only inside it.
-            start = f"{location}/{_scanned_from(glob)}" if location else _scanned_from(glob)
-            why = _skipped_folder(check, ctx, "", start)
-            if why is None:
-                return
-            skipped = skipped or why
+            below = ctx.path[len(location) + 1:] if location else ctx.path
+            for start in _scan_starts(glob, below):
+                why = _skipped_folder(check, ctx, "", f"{location}/{start}" if location else start)
+                if why is None:
+                    return
+                skipped = skipped or why
     if "plugin-roots" in check and _in_plugin(tuple(check["plugin-roots"]), ctx.path,
                                               ctx.plugins["claude-code"], scanning_skills=True):
         return

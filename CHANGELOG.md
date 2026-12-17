@@ -16,18 +16,42 @@ All notable changes to this project are listed here. The format follows
   finding goes, and a baseline entry that accepted it can be reported unused
   (`repo.baseline-unused`); a run with `--fail-on warning` that 0.18.0 failed can pass. The
   host runs its other checks on such a file instead, as on one in a root, so their findings
-  come, such as `host.codex.description-cut` or `host.codex.dmi-ignored`, and a run that 0.18.0
-  passed can fail. Each `host.codex.not-in-root` finding that stays lists its roots with `**/`
-  before each one, such as `roots **/.agents/skills/SKILL.md, ...`, in its message. No
-  fingerprint moves, neither its 16 hex digits nor its `-N`: an `in-root` finding hashes a
-  fixed text, not the roots it lists ([fingerprints](docs/fingerprints.md)).
+  come, such as `host.codex.description-required` or `host.codex.description-cut`, and so does
+  a `repo.frontmatter-unchecked` that names `codex` where the frontmatter does not parse; a run
+  that 0.18.0 passed can fail.
+
+  A file the rule still does not take keeps its finding and its fingerprint, and the message
+  can change: where it lists the roots, each now has `**/` before it, such as
+  `roots **/.agents/skills/SKILL.md, ...`; a file in a hidden folder below a subfolder's root,
+  such as `services/api/.agents/skills/.drafts/a/SKILL.md`, now names that folder,
+  `it skips the folder services/api/.agents/skills/.drafts`, in place of the roots. An
+  `in-root` finding hashes a fixed text, not the roots or the folder it shows, so neither its
+  16 hex digits nor its `-N` move ([fingerprints](docs/fingerprints.md)).
+
+  A `repo.frontmatter-unchecked` finding's `-N` can move. Where Codex now reads a file whose
+  frontmatter does not parse, its error comes on the line of the other hosts' errors; when it
+  shows differently from another and sorts before it, that one's `-N` grows by one, such as
+  `-1` to `-2`. A baseline entry for the old number then accepts the other error and is not
+  reported unused. Where Codex's error shows as another host's does, `codex` is added to the
+  hosts that finding names, and no number moves.
+
+  `skillchecker baseline write` exits `2` where `lint` after writing reports any finding
+  ([README](README.md#write-a-baseline)), so it can refuse to write a baseline that 0.18.0
+  wrote where the baseline file is itself such a `SKILL.md`, which Codex's checks now read.
 - **`skip-dirs` and `support-dirs` below a root glob of `**/` and folders (#417):** for a root
-  glob of an `in-root` check that starts with `**/` and folders, such as
-  `**/team/*/SKILL.md` in a config's `host-roots` or rule, a skipped or support folder now
-  counts only below those folders, where the path holds them, and no longer above them. So a
-  finding of that check on a file below such a folder can go, and a baseline entry that
-  accepted it can be reported unused; the host's other checks then run on the file, so their
-  findings can come. No fingerprint moves.
+  glob that starts with `**/` (once or more) and folder names, such as `**/team/*/SKILL.md`, of
+  an `in-root` check with `skip-dirs` or `support-dirs`, in its `roots`, a config's
+  `host-roots` or its `user-roots`, such as a `codex` or `hermes` glob in `host-roots` or a
+  repository rule's own roots, a skipped or support folder now counts only below those folders,
+  where the path holds them with the rest of the glob matching below, and no longer above them.
+  So the check's finding on a file below such a folder can go, and a baseline entry that
+  accepted it can be reported unused; a run that 0.18.0 failed can pass. Where another finding
+  of the file shares its 16 hex digits, such as one of another repository rule with the same
+  `id`, that one's `-N` can drop by one. For a host's location rule, the host's other checks
+  then run on the file, so their findings can come, and a run that 0.18.0 passed can fail; a
+  `repo.frontmatter-unchecked` can come or change as above, or go where that host reports the
+  parse error itself. A repository rule's own finding gates no other check. The location
+  finding's own fingerprint does not move.
 
 ### Fixed
 
