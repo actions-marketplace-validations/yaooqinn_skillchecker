@@ -8,33 +8,37 @@ All notable changes to this project are listed here. The format follows
 
 ### Upgrading from 0.18.0
 
-- **A NUL byte is text (#415, #416):** a file that is UTF-8 text but holds a NUL byte is now
-  read as text, with the NUL a character of its line, where 0.18.0 read it as binary: no lines
-  for text rules, and the parse error `not text: NUL byte` for each check that reads the
-  frontmatter or the JSON. This changes the findings on such files only, of any kind, for every
-  host and the repository rules; a file that is not UTF-8 is still read as binary. So:
+- **A NUL byte is text (#415, #416):** a file that holds a NUL byte is now read as UTF-8 text
+  where it is one, with the NUL a character of its line. 0.18.0 read any file with a NUL as
+  binary: no lines for text rules, and the parse error `not text: NUL byte`, at the NUL's line,
+  for each check that reads the frontmatter or the JSON. This changes the findings on files that
+  hold a NUL only, of any kind, for every host and the repository rules. So:
+  - on a file that is not UTF-8, the parse error names its first byte that is not UTF-8, such as
+    `not UTF-8: byte 0xff`, at that byte's line, where 0.18.0 named the NUL; text rules still
+    skip the file;
   - findings of the rules that read the file's text can come, such as the security pack's
     (`security.download-and-run`, `security.decode-and-run`, `security.invisible-unicode`) and
     a repository rule's `text-absent` or `links-exist` check, which reads a NUL as U+FFFD, as
     CommonMark does; so a run that 0.18.0 passed can fail;
-  - where the NUL is outside the frontmatter, the parse error goes, such as
-    `spec.frontmatter-yaml` or `repo.frontmatter-unchecked`, and the checks it stopped run, so
-    their findings can come, such as `spec.unknown-key`; a run that 0.18.0 failed can pass, or
-    one it passed can fail. A baseline entry for the error is reported unused
-    (`repo.baseline-unused`) unless another finding takes its fingerprint;
-  - where the NUL is in the YAML frontmatter or a JSON file, the parser's own error replaces
-    `not text: NUL byte`, such as `unacceptable character #x0000: special characters are not
-    allowed`, which YAML gives, or a JSON error. A rule that shows the error in its message,
-    such as `spec.frontmatter-yaml`, then hashes other 16 hex digits (one with `redact: true`
-    keeps them), so the baseline entry for its old finding no longer accepts it and can be
-    reported unused; `repo.frontmatter-unchecked` hashes no detail, so it keeps them. The checks
+  - `not text: NUL byte` goes. Where the parser does not read the NUL, as for one in the body,
+    or on a directive line (`%`) that the `text` parser skips, the frontmatter or JSON parses,
+    or gives its own error; where it reads it, it gives its own error, such as
+    `unacceptable character #x0000: special characters are not allowed`, which YAML gives, or a
+    JSON error. So a parse error finding, such as `spec.frontmatter-yaml` or
+    `repo.frontmatter-unchecked`, can go or change its message and line, and where the file
+    parses, the checks the error stopped run, so their findings can come, such as
+    `spec.unknown-key`; a run that 0.18.0 failed can pass, or one it passed can fail. The checks
     of a host whose parser reads the frontmatter as text, such as
-    `host.vscode.instructions-anchor-alias-tag`, now run on it, as on a frontmatter that holds
-    another control character, so their findings can come.
+    `host.vscode.instructions-anchor-alias-tag`, now run on a frontmatter that holds a NUL, as on
+    one that holds another control character, so their findings can come.
 
-  Where a finding comes or goes that shares its 16 hex digits with another finding of the file,
-  the other can move to another `-N`, and the baseline entry for its old `-N` then accepts
-  another finding or can be reported unused.
+  A rule that shows the parse error in its message, such as `spec.frontmatter-yaml`, hashes it,
+  so where its error changes it gets other 16 hex digits (one with `redact: true` keeps them):
+  the baseline entry for its old finding, like one for a finding that goes, no longer accepts it
+  and can be reported unused (`repo.baseline-unused`). `repo.frontmatter-unchecked` hashes no
+  detail, so its entry accepts the new error. Where a finding comes or goes that shares its 16
+  hex digits with another finding of the file, the other can move to another `-N`, and the
+  baseline entry for its old `-N` then accepts another finding or can be reported unused.
 
 ### Fixed
 

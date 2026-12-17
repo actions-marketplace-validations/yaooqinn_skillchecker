@@ -4041,6 +4041,14 @@ def test_vscode_reports_no_marker_in_a_header_that_is_not_text(tree, bad, expect
     assert sorted(f.id for f in run(root, ["vscode"])) == expected
 
 
+def test_vscode_and_copilot_skip_a_nul_on_a_directive_line(tree):
+    # The text parser reads the header again without its directive lines, so a NUL on one is
+    # never read.
+    root = tree({".github/instructions/a.instructions.md":
+                 "---\n%YAML 1.2\0\napplyTo: '**'\n---\nUse it.\n"})
+    assert run(root, ["vscode", "copilot"]) == []
+
+
 def test_vscode_renumbers_an_anchor_after_one_it_reads_in_a_comment(tree):
     # All anchors of a file share their 16 hex digits; -N is the place among them.
     root = tree({".github/instructions/a.instructions.md": vsc_agent(

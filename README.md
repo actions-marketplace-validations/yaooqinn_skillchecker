@@ -503,11 +503,13 @@ Windows more), a special file such as a FIFO, a file over 1 MiB, or a directory 
 listed.
 
 A file that is not UTF-8 text is treated as binary: text rules skip it, and a file whose
-frontmatter rules apply gets a parse error. A NUL byte is UTF-8 text, and hosts read a file that
-holds one: it is a character of its line to every rule, such as the [security rule
-pack](#security-rule-pack)'s, and only a parser that reads it stops at it. So a NUL in the YAML
-frontmatter is a parse error, as YAML allows none, and one in the body stops no frontmatter
-check, as in the reference parser of the `spec` host, which parses only the frontmatter.
+frontmatter rules apply gets a parse error at its first byte that is not UTF-8. A NUL byte is
+UTF-8 text, and hosts read a file that holds one: it is a character of its line to every rule,
+such as the [security rule pack](#security-rule-pack)'s, and only a parser that reads it stops
+at it. YAML allows no NUL, so one in the frontmatter is a parse error where a host's parser
+reads it (not on a directive line that the `text` parser skips: [Add a host](#add-a-host)); one
+in the body stops no frontmatter check, as in the reference parser of the `spec` host, which
+parses only the frontmatter.
 
 ## Frontmatter that does not parse
 

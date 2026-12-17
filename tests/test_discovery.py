@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from helpers import link_chain, needs_fifo, needs_symlinks, skill
+from helpers import link_chain, needs_fifo, needs_symlinks, skill, v2
 from skillchecker import config, engine, files
 from skillchecker.cli import main, run
 
@@ -917,6 +917,28 @@ def test_a_nul_byte_in_the_frontmatter_does_not_parse(tree):
     [finding] = run(root, ["spec"])
     assert (finding.id, finding.line) == ("spec.frontmatter-yaml", 4)
     assert "unacceptable character #x0000" in finding.message
+
+
+def test_a_nul_byte_in_the_body_leaves_the_frontmatter_error_its_own(tree):
+    root = tree({".agents/skills/a/SKILL.md": "---\nname: [\n---\nA NUL \0 here.\n"})
+    assert [(f.id, f.line, f.message.rsplit(": ", 1)[1]) for f in run(root, ["spec"])] == [
+        ("spec.frontmatter-yaml", 2, "strictyaml does not allow flow style ({...} or [...])")]
+
+
+def test_a_baseline_entry_for_a_nul_byte_parse_error_of_0_18_0(tree):
+    # 0.18.0 reported `not text: NUL byte` for a NUL anywhere. spec.frontmatter-yaml hashes
+    # the error it shows, so its entry no longer matches; repo.frontmatter-unchecked hashes
+    # none, so its entry still accepts the error YAML gives.
+    path = ".agents/skills/a/SKILL.md"
+    old = {"spec": v2("spec.frontmatter-yaml", path, "spec", "not text: NUL byte"),
+           "codex": v2("repo.frontmatter-unchecked", path, "repo", "frontmatter not checked")}
+    for host, fingerprint in old.items():
+        root = tree({path: skill("a", "foo: a\0b"),
+                     "baseline.yaml": f"entries:\n  - fingerprint: {fingerprint}\n    reason: known\n",
+                     ".skillchecker.yaml": {"version": 1, "baseline": "baseline.yaml"}})
+        found = sorted(f.id for f in run(root, [host]))
+        assert found == {"spec": ["repo.baseline-unused", "spec.frontmatter-yaml"],
+                         "codex": []}[host]
 
 
 @needs_symlinks
