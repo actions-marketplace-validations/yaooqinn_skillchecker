@@ -494,6 +494,29 @@ def test_an_entry_that_settings_let_parse_a_file_can_take_another_errors_number(
                      [(f"{digits}-1", 2, "found unhashable key (plain, acme)"), strict]]
 
 
+def test_an_entry_that_settings_let_report_a_parse_error_takes_its_unchecked_finding(tree):
+    # acme's frontmatter-parses rule reports the text parser's error once the settings add
+    # my-skills, so plain's repo.frontmatter-unchecked for that error goes.
+    path = "my-skills/a/SKILL.md"
+    root = _parsers(tree, path, "{[a]: b}")
+    profile = ("host: acme\ntitle: acme\nyaml: text\nkinds:\n  acme-skill:\n    kind: skill\n"
+               "    rules:\n      - {id: host.acme.where, severity: warning, message: m, "
+               "source: https://example.test, check: {type: in-root, roots: [none/*], "
+               "settings: chat.agentSkillsLocations}}\n      - {id: host.acme.parses, severity: "
+               "warning, message: m, source: https://example.test, check: {type: "
+               "frontmatter-parses}}\n")
+    plain = ("host: plain\ntitle: plain\nyaml: text\n"
+             "kinds:\n  skill:\n    schema: s.json\n    rules: []\n")
+    tree({"hosts/acme/profile.yaml": profile, "hosts/plain/profile.yaml": plain,
+          "hosts/plain/s.json": "{}"})
+
+    def found():
+        return sorted({f.id for f in run(root, ["plain", "acme"])} - {"host.acme.where"})
+    before = found()
+    tree({".vscode/settings.json": '{"chat.agentSkillsLocations": {"my-skills": true}}'})
+    assert (before, found()) == (["repo.frontmatter-unchecked"], ["host.acme.parses"])
+
+
 @pytest.mark.parametrize("hosts", ["spec,spec", "hermes,hermes"])
 def test_a_host_named_twice_gives_each_finding_once(tree, capsys, hosts):
     root = tree(_skill("platforms: linux", name="b"))
