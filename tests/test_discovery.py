@@ -9,6 +9,7 @@ import stat
 import subprocess
 import sys
 import types
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -545,6 +546,47 @@ def test_a_folder_through_a_link_is_its_targets_in_every_lookup(tree):
     assert found(run(root, ["spec"])) == [
         ("repo.links", "n.md", 5, "broken link: 'l/../../x.md'"),
         ("repo.links", "n.md", 9, "broken link: 's/a/b'")]
+
+
+def test_a_run_looks_up_the_folders_of_a_plugin_as_often_whatever_its_skills(tmp_path,
+                                                                            monkeypatch):
+    # A run looks up the folders above many files once, not again for each file below them
+    # and each check that asks.
+    lstat, looked_up = os.lstat, Counter()
+
+    def counted(path, *args, **kwargs):
+        looked_up[os.fsdecode(path)] += 1
+        return lstat(path, *args, **kwargs)
+    monkeypatch.setattr(os, "lstat", counted)
+
+    def lookups(skills: int) -> list[int]:
+        root = tmp_path / str(skills)
+        (root / "pkg/.claude-plugin").mkdir(parents=True)
+        (root / "pkg/.claude-plugin/plugin.json").write_text('{"name": "pkg"}\n', encoding="utf-8")
+        for i in range(skills):
+            (root / f"pkg/skills/s{i}").mkdir(parents=True)
+            (root / f"pkg/skills/s{i}/SKILL.md").write_text(skill(f"s{i}"), encoding="utf-8")
+        looked_up.clear()
+        run(root, ["spec", "claude-code", "codex", "copilot", "hermes", "vscode"])
+        real = os.path.realpath(root)
+        return [looked_up[os.path.join(real, *folder)] for folder in (["pkg"], ["pkg", "skills"])]
+    assert lookups(2) == lookups(8)
+
+
+@needs_symlinks
+def test_a_run_looks_up_again_a_folder_that_a_link_replaced_after_the_run_before(tmp_path):
+    # What a run remembers of the tree ends with it: the next run sees the link.
+    root, outside = tmp_path / "root", tmp_path / "outside"
+    for folder in (root / "a", outside):
+        folder.mkdir(parents=True)
+        (folder / "f.md").write_text("TODO\n", encoding="utf-8")
+    (root / ".skillchecker.yaml").write_text(json.dumps(
+        {"version": 1, "kinds": {"note": ["a/*.md"]}, "rules": [TODO_RULE]}), encoding="utf-8")
+    assert found(run(root, ["spec"])) == [("repo.todo", "a/f.md", 1, "todo: 'TODO'")]
+    shutil.rmtree(root / "a")
+    os.symlink(outside, root / "a", target_is_directory=True)
+    assert found(run(root, ["spec"])) == [
+        ("repo.not-checked", "a", None, "not checked: symlink to a path outside the lint root")]
 
 
 TIMED_LOOKUP = """
