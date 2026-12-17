@@ -63,8 +63,9 @@ All notable changes to this project are listed here. The format follows
     goes where it is no longer read.
 
   Where a finding comes or goes that shares its 16 hex digits with another finding of the file,
-  as another `repo.frontmatter-unchecked` does, the other can move to another `-N`, and the
-  baseline entry for its old `-N` then accepts another finding or is reported unused. For
+  as another `repo.frontmatter-unchecked` does, the other can move to another `-N`. A baseline
+  entry with a reason that accepted it by its old `-N` then accepts the finding that takes that
+  `-N`, or, where none does in any lint root that shares the baseline, is reported unused. For
   example, on a frontmatter `{[a]: b}`, the entry's error under the `text` parser, `found
   unhashable key`, sorts before a `strictyaml` host's on the same line, so it takes the `-1`:
   the baseline entry that accepted the `strictyaml` error accepts the new one, and the

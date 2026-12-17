@@ -548,6 +548,18 @@ def test_a_host_entry_named_after_another_kind_reads_no_settings_above_that_kind
     assert run(root, ["acme"]) == []
 
 
+def test_the_settings_a_host_entry_reads_add_locations_for_every_host(tree):
+    # Only AGENTS.md makes pkg/.vscode/settings.json read; vscode's skill check takes it then.
+    settings = '{"chat.agentSkillsLocations": {"../shared": true}}'
+    root = _settings_entry(tree, "acme-agents", "agents-md", "chat.agentFilesLocations",
+                           ("pkg/.vscode/settings.json", settings),
+                           ("pkg/AGENTS.md", "# Agents\n"), ("shared/a/SKILL.md", skill("a")))
+    def skill_findings(hosts):
+        return [f.id for f in run(root, hosts) if f.path == "shared/a/SKILL.md"]
+    assert skill_findings(["vscode"]) == ["host.vscode.not-in-root"]
+    assert skill_findings(["vscode", "acme"]) == []
+
+
 @pytest.mark.parametrize("keys, loaded", [
     # true is the Claude Code plugin format, as before plugin formats had names.
     ("plugin-skills: true", ["claude/skills/a/SKILL.md"]),
