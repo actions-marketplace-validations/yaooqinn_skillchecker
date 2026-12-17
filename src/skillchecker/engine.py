@@ -20,8 +20,8 @@ from jsonschema.protocols import Validator
 
 from .files import discover, exists_inside, file_state, inside, plain, read, resolve_inside
 from .formats import FORMATS, SchemaValidator, strip_nfkc
-from .frontmatter import (JS_SPACE, Document, anchors_aliases_tags, loads_json, not_json, parse,
-                          parse_bytes)
+from .frontmatter import (JS_SPACE, Document, Header, anchors_aliases_tags, loads_json, not_json,
+                          parse, parse_bytes)
 from .model import (Finding, HostProfile, KindGlobs, RepoConfig, Rule, Severity, Unmasked)
 from .model import number as number_findings
 
@@ -2342,6 +2342,7 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
     reported: set[Finding] = set()
     contributions: dict[tuple[Path, str], frozenset[str]] = {}
     chains: dict[tuple[int, str], Chain] = {}
+    headers: dict[tuple[str, str], Header] = {}  # see frontmatter.parse
     read_files = 0
     for rel, kinds, path in files:
         # Each selected host's rules for each of the file's kinds, in the order of the kinds,
@@ -2376,7 +2377,8 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
                  or any(rules or schema for _, rules, schema, _, _ in owners)]
         checked.update(roles)
         read_files += bool(roles)
-        docs = {parser: parse_bytes(data, parser) for parser in {o[3] for o in by_host + repo}}
+        docs = {parser: parse_bytes(data, parser, headers)
+                for parser in {o[3] for o in by_host + repo}}
 
         def context(owner: Owner) -> Context:
             return Context(rel, docs[owner[3]], root, real_root, above, data, checks,
