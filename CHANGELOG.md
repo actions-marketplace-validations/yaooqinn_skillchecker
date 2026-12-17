@@ -43,7 +43,11 @@ All notable changes to this project are listed here. The format follows
   `repo.frontmatter-unchecked` hashes no detail, so its entry accepts the new error. Where a
   finding comes or goes that shares its 16 hex digits with another finding of the file, the
   other can move to another `-N`, and the baseline entry for its old `-N` then accepts another
-  finding or can be reported unused.
+  finding or can be reported unused. A finding that comes can also take the fingerprint of one
+  that goes, where both hash the same detail, such as a redacted parse error and a line limit
+  of two rules with one `id`: the entry for the old finding then accepts the new one, and where
+  that is a line or byte limit finding and the entry has no `size`, `repo.baseline-size` (info)
+  reports the entry, so a run with `--fail-on info` that 0.18.0 passed can fail.
 - **Codex skills in a subfolder's `.agents/skills` or `.codex/skills` (#417):** the `codex`
   host's location rule, `host.codex.not-in-root`, now takes these two folders in any folder of
   the tree for project skill roots, where 0.18.0 took them only in the lint root and the
@@ -59,12 +63,17 @@ All notable changes to this project are listed here. The format follows
   A file the rule still does not take keeps its finding and its fingerprint, and its message
   can change. Where it lists the roots, each now has `**/` before it, such as
   `roots **/.agents/skills/SKILL.md, ...`. Where it names a skipped folder, it names one below
-  where a matching root's scan now starts, by its path from the Git root (from the lint root
-  outside a checkout), so it can name another folder or another path than 0.18.0 did, or a
-  folder in place of the roots. For example,
+  where a matching root's scan now starts, so it can name another folder or another path than
+  0.18.0 did, or a folder in place of the roots. Where that root starts with `**/`, as each of
+  the rule's own roots does, it names the folder by its path from the Git root (from the lint
+  root outside a checkout). For example,
   `services/api/.agents/skills/.drafts/a/SKILL.md` now gets
   `it skips the folder services/api/.agents/skills/.drafts`, where 0.18.0 listed the roots
-  when linting the checkout and named `.agents/skills/.drafts` when linting `services/api`. An
+  when linting the checkout and named `.agents/skills/.drafts` when linting `services/api`. A
+  root that does not start with `**/`, such as one of a config's `host-roots`, can match from a
+  folder nearer the file; its folder then comes first, by its path from that folder, such as
+  `.agents/skills/.drafts/.inner` for `services/api/.agents/skills/.drafts/.inner/SKILL.md`
+  when linting `services/api` with the root `.agents/skills/.drafts/*/SKILL.md`. An
   `in-root` finding hashes a fixed text, not the roots or the folder it shows, so neither its
   16 hex digits nor its `-N` move ([fingerprints](docs/fingerprints.md)).
 

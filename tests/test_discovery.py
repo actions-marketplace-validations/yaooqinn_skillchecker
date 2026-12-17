@@ -1110,6 +1110,26 @@ def test_a_baseline_entry_for_a_nul_byte_parse_error_of_0_18_0(tree):
                          "codex": []}[host]
 
 
+def test_a_line_limit_finding_can_take_the_entry_of_a_nul_byte_parse_error_of_0_18_0(tree):
+    # A redacted parse error and a line limit hash no detail, so two rules with one id give
+    # them one fingerprint. 0.18.0 read a NUL in the body as binary: a parse error, no lines.
+    # Now the frontmatter parses and the limit finding takes that fingerprint, so the entry
+    # accepts it, and repo.baseline-size reports the entry, which has no size.
+    def rule(message, check):
+        return {"id": "repo.same", "kinds": ["note"], "severity": "error", "message": message,
+                "source": "https://example.test", "check": check}
+    fingerprint = v2("repo.same", "a/SKILL.md", "repo", "")
+    root = tree({"a/SKILL.md": skill("a", body="A NUL \0 here.\n"),
+                 "b.yaml": f"entries:\n  - fingerprint: {fingerprint}\n    reason: known\n",
+                 ".skillchecker.yaml": {
+                     "version": 1, "baseline": "b.yaml", "kinds": {"note": ["**/*.md"]},
+                     "rules": [rule("parse", {"type": "frontmatter-parses", "redact": True}),
+                               rule("length", {"type": "max-lines", "max": 1})]}})
+    assert [(f.id, f.message) for f in run(root, ["spec"]) if f.id.startswith("repo.")] == [
+        ("repo.baseline-size", "baseline entry accepts its size-limit finding at any size: "
+                               f"{fingerprint}; add 'size: 5'")]
+
+
 @needs_symlinks
 def test_a_folder_link_through_more_links_than_skillchecker_follows_is_not_walked(tree):
     # skillchecker follows 40 links on every OS, as Linux does; Windows follows 63, macOS 32.
