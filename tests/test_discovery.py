@@ -550,8 +550,6 @@ def test_a_folder_through_a_link_is_its_targets_in_every_lookup(tree):
 
 def test_a_run_looks_up_the_folders_of_a_plugin_as_often_whatever_its_skills(tmp_path,
                                                                             monkeypatch):
-    # A run looks up the folders above many files once, not again for each file below them
-    # and each check that asks.
     lstat, looked_up = os.lstat, Counter()
 
     def counted(path, *args, **kwargs):
@@ -570,6 +568,36 @@ def test_a_run_looks_up_the_folders_of_a_plugin_as_often_whatever_its_skills(tmp
         run(root, ["spec", "claude-code", "codex", "copilot", "hermes", "vscode"])
         real = os.path.realpath(root)
         return [looked_up[os.path.join(real, *folder)] for folder in (["pkg"], ["pkg", "skills"])]
+    assert lookups(2) == lookups(8)
+
+
+def test_a_run_looks_up_a_folder_as_often_whatever_the_links_that_name_it(tmp_path, monkeypatch):
+    # A folder that links name through '.' or '..' is looked up once too.
+    lstat, looked_up = os.lstat, Counter()
+
+    def counted(path, *args, **kwargs):
+        looked_up[os.fsdecode(path)] += 1
+        return lstat(path, *args, **kwargs)
+    monkeypatch.setattr(os, "lstat", counted)
+    rule = {"id": "repo.links", "kinds": ["note"], "severity": "error", "message": "broken link",
+            "source": "https://example.test", "check": {"type": "links-exist"}}
+
+    def lookups(notes: int) -> list[int]:
+        root = tmp_path / str(notes)
+        for folder in ("notes/refs", "shared"):
+            (root / folder).mkdir(parents=True)
+            (root / folder / "x.md").write_text("x\n", encoding="utf-8")
+        (root / ".skillchecker.yaml").write_text(json.dumps(
+            {"version": 1, "kinds": {"note": ["notes/n*.md"]}, "rules": [rule]}),
+            encoding="utf-8")
+        for i in range(notes):
+            (root / f"notes/n{i}.md").write_text("[r](./refs/x.md)\n\n[s](../shared/x.md)\n",
+                                                 encoding="utf-8")
+        looked_up.clear()
+        assert found(run(root, ["spec"])) == []
+        real = os.path.realpath(root)
+        return [looked_up[os.path.join(real, *folder)]
+                for folder in (["notes", "refs"], ["shared"])]
     assert lookups(2) == lookups(8)
 
 

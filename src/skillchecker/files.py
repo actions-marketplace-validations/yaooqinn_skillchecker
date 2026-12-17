@@ -153,15 +153,11 @@ def _resolve_inside(root: str, names: list[str]) -> list[str] | None:
     that cannot be looked up raises the OSError of the lookup, or its ValueError for a name
     longer than Windows allows; a name after a file raises ENOTDIR, and one more link than
     MAX_LINKS ELOOP. The file system must not change while it runs, nor, in same_tree, while
-    that runs: there the first names of the path that name a folder it found are not looked
-    up again."""
+    that runs: there a folder it found with no link on the way is not looked up again."""
     folders = _FOLDERS.get()
-    node = None if folders is None else folders.setdefault(root, {})
-    below = []
-    while node is not None and len(below) < len(names) and names[len(below)] in node:
-        node = node[names[len(below)]]
-        below.append(names[len(below)])
-    pending = names[len(below):][::-1]  # names left, last first
+    pending, below = names[::-1], []  # names left, last first; the folders resolved so far
+    # While no link is on the way, the remembered folders of `root` and of each name of below.
+    nodes = None if folders is None else [folders.setdefault(root, {})]
     is_dir, links = True, 0
     while pending:
         name = pending.pop()
@@ -174,7 +170,12 @@ def _resolve_inside(root: str, names: list[str]) -> list[str] | None:
             if not below:
                 return None
             below.pop()
-            node = None
+            if nodes is not None:
+                nodes.pop()
+            continue
+        if nodes is not None and name in nodes[-1]:
+            below.append(name)
+            nodes.append(nodes[-1][name])
             continue
         if not _entry(name):
             return None
@@ -185,10 +186,12 @@ def _resolve_inside(root: str, names: list[str]) -> list[str] | None:
         if not _redirects(st):
             below.append(name)
             is_dir = stat.S_ISDIR(st.st_mode)
-            if node is not None:  # no link on the way yet: remember a folder, stop at a file
-                node = node.setdefault(name, {}) if is_dir else None
+            if nodes is not None and is_dir:  # no link on the way yet: remember a folder
+                nodes.append(nodes[-1].setdefault(name, {}))
+            elif nodes is not None:  # a file: nothing below it to remember
+                nodes = None
             continue
-        node = None
+        nodes = None
         links += 1
         if links > MAX_LINKS:
             raise OSError(errno.ELOOP, TOO_MANY_LINKS, path)
