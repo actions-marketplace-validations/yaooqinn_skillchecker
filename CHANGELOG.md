@@ -106,13 +106,23 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
+- `lint` reads each frontmatter, as written to its line ends, once per YAML parser and lint
+  root, however many files repeat it, so a tree that holds many copies of its skills can be
+  checked faster. On sickn33/agentic-awesome-skills at 2819eb0 (12,102 SKILL.md files, 4,145
+  distinct), with all six hosts and the `security` pack, a run took 57.9 s instead of 71.7 s
+  (median of 3 runs each). `lint` keeps each frontmatter it read until it is done with the lint
+  root, so its peak memory grows with the frontmatter of the tree: there from 458 MB to 509 MB,
+  and on hashgraph-online/awesome-codex-plugins at 0378fb6, whose frontmatter seldom repeats,
+  from 203 MB to 272 MB, at about the same speed (38.8 s before, 39.3 s now). The findings,
+  their fingerprints, the summary and the exit code do not change.
 - `lint` remembers, for each lint root, the folders it has looked up with no link on the way,
   and does not look one up again on the way to another file or folder that a path reaches
   through it with no link before it, so a large tree is checked faster. Without the change
   above, on hashgraph-online/awesome-codex-plugins at 0378fb6 (4,985 SKILL.md files), with
   all six hosts and the `security` pack, a run took 33.3 s instead of 38.5 s, and on
-  sickn33/agentic-awesome-skills at 2819eb0 66.0 s instead of 71.8 s (median of 3 runs each).
-  The findings, their fingerprints, the summary and the exit code do not change.
+  sickn33/agentic-awesome-skills at 2819eb0 66.0 s instead of 71.8 s (median of 3 runs each);
+  with it, 33.7 s and 52.6 s. The findings, their fingerprints, the summary and the exit code
+  do not change.
 
 ### Fixed
 
