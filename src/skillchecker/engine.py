@@ -18,7 +18,8 @@ import yaml
 from jsonschema import ValidationError
 from jsonschema.protocols import Validator
 
-from .files import discover, exists_inside, file_state, inside, plain, read, resolve_inside
+from .files import (discover, exists_inside, file_state, inside, plain, read, resolve_inside,
+                    same_tree)
 from .formats import FORMATS, SchemaValidator, strip_nfkc
 from .frontmatter import (JS_SPACE, Document, Header, anchors_aliases_tags, loads_json, not_json,
                           parse, parse_bytes)
@@ -2329,7 +2330,8 @@ def lint(root: Path, config: RepoConfig,
     the number of those files. A host named twice gives each of its findings twice: they are
     one."""
     checked: Counter[str] = Counter()
-    found, files = _lint(root, config, profiles, checked)
+    with same_tree():
+        found, files = _lint(root, config, profiles, checked)
     by_line = sorted(dict.fromkeys(found), key=lambda f: f.line or 0)  # stable: yield order
     return sorted(number_findings(by_line), key=Finding.sort_key), checked, files
 

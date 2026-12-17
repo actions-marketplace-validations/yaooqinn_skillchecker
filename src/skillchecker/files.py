@@ -3,6 +3,8 @@ import errno
 import os
 import stat
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path, PurePath, PurePosixPath, PureWindowsPath
 
 SKIP_DIRS = frozenset({".git"})
@@ -125,6 +127,23 @@ def _target(target: str) -> tuple[str, list[str]]:
     return drive, parts
 
 
+# The folders inside each real root that _resolve_inside has found in this lint run with no
+# link on the way, as a tree of their names: {real root: {name: {name: ...}}}.
+_FOLDERS: ContextVar[dict[str, dict] | None] = ContextVar("folders", default=None)
+
+
+@contextmanager
+def same_tree() -> Iterator[None]:
+    """While it runs, _resolve_inside remembers the folders it finds with no link on the way,
+    so the folders above many files are each looked up once. The tree must not change
+    meanwhile, as each lookup assumes anyway."""
+    token = _FOLDERS.set({})
+    try:
+        yield
+    finally:
+        _FOLDERS.reset(token)
+
+
 def _resolve_inside(root: str, names: list[str]) -> list[str] | None:
     """The names below `root`, a real path, of the path `names` from it as the OS resolves it,
     or None when resolving it leaves `root` or meets a name that is not one entry of a folder.
@@ -133,8 +152,12 @@ def _resolve_inside(root: str, names: list[str]) -> list[str] | None:
     is looked up: a '..' above the root leaves it, even when the path comes back into it. A name
     that cannot be looked up raises the OSError of the lookup, or its ValueError for a name
     longer than Windows allows; a name after a file raises ENOTDIR, and one more link than
-    MAX_LINKS ELOOP. The file system must not change while it runs."""
+    MAX_LINKS ELOOP. The file system must not change while it runs, nor, in same_tree, while
+    that runs: there a folder it found with no link on the way is not looked up again."""
+    folders = _FOLDERS.get()
     pending, below = names[::-1], []  # names left, last first; the folders resolved so far
+    # While no link is on the way, the remembered folders of `root` and of each name of below.
+    nodes = None if folders is None else [folders.setdefault(root, {})]
     is_dir, links = True, 0
     while pending:
         name = pending.pop()
@@ -147,6 +170,12 @@ def _resolve_inside(root: str, names: list[str]) -> list[str] | None:
             if not below:
                 return None
             below.pop()
+            if nodes is not None:
+                nodes.pop()
+            continue
+        if nodes is not None and name in nodes[-1]:
+            below.append(name)
+            nodes.append(nodes[-1][name])
             continue
         if not _entry(name):
             return None
@@ -157,7 +186,12 @@ def _resolve_inside(root: str, names: list[str]) -> list[str] | None:
         if not _redirects(st):
             below.append(name)
             is_dir = stat.S_ISDIR(st.st_mode)
+            if nodes is not None and is_dir:  # no link on the way yet: remember a folder
+                nodes.append(nodes[-1].setdefault(name, {}))
+            elif nodes is not None:  # a file: nothing below it to remember
+                nodes = None
             continue
+        nodes = None
         links += 1
         if links > MAX_LINKS:
             raise OSError(errno.ELOOP, TOO_MANY_LINKS, path)
