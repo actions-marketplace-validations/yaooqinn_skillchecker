@@ -1,36 +1,3 @@
-# The differences of the 0.17.0 release trials against 0.16.0 that the changelog explains.
-# The JSON summary counts the new default kinds claude-plugin-manifest (#358) and
-# codex-plugin-manifest (#359) under files, 0 where there are none. A config whose kinds map
-# replaces the defaults gets neither, so fixtures/repo, checkout, a-archive and a-checkout show
-# no difference. No tree's count of files checked changes.
-- {target: fixtures/clean, rule: summary}
-- {target: fixtures/copilot-index, rule: summary}
-- {target: fixtures/copilot-marketplace, rule: summary}
-- {target: fixtures/eval-trigger, rule: summary}
-- {target: fixtures/eval-trigger-golden, rule: summary}
-- {target: fixtures/hermes-index, rule: summary}
-- {target: fixtures/llm, rule: summary}
-- {target: archive, rule: summary}
-- {target: skills-folder, rule: summary}
-- {target: b-checkout, rule: summary}
-- {target: b-skills, rule: summary}
-- {target: plugin, rule: summary}
-- {target: anthropics_claude-plugins-official, rule: summary}
-- {target: anthropics_skills, rule: summary}
-- {target: github_awesome-copilot, rule: summary}
-- {target: K-Dense-AI_scientific-agent-skills, rule: summary}
-- {target: microsoft_vscode-copilot-chat, rule: summary}
-- {target: NousResearch_hermes-agent, rule: summary}
-- {target: obra_superpowers, rule: summary}
-- {target: openai_skills, rule: summary}
-- {target: trailofbits_skills, rule: summary}
-- {target: VoltAgent_awesome-claude-code-subagents, rule: summary}
-# The codex host checks each .codex-plugin/plugin.json against the field tables (#359):
-# host.codex.plugin-manifest-required-field (warning) comes on 53 manifests in wshobson_agents,
-# for capabilities, composerIcon, developerName, logo and longDescription in interface (265),
-# and on one in openai_codex, for author and interface (2). The summary's finding count goes up
-# with them. No exit code changes, and no other rule's findings change in any tree.
-- {target: wshobson_agents, rule: host.codex.plugin-manifest-required-field}
-- {target: wshobson_agents, rule: summary}
-- {target: openai_codex, rule: host.codex.plugin-manifest-required-field}
-- {target: openai_codex, rule: summary}
+# The differences of the 0.18.0 release trials against 0.17.0 that the changelog explains:
+# none. Every tree gives the same exit code, output, summary and findings with both versions.
+[]
