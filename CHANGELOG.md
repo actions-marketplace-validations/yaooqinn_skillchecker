@@ -104,6 +104,14 @@ All notable changes to this project are listed here. The format follows
   each of them. If the first of two such findings goes, a baseline entry for the old
   `-1` then accepts the one that stays, and the entry for the old `-2` can be reported unused.
 
+  Findings on one line that are equal in every field are reported once
+  ([README](README.md#frontmatter-text-in-findings)). So where a finding now names another
+  skipped folder, it can now differ from a finding it was equal to, or equal one it differed
+  from, such as that of another repository rule with the same `id` and another glob: a finding
+  of the file comes or goes, and each finding after it that shares its 16 hex digits gets a
+  `-N` higher or lower by one. A baseline entry for an old `-N` then accepts another finding, or
+  can be reported unused, and a run that 0.18.0 passed can fail, or one that it failed can pass.
+
 ### Changed
 
 - `lint` reads each frontmatter, as written to its line ends, once per YAML parser and lint
