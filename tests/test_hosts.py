@@ -561,6 +561,21 @@ def test_a_root_glob_that_matches_from_any_folder_is_judged_from_the_git_root(tr
     assert [f.path for f in run(root / "pkg", ["codex"], root / "team.yaml")] == ["b/SKILL.md"]
 
 
+def test_a_root_that_matches_nearer_than_the_git_root_names_its_skipped_folder_first(tree):
+    # The rule's own roots start with **/, so they are judged from the Git root; a host-roots
+    # glob with folders before its first wildcard matches from the lint root, nearer the
+    # file, and the folder it skips is named first, by its path from there.
+    rel = ".agents/skills/.drafts/.inner/SKILL.md"
+    root = tree({".git/HEAD": "ref: refs/heads/main\n", f"services/api/{rel}": skill("inner"),
+                 "own.yaml": {"version": 1}, "near.yaml": {"version": 1, "host-roots": {
+                     "codex": [".agents/skills/.drafts/*/SKILL.md"]}}})
+    for config, folder in (("own.yaml", "services/api/.agents/skills/.drafts"),
+                           ("near.yaml", ".agents/skills/.drafts/.inner")):
+        assert [(f.id, f.path, f.message.rpartition(": ")[2])
+                for f in run(root / "services/api", ["codex"], root / config)] == [
+            ("host.codex.not-in-root", rel, f"it skips the folder {folder}")]
+
+
 def test_a_root_glob_that_matches_from_any_folder_ignores_folders_above_a_tree_without_git(tree):
     # Without a Git root, the folders up to the file system root are not the tree's own.
     config = {"version": 1, "host-roots": {"codex": ["**/SKILL.md"]}}
