@@ -1894,7 +1894,9 @@ def _paragraphs(doc: Document) -> Iterator[list[tuple[int, str]]]:
             run.clear()
 
     for number in range(doc.body_line, len(doc.lines) + 1):
-        count, text, column = _continued(doc.lines[number - 1], containers, empty)
+        # CommonMark reads U+0000 as U+FFFD (2.3).
+        line = doc.lines[number - 1].replace("\0", "\ufffd")
+        count, text, column = _continued(line, containers, empty)
         if fence and count >= depth:
             match = _FENCE.match(text)
             if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= len(fence) \
