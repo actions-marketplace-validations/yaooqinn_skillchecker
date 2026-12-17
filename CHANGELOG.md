@@ -104,6 +104,18 @@ All notable changes to this project are listed here. The format follows
   each of them. If the first of two such findings goes, a baseline entry for the old
   `-1` then accepts the one that stays, and the entry for the old `-2` can be reported unused.
 
+### Changed
+
+- `lint` reads each frontmatter, as written to its line ends, once per YAML parser and lint
+  root, however many files repeat it, so a tree that holds many copies of its skills can be
+  checked faster. On sickn33/agentic-awesome-skills at 2819eb0 (12,102 SKILL.md files, 4,145
+  distinct), with all six hosts and the `security` pack, a run took 57.9 s instead of 71.7 s
+  (median of 3 runs each). `lint` keeps each frontmatter it read until it is done with the lint
+  root, so its peak memory grows with the frontmatter of the tree: there from 458 MB to 509 MB,
+  and on hashgraph-online/awesome-codex-plugins at 0378fb6, whose frontmatter seldom repeats,
+  from 203 MB to 272 MB, at about the same speed (38.8 s before, 39.3 s now). The findings,
+  their fingerprints, the summary and the exit code do not change.
+
 ### Fixed
 
 - A NUL byte in a file that is otherwise UTF-8 text made the file binary to every check. In the
