@@ -514,8 +514,8 @@ def test_the_walk_counts_the_folder_links_on_the_way_toward_the_link_limit(tree)
 
 @needs_symlinks
 def test_the_files_of_one_linked_folder_each_count_its_links_toward_the_link_limit(tree):
-    # A run looks the folder d up once for all its files, and each still counts the 40 links
-    # that reach it: d/a.md is read, and d/b.md, one link more, is not.
+    # Each file of d counts the 40 links that reach d, however often the run has looked d up:
+    # d/a.md is read, and d/b.md, one link more, is not.
     root = tree({".skillchecker.yaml": {"version": 1, "kinds": {"note": ["d/*.md"]},
                                         "rules": [TODO_RULE]},
                  "real/a.md": "TODO\n", "real/target.md": "TODO\n"})
@@ -525,6 +525,72 @@ def test_the_files_of_one_linked_folder_each_count_its_links_toward_the_link_lim
         ("repo.not-checked", "d/b.md", None, "not checked: broken symlink"),
         ("repo.todo", "d/a.md", 1, "todo: 'TODO'"),
         ("repo.todo", "d/target.md", 1, "todo: 'TODO'")]
+
+
+@needs_symlinks
+def test_a_folder_through_a_link_is_its_targets_in_every_lookup(tree):
+    # l leads to a/b, and s/m to a/b by its absolute path, however often the run has looked
+    # them up: l/../x.md is a/x.md, l/../../x.md is x.md in the root, which is missing, and
+    # the folder s/a/b is missing.
+    rule = {"id": "repo.links", "kinds": ["note"], "severity": "error", "message": "broken link",
+            "source": "https://example.test", "check": {"type": "links-exist"}}
+    root = tree({".skillchecker.yaml": {"version": 1, "kinds": {"note": ["*.md"]},
+                                        "rules": [rule]},
+                 "n.md": "[y](l/y.md)\n\n[x](l/../x.md)\n\n[z](l/../../x.md)\n\n"
+                         "[w](s/m/y.md)\n\n[v](s/a/b)\n",
+                 "a/b/y.md": "y\n", "a/x.md": "x\n", "s/s.md": "s\n"})
+    os.symlink(os.path.join("a", "b"), root / "l", target_is_directory=True)
+    os.symlink(os.path.join(os.path.realpath(root), "a", "b"), root / "s/m",
+               target_is_directory=True)
+    assert found(run(root, ["spec"])) == [
+        ("repo.links", "n.md", 5, "broken link: 'l/../../x.md'"),
+        ("repo.links", "n.md", 9, "broken link: 's/a/b'")]
+
+
+TIMED_LOOKUP = """
+import json, os, sys, tempfile, time
+from skillchecker import files
+# The step time.process_time() moves in: on Windows it is 15.6 ms.
+steps = []
+for _ in range(5):
+    start = time.process_time()
+    while (now := time.process_time()) == start:
+        pass
+    steps.append(now - start)
+tick = max(steps)
+
+
+def cpu_seconds(root, size, calls):
+    best = float("inf")
+    for _ in range(3):
+        runs, start = 0, time.process_time()
+        while (seconds := time.process_time() - start) < 50 * tick or not runs:
+            with files.same_tree():
+                for _ in range(calls):
+                    # Not an assert: python -O drops it.
+                    if not files.exists_inside(root, ["a", *["."] * size, "x"]):
+                        sys.exit("a/x not found")
+            runs += 1
+        best = min(best, seconds / runs)
+    return best
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = os.path.realpath(tmp)
+    os.mkdir(os.path.join(root, "a"))
+    open(os.path.join(root, "a", "x"), "w").close()
+    print(json.dumps([cpu_seconds(root, 8000, 1) / cpu_seconds(root, 1000, 8), tick]))
+"""
+
+
+def test_a_lookup_in_a_run_takes_time_linear_in_the_names_of_the_path():
+    # A link's target in a file may hold any number of '.' names. In CPU seconds in one
+    # process: the same work when the time grows with the number of names.
+    proc = subprocess.run([sys.executable, "-c", TIMED_LOOKUP], capture_output=True, text=True,
+                          timeout=600)
+    assert proc.returncode == 0, proc.stderr
+    ratio, tick = json.loads(proc.stdout)
+    assert ratio < 2, (ratio, tick)
 
 
 @needs_symlinks

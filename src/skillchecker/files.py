@@ -127,22 +127,21 @@ def _target(target: str) -> tuple[str, list[str]]:
     return drive, parts
 
 
-# What _resolve_inside found after the first names of a path, by (real root, *those names):
-# the names below the root, whether that is a folder, and the links followed, in one lint run.
-_RESOLVED: ContextVar[dict[tuple[str, ...], tuple[tuple[str, ...], bool, int]] | None] = (
-    ContextVar("resolved", default=None))
+# The folders inside each real root that _resolve_inside has found in this lint run with no
+# link on the way, as a tree of their names: {real root: {name: {name: ...}}}.
+_FOLDERS: ContextVar[dict[str, dict] | None] = ContextVar("folders", default=None)
 
 
 @contextmanager
 def same_tree() -> Iterator[None]:
-    """While it runs, _resolve_inside remembers the folders it resolves, so the folders above
-    many files are each looked up once. The tree must not change meanwhile, as each lookup
-    assumes anyway."""
-    token = _RESOLVED.set({})
+    """While it runs, _resolve_inside remembers the folders it finds with no link on the way,
+    so the folders above many files are each looked up once. The tree must not change
+    meanwhile, as each lookup assumes anyway."""
+    token = _FOLDERS.set({})
     try:
         yield
     finally:
-        _RESOLVED.reset(token)
+        _FOLDERS.reset(token)
 
 
 def _resolve_inside(root: str, names: list[str]) -> list[str] | None:
@@ -154,23 +153,17 @@ def _resolve_inside(root: str, names: list[str]) -> list[str] | None:
     that cannot be looked up raises the OSError of the lookup, or its ValueError for a name
     longer than Windows allows; a name after a file raises ENOTDIR, and one more link than
     MAX_LINKS ELOOP. The file system must not change while it runs, nor, in same_tree, while
-    that runs: there a path goes on from the longest of its starts, short of the whole path,
-    resolved before."""
-    known, below, is_dir, links, done = _RESOLVED.get(), [], True, 0, 0
-    if known is not None:
-        for done in range(len(names) - 1, 0, -1):
-            if (state := known.get((root, *names[:done]))) is not None:
-                below, is_dir, links = list(state[0]), state[1], state[2]
-                break
-        else:
-            done = 0
-    pending = names[done:][::-1]  # names left, last first, and above them a link's target's
+    that runs: there the first names of the path that name a folder it found are not looked
+    up again."""
+    folders = _FOLDERS.get()
+    node = None if folders is None else folders.setdefault(root, {})
+    below = []
+    while node is not None and len(below) < len(names) and names[len(below)] in node:
+        node = node[names[len(below)]]
+        below.append(names[len(below)])
+    pending = names[len(below):][::-1]  # names left, last first
+    is_dir, links = True, 0
     while pending:
-        # Each name pops one name and pushes none but a link's: fewer than the names not done
-        # are left once a name and the target of each link on its way are resolved.
-        if known is not None and len(pending) < len(names) - done:
-            done = len(names) - len(pending)
-            known[(root, *names[:done])] = (tuple(below), is_dir, links)
         name = pending.pop()
         if not is_dir:
             raise NotADirectoryError(errno.ENOTDIR, os.strerror(errno.ENOTDIR),
@@ -181,6 +174,7 @@ def _resolve_inside(root: str, names: list[str]) -> list[str] | None:
             if not below:
                 return None
             below.pop()
+            node = None
             continue
         if not _entry(name):
             return None
@@ -191,7 +185,10 @@ def _resolve_inside(root: str, names: list[str]) -> list[str] | None:
         if not _redirects(st):
             below.append(name)
             is_dir = stat.S_ISDIR(st.st_mode)
+            if node is not None:  # no link on the way yet: remember a folder, stop at a file
+                node = node.setdefault(name, {}) if is_dir else None
             continue
+        node = None
         links += 1
         if links > MAX_LINKS:
             raise OSError(errno.ELOOP, TOO_MANY_LINKS, path)
