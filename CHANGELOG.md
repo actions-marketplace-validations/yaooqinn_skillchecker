@@ -21,14 +21,14 @@ All notable changes to this project are listed here. The format follows
   - `host.copilot.plugin-manifest-name`, `host.codex.plugin-manifest-name` and
     `host.codex.plugin-manifest-required-field` on a manifest that has the field go, so a run
     with `--fail-on warning` that 0.17.0 failed can pass, and a baseline entry that accepted
-    one is reported unused (`repo.baseline-unused`);
+    one can be reported unused (`repo.baseline-unused`, below);
   - a finding of a rule that reads the JSON object, such as a value of the wrong type, comes, so
     a run that 0.17.0 passed can fail; on a file that is not a JSON object, such as a Markdown
     one, a check that reports a parse error, such as `host.copilot.plugin-manifest-json`, now
     reports the JSON error, so its finding comes or changes;
   - a finding whose hashed detail changes, such as a schema rule's that names a wrong type where
     it named a missing key, gets other 16 hex digits, so the baseline entry that accepted it no
-    longer does and is reported unused; `repo.frontmatter-unchecked` hashes no detail, so it
+    longer does and can be reported unused; `repo.frontmatter-unchecked` hashes no detail, so it
     keeps its 16 hex digits when its error changes;
   - `repo.frontmatter-unchecked` (error) can come or go, as each reading's parse error stops
     only the checks of that reading, and a rule that reports one reading's error does not
@@ -43,9 +43,10 @@ All notable changes to this project are listed here. The format follows
   Where a finding comes or goes that shares its 16 hex digits with another finding of the file,
   as one of the same rule and message does, or another `repo.frontmatter-unchecked`, the other
   can move to another `-N`, and the baseline entry for its old `-N` then accepts another finding
-  or is reported unused: a JSON error on line 1 that comes before a YAML error on line 2 takes
-  its `-1`, so the entry for the YAML error accepts the JSON one and the YAML error is reported
-  as `-2`. Other files do not change.
+  or can be reported unused: a JSON error on line 1 that comes before a YAML error on line 2
+  takes its `-1`, so the entry for the YAML error accepts the JSON one and the YAML error is
+  reported as `-2`. The findings of other linted files do not change, but for the
+  `repo.baseline-unused` of the baseline file (the last item).
 - **Host profile entries named other than their kind (#407):** for a selected host profile of
   the config's `host-dirs` with an entry under `kinds` whose name is not its `kind` and whose
   `in-root` check names `settings`, the entry's `kind` now makes `lint` read the VS Code
@@ -58,9 +59,12 @@ All notable changes to this project are listed here. The format follows
     a reason, is reported unused (`repo.baseline-unused`) unless another lint root that shares
     the baseline still has the finding; the entry's other checks then run on the file, so their
     findings come, and a run that 0.17.0 passed can fail;
-  - a `repo.frontmatter-unchecked` for the parser of the entry's host comes on such a file where
-    that parser fails otherwise than another reading's, or, where it fails alike, the finding of
-    the other reading names the entry's host too and keeps its fingerprint;
+  - `repo.frontmatter-unchecked` on such a file can come, go or name one more host, where the
+    entry's checks need the file parsed as a mapping: a finding for the parser of the entry's
+    host comes where that parser fails otherwise than another reading's; where it fails alike,
+    the finding of the other reading names the entry's host too and keeps its fingerprint; and
+    the finding goes where a rule of the entry, such as a `frontmatter-parses` rule, reports
+    that error, so a run without `--fail-on` that 0.17.0 failed on it can pass;
   - `repo.settings-location-ignored` (info) on a settings file comes where it is now read, and
     goes where it is no longer read.
 
@@ -72,6 +76,21 @@ All notable changes to this project are listed here. The format follows
   unhashable key`, sorts before a `strictyaml` host's on the same line, so it takes the `-1`:
   the baseline entry that accepted the `strictyaml` error accepts the new one, and the
   `strictyaml` error is reported as `-2`.
+- **Baselines (#391, #394, #407):** in the items above, a baseline entry for a finding that goes
+  is reported unused (`repo.baseline-unused`) only where it has a reason and no finding of the
+  run has its fingerprint, in any reading of the file and any lint root that shares the
+  baseline ([README](README.md#baseline)); for example, a schema rule of both kinds still
+  reports a manifest's missing `name` on the Markdown reading. `skillchecker baseline write`
+  puts every file back and exits `2` where `lint` after writing reports any finding, so it can
+  refuse to write a baseline that 0.17.0 wrote, where one of these changes reads the new file,
+  or write one that 0.17.0 refused, where one stops reading it, such as:
+  - a `.json` baseline of a Markdown kind and of a kind that a `frontmatter-parses` rule
+    checks, which now reads the YAML as JSON (#391, #394);
+  - a `.vscode/settings.json` baseline above a file of such an entry's kind, which is now read
+    as settings and gets `repo.settings-location-ignored` (info), or above a file of only the
+    kind such an entry's name gives, which is no longer read (#407).
+
+  Name another file for the baseline.
 
 ### Fixed
 
