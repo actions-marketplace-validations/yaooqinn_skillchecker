@@ -1700,7 +1700,7 @@ def test_a_rule_that_reads_a_long_json_integer_as_text_reads_its_digits(
 
 
 def test_a_blank_json_file_is_blank_to_a_text_present_rule(tree):
-    # It is no JSON value, but its text is blank; a NUL byte is no text, so not blank.
+    # It is no JSON value, but its text is blank; a NUL is not whitespace, so not blank.
     rule = {"id": "repo.data-text", "kinds": ["data"], "severity": "warning",
             "message": "empty", "source": "https://example.com/data",
             "check": {"type": "text-present"}}
@@ -2144,7 +2144,10 @@ def test_claude_code_does_not_quote_frontmatter_values_when_plugin_yaml_does_not
     (agent("a", "initialPrompt: !!int SECRETMARKER").encode(), "YAML error at line 4, column 16"),
     # A file that is not text shows the byte that stops it.
     (b"---\nname: \xff\n---\n", "not UTF-8: byte 0xff"),
-    (b"---\nname: \xff\n---\n\x00", "not text: NUL byte")])
+    (b"---\nname: \xff\n---\n\x00", "not UTF-8: byte 0xff"),
+    # A NUL is text, which YAML refuses.
+    (b"---\nname: a\x00\n---\n", "unacceptable character #x0000: special characters are not"
+                                  ' allowed\n  in "<unicode string>", position 7')])
 def test_claude_code_shows_where_plugin_subagent_yaml_does_not_parse(tree, data, detail):
     root = tree(PLUGIN)
     for path in ("plug/agents/a.md", ".claude/agents/a.md"):
@@ -4125,13 +4128,27 @@ def test_vscode_reports_no_marker_it_reads_in_a_comment_or_a_folded_line(tree, h
     assert got == expected
 
 
-@pytest.mark.parametrize("bad", [b"\x00", b"\xff"], ids=["nul", "not-utf8"])
-def test_vscode_reports_no_marker_in_a_header_that_is_not_text(tree, bad):
+@pytest.mark.parametrize("bad, expected", [
+    (b"\xff", ["repo.frontmatter-unchecked"]),
+    # A NUL is text, read as any other control character: the parser stops at it, and the
+    # anchor VS Code reads as text is reported.
+    (b"\x00", ["host.vscode.instructions-anchor-alias-tag", "repo.frontmatter-unchecked"]),
+    (b"\x01", ["host.vscode.instructions-anchor-alias-tag", "repo.frontmatter-unchecked"]),
+], ids=["not-utf8", "nul", "control"])
+def test_vscode_reports_no_marker_in_a_header_that_is_not_text(tree, bad, expected):
     root = tree({})
     path = root / ".github/instructions/a.instructions.md"
     path.parent.mkdir(parents=True)
     path.write_bytes(b"---\napplyTo: &a x" + bad + b"\n---\nUse it.\n")
-    assert [f.id for f in run(root, ["vscode"])] == ["repo.frontmatter-unchecked"]
+    assert sorted(f.id for f in run(root, ["vscode"])) == expected
+
+
+def test_vscode_and_copilot_skip_a_nul_on_a_directive_line(tree):
+    # The text parser reads the header again without its directive lines, so a NUL on one is
+    # never read.
+    root = tree({".github/instructions/a.instructions.md":
+                 "---\n%YAML 1.2\0\napplyTo: '**'\n---\nUse it.\n"})
+    assert run(root, ["vscode", "copilot"]) == []
 
 
 def test_vscode_renumbers_an_anchor_after_one_it_reads_in_a_comment(tree):
