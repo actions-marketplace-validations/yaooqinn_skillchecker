@@ -1,5 +1,5 @@
-"""scripts/corpus.py: its list, the arguments it prints for scripts/release_trials.py, and its
-clones, made here from a local repository: nothing reaches the network."""
+"""scripts/corpus.py: its list, the targets file it writes for scripts/release_trials.py, and
+its clones, made here from a local repository: nothing reaches the network."""
 import importlib.util
 import os
 import subprocess
@@ -30,6 +30,17 @@ def corpus():
 @pytest.fixture(scope="module")
 def trials():
     return _load("release_trials")
+
+
+@pytest.fixture(autouse=True)
+def no_host_git_config(tmp_path_factory, monkeypatch):
+    """Git reads no config of this host, such as Git for Windows' system `core.autocrlf`."""
+    empty = tmp_path_factory.mktemp("git") / "gitconfig"
+    empty.write_text("")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    for name in ("GIT_CONFIG_COUNT", "GIT_CONFIG_PARAMETERS"):
+        monkeypatch.delenv(name, raising=False)
 
 
 def git(*args, check=True):
@@ -112,6 +123,20 @@ def test_a_targets_file_with_a_bad_line_is_refused_before_any_setup(trials, tmp_
     assert e.value.code == 2
 
 
+@needs_symlinks
+@pytest.mark.parametrize("line", ["loop", "x=loop"])
+def test_a_target_that_is_a_link_loop_is_refused_before_any_setup(trials, tmp_path, monkeypatch,
+                                                                   line):
+    os.symlink("loop", tmp_path / "loop")
+    (tmp_path / "targets.txt").write_text(f"{line}\n")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(trials, "run_trials", lambda *a: pytest.fail("set up"))
+    for argv in (["--target", line], ["--targets", "targets.txt"]):
+        with pytest.raises(SystemExit) as e:
+            trials.main(["--old", "0.19.0", *argv])
+        assert e.value.code == 2
+
+
 @pytest.mark.parametrize("argv,repos", [([], ["openai/skills"]),
                                         (["--slow"], ["openai/skills", "sickn33/big"])])
 def test_slow_repositories_are_left_out_unless_asked_for(corpus, tmp_path, monkeypatch, argv,
@@ -144,8 +169,20 @@ def test_a_cache_in_this_repository_or_above_it_is_refused(corpus, monkeypatch, 
     cache = {"inside": corpus.REPO / "corpus", "itself": corpus.REPO,
              "above": corpus.REPO.parent}[where]
     monkeypatch.setattr(corpus, "clone", lambda *a: pytest.fail("cloned"))
+    out = tmp_path / "t.txt"
+    out.write_text("old=.\n")
     with pytest.raises(SystemExit) as e:
-        corpus.main(["--out", str(tmp_path / "t.txt"), "--cache", str(cache)])
+        corpus.main(["--out", str(out), "--cache", str(cache)])
+    assert e.value.code == 2
+    assert not out.exists()
+
+
+def test_a_targets_file_in_the_cache_is_refused(corpus, monkeypatch, tmp_path):
+    # It could land in a clone, which then differs from its commit.
+    monkeypatch.setattr(corpus, "clone", lambda *a: pytest.fail("cloned"))
+    with pytest.raises(SystemExit) as e:
+        corpus.main(["--out", str(tmp_path / "cache/a_b/t.txt"), "--cache",
+                     str(tmp_path / "cache")])
     assert e.value.code == 2
 
 
@@ -225,4 +262,4 @@ def test_a_clone_left_half_made_in_another_checkout_is_completed_there(corpus, t
     assert corpus.clone(dest, source, commit) == "fetched"
     assert (dest / "SKILL.md").read_text() == "pinned\n"
     assert (outer / "SKILL.md").read_text() == "my edit\n"
-    assert git("-C", outer, "config", "--get", "core.autocrlf", check=False) == ""
+    assert git("-C", outer, "config", "--local", "--get", "core.autocrlf", check=False) == ""

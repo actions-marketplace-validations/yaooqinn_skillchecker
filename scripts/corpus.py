@@ -111,12 +111,17 @@ def _check(*args) -> str:
     return proc.stdout
 
 
+def _redirected(path: Path) -> bool:
+    """Whether `path` is a link or a Windows junction (which is_symlink() does not tell)."""
+    return os.path.lexists(path) and os.path.realpath(path) != os.path.abspath(path)
+
+
 def clone(dest: Path, url: str, commit: str) -> str:
     """Make `dest` a clone of `url` with `commit` checked out and no other change; what it did:
-    `present` (nothing), `checked out` or `fetched`."""
+    `present` (nothing), `checked out` or `fetched`. `dest` is a folder of a resolved path."""
     # Each command names the clone's own Git folder and work tree, so none of them can reach a
     # repository above it, and a link cannot lead them to one elsewhere.
-    if dest.is_symlink() or (dest / ".git").is_symlink():
+    if _redirected(dest) or _redirected(dest / ".git"):
         raise RuntimeError(f"{dest} is a link, or its .git is")
     if not (dest / ".git").is_dir() and dest.exists() and any(dest.iterdir()):
         raise RuntimeError(f"{dest} is neither a Git clone nor empty")
@@ -158,20 +163,28 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--slow", action="store_true",
                         help="also the repositories marked `slow: true`")
     args = parser.parse_args(argv)
-    cache = (args.cache or default_cache()).resolve()
+    cache, out = (args.cache or default_cache()).resolve(), args.out.resolve()
+    try:
+        out.unlink(missing_ok=True)
+    except OSError as e:
+        parser.error(f"--out {out}: {e}")
     if cache == REPO or REPO in cache.parents or cache in REPO.parents:
         parser.error(f"--cache {cache}: this repository, a folder of it or one above it")
+    if cache in out.parents:
+        parser.error(f"--out {out}: a file in the cache, which a clone may hold")
     try:
-        args.out.unlink(missing_ok=True)
         entries = [e for e in load(LIST) if args.slow or not e.slow]
         for entry in entries:
             done = clone(cache / entry.name, entry.url, entry.commit)
             print(f"{entry.repo} at {entry.commit[:12]}: {done}", file=sys.stderr, flush=True)
-        args.out.write_text(targets(entries, cache), encoding="utf-8")
+        # Whole or not at all: a run stopped while writing leaves no targets file either.
+        partial = out.with_name(out.name + ".partial")
+        partial.write_text(targets(entries, cache), encoding="utf-8")
+        partial.replace(out)
     except (OSError, RuntimeError, ValueError, yaml.YAMLError) as e:
         print(f"corpus: {e}", file=sys.stderr)
         return 2
-    print(f"{len(entries)} targets in {args.out}", file=sys.stderr)
+    print(f"{len(entries)} targets in {out}", file=sys.stderr)
     return 0
 
 

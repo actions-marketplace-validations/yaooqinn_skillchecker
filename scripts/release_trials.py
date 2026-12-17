@@ -578,13 +578,16 @@ def _wheel(value: str) -> str:
 
 def _target(value: str) -> tuple[str, Path]:
     name, sep, path = value.partition("=")
-    if not sep:
-        name, path = Path(value).resolve().name, value
-    if not name:
-        raise argparse.ArgumentTypeError(f"{value}: no name; use NAME=PATH")
-    if not path or not Path(path).is_dir():
-        raise argparse.ArgumentTypeError(f"{path}: not a directory")
-    return name, Path(path).resolve()
+    try:
+        if not sep:
+            name, path = Path(value).resolve().name, value
+        if not name:
+            raise argparse.ArgumentTypeError(f"{value}: no name; use NAME=PATH")
+        if not path or not Path(path).is_dir():
+            raise argparse.ArgumentTypeError(f"{path}: not a directory")
+        return name, Path(path).resolve()
+    except (OSError, RuntimeError) as e:  # before Python 3.13, a link loop is a RuntimeError
+        raise argparse.ArgumentTypeError(f"{value}: {e}") from e
 
 
 def run_trials(work: Path, args: argparse.Namespace) -> tuple[list, list[Difference]]:
