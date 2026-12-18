@@ -122,6 +122,19 @@ Its own trees:
 Add each repository you can lint that uses skillchecker, with `--target NAME=PATH`. When a
 release misses a regression that no tree shows, add a tree that shows it to the script.
 
+`scripts/corpus.py` clones the public repositories that `scripts/corpus.yaml` lists, each at
+the commit the list pins, into a cache folder outside this repository (`--cache DIR`, by
+default `skillchecker-corpus` in the user's cache folder), and writes a targets file with a
+`NAME=PATH` line for each. A second run fetches only what is missing, and puts back a clone
+that changed; a run that fails leaves no targets file. The list marks `slow: true` the
+repositories whose trials take over a minute a case; only `--slow` adds them. Pass the file to
+the trials with `--targets`:
+
+```bash
+.venv/bin/python scripts/corpus.py --out ../corpus-targets.txt
+.venv/bin/python scripts/release_trials.py --old 0.12.1 --targets ../corpus-targets.txt
+```
+
 A difference fails the run unless `--expect` lists it. For each difference the changelog
 explains, add an entry `{target: NAME, rule: ID}` to a YAML list, where `ID` is the rule id the
 difference names, or `exit`, `summary`, `stdout` or `stderr`; fix the others. An entry for a
