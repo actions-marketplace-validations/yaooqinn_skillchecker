@@ -425,6 +425,16 @@ def test_copilot_reports_a_named_file_it_cannot_read_in_place_of_the_unchecked_e
     assert [f.id for f in run(root, ["copilot"])] == ["host.copilot.mcp-config-json"]
 
 
+def test_copilot_reports_a_named_file_of_another_kind_in_place_of_its_unchecked_error(tree):
+    rule = {"id": "repo.obj", "kinds": ["skill-file"], "severity": "warning", "message": "m",
+            "source": "https://example.test/guide",
+            "check": {"type": "schema", "schema": {"type": "object"}}}
+    root = tree({"plugin.json": json.dumps({"name": "p", "mcpServers": "skills/p/s.json"}),
+                 "skills/p/s.json": "[]", ".skillchecker.yaml": {"version": 1, "rules": [rule]}})
+    assert [f.id for f in run(root, ["spec"])] == ["repo.frontmatter-unchecked"]
+    assert [f.id for f in run(root, ["copilot"])] == ["host.copilot.mcp-config-json"]
+
+
 def test_a_named_file_too_large_to_read_is_not_checked(tree):
     root = tree({"p/plugin.json": json.dumps({"name": "p", "mcpServers": "s.json"}),
                  "p/s.json": " " * (1024 * 1024 + 1), ".skillchecker.yaml": PACK})
