@@ -42,7 +42,7 @@ claude-plugin-manifest: [{claude-plugin: manifest}]
 # (Claude Code, Copilot CLI, Codex and VS Code), mcp.json (such as .github/mcp.json,
 # .vscode/mcp.json and an Agent Plugins plugin's), Copilot CLI's user mcp-config.json, the
 # manifests Copilot CLI and Claude Code read, for their inline mcpServers, and
-# {<host>-plugin: mcp-servers}, the file of any name that the manifest a host installs a plugin
+# {<host>-plugin: mcp-servers}, the .json file that the manifest a host installs a plugin
 # by names in mcpServers.
 mcp-config: ["**/.mcp.json", "**/mcp.json", "**/mcp-config.json", {copilot-plugin: manifest},
              {claude-plugin: manifest}, {copilot-plugin: mcp-servers},

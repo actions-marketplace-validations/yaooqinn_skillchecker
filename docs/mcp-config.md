@@ -5,8 +5,8 @@ Status: implemented. `security.mcp-unpinned-package` ships in the `security` rul
 `host.copilot.mcp-all-tools`, `host.copilot.plugin-manifest-all-tools` and
 `host.copilot.mcp-config-json` in the `copilot` host profile
 ([`profile.yaml`](../src/skillchecker/data/hosts/copilot/profile.yaml)). From 0.21.0 the
-`mcp-config` kind also holds the file, of any name, that a plugin manifest's `mcpServers`
-names ([Files a manifest names](#files-a-manifest-names)). The pages
+`mcp-config` kind also holds the `.json` file, of any other name, that a plugin manifest's
+`mcpServers` names ([Files a manifest names](#files-a-manifest-names)). The pages
 below were read on 2026-12-23. Every count in this document was measured on that day, on the
 public repositories that [`scripts/corpus.yaml`](../scripts/corpus.yaml) lists, each at the
 commit it pins, `slow` ones included ([Corpus](#corpus)).
@@ -182,17 +182,20 @@ mcp-config: ["**/.mcp.json", "**/mcp.json", "**/mcp-config.json",
 - `**/mcp-config.json`: Copilot CLI's user file, where a lint root holds it.
 - The plugin manifests that Copilot CLI and Claude Code read, for inline `mcpServers`.
   Codex's manifest is not included: its `mcpServers` is a path.
-- `{<host>-plugin: mcp-servers}`: the file, of any name, that the `mcpServers` of a manifest
-  the host installs a plugin by names, by that host's path rules
+- `{<host>-plugin: mcp-servers}`: the `.json` file, of any other name, that the `mcpServers`
+  of a manifest the host installs a plugin by names, by that host's path rules
   ([Files a manifest names](#files-a-manifest-names)). It is found as the skills and agents a
   plugin loads are found: the same plugin roots, the same manifests (those the host installs
   the plugin by, for Claude Code also a marketplace entry that is its manifest), and the same
-  path readers, `_copilot_folders` for Copilot CLI, `_component_path` for Claude Code and
+  path readers, `_copilot_paths` for Copilot CLI, `_component_path` for Claude Code and
   `_codex_paths`, the `./` rule of a Codex skills path, for Codex, each dropping a path that
-  resolves outside the
-  plugin. A Copilot CLI path is a string; a Claude Code path is a `.json` string, alone or in a
-  list, so a bundle or a URL is not read; a Codex path is a compatibility manifest's string.
-  An Agent Plugins manifest names none, for any host.
+  resolves outside the plugin. A Copilot CLI path is a string; a Claude Code path is a string,
+  alone or in a list; a Codex path is a compatibility manifest's string. Only a file whose
+  name ends in `.json` is read: each page names a JSON file there (Claude Code: a `.json` file
+  path; Copilot CLI and Codex: an MCP configuration file such as `.mcp.json`), so a Claude
+  Code bundle or URL, or a `config.toml`, is not. A Copilot CLI or Codex manifest that targets
+  Agent Plugins names none; Claude Code ignores `$schema` when it loads a manifest (its
+  "Fields" table), so its `mcpServers` counts whatever the `$schema`.
 
 The kind is read as JSON with comments and trailing commas, which Copilot CLI documents for its
 workspace files and VS Code uses for its own; a strict JSON reader would report a parse error
@@ -232,7 +235,8 @@ that host's profile."
   entry's `paths` take a kind's items too), under `mcpServers` or in the bare
   format (in a `.mcp.json`, a `.github/mcp.json` or a file a manifest names), not
   under `servers`, which Copilot CLI does not support; an Agent Plugins `mcp.json` has no
-  `tools` field, and `.vscode/mcp.json` is not read. The inline servers of a legacy manifest
+  `tools` field, and `.vscode/mcp.json` is not read, unless a legacy manifest names it. The
+  inline servers of a legacy manifest
   are checked by the `plugin-manifest` kind, which is the manifest Copilot CLI reads, under its
   own id, since one id checks one kind.
 - A workspace file that Copilot CLI cannot read is ignored: "The CLI ignores the current
@@ -346,14 +350,20 @@ differ from the launcher:
   time, and a Git ref may name a branch.
 - A file that a host does not read, such as a `.mcp.json` outside a project root, is checked
   as one it reads. Of how Claude Code merges a plugin's servers, the check follows two cases:
-  a server of the plugin's `.mcp.json` that its manifest declares again, and, in a manifest's
-  list, an inline server before a path, whose file may replace it, are not read.
+  a server of the plugin's `.mcp.json` or of a file its manifest names that a later source of
+  the plugin (a file the manifest names, or an inline map) declares again, and, in a
+  manifest's list, an inline server before a path, whose file may replace it, are not read. A
+  bundle source replaces no server here.
 - A file a manifest names is read as a `.mcp.json` is, with comments and in the bare format,
-  which no host's page documents for it. A server of the plugin's `.mcp.json` that a named
-  file declares again, and a server of a named file that a later named file or a later inline
-  map of a Claude Code list declares again, are still read. A Copilot CLI path is read with
-  the rules of its other component path fields, as the page gives none for `mcpServers`. The
-  `mcpServers` of a Copilot CLI marketplace entry is not read, nor that of a Claude Code
+  which no host's page documents for it, and only when its name ends in `.json`. A Copilot
+  CLI path is read with the rules of its other component path fields, as the page gives none
+  for `mcpServers`; with them, a path that holds a backslash or names a drive is not read on
+  any system, Codex's too. A file is matched by the path the walk lists it at, so one a
+  manifest names through a folder link that the walk does not enter, such as a link to the
+  plugin's own folder, is not read. A named file called `plugin.json` is read as a plugin
+  manifest, inline servers only. The `mcpServers` of a Copilot CLI marketplace entry, which
+  the plugin reference documents for a plugin source with no MCP configuration of its own,
+  is not read, as skillchecker reads no Copilot CLI marketplace; nor is that of a Claude Code
   marketplace entry beside a `plugin.json`.
 - A URL's user and password, a query (`?...`) and a fragment (`#...`), also in an npm Git
   shorthand such as `github:owner/repo?...`, are shown as `***` in a finding, as they can hold

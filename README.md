@@ -438,12 +438,12 @@ one that Codex reads, in the same way: the root `plugin.json` when it targets Ag
 cannot be read as JSON, else `.codex-plugin/plugin.json` (see `plugin-skills: codex` below).
 `{claude-plugin: manifest}` stands for each `.claude-plugin/plugin.json`, the manifest Claude Code
 reads. `{copilot-plugin: mcp-servers}`, `{claude-plugin: mcp-servers}` and
-`{codex-plugin: mcp-servers}` stand for the files, of any name, that the `mcpServers` of a
-manifest the host installs a plugin by names, by that host's path rules, each resolving inside
-the plugin: for Copilot CLI, a legacy manifest's string path, with or without `./`, with no
-`..` name and no backslash, and not absolute; for Claude Code, a `.json` path, alone or in a
-list, that starts with `./` and has no `..` name, not a bundle (`.mcpb`, `.dxt`) nor a URL; for
-Codex, a compatibility manifest's string path that starts with `./` (see
+`{codex-plugin: mcp-servers}` stand for the files whose name ends in `.json` that the
+`mcpServers` of a manifest the host installs a plugin by names, by that host's path rules, each
+resolving inside the plugin: for Copilot CLI, a legacy manifest's string path, with or without
+`./`, with no `..` name and no backslash, and not absolute; for Claude Code, a path, alone or
+in a list, that starts with `./` and has no `..` name, not a bundle (`.mcpb`, `.dxt`) nor a URL;
+for Codex, a compatibility manifest's string path that starts with `./` (see
 [design](docs/mcp-config.md#files-in-scope)). A file whose name ends in `.json` is read
 as one JSON value rather than as Markdown with YAML frontmatter: its object is what a schema
 checks, a key repeated in one object keeps its last value and is what a `duplicate-keys` rule

@@ -2334,12 +2334,9 @@ def test_kind_discovery_looks_for_a_plugin_manifest_once_per_directory(tree, mon
                         lambda path, at: looked.append(path) or real(path, at))
     root = tree({f"a/b/c/note{i}.md": "x\n" for i in range(10)})
     run(root, ["spec"])
-    # The default mcp-config kind takes the file each format's manifest names, so each format
-    # looks for its own manifests, and Claude Code for its marketplace, once per directory.
-    assert sorted(looked) == sorted(
-        root.joinpath(*d, at) for d in ([], ["a"], ["a", "b"], ["a", "b", "c"])
-        for fmt in engine.PLUGIN_FORMATS.values()
-        for at in fmt.manifests + ((engine.MARKETPLACE,) if fmt.marketplace else ()))
+    assert sorted(looked) == sorted(root.joinpath(*d, ".claude-plugin", name)
+                                    for d in ([], ["a"], ["a", "b"], ["a", "b", "c"])
+                                    for name in ("plugin.json", "marketplace.json"))
 
 
 def test_claude_code_reads_a_plugin_manifest_once_for_its_subagents_and_once_to_check_it(

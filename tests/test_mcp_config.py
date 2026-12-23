@@ -441,7 +441,8 @@ def test_a_named_file_too_large_to_read_is_not_checked(tree):
     # Copilot CLI: no absolute path, no '..' name, no backslash.
     ("plugin.json", "/mcp/s.json"),
     ("plugin.json", "x/../mcp/s.json"),
-    ("plugin.json", "mcp\\s.json")])
+    ("plugin.json", "mcp\\s.json"),
+    (".codex-plugin/plugin.json", "./x/../mcp/s.json")])
 def test_a_named_path_the_host_refuses_is_not_read(tree, manifest, named):
     # A root plugin.json keeps Copilot CLI, whose path rules differ, from reading the other
     # manifests.
@@ -469,3 +470,43 @@ def test_copilot_does_not_report_all_tools_in_a_file_only_another_host_names(tre
     root = tree({"p/.codex-plugin/plugin.json": json.dumps({"name": "p", "mcpServers": "./s.json"}),
                  "p/s.json": _servers(s=ALL_TOOLS_UNPINNED)})
     assert _mcp_findings(root, ["copilot"]) == []
+
+
+@pytest.mark.parametrize("manifest, named", [
+    # Copilot CLI reads a Claude Code manifest too, and Claude Code extracts a bundle.
+    (".claude-plugin/plugin.json", "./server.mcpb"),
+    (".codex-plugin/plugin.json", "./config.toml"),
+    ("plugin.json", "servers.jsonc")])
+def test_a_named_file_that_is_not_a_json_file_is_not_read(tree, manifest, named):
+    root = tree({f"p/{manifest}": json.dumps({"name": "p", "mcpServers": named}),
+                 f"p/{named.removeprefix('./')}": "not JSON", ".skillchecker.yaml": PACK})
+    assert [f.id for f in run(root, ["spec", "copilot"])] == []
+
+
+def test_claude_code_reads_a_named_server_only_where_no_later_source_replaces_it(tree):
+    # Claude Code loads .mcp.json, then each mcpServers source in order: a later definition of
+    # a name replaces an earlier one.
+    manifest = {"name": "p", "mcpServers": [
+        {"a": _stdio("node", "a.js")}, "./.mcp.json", "./first.json", "./second.json",
+        {"c": _stdio("node", "c.js")}]}
+    root = tree({"p/.claude-plugin/plugin.json": json.dumps(manifest),
+                 "p/plugin.json": json.dumps({"name": "p"}),
+                 "p/.mcp.json": _servers(a=_stdio("npx", "a-mcp"), b=_stdio("npx", "b-old")),
+                 "p/first.json": _servers(b=_stdio("npx", "b-mcp"), c=_stdio("npx", "c-mcp"),
+                                          d=_stdio("npx", "d-mcp")),
+                 "p/second.json": json.dumps({"d": _stdio("npx", "d-mcp@1.0.0")}),
+                 ".skillchecker.yaml": PACK})
+    assert [(p, m.split(": ", 1)[1]) for _, p, _, m in _pack(root, ["claude-code"])] == [
+        ("p/.mcp.json", "server 'a': npx a-mcp"), ("p/first.json", "server 'b': npx b-mcp")]
+
+
+@pytest.mark.parametrize("paths", [None, ["**/s.json"], [{"copilot-plugin": "mcp-servers"}]])
+def test_a_host_profile_of_the_config_gets_a_named_mcp_file(tree, paths):
+    entry = {"rules": [{"id": "host.acme.all", "severity": "warning", "message": "all",
+                        "source": "https://example.test/acme", "check": {"type": "mcp-all-tools"}}],
+             **({"paths": paths} if paths else {})}
+    profile = {"host": "acme", "title": "Acme", "kinds": {"mcp-config": entry}}
+    root = tree({"p/plugin.json": json.dumps({"name": "p", "mcpServers": "s.json"}),
+                 "p/s.json": _servers(s=ALL_TOOLS_UNPINNED), "hosts/acme/profile.yaml": profile,
+                 ".skillchecker.yaml": {"version": 1, "host-dirs": ["hosts"]}})
+    assert [(f.id, f.path) for f in run(root, ["acme"])] == [("host.acme.all", "p/s.json")]
