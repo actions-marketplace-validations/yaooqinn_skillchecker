@@ -311,7 +311,8 @@ differ from the launcher:
   as one it reads. Of how Claude Code merges a plugin's servers, the check follows two cases:
   a server of the plugin's `.mcp.json` that its manifest declares again, and, in a manifest's
   list, an inline server before a path, whose file may replace it, are not read.
-- A URL's user and password are shown as `***` in a finding; the rest of the spec is shown as
+- A URL's user and password, its query and a fragment (`#...`, also in an npm Git shorthand)
+  are shown as `***` in a finding, as they can hold a token; the rest of the spec is shown as
   written.
 - Where this reading differs from a launcher's own parser, such as a help flag inside an
   option cluster, an interpreter variant (`python3.13d`), a value npx reads as a positional

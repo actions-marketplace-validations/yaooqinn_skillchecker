@@ -64,9 +64,9 @@ def _unpinned_details(tree, command, args):
     # PEP 508 allows parentheses around the specifiers.
     ("uvx", ["--from", "some-mcp (>=1.0)", "some-bin"], "uvx some-mcp (>=1.0)"),
     ("uvx", ["--from", "some-mcp>=1.0,", "some-bin"], "uvx some-mcp>=1.0,"),
-    ("npx", ["-y", "github:owner/some-mcp#path:/server"], "npx github:owner/some-mcp#path:/server"),
-    ("npx", ["-y", "github:owner/some-mcp#"], "npx github:owner/some-mcp#"),
-    ("npx", ["-y", "github:owner/some-mcp#semver:^1.0"], "npx github:owner/some-mcp#semver:^1.0"),
+    ("npx", ["-y", "github:owner/some-mcp#path:/server"], "npx github:owner/some-mcp#***"),
+    ("npx", ["-y", "github:owner/some-mcp#"], "npx github:owner/some-mcp#***"),
+    ("npx", ["-y", "github:owner/some-mcp#semver:^1.0"], "npx github:owner/some-mcp#***"),
     ("npx", ["-y", "alias@github:owner/some-mcp"], "npx alias@github:owner/some-mcp"),
     # Options npx and npm read as flags before the package.
     ("npx", ["--yes", "--prefer-offline", "some-mcp"], "npx some-mcp"),
@@ -83,6 +83,11 @@ def _unpinned_details(tree, command, args):
      "uvx git+https://***@example.org/some-mcp.git"),
     ("uvx", ["--from", "git+https://user:p@ss@example.org/some-mcp.git", "some-bin"],
      "uvx git+https://***@example.org/some-mcp.git"),
+    # Nor are its query and a fragment, which can hold a token.
+    ("uvx", ["--from", "git+https://example.org/some-mcp.git?access_token=secret", "some-bin"],
+     "uvx git+https://example.org/some-mcp.git?***"),
+    ("npx", ["-y", "git+https://example.org/some-mcp.git?a=secret#path:/token=secret"],
+     "npx git+https://example.org/some-mcp.git?***#***"),
 ])
 def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     assert _unpinned_details(tree, command, args) == [f"server 's': {shown}"]

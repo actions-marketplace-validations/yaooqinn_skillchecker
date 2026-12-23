@@ -12,8 +12,9 @@ All notable changes to this project are listed here. The format follows
   each `.mcp.json`, `mcp.json` and `mcp-config.json` file and the plugin manifests Copilot CLI
   and Claude Code read (also the `plugin-manifest` and `claude-plugin-manifest` files). Its
   files are read in that role only by the `security` pack, by the `copilot` host for
-  `.mcp.json`, `.github/mcp.json` and `.copilot/mcp-config.json`, or by a repository rule of
-  the kind. So:
+  `.mcp.json`, `.github/mcp.json` and `.copilot/mcp-config.json`, by a repository rule of the
+  kind, or by a host profile of the config's `host-dirs` whose `kinds` names it, whose rules
+  now run on these files. So:
   - the JSON summary's `files` object, and the SARIF run's `properties`, gain the key
     `mcp-config` in every run whose kinds hold it (the default kinds, or a `kinds` map that
     names it), `0` where no such file is checked; the text summary line names `mcp-config`
@@ -40,8 +41,9 @@ All notable changes to this project are listed here. The format follows
   - a config whose own `kinds` map already named a kind `mcp-config` now has its files read as
     JSON with comments (a `plugin.json` as strict JSON), whatever their name, by its
     repository rules too, so a Markdown file of that kind gets `repo.frontmatter-unchecked`
-    (error) where a mapping check reads it: rename such a kind, and the rules that name it, to
-    keep the old reading.
+    (error) where a mapping check reads it, and a `.json` file with a comment or a trailing
+    comma no longer does, so a run that failed can pass and that finding's baseline entry is
+    reported unused: rename such a kind, and the rules that name it, to keep the old reading.
 
   So a run that 0.19.0 passed can fail. No other fingerprint of an existing finding moves.
 
@@ -62,7 +64,8 @@ All notable changes to this project are listed here. The format follows
     package, and a uv option that takes a value and is not in its list is read as a flag; a
     spec with a `$` substitution, a launcher inside a shell string or behind `cmd /c`, and
     other launchers such as `pipx run`, `bunx`, `pnpm dlx` or `docker run` (#431), are not
-    read; a Git ref may name a branch; a URL's user and password are shown as `***`. Where its
+    read; a Git ref may name a branch; a URL's user and password, its query and a fragment are
+    shown as `***`. Where its
     reading differs from the launcher's own, such as a help flag in an option cluster, an
     interpreter variant or an npm flag it does not list, it can report a spec the launcher
     does not install, or miss one (#434). On the release trials' 32 public repositories it
