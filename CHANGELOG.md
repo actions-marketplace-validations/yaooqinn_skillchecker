@@ -6,6 +6,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-23
+
 ### Upgrading from 0.19.0
 
 - **MCP server configurations are checked (#433):** a new default kind, `mcp-config`, holds
@@ -3019,7 +3021,8 @@ First preview release.
 - A GitHub Action that prints findings as annotations and sets an `exit-code` output.
 - Runs on Linux and macOS with Python 3.10 or later. Windows is not supported.
 
-[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/yaooqinn/skillchecker/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/yaooqinn/skillchecker/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/yaooqinn/skillchecker/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/yaooqinn/skillchecker/compare/v0.16.0...v0.17.0
