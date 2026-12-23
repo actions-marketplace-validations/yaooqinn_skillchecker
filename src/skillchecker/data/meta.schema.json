@@ -104,7 +104,9 @@
                         "markers": {"type": "array", "items": {"$ref": "#/$defs/file-name"}, "minItems": 1}},
          "required": ["max", "names", "markers"], "additionalProperties": false},
         {"properties": {"type": {"const": "sibling-absent"}, "file": {"$ref": "#/$defs/file-name"}},
-         "required": ["file"], "additionalProperties": false}
+         "required": ["file"], "additionalProperties": false},
+        {"properties": {"type": {"const": "mcp-unpinned-package"}}, "additionalProperties": false},
+        {"properties": {"type": {"const": "mcp-all-tools"}}, "additionalProperties": false}
       ]
     },
     "rule-base": {

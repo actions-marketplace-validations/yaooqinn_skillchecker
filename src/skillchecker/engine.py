@@ -12,7 +12,7 @@ from functools import lru_cache
 from html.entities import html5
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, cast
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
 import yaml
 from jsonschema import ValidationError
@@ -21,25 +21,31 @@ from jsonschema.protocols import Validator
 from .files import (discover, exists_inside, file_state, inside, plain, read, resolve_inside,
                     same_tree)
 from .formats import FORMATS, SchemaValidator, strip_nfkc
-from .frontmatter import (JS_SPACE, Document, Header, anchors_aliases_tags, loads_json, not_json,
-                          parse, parse_bytes)
+from .frontmatter import (JS_SPACE, Document, Header, anchors_aliases_tags, jsonc_as_json,
+                          loads_json, not_json, parse, parse_bytes)
 from .model import (Finding, HostProfile, KindGlobs, RepoConfig, Rule, Severity, Unmasked)
 from .model import number as number_findings
 
 # Check types that read the parsed frontmatter mapping; they cannot run when it does not parse.
 MAPPING_CHECKS = frozenset({"schema", "name-matches-dir", "duplicate-keys", "field-pattern",
-                            "field-max-length", "field-true"})
+                            "field-max-length", "field-true", "mcp-unpinned-package",
+                            "mcp-all-tools"})
 
 # The kinds whose files the hosts read as Markdown, whatever their name. In the role of one of
 # them a file is never read as JSON; in the role of any other kind it is read as JSON when its
 # name ends in .json.
 MARKDOWN_KINDS = frozenset({"skill", "agent", "agents-md", "instructions", "plugin-agent"})
+# The kinds whose .json files are read as JSON with comments and trailing commas, as Copilot CLI
+# reads its workspace MCP files and VS Code its configuration files (docs/mcp-config.md).
+JSONC_KINDS = frozenset({"mcp-config"})
 
 
 def _parser(kind: str, rel: str, parser: str) -> str:
     """The parser that reads the file at `rel` in the role of `kind`, whose readers' YAML
     parser is `parser`."""
-    return "json" if rel.endswith(".json") and kind not in MARKDOWN_KINDS else parser
+    if rel.endswith(".json") and kind not in MARKDOWN_KINDS:
+        return "jsonc" if kind in JSONC_KINDS else "json"
+    return parser
 
 
 FRONTMATTER_UNCHECKED = Rule(
@@ -468,33 +474,6 @@ SETTINGS_LOCATION_IGNORED = Rule(
     message="a location in this VS Code workspace settings file is not read", check=None)
 
 
-_STRING = r'"(?:[^"\\]|\\.)*"?'
-# A string, a comment (an unclosed one as '/*' alone), or a run of other text.
-_JSONC_COMMENTS = re.compile(_STRING + r'|//[^\r\n]*|/\*.*?\*/|/\*|[^"/]+|/', re.S)
-_JSONC_COMMAS = re.compile(_STRING + r'|,|[^",]+', re.S)
-_CLOSES = re.compile(r"[ \t\r\n]*[}\]]")
-
-
-def _jsonc(text: str) -> str:
-    """JSON with comments as JSON: each comment, '//' to the line end or '/* */', and then each
-    comma after a value and before a closing '}' or ']', which VS Code accepts in settings,
-    replaced with a space. Raises ValueError on an unclosed block comment."""
-    out: list[str] = []
-    for token in _JSONC_COMMENTS.finditer(text):
-        part = token.group()
-        if part == "/*":
-            raise ValueError("unclosed comment")
-        out.append(" " if part.startswith("/*") else "" if part.startswith("//") else part)
-    text, out, last = "".join(out), [], ""
-    for token in _JSONC_COMMAS.finditer(text):
-        part = token.group()
-        if part == "," and last not in ("", "[", "{", ",") and _CLOSES.match(text, token.end()):
-            part = " "
-        out.append(part)
-        last = part.rstrip(" \t\r\n")[-1:] or last
-    return "".join(out)
-
-
 def _unread_reason(key: str) -> str | None:
     """Why a location is not read, for the forms VS Code's setting description names."""
     if key.startswith("~/"):
@@ -526,7 +505,7 @@ def _settings_value(root: Path, rel: str) -> dict | str | None:
         return ("not read (over 1 MiB, or not a regular file inside the root), so no location "
                 "in it is read")
     try:
-        text = _jsonc(data.decode("utf-8-sig"))
+        text = jsonc_as_json(data.decode("utf-8-sig"))
         # VS Code reads an empty settings file as no settings. No setting here is a number, so
         # one is not built: a very long one would raise.
         value = (json.loads(text, parse_constant=not_json, parse_int=lambda _: 0)
@@ -2240,6 +2219,181 @@ def check_schema(check: dict, ctx: Context) -> Iterator[Hit]:
         yield hit if isinstance(hit, Finding) else hit[1:]
 
 
+def _mcp_servers(ctx: Context) -> Iterator[tuple[tuple[str, ...], str, dict]]:
+    """(key path, name, entry) of each MCP server the file declares: the members of the object
+    under `mcpServers`, else under `servers` (VS Code's editor-managed format), else of the
+    file's own object, the bare format Copilot CLI reads, whose value is an object. A plugin
+    manifest (`plugin.json`) declares servers only under `mcpServers`."""
+    top = ctx.doc.frontmatter
+    manifest = posixpath.basename(ctx.path) == "plugin.json"
+    key = next((k for k in (("mcpServers",) if manifest else ("mcpServers", "servers"))
+                if k in top), None)
+    if key is None and manifest:
+        return
+    servers, path = (top, ()) if key is None else (top[key], (key,))
+    for name, entry in servers.items() if isinstance(servers, dict) else ():
+        if isinstance(entry, dict):
+            yield (*path, name), name, entry
+
+
+def _options(args: list, start: int, valued: frozenset[str]
+             ) -> tuple[list[tuple[str, str | None, int]], int | None]:
+    """The options of `args` from `start` as a launcher reads them, each as (name, value, index
+    of the value), and the index of the first positional argument, or None. An option of
+    `valued` takes the next argument as its value unless it has `=value`; any other option is
+    a flag; `--` ends the options."""
+    found: list[tuple[str, str | None, int]] = []
+    i = start
+    while i < len(args) and isinstance(args[i], str):
+        arg = args[i]
+        if arg == "--":
+            return found, i + 1 if i + 1 < len(args) and isinstance(args[i + 1], str) else None
+        if not arg.startswith("-") or arg == "-":
+            return found, i
+        name, equals, value = arg.partition("=")
+        if name in valued and not equals:
+            i += 1
+            if i < len(args) and isinstance(args[i], str):
+                found.append((name, args[i], i))
+        else:
+            found.append((name, value if equals else None, i))
+        i += 1
+    return found, None
+
+
+# The npm options that take a value, from the `npm exec` page and Copilot CLI's list of the
+# ones that come before the package name (docs/mcp-config.md); `-p` is `--package` in npx only.
+_NPM_VALUED = frozenset({"--package", "--call", "-c", "--workspace", "-w", "--registry",
+                         "--userconfig", "--globalconfig", "--prefix", "--cache", "--node-options"})
+# The `uv tool run` options that take a value, as its CLI reference lists them.
+_UV_VALUED = frozenset({
+    "--allow-insecure-host", "--trusted-host", "--build-constraint", "--build-constraints", "-b",
+    "--cache-dir", "--color", "--config-file", "--config-setting", "--config-settings", "-C",
+    "--config-settings-package", "--constraint", "--constraints", "-c", "--default-index",
+    "--directory", "--env-file", "--exclude-newer", "--exclude-newer-package",
+    "--extra-index-url", "--find-links", "-f", "--fork-strategy", "--from", "--index",
+    "--index-strategy", "--index-url", "-i", "--keyring-provider", "--link-mode",
+    "--no-binary-package", "--no-build-isolation-package", "--no-build-package",
+    "--no-sources-package", "--override", "--overrides", "--prerelease", "--prerelease-package",
+    "--project", "--python", "-p", "--python-platform", "--refresh-package",
+    "--reinstall-package", "--resolution", "--tls-ca-store", "--torch-backend",
+    "--upgrade-group", "--upgrade-package", "-P", "--with", "-w", "--with-editable",
+    "--with-requirements"})
+
+
+def _npm_packages(args: list, start: int, npx: bool) -> list[tuple[int, str]]:
+    """(index, spec) of each package `npx` or `npm exec` installs for `args`: the `--package`
+    values, else, unless `--call` names the command, the first positional argument."""
+    options, first = _options(args, start, _NPM_VALUED | ({"-p"} if npx else set()))
+    named = {"--package", "-p"} if npx else {"--package"}
+    packages = [(i, value) for name, value, i in options if name in named and value]
+    if packages or any(name in ("--call", "-c") for name, _, _ in options) or first is None:
+        return packages
+    return [(first, args[first])]
+
+
+def _uv_packages(args: list, start: int) -> list[tuple[int, str]]:
+    """(index, spec) of each package `uv tool run` installs for `args`: the `--from` value,
+    else the command, unless it names Python itself, and each `--with` value."""
+    options, first = _options(args, start, _UV_VALUED)
+    packages = [(i, value) for name, value, i in options
+                if name in ("--from", "--with", "-w") and value]
+    if (first is not None and not any(name == "--from" for name, _, _ in options)
+            and not re.fullmatch(r"python[0-9.]*(?:@.*)?", args[first])):
+        packages.append((first, args[first]))
+    return sorted(packages)
+
+
+_NPM_NAME = r"(?:@[a-z0-9~-][a-z0-9._~-]*/)?[a-z0-9~-][a-z0-9._~-]*"
+_SEMVER = r"[v=]?\d+\.\d+\.\d+(?:-[0-9a-z.-]+)?(?:\+[0-9a-z.-]+)?"
+# A Git source npm installs from: a host shorthand, a git URL, or <owner>/<repo>, which a path
+# is not (it starts with '.', '/' or '~').
+_NPM_GIT = re.compile(r"(?:github|gitlab|bitbucket|gist):|git\+|git://|[A-Za-z0-9][\w.-]*/[\w.-]+(?:#|$)")
+
+
+def _npm_unpinned(spec: str) -> bool:
+    """Whether an npm package spec names a registry package with no exact version, or a Git
+    source with no ref (#); an alias `<name>@npm:<spec>` is read as its spec. Any other spec,
+    such as a path or an archive URL, is not."""
+    alias = re.fullmatch(rf"{_NPM_NAME}@npm:(.+)", spec, re.I)
+    spec = alias[1] if alias else spec
+    if _NPM_GIT.match(spec):
+        return "#" not in spec
+    registry = re.fullmatch(rf"({_NPM_NAME})(?:@(.*))?", spec, re.I)
+    return registry is not None and (registry[2] is None
+                                     or not re.fullmatch(_SEMVER, registry[2], re.I))
+
+
+_PYTHON_NAME = r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?"
+_CLAUSE = re.compile(r"\s*(===|==|~=|!=|<=|>=|<|>)\s*([^\s,;]+)\s*")
+
+
+def _git_unpinned(url: str) -> bool:
+    """Whether a `git+` URL of a Python requirement names no ref (`@ref` after its path); not
+    for one that is no URL."""
+    try:
+        return "@" not in urlsplit(url).path
+    except ValueError:  # such as an unclosed '[' in the host
+        return False
+
+
+def _python_unpinned(spec: str) -> bool:
+    """Whether a Python requirement (PEP 508), or uv's `<name>@<version>`, names a package with
+    no exact version (`==` without a wildcard, `===`, `@<version>` other than `@latest`), or a
+    Git source with no ref. Any other spec, such as a path or a URL, is not."""
+    if spec.startswith("git+"):
+        return _git_unpinned(spec)
+    match = re.fullmatch(rf"({_PYTHON_NAME})\s*(\[[^\]]*\])?\s*(.*)", spec, re.S)
+    if match is None:
+        return False
+    rest = match[3].split(";", 1)[0].strip()
+    if rest.startswith("@"):
+        target = rest[1:].strip()
+        if target.startswith("git+"):
+            return _git_unpinned(target)
+        return target == "latest"  # else a version, or a URL or path that is not a package
+    clauses = [_CLAUSE.fullmatch(clause) for clause in rest.split(",")] if rest else []
+    if not all(clauses):
+        return False
+    return not any(c[1] == "===" or c[1] == "==" and "*" not in c[2] for c in clauses if c)
+
+
+def _launched(command: str, args: list) -> tuple[str, list[tuple[int, str]], bool] | None:
+    """(the launcher as shown, (index in `args`, spec) of each package it installs, whether the
+    specs are Python's) for a server that starts `npx`, `npm exec`, `uvx` or `uv tool run`,
+    by the command's base name without .exe or .cmd; else None."""
+    name = re.sub(r"\.(?:exe|cmd)\Z", "", re.split(r"[/\\]", command)[-1].lower())
+    if name == "npx":
+        return "npx", _npm_packages(args, 0, True), False
+    if name == "npm" and args[:1] == ["exec"]:
+        return "npm exec", _npm_packages(args, 1, False), False
+    if name == "uvx":
+        return "uvx", _uv_packages(args, 0), True
+    if name == "uv" and args[:2] == ["tool", "run"]:
+        return "uv tool run", _uv_packages(args, 2), True
+    return None
+
+
+def check_mcp_unpinned_package(check: dict, ctx: Context) -> Iterator[Hit]:
+    for path, name, entry in _mcp_servers(ctx):
+        command, args = entry.get("command"), entry.get("args", [])
+        launch = (_launched(command, args)
+                  if isinstance(command, str) and isinstance(args, list) else None)
+        if launch is None:
+            continue
+        launcher, packages, python = launch
+        for i, spec in packages:
+            if (_python_unpinned if python else _npm_unpinned)(spec):
+                yield ctx.doc.line_of((*path, "args", i)), f"server {name!r}: {launcher} {spec}"
+
+
+def check_mcp_all_tools(check: dict, ctx: Context) -> Iterator[Hit]:
+    for path, name, entry in _mcp_servers(ctx):
+        tools = entry.get("tools")
+        if isinstance(tools, list) and "*" in tools:
+            yield ctx.doc.line_of((*path, "tools", tools.index("*"))), f"server {name!r}"
+
+
 CHECKS: dict[str, Callable[[dict, Context], Iterator[Hit]]] = {
     "frontmatter-parses": check_frontmatter_parses,
     "in-root": check_in_root,
@@ -2263,6 +2417,8 @@ CHECKS: dict[str, Callable[[dict, Context], Iterator[Hit]]] = {
     "max-bytes": check_max_bytes,
     "chain-max-bytes": check_chain_max_bytes,
     "sibling-absent": check_sibling_absent,
+    "mcp-unpinned-package": check_mcp_unpinned_package,
+    "mcp-all-tools": check_mcp_all_tools,
 }
 
 
