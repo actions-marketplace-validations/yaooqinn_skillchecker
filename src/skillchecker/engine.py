@@ -743,16 +743,14 @@ def _plugin_agents(plugin: Path, manifest: dict, root: Path) -> PluginAgents:
 
 def _claude_mcp(plugin: Path, manifest: dict, root: Path) -> frozenset[str]:
     """The files Claude Code reads for the `mcpServers` of `manifest`, a manifest of `plugin`:
-    each `.json` path, alone or in a list, that passes the manifest path rules
-    (_component_path) and resolves inside the plugin; not a bundle (`.mcpb`, `.dxt`), which
-    it extracts, nor a path such as `./s.json/`, which names a folder. None from a list that
-    holds anything but paths and inline maps, which fails Claude Code's validation."""
+    each path (_mcp_path), alone or in a list, that passes the manifest path rules
+    (_component_path) and resolves inside the plugin. None from a list that holds anything but
+    paths and inline maps, which fails Claude Code's validation."""
     value = manifest.get("mcpServers")
     listed = value if isinstance(value, list) else [value]
     if not all(isinstance(p, (str, dict)) for p in listed):
         return frozenset()
-    paths = [p for p in listed
-             if isinstance(p, str) and p.endswith(".json") and _component_path("mcpServers", p)]
+    paths = [cast(str, p) for p in listed if _mcp_path(p) and _component_path("mcpServers", p)]
     return frozenset(path for path in map(posixpath.normpath, paths)
                      if _resolves_inside(plugin / path, plugin, root))
 
@@ -894,14 +892,22 @@ def _copilot_agents(plugin: Path, manifest: dict, root: Path) -> PluginAgents:
     return PluginAgents(folders=frozenset({"agents"}))
 
 
+def _mcp_path(value: object) -> bool:
+    """Whether a manifest's `mcpServers` value is a path, as written, to a `.json` file: each
+    host's page names a JSON file there, such as `.mcp.json`, and a path such as `s.json/`
+    names a folder, though it normalizes to the file's path. Claude Code reads a bundle
+    (`.mcpb`, `.dxt`) for one, which is no file of servers."""
+    return isinstance(value, str) and value.endswith(".json")
+
+
 def _copilot_mcp(plugin: Path, manifest: dict, root: Path) -> frozenset[str]:
     """The file Copilot CLI reads for the `mcpServers` of `manifest`, a legacy manifest of
-    `plugin`: a string path, read as the other component path fields (_copilot_paths). An
+    `plugin`: a path (_mcp_path), read as the other component path fields (_copilot_paths). An
     Agent Plugins manifest has no such field: its servers are in mcp.json."""
     value = manifest.get("mcpServers")
-    if _agent_plugins_version(manifest) is not None or not isinstance(value, str):
+    if _agent_plugins_version(manifest) is not None or not _mcp_path(value):
         return frozenset()
-    return _copilot_paths(plugin, value, root)
+    return _copilot_paths(plugin, cast(str, value), root)
 
 
 # Codex's compatibility manifest, read when the plugin root has no Agent Plugins plugin.json.
@@ -951,12 +957,12 @@ def _codex_paths(plugin: Path, listed: list[str], root: Path) -> frozenset[str]:
 
 def _codex_mcp(plugin: Path, manifest: dict, root: Path) -> frozenset[str]:
     """The file Codex reads for the `mcpServers` of `manifest`, a compatibility manifest of
-    `plugin`: a string path (_codex_paths). A portable plugin's servers are in mcp.json, whatever
-    the manifests declare."""
+    `plugin`: a path (_mcp_path, _codex_paths). A portable plugin's servers are in mcp.json,
+    whatever the manifests declare."""
     value = manifest.get("mcpServers")
-    if _agent_plugins_version(manifest) is not None or not isinstance(value, str):
+    if _agent_plugins_version(manifest) is not None or not _mcp_path(value):
         return frozenset()
-    return _codex_paths(plugin, [value], root)
+    return _codex_paths(plugin, [cast(str, value)], root)
 
 
 def _no_agents(plugin: Path, manifest: dict, root: Path) -> PluginAgents:
@@ -1120,8 +1126,8 @@ class Plugins:
 
     def names_mcp(self, rel: str) -> bool:
         """Whether a manifest that a plugin above the file `rel` is installed by names it in
-        `mcpServers` (PluginFormat.mcp_servers). Only a `.json` file: each host's page names a
-        JSON file there, such as `.mcp.json`, and a Claude Code bundle is no file of servers."""
+        `mcpServers` (PluginFormat.mcp_servers). A manifest names only a `.json` file
+        (_mcp_path), so no other file asks."""
         if not rel.endswith(".json"):
             return False
         for plugin in self.roots(posixpath.dirname(rel)):
@@ -2307,36 +2313,38 @@ def _inline_servers(value: object, after_files: bool) -> dict[str, tuple[tuple[s
     return servers
 
 
-def _mcp_servers(ctx: Context, keys: tuple[str, ...], claude: bool
+def _mcp_servers(ctx: Context, keys: tuple[str, ...], pack: bool
                  ) -> Iterator[tuple[tuple[str | int, ...], str, dict]]:
     """(key path, name, entry) of each MCP server the file declares, whose value is an object:
     the members of the object under the first of `keys` the file has, else, in a `.mcp.json`,
     a `.github/mcp.json` or a file a plugin's manifest names in `mcpServers`, of the file's own
     object, the bare format Copilot CLI reads for project files. A plugin manifest
-    (`plugin.json`) declares servers only under `mcpServers`,
-    an Agent Plugins manifest none. With `claude`, as Claude Code reads a plugin: its manifest
-    may list them (_inline_servers), and a server of the plugin's `.mcp.json` that the
-    manifest declares again is replaced by it."""
+    (`plugin.json`) declares servers only under `mcpServers`, an Agent Plugins manifest none.
+    With `pack`, as the security pack reads a file for any host: a file any host's manifest
+    names is read in the bare format, and as Claude Code reads a plugin, its manifest may list
+    servers (_inline_servers), and a server of the plugin's `.mcp.json` that the manifest
+    declares again is replaced by it. Else as Copilot CLI reads: only a file a Copilot CLI
+    manifest names is read in the bare format."""
     top = ctx.doc.frontmatter
     if posixpath.basename(ctx.path) == "plugin.json":
         if _agent_plugins_schema(top):
             return
         value = top.get("mcpServers")
-        listed = claude and ("/" + ctx.path).endswith("/" + PLUGIN_MANIFEST)
+        listed = pack and ("/" + ctx.path).endswith("/" + PLUGIN_MANIFEST)
         servers = _inline_servers(value if listed or not isinstance(value, list) else None,
                                   after_files=True)
     else:
         key = next((k for k in keys if k in top), None)
-        # A file a plugin's manifest names is read as the plugin's .mcp.json is.
+        namers = ctx.plugins.values() if pack else (ctx.plugins["copilot"],)
         bare = key is None and (
             posixpath.basename(ctx.path) == ".mcp.json"
             or ("/" + ctx.path).endswith("/.github/mcp.json")
-            or any(plugins.names_mcp(ctx.path) for plugins in ctx.plugins.values()))
+            or any(plugins.names_mcp(ctx.path) for plugins in namers))
         group = top[key] if key is not None else top if bare else None
         servers = {name: ((*(() if key is None else (key,)), name), entry)
                    for name, entry in (group.items() if isinstance(group, dict) else ())
                    if isinstance(entry, dict)}
-        if claude and posixpath.basename(ctx.path) == ".mcp.json":
+        if pack and posixpath.basename(ctx.path) == ".mcp.json":
             manifest = ctx.plugins["claude-code"].manifest(posixpath.dirname(ctx.path))
             for name in _inline_servers((manifest or {}).get("mcpServers"), after_files=False):
                 servers.pop(name, None)
@@ -2558,7 +2566,7 @@ def _launched(command: str, args: list) -> tuple[str, list[tuple[int, str]], boo
 
 
 def check_mcp_unpinned_package(check: dict, ctx: Context) -> Iterator[Hit]:
-    for path, name, entry in _mcp_servers(ctx, ("mcpServers", "servers"), claude=True):
+    for path, name, entry in _mcp_servers(ctx, ("mcpServers", "servers"), pack=True):
         command, args = entry.get("command"), entry.get("args", [])
         launch = (_launched(command, args)
                   if isinstance(command, str) and isinstance(args, list) else None)
@@ -2580,7 +2588,7 @@ def check_mcp_unpinned_package(check: dict, ctx: Context) -> Iterator[Hit]:
 def check_mcp_all_tools(check: dict, ctx: Context) -> Iterator[Hit]:
     # Copilot CLI reads mcpServers or the bare format, not VS Code's servers, and skips an
     # entry with neither a command nor a URL.
-    for path, name, entry in _mcp_servers(ctx, ("mcpServers",), claude=False):
+    for path, name, entry in _mcp_servers(ctx, ("mcpServers",), pack=False):
         tools = entry.get("tools")
         if (isinstance(tools, list) and "*" in tools
                 and isinstance(entry.get("command", entry.get("url")), str)):

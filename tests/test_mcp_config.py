@@ -445,7 +445,10 @@ def test_a_named_file_too_large_to_read_is_not_checked(tree):
     ("plugin.json", "/mcp/s.json"),
     ("plugin.json", "x/../mcp/s.json"),
     ("plugin.json", "mcp\\s.json"),
-    (".codex-plugin/plugin.json", "./x/../mcp/s.json")])
+    (".codex-plugin/plugin.json", "./x/../mcp/s.json"),
+    # A path that ends in '/' names a folder, for every host.
+    ("plugin.json", "mcp/s.json/"),
+    (".codex-plugin/plugin.json", "./mcp/s.json/")])
 def test_a_named_path_the_host_refuses_is_not_read(tree, manifest, named):
     # A root plugin.json keeps Copilot CLI, whose path rules differ, from reading the other
     # manifests.
@@ -472,6 +475,15 @@ def test_a_manifest_the_host_does_not_install_names_no_mcp_file(tree):
 def test_copilot_does_not_report_all_tools_in_a_file_only_another_host_names(tree):
     root = tree({"p/.codex-plugin/plugin.json": json.dumps({"name": "p", "mcpServers": "./s.json"}),
                  "p/s.json": _servers(s=ALL_TOOLS_UNPINNED)})
+    assert _mcp_findings(root, ["copilot"]) == []
+
+
+def test_copilot_reads_its_user_file_in_its_own_format_whatever_another_host_names(tree):
+    # Copilot CLI reads ~/.copilot/mcp-config.json only under mcpServers; a Codex manifest
+    # that names the file does not make Copilot CLI read the bare format there.
+    root = tree({".codex-plugin/plugin.json": json.dumps(
+                     {"name": "p", "mcpServers": "./.copilot/mcp-config.json"}),
+                 ".copilot/mcp-config.json": json.dumps({"s": ALL_TOOLS_UNPINNED})})
     assert _mcp_findings(root, ["copilot"]) == []
 
 
