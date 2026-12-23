@@ -347,7 +347,9 @@ question 4; the other would need a page, or a decision to follow the source.
 
 - Plugins outside the lint root: the cache, `~/.codex/plugins` and personal marketplaces.
 - Whether a plugin is enabled in `config.toml` (`[plugins."my-plugin@local-repo"]`).
-- Checks of a Codex marketplace file, hooks, MCP servers or apps; of a portable manifest's
+- Checks of a Codex marketplace file, hooks or apps (MCP servers, in a plugin's `.mcp.json`,
+  `mcp.json` or the file a compatibility manifest names: [docs/mcp-config.md](mcp-config.md));
+  of a portable manifest's
   `extensions.com.openai`, and of a compatibility manifest beside a portable one, whose settings
   OpenAI reads when that object is absent ([Manifest checks](#manifest-checks)).
 - Whether `extensions.com.openai.onboardingSkill` names an included skill.

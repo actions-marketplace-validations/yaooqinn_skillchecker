@@ -4,7 +4,9 @@ Status: implemented. `security.mcp-unpinned-package` ships in the `security` rul
 ([`security.yaml`](../src/skillchecker/data/packs/security.yaml)), and
 `host.copilot.mcp-all-tools`, `host.copilot.plugin-manifest-all-tools` and
 `host.copilot.mcp-config-json` in the `copilot` host profile
-([`profile.yaml`](../src/skillchecker/data/hosts/copilot/profile.yaml)). The pages
+([`profile.yaml`](../src/skillchecker/data/hosts/copilot/profile.yaml)). From 0.21.0 the
+`mcp-config` kind also holds the `.json` file, of any other name, that a plugin manifest's
+`mcpServers` names ([Files a manifest names](#files-a-manifest-names)). The pages
 below were read on 2026-12-23. Every count in this document was measured on that day, on the
 public repositories that [`scripts/corpus.yaml`](../scripts/corpus.yaml) lists, each at the
 commit it pins, `slow` ones included ([Corpus](#corpus)).
@@ -31,7 +33,7 @@ note says "not documented".
 - Claude Code: [Connect Claude Code to tools via MCP](https://code.claude.com/docs/en/mcp)
   ("Project scope", "Environment variable expansion in `.mcp.json`", "Plugin-provided MCP
   servers") and the [plugin manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference)
-  (`mcpServers`, "Standard layout").
+  (`mcpServers`, "Path rules", "Standard layout").
 - GitHub Copilot CLI: [Adding MCP servers for GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers),
   the [command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#mcp-server-configuration)
   ("MCP server configuration" and its subsections) and the
@@ -41,7 +43,9 @@ note says "not documented".
 - VS Code: the [MCP configuration reference](https://github.com/microsoft/vscode-docs/blob/98fd20ed40dfda56a143a4f10fa7f244e70ad07a/docs/agents/reference/mcp-configuration.md)
   and [JSON with Comments](https://github.com/microsoft/vscode-docs/blob/98fd20ed40dfda56a143a4f10fa7f244e70ad07a/docs/languages/json.md#json-with-comments).
 - Codex: [Model Context Protocol](https://developers.openai.com/codex/mcp) ("Configure with
-  config.toml") and the [plugin build guide](https://developers.openai.com/plugins/build/plugins).
+  config.toml"), the [plugin build guide](https://developers.openai.com/plugins/build/plugins)
+  ("Path rules") and the [submission page](https://developers.openai.com/plugins/deploy/submission)
+  ("Manifest fields").
 - The [Agent Plugins specification 1.0.0](https://github.com/agentplugins/agent-plugins-spec/blob/a22c4937fb463d79e4a9d361580aa56d2116a631/spec/1.0.0.md),
   sections 7.2 and 9.2.
 - The launchers: uv's [tools concept page](https://docs.astral.sh/uv/concepts/tools/#tool-versions),
@@ -65,7 +69,7 @@ note says "not documented".
 | Copilot CLI | a legacy plugin's `.mcp.json`, `.github/mcp.json` or `mcpServers` manifest field (a path or inline servers); an Agent Plugins plugin's `mcp.json` | `mcpServers` | not documented |
 | VS Code | `.vscode/mcp.json` and a profile's `mcp.json` (editor-managed format); workspace-root `.mcp.json` and the Copilot `mcp-config.json` (portable format) | `servers`; `mcpServers` | the MCP pages do not say; VS Code reads its configuration files as JSON with comments |
 | Codex | `~/.codex/config.toml` and a trusted project's `.codex/config.toml`, `[mcp_servers.<name>]` tables | TOML tables | TOML |
-| Codex | a plugin's `.mcp.json` (compatibility manifest) or `mcp.json` (Agent Plugins) | `mcpServers` | JSON |
+| Codex | a plugin's `.mcp.json` (compatibility manifest) or `mcp.json` (Agent Plugins), or the file a compatibility manifest's `mcpServers` names | `mcpServers` | JSON |
 
 Copilot CLI's command reference: "Workspace `.mcp.json` and `.github/mcp.json` files support
 comments and trailing commas". Its add-MCP-servers page: "The `.vscode/mcp.json` file for VS
@@ -79,6 +83,27 @@ bare format in their `.mcp.json`, which is an observation, not documentation.
 The Agent Plugins specification, section 7.2.1: "`mcp.json` MUST be a JSON object containing
 the required `$schema` and `mcpServers` fields", and "MCP configuration MUST NOT be declared
 inline in `plugin.json`".
+
+### Files a manifest names
+
+Each host's page gives a plugin manifest's `mcpServers` a path to a file of servers, and its
+own rules for that path:
+
+| Host | Manifest | Value | Path rules |
+|---|---|---|---|
+| Copilot CLI | a legacy manifest ([plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference#component-path-fields), "Component path fields") | "Path to an MCP configuration file (e.g., `.mcp.json`), or inline server definitions" | not given for `mcpServers`; read as the other component path fields are ([docs/copilot-plugins.md](copilot-plugins.md)): from the plugin root, with or without `./`, not absolute, with no `..` name and no backslash, resolving inside the plugin |
+| Claude Code | `.claude-plugin/plugin.json` ([manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference#mcpservers), `mcpServers`) | a `.json` file path, an MCP bundle path or URL, an inline map, or a list that mixes them; a bundle ends in `.mcpb` or `.dxt` | "Path rules": every component path starts with `./`; one that resolves outside the plugin root does not load, and a server file path that is absolute or has `..` is not read |
+| Codex | `.codex-plugin/plugin.json`, the compatibility manifest ([submission page](https://developers.openai.com/plugins/deploy/submission#manifest-fields), "Manifest fields") | the path of the MCP configuration file, such as `"./.mcp.json"` | the [build guide](https://developers.openai.com/plugins/build/plugins#path-rules), "Path rules": relative to the plugin root and starting with `./` |
+
+Copilot CLI's plugin reference, "File locations": "Legacy plugins: `.mcp.json`,
+`.github/mcp.json`, or the `mcpServers` manifest field", and "Component path fields such as
+`agents`, `skills`, `hooks`, `mcpServers`, and `lspServers` are not Agent Plugins 1.0 manifest
+fields". The Codex submission page says the same of a portable plugin: its servers come from
+`mcp.json` at the root, and an `mcpServers` declaration applies only to a package without a
+portable root manifest. Claude Code's page says it reads such a file as an `mcpServers` map,
+loads the plugin's `.mcp.json` first and then each declared shape in order, a later server of
+one name replacing an earlier one. No page says whether a named file may hold comments or the
+bare format.
 
 ### Server entries
 
@@ -144,7 +169,9 @@ A new default kind, `mcp-config`, is every file that declares MCP servers in JSO
 
 ```yaml
 mcp-config: ["**/.mcp.json", "**/mcp.json", "**/mcp-config.json",
-             {copilot-plugin: manifest}, {claude-plugin: manifest}]
+             {copilot-plugin: manifest}, {claude-plugin: manifest},
+             {copilot-plugin: mcp-servers}, {claude-plugin: mcp-servers},
+             {codex-plugin: mcp-servers}]
 ```
 
 - `**/.mcp.json`: Claude Code's project and plugin file, Copilot CLI's workspace and legacy
@@ -155,6 +182,20 @@ mcp-config: ["**/.mcp.json", "**/mcp.json", "**/mcp-config.json",
 - `**/mcp-config.json`: Copilot CLI's user file, where a lint root holds it.
 - The plugin manifests that Copilot CLI and Claude Code read, for inline `mcpServers`.
   Codex's manifest is not included: its `mcpServers` is a path.
+- `{<host>-plugin: mcp-servers}`: the `.json` file, of any other name, that the `mcpServers`
+  of a manifest the host installs a plugin by names, by that host's path rules
+  ([Files a manifest names](#files-a-manifest-names)). It is found as the skills and agents a
+  plugin loads are found: the same plugin roots, the same manifests (those the host installs
+  the plugin by, for Claude Code also a marketplace entry that is its manifest), and the same
+  path readers, `_copilot_paths` for Copilot CLI, `_component_path` for Claude Code and
+  `_codex_paths`, the `./` rule of a Codex skills path, for Codex, each dropping a path that
+  resolves outside the plugin. A Copilot CLI path is a string; a Claude Code path is a string,
+  alone or in a list; a Codex path is a compatibility manifest's string. Only a file whose
+  name ends in `.json` is read: each page names a JSON file there (Claude Code: a `.json` file
+  path; Copilot CLI and Codex: an MCP configuration file such as `.mcp.json`), so a Claude
+  Code bundle or URL, or a `config.toml`, is not. A Copilot CLI or Codex manifest that targets
+  Agent Plugins names none; Claude Code ignores `$schema` when it loads a manifest (its
+  "Fields" table), so its `mcpServers` counts whatever the `$schema`.
 
 The kind is read as JSON with comments and trailing commas, which Copilot CLI documents for its
 workspace files and VS Code uses for its own; a strict JSON reader would report a parse error
@@ -162,7 +203,9 @@ for a file these hosts read. A file of the kind is read so whatever its name, as
 may give the kind other globs, except a plugin manifest (`plugin.json`), which the hosts read
 as strict JSON and which is read so. The server map is the object under `mcpServers`, else
 under `servers`; in a `.mcp.json` or a `.github/mcp.json`, the project files for which Copilot
-CLI documents it, a top-level object with neither key is read in the bare format. In a Claude
+CLI documents it, and in a file a manifest names, which the hosts' pages call an MCP
+configuration file such as `.mcp.json`, a top-level object with neither key is read in the bare
+format. In a Claude
 Code manifest (`.claude-plugin/plugin.json`), `mcpServers` may also be a list of paths and
 server maps, where a later definition of a name replaces an earlier one, and a server it
 declares replaces one of the same name in the plugin's `.mcp.json`; a manifest whose `$schema`
@@ -171,10 +214,6 @@ CLI ignores the field.
 
 Not in scope, each with its reason:
 
-- A `.json` file of another name that a manifest's `mcpServers` names, such as
-  `./mcp/servers.json`. The corpus holds 327 manifests whose `mcpServers` is a path; all but
-  12 name a file called `.mcp.json` or `mcp.json`, which the globs above read. Reading the
-  others needs the manifest's path rules for each host (#432).
 - Codex's `config.toml`: TOML, which skillchecker does not read. The corpus holds one with
   `[mcp_servers]` (#432).
 - Claude Code's `~/.claude.json`: it holds a user's state and the servers of the local and
@@ -192,10 +231,12 @@ that host's profile."
 - `"tools": ["*"]` means "all tools" only in Copilot's format: Copilot CLI and the portable
   format VS Code reads for the Copilot harness. So the rule is the `copilot` host's. Its
   `mcp-config` entry checks the files Copilot CLI reads, `**/.mcp.json`,
-  `**/.github/mcp.json` and `**/.copilot/mcp-config.json`, under `mcpServers` or in the bare
-  format (in a `.mcp.json` or a `.github/mcp.json`), not
+  `**/.github/mcp.json`, `**/.copilot/mcp-config.json` and `{copilot-plugin: mcp-servers}` (an
+  entry's `paths` take a kind's items too), under `mcpServers` or in the bare
+  format (in a `.mcp.json`, a `.github/mcp.json` or a file a manifest names), not
   under `servers`, which Copilot CLI does not support; an Agent Plugins `mcp.json` has no
-  `tools` field, and `.vscode/mcp.json` is not read. The inline servers of a legacy manifest
+  `tools` field, and `.vscode/mcp.json` is not read, unless a legacy manifest names it. The
+  inline servers of a legacy manifest
   are checked by the `plugin-manifest` kind, which is the manifest Copilot CLI reads, under its
   own id, since one id checks one kind.
 - A workspace file that Copilot CLI cannot read is ignored: "The CLI ignores the current
@@ -310,7 +351,25 @@ differ from the launcher:
 - A file that a host does not read, such as a `.mcp.json` outside a project root, is checked
   as one it reads. Of how Claude Code merges a plugin's servers, the check follows two cases:
   a server of the plugin's `.mcp.json` that its manifest declares again, and, in a manifest's
-  list, an inline server before a path, whose file may replace it, are not read.
+  list, an inline server before a path, whose file may replace it, are not read. A server of
+  a file a manifest names, or of `.mcp.json`, that a later file of the list declares again is
+  still read: the pack reads what a file declares, and another host, or another manifest of
+  the plugin, may load that file without the later one.
+- A file a manifest names is read as a `.mcp.json` is, with comments and in the bare format,
+  which no host's page documents for it, and only when its name ends in `.json`. A Copilot
+  CLI path is read with the rules of its other component path fields, as the page gives none
+  for `mcpServers`; with them, a Copilot CLI or Codex path that holds a backslash, names a
+  drive or has a `..` name, even one that stays inside the plugin, is not read on any system,
+  nor a Codex path that starts with `.//`, as for Codex skills
+  ([docs/codex-plugins.md](codex-plugins.md)); a Claude Code path is read by its own rules,
+  which name neither a backslash nor a drive. A path must resolve inside the plugin where it
+  ends, so one through a folder link that leaves the plugin and leads back is read. A file is
+  matched by the path the walk lists it at, so one a manifest names through a folder link that
+  the walk does not enter, such as a link to the plugin's own folder, is not read. A named file
+  called `plugin.json` is read as a plugin manifest, inline servers only. The `mcpServers` of a
+  Copilot CLI marketplace entry, which the plugin reference documents for a plugin source with
+  no MCP configuration of its own, is not read, as skillchecker reads no Copilot CLI
+  marketplace; nor is that of a Claude Code marketplace entry beside a `plugin.json`.
 - A URL's user and password, a query (`?...`) and a fragment (`#...`), also in an npm Git
   shorthand such as `github:owner/repo?...`, are shown as `***` in a finding, as they can hold
   a token; a query or a fragment is masked to the end of the spec, tabs and line breaks
@@ -402,3 +461,22 @@ server with `tools`.
 (hashgraph-online/awesome-codex-plugins, `plugins/epicsagas/epic-harness/.mcp.json`), and the
 link that leaves its repository (Everyone-Needs-A-Copilot/claude-copilot, `.mcp.json`) gets
 `repo.not-checked`, as a link out of the lint root does for every kind.
+
+### Files a manifest names
+
+Measured with the same corpus, pins and method, linting with all six hosts and the `security`
+pack with 0.20.0 and with the `{<host>-plugin: mcp-servers}` items, and comparing the findings
+and summaries. 344 manifests in the corpus have `mcpServers`: 17 an inline object and 327 a
+path, of which 315 name a file called `.mcp.json` or `mcp.json`; none is a list. The other 12
+are all Codex compatibility manifests in hashgraph-online/awesome-codex-plugins, naming such
+files as `./codex.mcp.json`, `./mcp/servers.json` and `./.codex.mcp.json`; each resolves
+inside its plugin, so the kind gains these 12 files there (the `mcp-config` count goes from
+1278 to 1290) and no file in any other repository. Nine hold `mcpServers`, two are in the bare
+format, and one holds only `mcp_servers`, Codex's TOML table name, whose one member the bare
+reading takes as a server with no `command` or `url`, which no rule reports.
+
+No finding comes or goes, in any repository: no new hit to classify. Of the 12 files' servers,
+one starts `npx` on an exact version (`@asitis/mcp@0.4.10`), and one on the URL of an archive
+of a release called `latest`, which a URL is not read as a package spec
+([How a launcher is read](#how-a-launcher-is-read)); the others start a local command or
+connect to a URL. None has a `tools` list with `"*"`, and Copilot CLI reads none of them.
