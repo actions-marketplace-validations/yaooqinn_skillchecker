@@ -313,7 +313,8 @@ differ from the launcher:
   list, an inline server before a path, whose file may replace it, are not read.
 - A URL's user and password, a query (`?...`) and a fragment (`#...`), also in an npm Git
   shorthand such as `github:owner/repo?...`, are shown as `***` in a finding, as they can hold
-  a token; the rest of the spec is shown as
+  a token; a query or a fragment is masked to the end of the spec, tabs and line breaks
+  included, which a URL parser drops; the rest of the spec is shown as
   written.
 - Where this reading differs from a launcher's own parser, such as a help flag inside an
   option cluster, an interpreter variant (`python3.13d`), a value npx reads as a positional
