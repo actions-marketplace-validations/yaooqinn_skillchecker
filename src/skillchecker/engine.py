@@ -2496,10 +2496,11 @@ def check_mcp_unpinned_package(check: dict, ctx: Context) -> Iterator[Hit]:
             # A host substitution such as ${VERSION} leaves the version out of the file.
             if "$" not in spec and (_python_unpinned if python else _npm_unpinned)(spec):
                 # A URL's user and password, up to the last '@' before the host, a query and a
-                # fragment, which can hold a token, are not shown.
-                shown = re.sub(r"(?<=://)[^/\s]*@", "***@", spec)
-                shown = re.sub(r"\?[^#\s]*", "?***", shown)
-                shown = re.sub(r"#\S*", "#***", shown)
+                # fragment, which can hold a token, are not shown: each to the end of the
+                # spec, as a URL parser drops tabs and line breaks and whitespace ends nothing.
+                shown = re.sub(r"(?<=://)[^/]*@", "***@", spec)
+                shown = re.sub(r"\?[^#]*", "?***", shown, count=1)
+                shown = re.sub(r"#.*", "#***", shown, count=1, flags=re.S)
                 yield ctx.doc.line_of((*path, "args", i)), f"server {name!r}: {launcher} {shown}"
 
 

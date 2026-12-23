@@ -91,6 +91,14 @@ def _unpinned_details(tree, command, args):
     ("npx", ["-y", "github:owner/some-mcp?access_token=secret"], "npx github:owner/some-mcp?***"),
     ("npx", ["-y", "alias@gitlab:owner/some-mcp?t=secret#path:/s"],
      "npx alias@gitlab:owner/some-mcp?***#***"),
+    # A URL parser drops tabs and line breaks, so they do not end what is masked.
+    ("uvx", ["--from", "git+https://example.org/some-mcp?access_\ntoken=secret", "some-bin"],
+     "uvx git+https://example.org/some-mcp?***"),
+    ("uvx", ["--from", "git+https://user:se\rcret@example.org/some-mcp.git", "some-bin"],
+     "uvx git+https://***@example.org/some-mcp.git"),
+    ("npx", ["-y", "git+https://example.org/some-mcp.git#path:/a\tsecret"],
+     "npx git+https://example.org/some-mcp.git#***"),
+    ("npx", ["-y", "github:owner/some-mcp?t=se\ncret"], "npx github:owner/some-mcp?***"),
 ])
 def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     assert _unpinned_details(tree, command, args) == [f"server 's': {shown}"]
