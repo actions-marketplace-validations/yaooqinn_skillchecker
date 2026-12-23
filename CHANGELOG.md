@@ -26,17 +26,17 @@ All notable changes to this project are listed here. The format follows
   - with `--hosts copilot`, the file a legacy Copilot CLI manifest names, such as
     `config/mcp-config.json`, gets `host.copilot.mcp-all-tools` (info) and
     `host.copilot.mcp-config-json` (warning), as a plugin's `.mcp.json` does; a
-    `repo.frontmatter-unchecked` error 0.20.0 gave such a file, if it was of the kind and the
-    error was the one the `copilot` host reads too, becomes that warning, and its baseline
-    entry is reported unused;
+    `repo.frontmatter-unchecked` error 0.20.0 gave such a file, whatever kind 0.20.0 read it
+    as, where the `copilot` host's reader gives the same error, becomes that warning, and its
+    baseline entry is reported unused; so a run that 0.20.0 failed can pass;
   - where a rule reads it, `repo.not-checked` (error) comes for such a file that cannot be
     read, such as one over 1 MiB;
   - the JSON summary's `mcp-config` count, and the text summary, count these files where a
     rule reads them.
 
-  So a run that 0.20.0 passed can fail. Where such a file is also of another kind that a rule
-  reads as a mapping, a fingerprint suffix can move as the 0.20.0 notes say for two readers of
-  one file; no other fingerprint of a 0.20.0 finding moves.
+  So a run that 0.20.0 passed can fail, and one it failed can pass. Where such a file is also
+  of another kind that a rule reads as a mapping, a fingerprint suffix can move as the 0.20.0
+  notes say for two readers of one file; no other fingerprint of a 0.20.0 finding moves.
 - **A host profile's `paths` take a kind's items:** an entry of a profile under `host-dirs`
   may list `{copilot-plugin: mcp-servers}` and the other kind items in `paths`, as the
   `copilot` profile now does; globs in `paths` match as before.
