@@ -2225,11 +2225,11 @@ def _inline_servers(value: object, after_files: bool) -> dict[str, tuple[tuple[s
     paths: the members of an object, or of each object in a list, where a later definition of
     a name replaces an earlier one, as Claude Code reads it. With `after_files`, only those of
     the objects after the last path in the list, whose file may replace the ones before it."""
-    groups: list[tuple[int | None, object]] = (
-        list(enumerate(value)) if isinstance(value, list) else [(None, value)])
-    files = [i for i, group in groups if isinstance(group, str)]
-    if after_files and files:
-        groups = groups[files[-1] + 1:]
+    groups: list[tuple[int | None, object]] = [(None, value)]
+    if isinstance(value, list):
+        files = [i for i, group in enumerate(value) if isinstance(group, str)]
+        start = files[-1] + 1 if after_files and files else 0
+        groups = [(i, group) for i, group in enumerate(value) if i >= start]
     servers: dict[str, tuple[tuple[str | int, ...], dict]] = {}
     for i, group in groups:
         for name, entry in group.items() if isinstance(group, dict) else ():

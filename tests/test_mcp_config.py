@@ -192,6 +192,14 @@ def test_a_plugin_manifest_is_read_for_its_mcp_servers_only(tree):
     assert _pack(root) == []
 
 
+@pytest.mark.parametrize("manifest", ["p/.claude-plugin/plugin.json", "p/plugin.json"])
+def test_a_manifest_that_names_its_mcp_file_by_path_declares_no_inline_server(tree, manifest):
+    root = tree({manifest: json.dumps({"name": "p", "mcpServers": "./.mcp.json"}),
+                 "p/.mcp.json": _servers(s=_stdio("npx", "some-mcp")),
+                 ".skillchecker.yaml": PACK})
+    assert [p for _, p, _, _ in _pack(root, ["claude-code", "copilot"])] == ["p/.mcp.json"]
+
+
 def test_claude_code_reads_inline_servers_in_a_list_and_the_last_definition_wins(tree):
     servers = [{"c": _stdio("npx", "c-mcp")}, "./.mcp.json",
                {"a": _stdio("npx", "first-mcp"), "b": _stdio("npx", "b-mcp")},
