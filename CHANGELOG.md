@@ -8,7 +8,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Upgrading from 0.19.0
 
-- **MCP server configurations are checked (#PR):** a new default kind, `mcp-config`, holds
+- **MCP server configurations are checked (#433):** a new default kind, `mcp-config`, holds
   each `.mcp.json`, `mcp.json` and `mcp-config.json` file and the plugin manifests Copilot CLI
   and Claude Code read (also the `plugin-manifest` and `claude-plugin-manifest` files). Its
   files are read in that role only by the `security` pack, by the `copilot` host for
@@ -42,7 +42,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
-- MCP server configurations (#PR, design and measurements in
+- MCP server configurations (#433, design and measurements in
   [docs/mcp-config.md](docs/mcp-config.md)). The kind `mcp-config` is read as JSON with
   comments and trailing commas, whatever the file's name, which Copilot CLI accepts in its
   workspace MCP files and VS Code in its configuration files, and a plugin manifest as strict
