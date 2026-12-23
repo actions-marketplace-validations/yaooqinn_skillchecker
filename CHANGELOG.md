@@ -6,6 +6,75 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.19.0
+
+- **MCP server configurations are checked (#433):** a new default kind, `mcp-config`, holds
+  each `.mcp.json`, `mcp.json` and `mcp-config.json` file and the plugin manifests Copilot CLI
+  and Claude Code read (also the `plugin-manifest` and `claude-plugin-manifest` files). Its
+  files are read in that role only by the `security` pack, by the `copilot` host for
+  `.mcp.json`, `.github/mcp.json` and `.copilot/mcp-config.json`, or by a repository rule of
+  the kind. So:
+  - the JSON summary's `files` object, and the SARIF run's `properties`, gain the key
+    `mcp-config` in every run whose kinds hold it (the default kinds, or a `kinds` map that
+    names it), `0` where no such file is checked; the text summary line names `mcp-config`
+    where one is, and its total counts a file read in that role and no other, such as a
+    `.mcp.json`;
+  - with `--hosts copilot`, findings come on those three files: `host.copilot.mcp-all-tools`
+    (info) and `host.copilot.mcp-config-json` (warning, for a file that is not a JSON object);
+    on a legacy manifest Copilot CLI reads, `host.copilot.plugin-manifest-all-tools` (info);
+  - with `rule-packs: [security]`, `security.mcp-unpinned-package` (warning) comes on every
+    file of the kind, and `repo.frontmatter-unchecked` (error) on one that is not a JSON
+    object, unless a selected host's rule, such as `host.copilot.mcp-config-json`, reports it;
+  - where a rule reads it, `repo.not-checked` (error) comes for such a file that cannot be
+    read, such as one over 1 MiB; a link that leaves the lint root was reported before;
+  - a file that is not a JSON object and is also of another kind that a selected rule reads
+    as a mapping, such as a `.mcp.json` a repository `schema` rule of `skill-file` reads, got
+    `repo.frontmatter-unchecked` (error) from 0.19.0; with `--hosts copilot` it now gets
+    `host.copilot.mcp-config-json` (warning) in its place when both readers stop at the same
+    error, such as `[]`, since one parse error is reported once, so its baseline entry is
+    reported unused. When the reader of comments stops elsewhere, as at a `//` line, both
+    stay, and two errors on one line are numbered by their message, so the old one's
+    fingerprint suffix can move (`-1` to `-2`): review such baseline entries;
+  - a config with its own `kinds` map and `rule-packs: [security]` must name `mcp-config`, or
+    the run exits 2 with `rule security.mcp-unpinned-package: unknown kind 'mcp-config'`;
+  - a config whose own `kinds` map already named a kind `mcp-config` now has its files read as
+    JSON with comments (a `plugin.json` as strict JSON), whatever their name, by its
+    repository rules too, so a Markdown file of that kind gets `repo.frontmatter-unchecked`
+    (error) where a mapping check reads it: rename such a kind, and the rules that name it, to
+    keep the old reading.
+
+  So a run that 0.19.0 passed can fail. No other fingerprint of an existing finding moves.
+
+### Added
+
+- MCP server configurations (#433, design and measurements in
+  [docs/mcp-config.md](docs/mcp-config.md)). The kind `mcp-config` is read as JSON with
+  comments and trailing commas, whatever the file's name, which Copilot CLI accepts in its
+  workspace MCP files and VS Code in its configuration files, and a plugin manifest as strict
+  JSON; its servers are those under `mcpServers` (in a Claude Code manifest, also a list of
+  server maps; in an Agent Plugins manifest, none), else under `servers`, else, in a
+  `.mcp.json` or `.github/mcp.json`, the file's own members (Copilot CLI's bare format).
+  - `security.mcp-unpinned-package` (warning, `security` pack): a server whose `command` is
+    `npx`, `npm exec`, `uvx` or `uv tool run` on a package spec with no exact version, such as
+    `some-mcp`, `some-mcp@latest`, `some-mcp@^1.2` or `--with 'helper>=1'`, or on a Git
+    source with no ref. It reads the launchers' arguments as their docs describe them, an
+    approximation: after an npm option it does not list it reads no positional argument as a
+    package, and a uv option that takes a value and is not in its list is read as a flag; a
+    spec with a `$` substitution, a launcher inside a shell string or behind `cmd /c`, and
+    other launchers such as `pipx run`, `bunx`, `pnpm dlx` or `docker run` (#431), are not
+    read; a Git ref may name a branch; a URL's user and password are shown as `***`. Where its
+    reading differs from the launcher's own, such as a help flag in an option cluster, an
+    interpreter variant or an npm flag it does not list, it can report a spec the launcher
+    does not install, or miss one (#434). On the release trials' 32 public repositories it
+    reports 46 servers, each one it names.
+  - `host.copilot.mcp-all-tools` and `host.copilot.plugin-manifest-all-tools` (info): a server
+    whose `tools` list holds `"*"`, in a file Copilot CLI reads, under `mcpServers` or in the
+    bare format, or inline in the legacy manifest it reads. `host.copilot.mcp-config-json`
+    (warning): such a file that is not a JSON object, which Copilot CLI ignores.
+  - Not checked yet: a credential written in `env` or `headers` (#430), and a file that a
+    manifest's `mcpServers` names under another name than `.mcp.json` or `mcp.json`, or Codex's
+    `config.toml` (#432).
+
 ### Fixed
 
 - The 0.19.0 notes under "Upgrading from 0.18.0", in the item on the `codex` host's roots in

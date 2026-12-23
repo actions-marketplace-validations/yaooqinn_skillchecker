@@ -1,7 +1,9 @@
 # Security rules: design and measurements
 
 Status: the three rules of [Rules in the pack](#rules-in-the-pack) ship as the `security` rule
-pack (pull request 48); the [candidates left out](#candidates-left-out) are not implemented.
+pack (pull request 48); the [candidates left out](#candidates-left-out) are not implemented. A
+fourth rule, `security.mcp-unpinned-package`, reads MCP server configurations rather than
+text; its design and measurements are in [mcp-config.md](mcp-config.md).
 Every number in this document was measured on 2026-12-06 with the prototype and the engine
 runs described in [Method](#method), and the pack counts were rerun with the shipped pack,
 before and after the review changes and after later rule changes

@@ -1,0 +1,401 @@
+# MCP server configurations: design
+
+Status: implemented. `security.mcp-unpinned-package` ships in the `security` rule pack
+([`security.yaml`](../src/skillchecker/data/packs/security.yaml)), and
+`host.copilot.mcp-all-tools`, `host.copilot.plugin-manifest-all-tools` and
+`host.copilot.mcp-config-json` in the `copilot` host profile
+([`profile.yaml`](../src/skillchecker/data/hosts/copilot/profile.yaml)). The pages
+below were read on 2026-12-23. Every count in this document was measured on that day, on the
+public repositories that [`scripts/corpus.yaml`](../scripts/corpus.yaml) lists, each at the
+commit it pins, `slow` ones included ([Corpus](#corpus)).
+
+## Problem
+
+A plugin or a repository can declare MCP servers that a host starts as local processes. A
+common way to start one is a package launcher, such as `uvx`, `uvx --with <package>` or
+`npx -y <package>`, which installs the package into a cache and runs it. When the package spec
+names no exact version, the file does not say which release runs: the launcher takes what the
+registry and its cache give when it starts. An update of the package, or of one of its
+dependencies, changes the code that runs, with no change to the file under review. A server
+entry can also make every tool of a server available (`"tools": ["*"]`), including tools that
+write or delete and tools that a later release of the server adds.
+
+skillchecker did not read MCP configuration files, and neither did the other skill scanners
+it was compared with ([docs/security-rules.md](security-rules.md)).
+
+## Sources
+
+A rule rests only on a public page, cited in its `source`. Where the pages are silent, this
+note says "not documented".
+
+- Claude Code: [Connect Claude Code to tools via MCP](https://code.claude.com/docs/en/mcp)
+  ("Project scope", "Environment variable expansion in `.mcp.json`", "Plugin-provided MCP
+  servers") and the [plugin manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference)
+  (`mcpServers`, "Standard layout").
+- GitHub Copilot CLI: [Adding MCP servers for GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers),
+  the [command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#mcp-server-configuration)
+  ("MCP server configuration" and its subsections) and the
+  [plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference)
+  ("Components", "Component path fields", "File locations"), from
+  [github/docs](https://github.com/github/docs) at `736ba06`.
+- VS Code: the [MCP configuration reference](https://github.com/microsoft/vscode-docs/blob/98fd20ed40dfda56a143a4f10fa7f244e70ad07a/docs/agents/reference/mcp-configuration.md)
+  and [JSON with Comments](https://github.com/microsoft/vscode-docs/blob/98fd20ed40dfda56a143a4f10fa7f244e70ad07a/docs/languages/json.md#json-with-comments).
+- Codex: [Model Context Protocol](https://developers.openai.com/codex/mcp) ("Configure with
+  config.toml") and the [plugin build guide](https://developers.openai.com/plugins/build/plugins).
+- The [Agent Plugins specification 1.0.0](https://github.com/agentplugins/agent-plugins-spec/blob/a22c4937fb463d79e4a9d361580aa56d2116a631/spec/1.0.0.md),
+  sections 7.2 and 9.2.
+- The launchers: uv's [tools concept page](https://docs.astral.sh/uv/concepts/tools/#tool-versions),
+  [tools guide](https://docs.astral.sh/uv/guides/tools/#requesting-specific-versions) and
+  [CLI reference](https://docs.astral.sh/uv/reference/cli/#uv-tool-run); npm's
+  [`npm exec` page](https://github.com/npm/cli/blob/7acc37758c66bd6c7fb04d80e21b61c2e886a71a/docs/lib/content/commands/npm-exec.md);
+  the [PEP 508](https://peps.python.org/pep-0508/) requirement grammar and the
+  [version specifiers](https://packaging.python.org/en/latest/specifications/version-specifiers/)
+  specification.
+
+## What the docs say
+
+### Files and their shape
+
+| Host | File | Top-level object | Read as |
+|---|---|---|---|
+| Claude Code | `.mcp.json` at the project root (project scope) | `mcpServers` | not documented beyond JSON |
+| Claude Code | a plugin's `.mcp.json`, a `.json` file its manifest's `mcpServers` names, or `mcpServers` inline in `.claude-plugin/plugin.json` | `mcpServers`; inline, the server map itself | as above |
+| Copilot CLI | `.mcp.json` in any folder from the working folder up to the Git root, and `.github/mcp.json` | `mcpServers`, or the bare format: each top-level key a server | "support comments and trailing commas" |
+| Copilot CLI | `~/.copilot/mcp-config.json` (`$COPILOT_HOME/mcp-config.json`) | `mcpServers` | not documented |
+| Copilot CLI | a legacy plugin's `.mcp.json`, `.github/mcp.json` or `mcpServers` manifest field (a path or inline servers); an Agent Plugins plugin's `mcp.json` | `mcpServers` | not documented |
+| VS Code | `.vscode/mcp.json` and a profile's `mcp.json` (editor-managed format); workspace-root `.mcp.json` and the Copilot `mcp-config.json` (portable format) | `servers`; `mcpServers` | the MCP pages do not say; VS Code reads its configuration files as JSON with comments |
+| Codex | `~/.codex/config.toml` and a trusted project's `.codex/config.toml`, `[mcp_servers.<name>]` tables | TOML tables | TOML |
+| Codex | a plugin's `.mcp.json` (compatibility manifest) or `mcp.json` (Agent Plugins) | `mcpServers` | JSON |
+
+Copilot CLI's command reference: "Workspace `.mcp.json` and `.github/mcp.json` files support
+comments and trailing commas". Its add-MCP-servers page: "The `.vscode/mcp.json` file for VS
+Code is not read by Copilot CLI. It uses the unsupported top-level key `servers`", and it
+shows the bare format: "Project-level files can use either the `mcpServers` top-level object
+... or the bare top-level format where each key is an MCP server name." Claude Code's pages
+show the `mcpServers` object, and a plugin manifest's `mcpServers` as a path, an inline map,
+or an array of them; nine plugins of Anthropic's own plugin marketplace in the corpus use the
+bare format in their `.mcp.json`, which is an observation, not documentation.
+
+The Agent Plugins specification, section 7.2.1: "`mcp.json` MUST be a JSON object containing
+the required `$schema` and `mcpServers` fields", and "MCP configuration MUST NOT be declared
+inline in `plugin.json`".
+
+### Server entries
+
+A local (stdio) server has `command` and `args`, and `env`; a remote one `url` and `headers`.
+`args` is a list of separate arguments. The specification, 7.2.1: "The `command` field MUST
+contain a single executable token, not a shell command string"; Claude Code's
+`claude mcp add`: "Everything after `--` is passed to the server untouched". Whether every host
+starts `command` without a shell is not documented; the check reads `command` and `args` as the
+literal list, with no shell parsing.
+
+Copilot CLI's command reference, "Local server configuration fields" and "Remote server
+configuration fields": `tools` is required, "Tools to enable: `[\"*\"]` for all, or a list of
+specific tool names"; `copilot mcp add --tools`: "`\"*\"` for all (default), a
+comma-separated list, or `\"\"` for none". VS Code's portable format: "`[\"*\"]` makes all
+server tools available; use specific names to limit the selection. This doesn't bypass tool
+approvals." Claude Code's and the editor-managed format's server entries have no `tools`
+field; Codex documents `enabled_tools` as an allow list, with no wildcard.
+
+### Variable references
+
+| Host | Reference | Where |
+|---|---|---|
+| Claude Code | `${VAR}`, `${VAR:-default}` | `command`, `args`, `env`, `url`, `headers` |
+| Copilot CLI | `$VAR`, `${VAR}`, `${VAR:-default}` | `env`; `headers` "Supports variable expansion" |
+| VS Code, portable | `${NAME}`, `${NAME:-default}` | `command`, `args`, `env`, header values |
+| VS Code, editor-managed | `${env:NAME}`, `${input:id}` | not listed field by field |
+| Agent Plugins 1.0.0 | `${PLUGIN_ROOT}`, `${PLUGIN_DATA}` only | `args`, `env`, `cwd`; no environment variables |
+
+Each host asks not to write a credential in a shared file: Copilot CLI ("Do not commit
+credentials in a project-level MCP configuration"), VS Code ("Do not commit tokens,
+passwords, or populated authentication headers"), the specification ("Plugins MUST NOT embed
+credentials or other secrets in `headers`", and in `env`). `claude plugin validate` warns
+about "a header value that looks like a literal credential".
+
+### The launchers
+
+- uv: "`uvx` is provided as a convenient alias for `uv tool run`, their behavior is
+  identical." The command "can include an exact version in the format
+  `<package>@<version>`"; otherwise `--from` takes a requirement, such as `'ruff==0.3.0'`
+  or `'ruff>0.2.0,<0.3.0'`, and `--with` adds packages. Without a version, "`uvx` will use
+  the latest available version of the requested tool _on the first invocation_. After that,
+  `uvx` will use the cached version of the tool unless a different version is requested, the
+  cache is pruned, or the cache is refreshed", and an installed tool's version once
+  `uv tool install` has run. `uvx python` and `uvx python@<version>` start Python, not a
+  package; uv's Python request formats also name an implementation, such as `cpython`,
+  `pypy3` or `python3.13t`.
+- npm: `npx` runs `npm exec`. With no `--package`, the first positional argument is the
+  package spec; with one or more, they are the packages and the first positional argument is
+  the command. "Package names provided without a specifier will be matched with whatever
+  version exists in the local project", else the package is installed into the npm cache,
+  which the CLI reuses.
+
+So an entry without an exact version does not fetch the newest release at every start: it
+runs what the cache, a local install or the registry gives on that machine at that time. Two
+machines, or one machine before and after its cache is cleared, can run different code from
+the same file.
+
+## Design
+
+### Files in scope
+
+A new default kind, `mcp-config`, is every file that declares MCP servers in JSON:
+
+```yaml
+mcp-config: ["**/.mcp.json", "**/mcp.json", "**/mcp-config.json",
+             {copilot-plugin: manifest}, {claude-plugin: manifest}]
+```
+
+- `**/.mcp.json`: Claude Code's project and plugin file, Copilot CLI's workspace and legacy
+  plugin file, Codex's plugin file, VS Code's workspace-root file.
+- `**/mcp.json`: Copilot CLI's `.github/mcp.json`, VS Code's `.vscode/mcp.json` and profile
+  file, an Agent Plugins plugin's `mcp.json`, and the same name of other clients, such as
+  `.cursor/mcp.json`.
+- `**/mcp-config.json`: Copilot CLI's user file, where a lint root holds it.
+- The plugin manifests that Copilot CLI and Claude Code read, for inline `mcpServers`.
+  Codex's manifest is not included: its `mcpServers` is a path.
+
+The kind is read as JSON with comments and trailing commas, which Copilot CLI documents for its
+workspace files and VS Code uses for its own; a strict JSON reader would report a parse error
+for a file these hosts read. A file of the kind is read so whatever its name, as a `kinds` map
+may give the kind other globs, except a plugin manifest (`plugin.json`), which the hosts read
+as strict JSON and which is read so. The server map is the object under `mcpServers`, else
+under `servers`; in a `.mcp.json` or a `.github/mcp.json`, the project files for which Copilot
+CLI documents it, a top-level object with neither key is read in the bare format. In a Claude
+Code manifest (`.claude-plugin/plugin.json`), `mcpServers` may also be a list of paths and
+server maps, where a later definition of a name replaces an earlier one, and a server it
+declares replaces one of the same name in the plugin's `.mcp.json`; a manifest whose `$schema`
+names Agent Plugins declares no inline servers, as the specification forbids them and Copilot
+CLI ignores the field.
+
+Not in scope, each with its reason:
+
+- A `.json` file of another name that a manifest's `mcpServers` names, such as
+  `./mcp/servers.json`. The corpus holds 327 manifests whose `mcpServers` is a path; all but
+  12 name a file called `.mcp.json` or `mcp.json`, which the globs above read. Reading the
+  others needs the manifest's path rules for each host (#432).
+- Codex's `config.toml`: TOML, which skillchecker does not read. The corpus holds one with
+  `[mcp_servers]` (#432).
+- Claude Code's `~/.claude.json`: it holds a user's state and the servers of the local and
+  user scopes, not a file a repository shares.
+
+### Where the rules live
+
+The pack's principle ([docs/security-rules.md](security-rules.md#principles)): "A pack rule
+reads file content that any host loads. A rule whose effect depends on one host belongs in
+that host's profile."
+
+- An unpinned launcher depends on the launcher, not on the host that starts it. So
+  `security.mcp-unpinned-package` is a pack rule, on the `mcp-config` kind, opt-in with the
+  pack.
+- `"tools": ["*"]` means "all tools" only in Copilot's format: Copilot CLI and the portable
+  format VS Code reads for the Copilot harness. So the rule is the `copilot` host's. Its
+  `mcp-config` entry checks the files Copilot CLI reads, `**/.mcp.json`,
+  `**/.github/mcp.json` and `**/.copilot/mcp-config.json`, under `mcpServers` or in the bare
+  format (in a `.mcp.json` or a `.github/mcp.json`), not
+  under `servers`, which Copilot CLI does not support; an Agent Plugins `mcp.json` has no
+  `tools` field, and `.vscode/mcp.json` is not read. The inline servers of a legacy manifest
+  are checked by the `plugin-manifest` kind, which is the manifest Copilot CLI reads, under its
+  own id, since one id checks one kind.
+- A workspace file that Copilot CLI cannot read is ignored: "The CLI ignores the current
+  contents of a file it cannot read or that has invalid syntax or an invalid top-level
+  structure." So the `copilot` entry reports such a file as `host.copilot.mcp-config-json`, as
+  its `plugin-manifest` kind does for a manifest.
+
+### Rules
+
+| Rule | Severity | Reports |
+|---|---|---|
+| `security.mcp-unpinned-package` | warning | a server whose `command` is `npx`, `npm exec`, `uvx` or `uv tool run` and whose package spec names no exact version, or names a Git source with no ref |
+| `host.copilot.mcp-all-tools` | info | a server whose `tools` list holds `"*"`, in a file Copilot CLI reads |
+| `host.copilot.plugin-manifest-all-tools` | info | the same, inline in the plugin manifest Copilot CLI reads |
+| `host.copilot.mcp-config-json` | warning | a file Copilot CLI reads that is not a JSON object, with or without comments and trailing commas |
+
+`mcp-unpinned-package` is a warning, as the pack's other rules that run code a reviewer cannot
+read are. `mcp-all-tools` is info: the docs give `["*"]` as the default and the example, and a
+tool call still asks for approval unless the session allows it; the finding shows a reviewer
+what the server may do, and does not fail a run with the default `--fail-on error`.
+
+#### How a launcher is read
+
+The check reads `command` by its base name, without `.exe` or `.cmd`, and `args` as the
+launcher reads them:
+
+- `npx`, and `npm` with `exec` (or its alias `x`) first. `--package` (and `-p`, for `npx`
+  only; in `npm` it is `--parseable`), `--call`/`-c`, `--workspace`/`-w`, `--registry`,
+  `--userconfig`, `--globalconfig`, `--prefix`, `--cache`, `--node-options`,
+  `--script-shell` and `--loglevel` take a value, as the npm page and Copilot CLI's "Private
+  npm registry" section list; `-y`/`--yes`, `--no`, `--no-install`, `--ws`/`--workspaces`,
+  `--include-workspace-root`, `--prefer-online`, `--prefer-offline`, `--offline`,
+  `-q`/`--quiet` and `--silent` are flags. npm takes "any npm config value", most with a value,
+  so after another option the next argument may be its value: then no positional argument is
+  read as a package. `npx` reads options up to the first positional argument, and passes what
+  follows to the command; `npm exec` reads them anywhere before `--` ("npm will parse the
+  `--package` option first"). The packages are the `--package` values, else the first
+  positional argument; with `--call` and no `--package`, none.
+- `uvx`, and `uv` with `tool run` first: options come before the command. The options that
+  take a value are those the CLI reference lists for `uv tool run` with a value, such as
+  `--from`, `--with`/`-w`, `--python`/`-p` and `--index`; a short option's value may be
+  attached (`-whelper`). The packages are the `--from` value, else the command, and each
+  requirement of each `--with` value, a list split at each comma before a name (not one inside
+  `[extras]` or before a version clause). The command `python`, with or without a version, is
+  no package.
+
+A package spec is reported when:
+
+- an npm spec names a registry package, as `name` or `@scope/name`, and no version, or a
+  version that is not one exact semantic version as npm reads it loosely (`=v1.2.3` is exact),
+  such as `latest`, `^1.2.0`, `~1.2.0` or `next`; `name@<spec>`, and an alias
+  `name@npm:<spec>`, are read as the inner spec;
+- a Python requirement names a package and no version, a version that is not exact
+  (`>=1.0`, `(>=1.0)`, `~=1.2`, `==1.*`), or, in the command position, `@latest`; `==` with a
+  version and `===` are exact, as is `@<version>`;
+- a Git source has no ref: `github:owner/repo`, `owner/repo`, `git+https://...` with no `#ref`
+  (npm; a `#path:` folder or a `#semver:` range is no ref, a `#semver:` exact version is) or no
+  `@ref` (uv).
+
+Other specs are not reported: a path, an archive (`.tgz`, `.whl` and the like, with or without
+a folder), a URL, a Git source with a ref (a branch, a tag or a commit; a branch is not told
+apart), a spec with a `$` substitution, whose value is not in the file (`${VERSION}`), or text
+that is no package spec.
+
+### How the files enter the engine
+
+- `kinds.yaml` gets `mcp-config`. A file of the kind is opened only when a selected rule
+  reads it, as for every kind.
+- `engine._parser` reads a file in the `mcp-config` role with the `jsonc` parser:
+  `frontmatter.parse_json` on the text with each comment and each trailing comma replaced by
+  spaces, so lines and columns stay where they are. The reader of VS Code's workspace
+  settings, which already stripped comments, uses the same function.
+- Two check types, `mcp-unpinned-package` and `mcp-all-tools`, read the parsed object. They
+  are mapping checks: as for every such check, a file that does not parse gets
+  `repo.frontmatter-unchecked` unless a rule of a selected host reports the error, as
+  `host.copilot.mcp-config-json` does for the files Copilot CLI reads. That holds for the
+  file's other kinds too: a `.mcp.json` that is not a JSON object and is also of a kind a
+  repository rule reads gets the host's warning in place of the error, since the one error is
+  reported once.
+- A finding's line is the line of the package spec, or of the `"*"`; its detail names the
+  server and, for a launcher, the launcher and the spec, such as
+  `server 'docs': uvx markitdown-mcp`.
+
+### Left out
+
+- **A literal credential in `env` or `headers`.** In the corpus, 111 `env` and `headers`
+  values hold 35 whose name reads as a credential (`TOKEN`, `SECRET`, `PASSW`, `API_KEY`,
+  `AUTH` and the like); 33 of them are variable references, and the other two are not
+  credentials: a flag (`..._DISABLE_IMPLICIT_TOKEN` set to `1`) and a path
+  (`..._TOKEN_FILE`). A rule on the name alone reports 2 values, both false; the corpus holds
+  no true case to measure a narrower rule against (#430).
+- **Other launchers**: `pipx run`, `bunx`, `pnpm dlx`, `yarn dlx`, `dnx`, `docker run` (an
+  image with no digest), and a launcher inside a shell string (`bash -c "uvx ..."`) or behind
+  `cmd /c`. The corpus starts none of the first four; it starts `docker run` 4 times (one image
+  with a digest, one with a version tag, one `:latest`, one untagged), `dnx` once, with an
+  exact version, and `uvx` inside a shell string in 2 entries (#431).
+- **A wildcard elsewhere**: the Codex page documents `enabled_tools` as a tool allow list and
+  no wildcard for it; Claude Code's `.mcp.json` has no `tools` field.
+
+### Bounds
+
+The checks read a launcher's arguments as the pages above describe them; where they may
+differ from the launcher:
+
+- npm takes any of its configuration options, so after an npm option not in the lists above
+  the check reads no positional argument as a package (`--package` values still count). A uv
+  option that takes a value and is not in the list, such as one a later release adds, is read
+  as a flag, so its value can be read as the package spec; a value that is no package spec,
+  such as a path or a URL, is not reported.
+- A version is exact by its text. An exact version still resolves its dependencies at install
+  time, and a Git ref may name a branch.
+- A file that a host does not read, such as a `.mcp.json` outside a project root, is checked
+  as one it reads. Of how Claude Code merges a plugin's servers, the check follows two cases:
+  a server of the plugin's `.mcp.json` that its manifest declares again, and, in a manifest's
+  list, an inline server before a path, whose file may replace it, are not read.
+- A URL's user and password are shown as `***` in a finding; the rest of the spec is shown as
+  written.
+- Where this reading differs from a launcher's own parser, such as a help flag inside an
+  option cluster, an interpreter variant (`python3.13d`), a value npx reads as a positional
+  argument, or an npm flag not in the list, the check can report a spec the launcher does not
+  install, or miss one (#434).
+
+## Corpus
+
+Method: `scripts/corpus.py --slow` cloned the 32 repositories of `scripts/corpus.yaml` at
+their pinned commits; each was linted with `--hosts copilot` and a config with
+`rule-packs: [security]`, and every finding of the new rules was read by hand against the
+file.
+
+What the corpus holds: 314 `.mcp.json` paths (293 with `mcpServers`, 19 in the bare format,
+one empty file and one link that leaves its repository), 157 `mcp.json` files (153 with
+`mcpServers`, 4 with `servers`), 17 manifests with inline `mcpServers`, and 524 server entries.
+Their commands start `npx` 70 times and `uvx` 13 times; no entry starts `npm exec`,
+`uv tool run`, `pipx`, `bunx`, `pnpm` or `yarn`.
+
+### Corpus findings
+
+`security.mcp-unpinned-package` reports 46 servers in 7 repositories: 37 through `npx` and 9
+through `uvx`; 27 name no version, 12 `@latest`, 3 a range and 4 a Git source with no ref. Each
+is the pattern the message names: precision 46 of 46. The other `npx` and `uvx` servers name an
+exact version, such as `@azure/mcp@4.0.0-beta.12`, `since-cutoff==0.5.0`, an alias
+`<name>@npm:<package>@0.16.9`, or a Git source with a ref (`github:<owner>/<repo>#v1.3.0`).
+Two entries that run `uvx` inside a shell string are not read (#431).
+
+| Repository | File | Line | Server: launcher and spec | Why |
+|---|---|---|---|---|
+| anthropics/claude-plugins-official | `external_plugins/firebase/.mcp.json` | 4 | `server 'firebase': npx firebase-tools@latest` | `@latest` |
+| anthropics/claude-plugins-official | `external_plugins/playwright/.mcp.json` | 4 | `server 'playwright': npx @playwright/mcp@latest` | `@latest` |
+| anthropics/claude-plugins-official | `external_plugins/serena/.mcp.json` | 4 | `server 'serena': uvx git+https://github.com/oraios/serena` | Git source, no ref |
+| athola/claude-night-market | `.mcp.json` | 6 | `server 'markitdown': uvx markitdown-mcp` | no version |
+| fabioc-aloha/Alex_Skill_Mall | `test/fixtures/post-migration/flint-chart-plugin/plugin.json` | 35 | `server 'flint': npx flint-chart-mcp@^0.2.2` | a range |
+| fabioc-aloha/Alex_Skill_Mall | `test/fixtures/pre-migration/flint-chart-plugin/mcp.json` | 6 | `server 'flint': npx flint-chart-mcp@^0.2.2` | a range |
+| hashgraph-online/awesome-codex-plugins | `plugins/ASCIT31/darkmoon-mcp-server/.mcp.json` | 5 | `server 'darkmoon': npx @darkmoon_ai/mcp-server` | no version |
+| hashgraph-online/awesome-codex-plugins | `plugins/BestLemoon/codex-seo/.mcp.json` | 7 | `server 'dataforseo': npx dataforseo-mcp-server` | no version |
+| hashgraph-online/awesome-codex-plugins | `plugins/BestLemoon/codex-seo/.mcp.json` | 20 | `server 'firecrawl-mcp': npx firecrawl-mcp` | no version |
+| hashgraph-online/awesome-codex-plugins | `plugins/BestLemoon/codex-seo/.mcp.json` | 30 | `server 'nanobanana-mcp': npx @ycse/nanobanana-mcp@latest` | `@latest` |
+| hashgraph-online/awesome-codex-plugins | `plugins/MvikManners/aw1-circuit-breaker/.mcp.json` | 6 | `server 'aw1-circuit-breaker': uvx aw1-circuit-breaker` | no version |
+| hashgraph-online/awesome-codex-plugins | `plugins/TranHoaiPhu/cachescope/.mcp.json` | 8 | `server 'cachescope': npx cachescope` | no version |
+| hashgraph-online/awesome-codex-plugins | `plugins/TranHoaiPhu/cachescope/mcp.json` | 8 | `server 'cachescope': npx cachescope` | no version |
+| hashgraph-online/awesome-codex-plugins | `plugins/Vladimir-Human/ru-marketplace-mcp/.mcp.json` | 7 | `server 'marketplace': uvx ru-marketplace-mcp` | no version (`--from`) |
+| hashgraph-online/awesome-codex-plugins | `plugins/amflimited/threadfox-lite/.mcp.json` | 5 | `server 'threadfox-lite': uvx threadfox-lite` | no version |
+| hashgraph-online/awesome-codex-plugins | `plugins/anzy-renlab-ai/pronounce/.mcp.json` | 6 | `server 'pronounce': uvx pronounce-mcp` | no version |
+| hashgraph-online/awesome-codex-plugins | `plugins/colibird-ai/local-mcp-releases/.mcp.json` | 5 | `server 'local-mcp': npx local-mcp@latest` | `@latest` |
+| hashgraph-online/awesome-codex-plugins | `plugins/danielneuron/auditdeck/.mcp.json` | 5 | `server 'auditdeck': npx github:danielneuron/auditdeck` | Git source, no ref |
+| hashgraph-online/awesome-codex-plugins | `plugins/danielneuron/promptbill/.mcp.json` | 5 | `server 'promptbill': npx github:danielneuron/promptbill` | Git source, no ref |
+| hashgraph-online/awesome-codex-plugins | `plugins/deonmenezes/mantishack/.mcp.json` | 5 | `server 'mantis': npx mantishack` | no version (`-p`) |
+| hashgraph-online/awesome-codex-plugins | `plugins/ejentum/ejentum-mcp/.mcp.json` | 5 | `server 'ejentum': npx ejentum-mcp` | no version |
+| hashgraph-online/awesome-codex-plugins | `plugins/fontego-ai/fontego-plugin/mcp.json` | 9 | `server 'fontego': npx fontego` | no version |
+| hashgraph-online/awesome-codex-plugins | `plugins/giancarloerra/socraticode/mcp.json` | 5 | `server 'socraticode': npx socraticode` | no version |
+| hashgraph-online/awesome-codex-plugins | `plugins/glenncalleja/wakewire/.mcp.json` | 4 | `server 'wakewire': npx wakewire` | no version (bare format) |
+| hashgraph-online/awesome-codex-plugins | `plugins/henu-wang/tokrepo-codex-plugin/.mcp.json` | 6 | `server 'tokrepo': npx tokrepo-mcp-server` | no version |
+| hashgraph-online/awesome-codex-plugins | `plugins/huytieu/decision-model-leaderboard/.mcp.json` | 5 | `server 'decision-models': npx decision-model-leaderboard` | no version |
+| hashgraph-online/awesome-codex-plugins | `plugins/kevin592/codex-full-stack-workflow/.mcp.json` | 14 | `server 'heroui-react': npx @heroui/react-mcp@latest` | `@latest` |
+| hashgraph-online/awesome-codex-plugins | `plugins/memtomem/memtomem/mcp.json` | 13 | `server 'memtomem': uvx huggingface-hub>=1.20` | a range (`--with`; the `--from` package is exact) |
+| hashgraph-online/awesome-codex-plugins | `plugins/modelsalt/model-salt/mcp.json` | 7 | `server 'model-salt': npx @modelsalt/model-salt` | no version |
+| hashgraph-online/awesome-codex-plugins | `plugins/ooples/token-optimizer-mcp/.mcp.json` | 5 | `server 'token-optimizer': npx @ooples/token-optimizer-mcp@latest` | `@latest` |
+| hashgraph-online/awesome-codex-plugins | `plugins/rockdesk-io/rockdesk-skill/.mcp.json` | 5 | `server 'rockdesk': npx rockdesk-mcp` | no version |
+| hashgraph-online/awesome-codex-plugins | `plugins/tim-osterhus/codex-remotion-plugin/.mcp.json` | 6 | `server 'remotion-documentation': npx @remotion/mcp@latest` | `@latest` |
+| hashgraph-online/awesome-codex-plugins | `plugins/win4r/chrome-devtools-codex-plugin/.mcp.json` | 7 | `server 'chrome-devtools': npx chrome-devtools-mcp@latest` | `@latest` |
+| microsoft/skills | `.github/plugins/microsoft-foundry/.mcp.json` | 5 | `server 'azure': npx @azure/mcp@latest` | `@latest` |
+| microsoft/skills | `.vscode/mcp.json` | 14 | `server 'chrome-devtools': npx chrome-devtools-mcp@latest` | `@latest` |
+| microsoft/skills | `.vscode/mcp.json` | 22 | `server 'context7': npx @upstash/context7-mcp@latest` | `@latest` |
+| microsoft/skills | `.vscode/mcp.json` | 32 | `server 'ESLint': npx eslint` | no version; the repository has no `package.json` at its root to install it from |
+| microsoft/skills | `.vscode/mcp.json` | 48 | `server 'markitdown': uvx markitdown-mcp` | no version |
+| microsoft/skills | `.vscode/mcp.json` | 56 | `server 'memory': npx @modelcontextprotocol/server-memory` | no version |
+| microsoft/skills | `.vscode/mcp.json` | 70 | `server 'playwright': npx @playwright/mcp@latest` | `@latest` |
+| microsoft/skills | `.vscode/mcp.json` | 78 | `server 'sequentialthinking': npx @modelcontextprotocol/server-sequential-thinking` | no version |
+| sickn33/agentic-awesome-skills | `plugins/agentic-awesome-skills-claude/skills/embedded-agents-agent-sdk/examples/research-agent/.mcp.json` | 6 | `server 'perplexity': npx perplexity-mcp` | no version |
+| sickn33/agentic-awesome-skills | `plugins/agentic-awesome-skills-claude/skills/embedded-agents-messages-api/examples/research-agent/.mcp.json` | 6 | `server 'perplexity': npx perplexity-mcp` | no version |
+| sickn33/agentic-awesome-skills | `skills/embedded-agents-agent-sdk/examples/research-agent/.mcp.json` | 6 | `server 'perplexity': npx perplexity-mcp` | no version |
+| sickn33/agentic-awesome-skills | `skills/embedded-agents-messages-api/examples/research-agent/.mcp.json` | 6 | `server 'perplexity': npx perplexity-mcp` | no version |
+| trailofbits/skills | `plugins/zeroize-audit/.mcp.json` | 8 | `server 'serena': uvx git+https://github.com/oraios/serena` | Git source, no ref |
+
+`host.copilot.mcp-all-tools` reports 2 servers, both `"tools": ["*"]` in
+jonathan-vella/apex-accelerator's `.mcp.json` (lines 7 and 23): precision 2 of 2. The two
+other `tools` values in the corpus are a list of six names and an object, neither reported.
+`host.copilot.plugin-manifest-all-tools` reports none: no manifest in the corpus has an inline
+server with `tools`.
+
+`host.copilot.mcp-config-json` reports the one empty `.mcp.json`
+(hashgraph-online/awesome-codex-plugins, `plugins/epicsagas/epic-harness/.mcp.json`), and the
+link that leaves its repository (Everyone-Needs-A-Copilot/claude-copilot, `.mcp.json`) gets
+`repo.not-checked`, as a link out of the lint root does for every kind.

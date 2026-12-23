@@ -909,7 +909,9 @@ def parse_bytes(data: bytes, parser: str = "pyyaml",
         line = len(re.findall(rb"\r\n|\r|\n", data[:exc.start])) + 1
         return Document([], {}, error=(f"not UTF-8: byte 0x{data[exc.start]:02x}", line),
                         present=first.rstrip() == b"---", text=False)
-    return parse_json(text) if parser == "json" else parse(text, parser, loaded)
+    if parser in ("json", "jsonc"):
+        return parse_json(text, comments=parser == "jsonc")
+    return parse(text, parser, loaded)
 
 
 def parse(text: str, parser: str = "pyyaml", loaded: dict[tuple[str, str], Header] | None = None
@@ -1062,12 +1064,45 @@ def _json_key_lines(text: str, line_of: Callable[[int], int]
     return out, repeats
 
 
-def parse_json(text: str) -> Document:
+_STRING = r'"(?:[^"\\]|\\.)*"?'
+# A string, a comment (an unclosed one as '/*' alone), or a run of other text.
+_JSONC_COMMENTS = re.compile(_STRING + r'|//[^\r\n]*|/\*.*?\*/|/\*|[^"/]+|/', re.S)
+_JSONC_COMMAS = re.compile(_STRING + r'|,|[^",]+', re.S)
+_CLOSES = re.compile(r"[ \t\r\n]*[}\]]")
+
+
+def jsonc_as_json(text: str) -> str:
+    """JSON with comments as JSON: each comment, '//' to the line end or '/* */', and then each
+    comma after a value and before a closing '}' or ']', which VS Code accepts in its
+    configuration files, replaced with spaces, line ends kept, so each character stays at its
+    position. Raises ValueError, with the position, on an unclosed block comment."""
+    out: list[str] = []
+    for token in _JSONC_COMMENTS.finditer(text):
+        part = token.group()
+        if part == "/*":
+            raise ValueError("unclosed comment", token.start())
+        out.append(re.sub(r"[^\r\n]", " ", part) if part.startswith(("//", "/*")) else part)
+    text, out, last = "".join(out), [], ""
+    for token in _JSONC_COMMAS.finditer(text):
+        part = token.group()
+        if part == "," and last not in ("", "[", "{", ",") and _CLOSES.match(text, token.end()):
+            part = " "
+        out.append(part)
+        last = part.rstrip(" \t\r\n")[-1:] or last
+    return "".join(out)
+
+
+def parse_json(text: str, comments: bool = False) -> Document:
     """A JSON file as a Document whose mapping is the file's object (loads_json), with the line
-    of each key and each repeat of one. Not JSON, or JSON that is not an object, is an error at
-    its line, whose message names the decoder's problem only when that holds no text of the
-    file."""
+    of each key and each repeat of one; with `comments`, read as JSON with comments
+    (jsonc_as_json). Not JSON, or JSON that is not an object, is an error at its line, whose
+    message names the decoder's problem only when that holds no text of the file."""
     lines, line_of = split_lines(text), line_numbers(text)
+    if comments:
+        try:
+            text = jsonc_as_json(text)
+        except ValueError as exc:
+            return Document(lines, {}, error=("not JSON: unclosed comment", line_of(exc.args[1])))
     try:
         value = loads_json(text)
     except json.JSONDecodeError as exc:

@@ -339,7 +339,7 @@ each finding as a code scanning alert on its line, with the file path resolved f
 |---|---|
 | `spec` | The [Agent Skills specification](https://agentskills.io/specification) at agentskills/agentskills@83021e2: required fields, field types and lengths, name format, name equal to the directory, known fields only, under 500 lines, no second frontmatter block at the top of the body. Like the reference parser (strictyaml), it reads every YAML scalar as a string and rejects flow style, anchors, aliases, tags, sibling mappings indented differently and a BOM before the frontmatter. |
 | `claude-code` | The [Claude Code skills docs](https://code.claude.com/docs/en/skills): the `.claude/skills` root, plugin skills and the frontmatter reference. The [subagents docs](https://code.claude.com/docs/en/sub-agents): the `.claude/agents` root and its subfolders, the subagent files Claude Code skips (no name or description, a bad name, frontmatter that is not closed or does not parse), and the frontmatter fields and values. The [plugin components docs](https://code.claude.com/docs/en/plugins/components#agents): the subagents a plugin loads (its `agents/` folder, or the files its manifest's `agents` key lists), with the fields a plugin subagent ignores, unknown fields, a name over 256 characters or with `:`, and frontmatter that is not closed or does not parse. |
-| `copilot` | [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills) 1.0.121: skill roots, custom agent roots and fields, and the user-level locations of skills, agents and instructions files that the config names (`user-dirs`). The [CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference): the skills and agents a plugin loads, and the fields of the manifest it reads ([design](docs/copilot-plugins.md)). The [CLI command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-frontmatter-fields): required string `name` and `description`, name format and length, description length, the types of the other skill fields. The [custom instructions docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions): `*.instructions.md` locations, a required `applyTo` and the `excludeAgent` values ([sources](docs/copilot-rules.md)). |
+| `copilot` | [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills) 1.0.121: skill roots, custom agent roots and fields, and the user-level locations of skills, agents and instructions files that the config names (`user-dirs`). The [CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference): the skills and agents a plugin loads, and the fields of the manifest it reads ([design](docs/copilot-plugins.md)). The [CLI command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-frontmatter-fields): required string `name` and `description`, name format and length, description length, the types of the other skill fields. The [custom instructions docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions): `*.instructions.md` locations, a required `applyTo` and the `excludeAgent` values ([sources](docs/copilot-rules.md)). The [MCP server pages](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers): in the `.mcp.json`, `.github/mcp.json` and `.copilot/mcp-config.json` files it reads (under `mcpServers` or in the bare format) and in a legacy plugin manifest's inline `mcpServers`, a server whose `tools` list holds `"*"` (info), and a file that is not a JSON object ([design](docs/mcp-config.md)). |
 | `vscode` | GitHub Copilot in VS Code: the [Agent Skills reference](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference) (skill roots and skills an extension lists in `chatSkills`, required non-empty string `name` and `description`, name format and length, name equal to the directory, description length) and the [custom agent file reference](https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference) (agent roots, field types and values, the `github` toolsets array and permissions map, the server definitions in `mcp-servers` for `target: github-copilot`, the event names and action arrays in `hooks` by target, `description` for `target: github-copilot` (info without a `target`), the deprecated `infer`, fields an explicit `target` does not accept; in `.claude/agents`, the Claude agent format: its required `name` and `description` and its own fields) and the [custom instructions reference](https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference) (`*.instructions.md` locations and fields, and the anchors, aliases and tags that VS Code's YAML parser reads as text). |
 | `codex` | OpenAI Codex CLI 0.166.0, as recorded in the [NVIDIA SkillEvaluator](https://github.com/NVIDIA/SkillEvaluator) v1.3.1 Codex profile: roots, BOM, repeated keys, description rules, ignored fields. The [Codex skills docs](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills) and the Codex 0.166.0 source: the roots in any folder of the tree, a `SKILL.md` directly in a root, and the hidden folders the scan skips. OpenAI's [plugin packaging docs](https://developers.openai.com/plugins/build/plugins): the skills a Codex plugin loads ([design](docs/codex-plugins.md)), and the [manifest field tables](https://developers.openai.com/plugins/deploy/submission#manifest-fields): the fields of the manifest it reads. For `AGENTS.md`, the Codex 0.174.0 source and the [AGENTS.md guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md): the 32 KiB default size budget, empty files, and an `AGENTS.override.md` in the same folder. |
 | `hermes` | [Hermes Agent](https://github.com/NousResearch/hermes-agent) at caafe5389a: roots, the write-path validator and the advisory linter. |
@@ -375,6 +375,7 @@ The defaults:
 | `plugin-manifest` | `{copilot-plugin: manifest}`: the `plugin.json` Copilot CLI reads as the manifest of a plugin |
 | `codex-plugin-manifest` | `{codex-plugin: manifest}`: the `plugin.json` Codex reads as the manifest of a plugin |
 | `claude-plugin-manifest` | `{claude-plugin: manifest}`: each `.claude-plugin/plugin.json`, the manifest Claude Code reads for a plugin |
+| `mcp-config` | `**/.mcp.json`, `**/mcp.json`, `**/mcp-config.json`, and `{copilot-plugin: manifest}` and `{claude-plugin: manifest}`: the files that declare MCP servers ([design](docs/mcp-config.md)) |
 
 A non-empty `kinds` map in the config replaces this list, and its files get every kind of it
 that matches them too: a map that once relied on its order to keep a file out of a later kind,
@@ -447,6 +448,19 @@ is read both ways, as each kind's reader reads it: the checks of the Markdown ki
 Markdown, the checks of the other kind, a host's manifest checks included, read the JSON value,
 and a repository rule of both kinds runs on each (#391, #394). A file of a kind that a
 plugin check gives is read to decide its kind only when no `exclude` of that kind leaves it out.
+
+A file of the kind `mcp-config` is read as JSON with comments (`//` and `/* */`) and trailing
+commas, whatever its name, which Copilot CLI accepts in its workspace MCP files and VS Code in
+its configuration files; the comments keep their lines. A plugin manifest is read as strict
+JSON, as the hosts read it. Its MCP servers are the members of the object under `mcpServers`,
+else under `servers` (VS Code's editor-managed format, which Copilot CLI does not read), else,
+in a `.mcp.json` or a `.github/mcp.json`, of the file's own object: the bare format, in which
+each key is a server. A plugin manifest declares servers only under `mcpServers`, a Claude
+Code manifest also as a list of paths and server maps, and an Agent Plugins manifest none; a
+server a Claude Code manifest declares replaces one of the same name in the plugin's
+`.mcp.json`. A file that a manifest's `mcpServers` names under another name, such as
+`./mcp/servers.json`, is not of the kind, nor is Codex's `config.toml` (#432,
+[design](docs/mcp-config.md#files-in-scope)).
 
 To decide what a plugin loads, a plugin manifest that repeats a name in an object, at any
 depth, such as `{"name": "p", "skills": "./a", "skills": "./b"}`, is read as one that cannot be
@@ -702,6 +716,8 @@ Check types:
 | `max-bytes` | A file larger than `max` bytes. |
 | `chain-max-bytes` | A file that a host reads after others, one per folder from a project root down to the file's folder, and cuts or skips because they leave less than its size of a budget of `max` bytes. In each folder the host reads the first of `names` that is a regular file; the project root is the nearest folder at or above the file's that holds one of `markers` (any entry, links followed; in the lint root, a link whose target leaves it counts, as where it leads is not looked up), and without one only the file's folder is read. A file is cut to the bytes left and loaded, using them, only when the text it keeps is not blank (Rust's `str::trim()`); once nothing is left, the next files are skipped unread. The finding shows the whole bytes of the files loaded on the way, its own included. A file over `max` alone, a blank one, or one that another of `names` in its folder replaces, is not reported; a blank file of at most `max` bytes that is cut inside one of its characters is, as the part kept decodes to U+FFFD and is loaded. Folders above the lint root are not read: a marker there starts the count at the root. |
 | `sibling-absent` | A file with a regular file named `file` next to it (it is not read). `file` is a file name, not a path. |
+| `mcp-unpinned-package` | In a file that declares MCP servers (`mcp-config`, [read so](#files-it-checks)), a server that starts `npx`, `npm exec`, `uvx` or `uv tool run` on a package spec with no exact version, or on a Git source with no ref ([design](docs/mcp-config.md#how-a-launcher-is-read)). Servers under `mcpServers`, else `servers`, else the bare format. |
+| `mcp-all-tools` | In such a file, a server with a `command` or a `url` whose `tools` list holds `"*"`, as Copilot CLI reads it: under `mcpServers` or in the bare format, not under `servers`. |
 
 With `extension-contributes: chatSkills`, `in-root` also accepts a file that an entry of
 `contributes.chatSkills` names in a `package.json` in a directory of the lint root at or above
@@ -942,27 +958,44 @@ glob in `kinds` and rules that name the kind.
 
 ## Security rule pack
 
-`rule-packs: [security]` in the config adds three shipped rules to the repository rules. They
-are off unless the config names the pack, read every `skill`, `skill-file`, `agents-md` and
-`agent` file whatever hosts are selected, and report with the host `repo`.
+`rule-packs: [security]` in the config adds four shipped rules to the repository rules. They
+are off unless the config names the pack, and report with the host `repo`, whatever hosts are
+selected. The first three read every `skill`, `skill-file`, `agents-md` and `agent` file;
+`security.mcp-unpinned-package` reads every `mcp-config` file.
 
 | Rule | Severity | Reports |
 |---|---|---|
 | `security.invisible-unicode` | error | Unicode tag characters outside the three standard subdivision flags, bidirectional controls, a zero-width space outside Thai, Lao, Tibetan, Myanmar and Khmer text, a zero-width joiner or non-joiner outside emoji and the scripts that use them, a byte order mark after the start of a line |
 | `security.download-and-run` | warning | `curl` or `wget` of a URL piped, in the same command, to a shell or Python that reads its program from the pipe; `bash <(curl <URL>)`, `eval "$(curl <URL>)"`; `iwr <URL> \| iex` |
 | `security.decode-and-run` | warning | Base64 text decoded and piped, in the same command, to a shell or interpreter that reads its program from the pipe, or passed to `eval`, `sh -c`, `exec()` |
+| `security.mcp-unpinned-package` | warning | An MCP server whose `command` is `npx`, `npm exec`, `uvx` or `uv tool run` on a package spec with no exact version, such as `some-mcp`, `some-mcp@latest`, `some-mcp@^1.2` or `some-mcp>=1.0` (also in `--with`), or on a Git source with no ref |
+
+`security.mcp-unpinned-package` reads a launcher's arguments as its docs describe them: the
+`npm exec` options and the `uv tool run` options that take a value, the `--package` and
+`--from` values, each requirement of a `--with` list, `uvx python`, which is no package; `npx`
+reads its options up to the package, `npm exec` (and `npm x`) up to `--`. Where it may differ:
+after an npm option it does not list, which may take the next argument as its value, it reads
+no positional argument as a package; a uv option that takes a value and is not in its list is
+read as a flag; a spec with a `$` substitution is not read; a launcher inside a shell string
+(`bash -c "uvx ..."`) or behind `cmd /c` is not read; a Git ref may name a branch; other forms
+where its reading differs from the launcher's own parser can be reported or missed (#434). Other
+launchers, such as `pipx run`, `bunx`, `pnpm dlx` or `docker run`, are not read yet (#431).
+The design, the sources and the measurements are in [docs/mcp-config.md](docs/mcp-config.md).
 
 `download-and-run` and `decode-and-run` set `redact: true`, so their findings never print the
 matched text, such as a header on the same line. Other selected rules can still quote file text
 ([Frontmatter text in findings](#frontmatter-text-in-findings)), so a report is not safe to
 publish because the pack is on.
 
-On five public skill collections (531 `SKILL.md` files), the pack reports 18 lines, each a
-vendor installer piped to a shell: 16 are commands to run and 2 are commented out. On the test
-split of the labelled MaliciousSkillBench, the pack flags 16 of 839 malicious skills (1.9%) and
+On five public skill collections (531 `SKILL.md` files), the three text rules report 18 lines,
+each a vendor installer piped to a shell: 16 are commands to run and 2 are commented out. On the
+test split of the labelled MaliciousSkillBench, they flag 16 of 839 malicious skills (1.9%) and
 14 of 545 benign ones (2.6%, all vendor installers). That split was read while the rules were
 written, so it is not an independent estimate. Corpora, method and every rule's pattern are in
-[docs/security-rules.md](docs/security-rules.md).
+[docs/security-rules.md](docs/security-rules.md). On the 32 public repositories of the release
+trials, with 524 MCP server entries, `security.mcp-unpinned-package` reports 46 servers, each a
+package with no exact version or a Git source with no ref
+([measurements](docs/mcp-config.md#corpus-findings)).
 
 The pack is a lint for risky patterns that a reviewer should see, not a malware detector: a
 pattern split across lines or encoded is not seen, and most malicious skills of that test split
