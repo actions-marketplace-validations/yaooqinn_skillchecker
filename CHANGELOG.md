@@ -26,21 +26,14 @@ All notable changes to this project are listed here. The format follows
     `host.copilot.mcp-config-json` (warning), as a plugin's `.mcp.json` does; a
     `repo.frontmatter-unchecked` error 0.20.0 gave such a file, if it was of the kind, becomes
     that warning, and its baseline entry is reported unused;
-  - `security.mcp-unpinned-package` follows Claude Code's order of a plugin's MCP sources (its
-    `.mcp.json`, then each source of the manifest's `mcpServers`): a server of a file that a
-    later file or inline map of the plugin declares again is not reported. So a finding 0.20.0
-    gave on a plugin's `.mcp.json` goes where a file the manifest names declares the server
-    again, and its baseline entry is reported unused; one comes where the manifest lists
-    `./.mcp.json` after an inline map that declares the server, which 0.20.0 took as replacing
-    it;
   - where a rule reads it, `repo.not-checked` (error) comes for such a file that cannot be
     read, such as one over 1 MiB;
   - the JSON summary's `mcp-config` count, and the text summary, count these files where a
     rule reads them.
 
-  So a run that 0.20.0 passed can fail, and one that failed can pass. Where such a file is
-  also of another kind that a rule reads as a mapping, a fingerprint suffix can move as the
-  0.20.0 notes say for two readers of one file; no other fingerprint of a 0.20.0 finding moves.
+  So a run that 0.20.0 passed can fail. Where such a file is also of another kind that a rule
+  reads as a mapping, a fingerprint suffix can move as the 0.20.0 notes say for two readers of
+  one file; no other fingerprint of a 0.20.0 finding moves.
 - **A host profile's `paths` take a kind's items:** an entry of a profile under `host-dirs`
   may list `{copilot-plugin: mcp-servers}` and the other kind items in `paths`, as the
   `copilot` profile now does; globs in `paths` match as before.
@@ -53,10 +46,11 @@ All notable changes to this project are listed here. The format follows
   `mcp-config` entry. The file is found with the plugin roots, manifests and path rules that
   find a plugin's skills and agents. An approximation of the hosts, stated in
   [docs/mcp-config.md](docs/mcp-config.md#bounds): only a `.json` file is read, with comments
-  and in the bare format, which no host's page documents for it; a path that holds a
-  backslash or names a drive is not read; a named file called `plugin.json` is read as a
-  manifest; a Copilot CLI marketplace entry's `mcpServers` is not read. Codex's `config.toml`
-  stays unread (#432).
+  and in the bare format, which no host's page documents for it; a server that a later file of
+  a Claude Code plugin declares again is still reported; a Copilot CLI or Codex path that
+  holds a backslash or names a drive is not read; a named file called `plugin.json` is read as
+  a manifest; a Copilot CLI marketplace entry's `mcpServers` is not read. Codex's
+  `config.toml` stays unread (#432).
 
 ### Changed
 

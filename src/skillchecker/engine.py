@@ -741,22 +741,14 @@ def _plugin_agents(plugin: Path, manifest: dict, root: Path) -> PluginAgents:
         if _resolves_inside(plugin / path, plugin, root)))
 
 
-def _claude_mcp_source(plugin: Path, source: object, root: Path) -> str | None:
-    """The normalized path from `plugin` of the file a Claude Code `mcpServers` source names as
-    a file of servers: a `.json` path that passes the manifest path rules (_component_path)
-    and resolves inside the plugin. None for any other source, such as an inline map, or a
-    bundle (`.mcpb`, `.dxt`) or a URL, which it extracts or downloads."""
-    if not (_component_path("mcpServers", source) and cast(str, source).endswith(".json")):
-        return None
-    path = posixpath.normpath(cast(str, source))
-    return path if _resolves_inside(plugin / path, plugin, root) else None
-
-
 def _claude_mcp(plugin: Path, manifest: dict, root: Path) -> frozenset[str]:
     """The files Claude Code reads for the `mcpServers` of `manifest`, a manifest of `plugin`:
-    each source, alone or in a list, that names one (_claude_mcp_source)."""
-    found = (_claude_mcp_source(plugin, s, root) for s in _paths(manifest.get("mcpServers")))
-    return frozenset(path for path in found if path is not None)
+    each path, alone or in a list, that passes the manifest path rules (_component_path) and
+    resolves inside the plugin. Plugins.names_mcp takes only a `.json` one, as Claude Code
+    extracts a bundle (`.mcpb`, `.dxt`)."""
+    listed = [p for p in _paths(manifest.get("mcpServers")) if _component_path("mcpServers", p)]
+    return frozenset(path for path in map(posixpath.normpath, listed)
+                     if _resolves_inside(plugin / path, plugin, root))
 
 
 # Where Copilot CLI looks for a plugin's manifest, from the plugin root, in its order.
@@ -2291,15 +2283,15 @@ def check_schema(check: dict, ctx: Context) -> Iterator[Hit]:
         yield hit if isinstance(hit, Finding) else hit[1:]
 
 
-def _inline_servers(value: object) -> dict[str, tuple[tuple[str | int, ...], dict]]:
+def _inline_servers(value: object, after_files: bool) -> dict[str, tuple[tuple[str | int, ...], dict]]:
     """The servers a manifest's `mcpServers` value declares inline, by name, with their key
-    paths: the members of an object, or of each object in a list after its last path, whose
-    file may replace the ones before it, where a later definition of a name replaces an
-    earlier one, as Claude Code reads it."""
+    paths: the members of an object, or of each object in a list, where a later definition of
+    a name replaces an earlier one, as Claude Code reads it. With `after_files`, only those of
+    the objects after the last path in the list, whose file may replace the ones before it."""
     groups: list[tuple[int | None, object]] = [(None, value)]
     if isinstance(value, list):
         files = [i for i, group in enumerate(value) if isinstance(group, str)]
-        start = files[-1] + 1 if files else 0
+        start = files[-1] + 1 if after_files and files else 0
         groups = [(i, group) for i, group in enumerate(value) if i >= start]
     servers: dict[str, tuple[tuple[str | int, ...], dict]] = {}
     for i, group in groups:
@@ -2307,40 +2299,6 @@ def _inline_servers(value: object) -> dict[str, tuple[tuple[str | int, ...], dic
             if isinstance(entry, dict):
                 servers[name] = (("mcpServers", *(() if i is None else (i,)), name), entry)
     return servers
-
-
-def _server_names(value: object) -> set[str]:
-    """The names of the servers a file of servers declares, read as a plugin's .mcp.json:
-    under `mcpServers`, else its own members (the bare format), each whose value is an
-    object."""
-    group = value.get("mcpServers", value) if isinstance(value, dict) else None
-    return {name for name, entry in group.items()
-            if isinstance(entry, dict)} if isinstance(group, dict) else set()
-
-
-def _claude_replaced(ctx: Context) -> set[str]:
-    """The names of the file's servers that a later source of a Claude Code plugin declares
-    again. Claude Code loads the plugin's .mcp.json, then each `mcpServers` source of its
-    manifest in order, a file (_claude_mcp_source) or an inline map, and a later definition of
-    a name replaces an earlier one. A source it reads otherwise, such as a bundle, replaces
-    none here."""
-    plugins, replaced = ctx.plugins["claude-code"], set()
-    for plugin in plugins.roots(posixpath.dirname(ctx.path)):
-        top = ctx.root.joinpath(*plugin.split("/")) if plugin else ctx.root
-        here = ctx.path[len(plugin) + 1:] if plugin else ctx.path
-        for manifest in plugins.manifests(plugin):
-            value = manifest.get("mcpServers")
-            sources = [".mcp.json", *(value if isinstance(value, list) else [value])]
-            paths = [".mcp.json", *(_claude_mcp_source(top, s, ctx.root) for s in sources[1:])]
-            at = [i for i, path in enumerate(paths) if path == here]
-            for source, path in list(zip(sources, paths))[at[-1] + 1:] if at else ():
-                if isinstance(source, dict):
-                    replaced |= {name for name, entry in source.items() if isinstance(entry, dict)}
-                elif path is not None:
-                    data = read(top.joinpath(*path.split("/")), ctx.root)
-                    if isinstance(data, bytes):
-                        replaced |= _server_names(parse_bytes(data, "jsonc").frontmatter)
-    return replaced
 
 
 def _mcp_servers(ctx: Context, keys: tuple[str, ...], claude: bool
@@ -2351,15 +2309,16 @@ def _mcp_servers(ctx: Context, keys: tuple[str, ...], claude: bool
     object, the bare format Copilot CLI reads for project files. A plugin manifest
     (`plugin.json`) declares servers only under `mcpServers`,
     an Agent Plugins manifest none. With `claude`, as Claude Code reads a plugin: its manifest
-    may list them (_inline_servers), and a server of a file that a later source of the plugin
-    declares again is replaced by it (_claude_replaced)."""
+    may list them (_inline_servers), and a server of the plugin's `.mcp.json` that the
+    manifest declares again is replaced by it."""
     top = ctx.doc.frontmatter
     if posixpath.basename(ctx.path) == "plugin.json":
         if _agent_plugins_schema(top):
             return
         value = top.get("mcpServers")
         listed = claude and ("/" + ctx.path).endswith("/" + PLUGIN_MANIFEST)
-        servers = _inline_servers(value if listed or not isinstance(value, list) else None)
+        servers = _inline_servers(value if listed or not isinstance(value, list) else None,
+                                  after_files=True)
     else:
         key = next((k for k in keys if k in top), None)
         # A file a plugin's manifest names is read as the plugin's .mcp.json is.
@@ -2371,8 +2330,10 @@ def _mcp_servers(ctx: Context, keys: tuple[str, ...], claude: bool
         servers = {name: ((*(() if key is None else (key,)), name), entry)
                    for name, entry in (group.items() if isinstance(group, dict) else ())
                    if isinstance(entry, dict)}
-        for name in _claude_replaced(ctx) if claude else ():
-            servers.pop(name, None)
+        if claude and posixpath.basename(ctx.path) == ".mcp.json":
+            manifest = ctx.plugins["claude-code"].manifest(posixpath.dirname(ctx.path))
+            for name in _inline_servers((manifest or {}).get("mcpServers"), after_files=False):
+                servers.pop(name, None)
     for name, (path, entry) in servers.items():
         yield path, name, entry
 

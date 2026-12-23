@@ -350,15 +350,17 @@ differ from the launcher:
   time, and a Git ref may name a branch.
 - A file that a host does not read, such as a `.mcp.json` outside a project root, is checked
   as one it reads. Of how Claude Code merges a plugin's servers, the check follows two cases:
-  a server of the plugin's `.mcp.json` or of a file its manifest names that a later source of
-  the plugin (a file the manifest names, or an inline map) declares again, and, in a
-  manifest's list, an inline server before a path, whose file may replace it, are not read. A
-  bundle source replaces no server here.
+  a server of the plugin's `.mcp.json` that its manifest declares again, and, in a manifest's
+  list, an inline server before a path, whose file may replace it, are not read. A server of
+  a file a manifest names, or of `.mcp.json`, that a later file of the list declares again is
+  still read: the pack reads what a file declares, and another host, or another manifest of
+  the plugin, may load that file without the later one.
 - A file a manifest names is read as a `.mcp.json` is, with comments and in the bare format,
   which no host's page documents for it, and only when its name ends in `.json`. A Copilot
   CLI path is read with the rules of its other component path fields, as the page gives none
-  for `mcpServers`; with them, a path that holds a backslash or names a drive is not read on
-  any system, Codex's too. A file is matched by the path the walk lists it at, so one a
+  for `mcpServers`; with them, a Copilot CLI or Codex path that holds a backslash or names a
+  drive is not read on any system; a Claude Code path is read by its own rules, which name
+  neither. A file is matched by the path the walk lists it at, so one a
   manifest names through a folder link that the walk does not enter, such as a link to the
   plugin's own folder, is not read. A named file called `plugin.json` is read as a plugin
   manifest, inline servers only. The `mcpServers` of a Copilot CLI marketplace entry, which

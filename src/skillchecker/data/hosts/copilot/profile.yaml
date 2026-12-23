@@ -138,7 +138,8 @@ kinds:
   # The MCP configuration files Copilot CLI reads: .mcp.json and .github/mcp.json from the
   # working folder up to the Git root, a legacy plugin's, the file a legacy plugin's manifest
   # names in mcpServers, and the user's mcp-config.json in ~/.copilot. It does not read
-  # .vscode/mcp.json, and an Agent Plugins mcp.json has no tools field.
+  # .vscode/mcp.json unless a legacy manifest names it, and an Agent Plugins mcp.json has no
+  # tools field.
   mcp-config:
     paths: ["**/.mcp.json", "**/.github/mcp.json", "**/.copilot/mcp-config.json",
             {copilot-plugin: mcp-servers}]

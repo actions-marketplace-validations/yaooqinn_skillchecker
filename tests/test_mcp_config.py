@@ -483,21 +483,15 @@ def test_a_named_file_that_is_not_a_json_file_is_not_read(tree, manifest, named)
     assert [f.id for f in run(root, ["spec", "copilot"])] == []
 
 
-def test_claude_code_reads_a_named_server_only_where_no_later_source_replaces_it(tree):
-    # Claude Code loads .mcp.json, then each mcpServers source in order: a later definition of
-    # a name replaces an earlier one.
-    manifest = {"name": "p", "mcpServers": [
-        {"a": _stdio("node", "a.js")}, "./.mcp.json", "./first.json", "./second.json",
-        {"c": _stdio("node", "c.js")}]}
-    root = tree({"p/.claude-plugin/plugin.json": json.dumps(manifest),
-                 "p/plugin.json": json.dumps({"name": "p"}),
-                 "p/.mcp.json": _servers(a=_stdio("npx", "a-mcp"), b=_stdio("npx", "b-old")),
-                 "p/first.json": _servers(b=_stdio("npx", "b-mcp"), c=_stdio("npx", "c-mcp"),
-                                          d=_stdio("npx", "d-mcp")),
-                 "p/second.json": json.dumps({"d": _stdio("npx", "d-mcp@1.0.0")}),
+def test_a_server_a_later_claude_code_source_declares_again_is_still_reported(tree):
+    # Copilot CLI reads the file by p/plugin.json, whatever Claude Code replaces after it.
+    root = tree({"p/plugin.json": json.dumps({"name": "p", "mcpServers": "s.json"}),
+                 "p/.claude-plugin/plugin.json": json.dumps(
+                     {"name": "p", "mcpServers": ["./s.json", "./later.json"]}),
+                 "p/s.json": _servers(s=_stdio("npx", "s-mcp")),
+                 "p/later.json": _servers(s=_stdio("npx", "s-mcp@1.0.0")),
                  ".skillchecker.yaml": PACK})
-    assert [(p, m.split(": ", 1)[1]) for _, p, _, m in _pack(root, ["claude-code"])] == [
-        ("p/.mcp.json", "server 'a': npx a-mcp"), ("p/first.json", "server 'b': npx b-mcp")]
+    assert _mcp_findings(root, ["spec"]) == [(UNPINNED, "p/s.json")]
 
 
 @pytest.mark.parametrize("paths", [None, ["**/s.json"], [{"copilot-plugin": "mcp-servers"}]])
