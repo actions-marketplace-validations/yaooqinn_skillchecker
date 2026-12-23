@@ -94,7 +94,7 @@ specific tool names"; `copilot mcp add --tools`: "`\"*\"` for all (default), a
 comma-separated list, or `\"\"` for none". VS Code's portable format: "`[\"*\"]` makes all
 server tools available; use specific names to limit the selection. This doesn't bypass tool
 approvals." Claude Code's and the editor-managed format's server entries have no `tools`
-field; Codex has `enabled_tools`, an allow list, and no wildcard.
+field; Codex documents `enabled_tools` as an allow list, with no wildcard.
 
 ### Variable references
 
@@ -122,7 +122,8 @@ about "a header value that looks like a literal credential".
   `uvx` will use the cached version of the tool unless a different version is requested, the
   cache is pruned, or the cache is refreshed", and an installed tool's version once
   `uv tool install` has run. `uvx python` and `uvx python@<version>` start Python, not a
-  package.
+  package; uv's Python request formats also name an implementation, such as `cpython`,
+  `pypy3` or `python3.13t`.
 - npm: `npx` runs `npm exec`. With no `--package`, the first positional argument is the
   package spec; with one or more, they are the packages and the first positional argument is
   the command. "Package names provided without a specifier will be matched with whatever
@@ -157,12 +158,15 @@ mcp-config: ["**/.mcp.json", "**/mcp.json", "**/mcp-config.json",
 The kind is read as JSON with comments and trailing commas, which Copilot CLI documents for its
 workspace files and VS Code uses for its own; a strict JSON reader would report a parse error
 for a file these hosts read. A file of the kind is read so whatever its name, as a `kinds` map
-may give the kind other globs. The server map is the object under `mcpServers`, else under
-`servers`; in a file named other than `plugin.json`, a top-level object with neither key is
-read in the bare format. In a manifest, `mcpServers` may also be a list of paths and server
-maps, as Claude Code reads it, where a later definition of a name replaces an earlier one; a
-manifest whose `$schema` names Agent Plugins declares no inline servers, as the specification
-forbids them and Copilot CLI ignores the field.
+may give the kind other globs, except a plugin manifest (`plugin.json`), which the hosts read
+as strict JSON and which is read so. The server map is the object under `mcpServers`, else
+under `servers`; in a `.mcp.json` or a `.github/mcp.json`, the project files for which Copilot
+CLI documents it, a top-level object with neither key is read in the bare format. In a Claude
+Code manifest (`.claude-plugin/plugin.json`), `mcpServers` may also be a list of paths and
+server maps, where a later definition of a name replaces an earlier one, and a server it
+declares replaces one of the same name in the plugin's `.mcp.json`; a manifest whose `$schema`
+names Agent Plugins declares no inline servers, as the specification forbids them and Copilot
+CLI ignores the field.
 
 Not in scope, each with its reason:
 
@@ -286,24 +290,27 @@ that is no package spec.
   `cmd /c`. The corpus starts none of the first four; it starts `docker run` 4 times (one image
   with a digest, one with a version tag, one `:latest`, one untagged), `dnx` once, with an
   exact version, and `uvx` inside a shell string in 2 entries (#431).
-- **A wildcard elsewhere**: Codex's `enabled_tools` has no wildcard, and Claude Code's
-  `.mcp.json` has no `tools` field.
+- **A wildcard elsewhere**: the Codex page documents `enabled_tools` as a tool allow list and
+  no wildcard for it; Claude Code's `.mcp.json` has no `tools` field.
 
 ### Bounds
 
 The checks read a launcher's arguments as the pages above describe them; where they may
 differ from the launcher:
 
-- An option that takes a value and is not in the lists above, such as one a later release
-  adds, is read as a flag, so its value can be read as the package spec. A value that is no
-  package spec, such as a path or a URL, is not reported.
-- `npm exec` parses options after the first positional argument too, unless `--` ends them;
-  the check stops at the first positional argument, as `npx` does.
+- npm takes any of its configuration options, so after an npm option not in the lists above
+  the check reads no positional argument as a package (`--package` values still count). A uv
+  option that takes a value and is not in the list, such as one a later release adds, is read
+  as a flag, so its value can be read as the package spec; a value that is no package spec,
+  such as a path or a URL, is not reported.
 - A version is exact by its text. An exact version still resolves its dependencies at install
   time, and a Git ref may name a branch.
-- A file that a host does not read, such as a `.mcp.json` outside a project root, an
-  Agent Plugins manifest's inline `mcpServers`, or a `plugin.json` with comments, is checked
-  as one it reads.
+- A file that a host does not read, such as a `.mcp.json` outside a project root, is checked
+  as one it reads. Of how Claude Code merges a plugin's servers, the check follows two cases:
+  a server of the plugin's `.mcp.json` that its manifest declares again, and, in a manifest's
+  list, an inline server before a path, whose file may replace it, are not read.
+- A URL's user and password are shown as `***` in a finding; the rest of the spec is shown as
+  written.
 
 ## Corpus
 

@@ -451,12 +451,14 @@ plugin check gives is read to decide its kind only when no `exclude` of that kin
 
 A file of the kind `mcp-config` is read as JSON with comments (`//` and `/* */`) and trailing
 commas, whatever its name, which Copilot CLI accepts in its workspace MCP files and VS Code in
-its configuration files; the comments keep their lines. Its MCP servers are the members of the
-object under `mcpServers`, else under `servers` (VS Code's editor-managed format, which Copilot
-CLI does not read), else, in a file not named `plugin.json`, of the file's own object: the bare
-format, in which each key is a server. A plugin manifest declares servers only under
-`mcpServers`, also as a list of paths and server maps, as Claude Code reads it, and an Agent
-Plugins manifest none. A file that a manifest's `mcpServers` names under another name, such as
+its configuration files; the comments keep their lines. A plugin manifest is read as strict
+JSON, as the hosts read it. Its MCP servers are the members of the object under `mcpServers`,
+else under `servers` (VS Code's editor-managed format, which Copilot CLI does not read), else,
+in a `.mcp.json` or a `.github/mcp.json`, of the file's own object: the bare format, in which
+each key is a server. A plugin manifest declares servers only under `mcpServers`, a Claude
+Code manifest also as a list of paths and server maps, and an Agent Plugins manifest none; a
+server a Claude Code manifest declares replaces one of the same name in the plugin's
+`.mcp.json`. A file that a manifest's `mcpServers` names under another name, such as
 `./mcp/servers.json`, is not of the kind, nor is Codex's `config.toml` (#432,
 [design](docs/mcp-config.md#files-in-scope)).
 
@@ -714,6 +716,8 @@ Check types:
 | `max-bytes` | A file larger than `max` bytes. |
 | `chain-max-bytes` | A file that a host reads after others, one per folder from a project root down to the file's folder, and cuts or skips because they leave less than its size of a budget of `max` bytes. In each folder the host reads the first of `names` that is a regular file; the project root is the nearest folder at or above the file's that holds one of `markers` (any entry, links followed; in the lint root, a link whose target leaves it counts, as where it leads is not looked up), and without one only the file's folder is read. A file is cut to the bytes left and loaded, using them, only when the text it keeps is not blank (Rust's `str::trim()`); once nothing is left, the next files are skipped unread. The finding shows the whole bytes of the files loaded on the way, its own included. A file over `max` alone, a blank one, or one that another of `names` in its folder replaces, is not reported; a blank file of at most `max` bytes that is cut inside one of its characters is, as the part kept decodes to U+FFFD and is loaded. Folders above the lint root are not read: a marker there starts the count at the root. |
 | `sibling-absent` | A file with a regular file named `file` next to it (it is not read). `file` is a file name, not a path. |
+| `mcp-unpinned-package` | In a file that declares MCP servers (`mcp-config`, [read so](#files-it-checks)), a server that starts `npx`, `npm exec`, `uvx` or `uv tool run` on a package spec with no exact version, or on a Git source with no ref ([design](docs/mcp-config.md#how-a-launcher-is-read)). Servers under `mcpServers`, else `servers`, else the bare format. |
+| `mcp-all-tools` | In such a file, a server with a `command` or a `url` whose `tools` list holds `"*"`, as Copilot CLI reads it: under `mcpServers` or in the bare format, not under `servers`. |
 
 With `extension-contributes: chatSkills`, `in-root` also accepts a file that an entry of
 `contributes.chatSkills` names in a `package.json` in a directory of the lint root at or above
