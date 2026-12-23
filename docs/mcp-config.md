@@ -190,10 +190,11 @@ mcp-config: ["**/.mcp.json", "**/mcp.json", "**/mcp-config.json",
   path readers, `_copilot_paths` for Copilot CLI, `_component_path` for Claude Code and
   `_codex_paths`, the `./` rule of a Codex skills path, for Codex, each dropping a path that
   resolves outside the plugin. A Copilot CLI path is a string; a Claude Code path is a string,
-  alone or in a list; a Codex path is a compatibility manifest's string. Only a file whose
-  name ends in `.json` is read: each page names a JSON file there (Claude Code: a `.json` file
-  path; Copilot CLI and Codex: an MCP configuration file such as `.mcp.json`), so a Claude
-  Code bundle or URL, or a `config.toml`, is not. A Copilot CLI or Codex manifest that targets
+  alone or in a list; a Codex path is a compatibility manifest's string. Only a path that, as
+  written, ends in `.json` names a file: each page names a JSON file there (Claude Code: a
+  `.json` file path; Copilot CLI and Codex: an MCP configuration file such as `.mcp.json`), so
+  a Claude Code bundle or URL, a `config.toml`, or a path such as `s.json/`, which names a
+  folder, does not (`_mcp_path`). A Copilot CLI or Codex manifest that targets
   Agent Plugins names none; Claude Code ignores `$schema` when it loads a manifest (its
   "Fields" table), so its `mcpServers` counts whatever the `$schema`.
 
@@ -356,7 +357,10 @@ differ from the launcher:
   still read: the pack reads what a file declares, and another host, or another manifest of
   the plugin, may load that file without the later one.
 - A file a manifest names is read as a `.mcp.json` is, with comments and in the bare format,
-  which no host's page documents for it, and only when its name ends in `.json`. A Copilot
+  which no host's page documents for it, and only when the path ends in `.json`: by the
+  `security` pack when any host's manifest names it, by the `copilot` host's rules only when
+  a Copilot CLI manifest does, so a file at another of Copilot CLI's paths, such as
+  `.copilot/mcp-config.json`, keeps Copilot CLI's format there. A Copilot
   CLI path is read with the rules of its other component path fields, as the page gives none
   for `mcpServers`; with them, a Copilot CLI or Codex path that holds a backslash, names a
   drive or has a `..` name, even one that stays inside the plugin, is not read on any system,

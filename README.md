@@ -438,8 +438,8 @@ one that Codex reads, in the same way: the root `plugin.json` when it targets Ag
 cannot be read as JSON, else `.codex-plugin/plugin.json` (see `plugin-skills: codex` below).
 `{claude-plugin: manifest}` stands for each `.claude-plugin/plugin.json`, the manifest Claude Code
 reads. `{copilot-plugin: mcp-servers}`, `{claude-plugin: mcp-servers}` and
-`{codex-plugin: mcp-servers}` stand for the files whose name ends in `.json` that the
-`mcpServers` of a manifest the host installs a plugin by names, by that host's path rules, each
+`{codex-plugin: mcp-servers}` stand for the files that the `mcpServers` of a manifest the host
+installs a plugin by names, by a path that ends in `.json`, by that host's path rules, each
 resolving inside the plugin: for Copilot CLI, a legacy manifest's string path, with or without
 `./`, with no `..` name and no backslash, and not absolute; for Claude Code, a path, alone or
 in a list, that starts with `./` and has no `..` name, not a bundle (`.mcpb`, `.dxt`) nor a URL;
