@@ -437,6 +437,9 @@ def test_a_named_file_too_large_to_read_is_not_checked(tree):
     (".claude-plugin/plugin.json", "mcp/s.json"),
     (".claude-plugin/plugin.json", "./x/../mcp/s.json"),
     (".claude-plugin/plugin.json", "./mcp/s.mcpb"),
+    (".claude-plugin/plugin.json", "./mcp/s.json/"),
+    # A list item that is neither a path nor a map fails Claude Code's validation.
+    (".claude-plugin/plugin.json", ["./mcp/s.json", 3]),
     (".codex-plugin/plugin.json", "mcp/s.json"),
     # Copilot CLI: no absolute path, no '..' name, no backslash.
     ("plugin.json", "/mcp/s.json"),

@@ -743,11 +743,17 @@ def _plugin_agents(plugin: Path, manifest: dict, root: Path) -> PluginAgents:
 
 def _claude_mcp(plugin: Path, manifest: dict, root: Path) -> frozenset[str]:
     """The files Claude Code reads for the `mcpServers` of `manifest`, a manifest of `plugin`:
-    each path, alone or in a list, that passes the manifest path rules (_component_path) and
-    resolves inside the plugin. Plugins.names_mcp takes only a `.json` one, as Claude Code
-    extracts a bundle (`.mcpb`, `.dxt`)."""
-    listed = [p for p in _paths(manifest.get("mcpServers")) if _component_path("mcpServers", p)]
-    return frozenset(path for path in map(posixpath.normpath, listed)
+    each `.json` path, alone or in a list, that passes the manifest path rules
+    (_component_path) and resolves inside the plugin; not a bundle (`.mcpb`, `.dxt`), which
+    it extracts, nor a path such as `./s.json/`, which names a folder. None from a list that
+    holds anything but paths and inline maps, which fails Claude Code's validation."""
+    value = manifest.get("mcpServers")
+    listed = value if isinstance(value, list) else [value]
+    if not all(isinstance(p, (str, dict)) for p in listed):
+        return frozenset()
+    paths = [p for p in listed
+             if isinstance(p, str) and p.endswith(".json") and _component_path("mcpServers", p)]
+    return frozenset(path for path in map(posixpath.normpath, paths)
                      if _resolves_inside(plugin / path, plugin, root))
 
 
@@ -1087,10 +1093,10 @@ PLUGIN_FORMATS = {
 
 class Plugins:
     """The plugins of one format inside the lint root, found as the files ask: each directory
-    is looked at once, and each manifest or marketplace file is read once, for its skills and
-    its subagents alike. A plugin is a directory that holds one of the format's manifests as a
-    regular file inside the root, or, for a format with marketplaces, that an entry of a
-    MARKETPLACE file at or above it adds."""
+    is looked at once, and each manifest or marketplace file is read once, for its skills, its
+    subagents and the MCP server files it names alike. A plugin is a directory that holds one
+    of the format's manifests as a regular file inside the root, or, for a format with
+    marketplaces, that an entry of a MARKETPLACE file at or above it adds."""
 
     def __init__(self, root: Path, plugin_format: PluginFormat, json_of: JsonFiles):
         self.root = root

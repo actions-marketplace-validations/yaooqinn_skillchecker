@@ -358,15 +358,18 @@ differ from the launcher:
 - A file a manifest names is read as a `.mcp.json` is, with comments and in the bare format,
   which no host's page documents for it, and only when its name ends in `.json`. A Copilot
   CLI path is read with the rules of its other component path fields, as the page gives none
-  for `mcpServers`; with them, a Copilot CLI or Codex path that holds a backslash or names a
-  drive is not read on any system; a Claude Code path is read by its own rules, which name
-  neither. A file is matched by the path the walk lists it at, so one a
-  manifest names through a folder link that the walk does not enter, such as a link to the
-  plugin's own folder, is not read. A named file called `plugin.json` is read as a plugin
-  manifest, inline servers only. The `mcpServers` of a Copilot CLI marketplace entry, which
-  the plugin reference documents for a plugin source with no MCP configuration of its own,
-  is not read, as skillchecker reads no Copilot CLI marketplace; nor is that of a Claude Code
-  marketplace entry beside a `plugin.json`.
+  for `mcpServers`; with them, a Copilot CLI or Codex path that holds a backslash, names a
+  drive or has a `..` name, even one that stays inside the plugin, is not read on any system,
+  nor a Codex path that starts with `.//`, as for Codex skills
+  ([docs/codex-plugins.md](codex-plugins.md)); a Claude Code path is read by its own rules,
+  which name neither a backslash nor a drive. A path must resolve inside the plugin where it
+  ends, so one through a folder link that leaves the plugin and leads back is read. A file is
+  matched by the path the walk lists it at, so one a manifest names through a folder link that
+  the walk does not enter, such as a link to the plugin's own folder, is not read. A named file
+  called `plugin.json` is read as a plugin manifest, inline servers only. The `mcpServers` of a
+  Copilot CLI marketplace entry, which the plugin reference documents for a plugin source with
+  no MCP configuration of its own, is not read, as skillchecker reads no Copilot CLI
+  marketplace; nor is that of a Claude Code marketplace entry beside a `plugin.json`.
 - A URL's user and password, a query (`?...`) and a fragment (`#...`), also in an npm Git
   shorthand such as `github:owner/repo?...`, are shown as `***` in a finding, as they can hold
   a token; a query or a fragment is masked to the end of the spec, tabs and line breaks

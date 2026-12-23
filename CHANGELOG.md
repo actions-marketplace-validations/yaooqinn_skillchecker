@@ -14,10 +14,11 @@ All notable changes to this project are listed here. The format follows
   path (alone or in a list), or a Codex compatibility manifest's path, each by that host's
   path rules ([docs/mcp-config.md](docs/mcp-config.md#files-a-manifest-names)). Such a file,
   also one 0.20.0 read by its name, such as a named `mcp-config.json`, is read in the bare
-  format, each top-level member a server, when it has neither `mcpServers` nor `servers`. Its
-  files are read in that role by the `security` pack, by the `copilot` host for the file a
-  legacy manifest names, by a repository rule of the kind, and by a host profile of the
-  config's `host-dirs` whose `kinds` names it, also through `paths` that held only globs. So:
+  format, each top-level member a server, when it has neither `mcpServers` nor `servers` (for
+  the `copilot` host's rule, when it has no `mcpServers`). Its files are read in that role by
+  the `security` pack, by the `copilot` host for the file a legacy manifest names, by a
+  repository rule of the kind, and by a host profile of the config's `host-dirs` whose `kinds`
+  names it, also through `paths` that held only globs. So:
   - with `rule-packs: [security]`, `security.mcp-unpinned-package` (warning) can come on such a
     file, and `repo.frontmatter-unchecked` (error) on one that is not a JSON object, unless a
     selected host's rule reports it;
@@ -42,15 +43,16 @@ All notable changes to this project are listed here. The format follows
 
 - Read the MCP server file that a plugin manifest's `mcpServers` names (#432): the kind items
   `{copilot-plugin: mcp-servers}`, `{claude-plugin: mcp-servers}` and
-  `{codex-plugin: mcp-servers}`, in the default `mcp-config` kind and the `copilot` host's
-  `mcp-config` entry. The file is found with the plugin roots, manifests and path rules that
-  find a plugin's skills and agents. An approximation of the hosts, stated in
-  [docs/mcp-config.md](docs/mcp-config.md#bounds): only a `.json` file is read, with comments
-  and in the bare format, which no host's page documents for it; a server that a later file of
-  a Claude Code plugin declares again is still reported; a Copilot CLI or Codex path that
-  holds a backslash or names a drive is not read; a named file called `plugin.json` is read as
-  a manifest; a Copilot CLI marketplace entry's `mcpServers` is not read. Codex's
-  `config.toml` stays unread (#432).
+  `{codex-plugin: mcp-servers}`, all three in the default `mcp-config` kind, and the first in
+  the `copilot` host's `mcp-config` entry. The file is found with the plugin roots, manifests
+  and path rules that find a plugin's skills and agents. An approximation of the hosts, stated
+  in [docs/mcp-config.md](docs/mcp-config.md#bounds): only a `.json` file is read, with
+  comments and in the bare format, which no host's page documents for it; a server that a
+  later file of a Claude Code plugin declares again is still reported; a Copilot CLI or Codex
+  path that holds a backslash, names a drive or has a `..` name is not read; a path is checked
+  to resolve inside the plugin where it ends; a named file called `plugin.json` is read as a
+  manifest; a Copilot CLI marketplace entry's `mcpServers` is not read. Codex's `config.toml`
+  stays unread (#432).
 
 ### Changed
 

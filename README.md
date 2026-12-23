@@ -443,7 +443,7 @@ reads. `{copilot-plugin: mcp-servers}`, `{claude-plugin: mcp-servers}` and
 resolving inside the plugin: for Copilot CLI, a legacy manifest's string path, with or without
 `./`, with no `..` name and no backslash, and not absolute; for Claude Code, a path, alone or
 in a list, that starts with `./` and has no `..` name, not a bundle (`.mcpb`, `.dxt`) nor a URL;
-for Codex, a compatibility manifest's string path that starts with `./` (see
+for Codex, a compatibility manifest's string path that starts with `./` and has no `..` name (see
 [design](docs/mcp-config.md#files-in-scope)). A file whose name ends in `.json` is read
 as one JSON value rather than as Markdown with YAML frontmatter: its object is what a schema
 checks, a key repeated in one object keeps its last value and is what a `duplicate-keys` rule
