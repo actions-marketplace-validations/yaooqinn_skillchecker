@@ -34,24 +34,24 @@ class Rule:
 
 
 @dataclass(frozen=True)
+class KindGlobs:
+    globs: tuple[str, ...]  # a file has the kind when one of these matches it
+    exclude: tuple[str, ...] = ()  # and none of these does
+    skill_folders: bool = False  # also the files in or below a folder that holds a SKILL.md
+    # also the files that a plugin of each (format of engine.PLUGIN_FORMATS, role) gives that
+    # role: 'manifest' (the manifest the format reads for a plugin), 'agents' (the files it
+    # loads as agents) or 'mcp-servers' (the files its manifest names in mcpServers)
+    plugin_files: frozenset[tuple[str, str]] = frozenset()
+
+
+@dataclass(frozen=True)
 class KindProfile:
     kind: str  # the file kind it checks
     schema: dict | None
     rules: tuple[Rule, ...]
     skip_in_plugin: tuple[str, ...] = ()  # globs from a plugin root of files these rules skip
-    paths: tuple[str, ...] = ()  # globs, as in-root roots, of the files it checks; () is all
+    paths: KindGlobs | None = None  # the files it checks, matched as a kind's; None is all
     parser: str | None = None  # a key of frontmatter.PARSERS for this kind; None: the host's
-
-
-@dataclass(frozen=True)
-class KindGlobs:
-    globs: tuple[str, ...]  # a file has the kind when one of these matches it
-    exclude: tuple[str, ...] = ()  # and none of these does
-    plugin_agents: bool = False  # also the files a Claude Code plugin loads as subagents
-    skill_folders: bool = False  # also the files in or below a folder that holds a SKILL.md
-    # also the manifest that each of these plugin formats (engine.PLUGIN_FORMATS) reads for a
-    # plugin
-    plugin_manifests: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)

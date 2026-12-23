@@ -136,11 +136,12 @@ kinds:
         source: "https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference#component-path-fields (mcpServers: a path to an MCP configuration file, or inline server definitions); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#local-server-configuration-fields (tools: required; [\"*\"] for all, or a list of specific tool names); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#remote-server-configuration-fields (tools: required); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#mcp-server-trust-levels (MCP tool invocations are subject to the session's permission rules)"
         check: {type: mcp-all-tools}
   # The MCP configuration files Copilot CLI reads: .mcp.json and .github/mcp.json from the
-  # working folder up to the Git root, a legacy plugin's, and the user's mcp-config.json in
-  # ~/.copilot. It does not read .vscode/mcp.json, and an Agent Plugins mcp.json has no tools
-  # field.
+  # working folder up to the Git root, a legacy plugin's, the file a legacy plugin's manifest
+  # names in mcpServers, and the user's mcp-config.json in ~/.copilot. It does not read
+  # .vscode/mcp.json, and an Agent Plugins mcp.json has no tools field.
   mcp-config:
-    paths: ["**/.mcp.json", "**/.github/mcp.json", "**/.copilot/mcp-config.json"]
+    paths: ["**/.mcp.json", "**/.github/mcp.json", "**/.copilot/mcp-config.json",
+            {copilot-plugin: mcp-servers}]
     rules:
       - id: host.copilot.mcp-config-json
         severity: warning
@@ -150,5 +151,5 @@ kinds:
       - id: host.copilot.mcp-all-tools
         severity: info
         message: an MCP server makes every tool of the server available, also those a later release adds; list the tools it needs
-        source: "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers#adding-per-repository-mcp-servers (.mcp.json in any directory from the working directory up to the repository root, and .github/mcp.json; the .vscode/mcp.json file for VS Code is not read by Copilot CLI); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference#file-locations (MCP configuration of legacy plugins: .mcp.json or .github/mcp.json); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#mcp-server-configuration (persistent servers in ~/.copilot/mcp-config.json); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#local-server-configuration-fields (tools: required; [\"*\"] for all, or a list of specific tool names); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#remote-server-configuration-fields (tools: required); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#mcp-server-trust-levels (MCP tool invocations are subject to the session's permission rules)"
+        source: "https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers#adding-per-repository-mcp-servers (.mcp.json in any directory from the working directory up to the repository root, and .github/mcp.json; the .vscode/mcp.json file for VS Code is not read by Copilot CLI); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference#file-locations (MCP configuration of legacy plugins: .mcp.json, .github/mcp.json, or the mcpServers manifest field); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference#component-path-fields (mcpServers: a path to an MCP configuration file, or inline server definitions); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#mcp-server-configuration (persistent servers in ~/.copilot/mcp-config.json); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#local-server-configuration-fields (tools: required; [\"*\"] for all, or a list of specific tool names); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#remote-server-configuration-fields (tools: required); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#mcp-server-trust-levels (MCP tool invocations are subject to the session's permission rules)"
         check: {type: mcp-all-tools}

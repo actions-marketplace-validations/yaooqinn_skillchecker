@@ -380,3 +380,92 @@ def test_the_rules_run_from_the_command_line(tree, capsys):
     assert sorted(f["id"] for f in out["findings"]) == [
         "host.copilot.mcp-all-tools", "security.mcp-unpinned-package"]
     assert out["summary"]["files"]["mcp-config"] == 1
+
+
+def _mcp_findings(root, hosts):
+    return sorted((f.id, f.path) for f in run(root, hosts)
+                  if f.id in (UNPINNED, "host.copilot.mcp-all-tools"))
+
+
+ALL_TOOLS_UNPINNED = {**_stdio("npx", "-y", "some-mcp"), "tools": ["*"]}
+
+
+@pytest.mark.parametrize("named", ["config/mcp-config.json", "config/servers.json", "./servers.json"])
+def test_copilot_reads_the_mcp_file_its_plugin_manifest_names(tree, named):
+    path = "p/" + named.removeprefix("./")
+    root = tree({"p/plugin.json": json.dumps({"name": "p", "mcpServers": named}),
+                 path: _servers(s=ALL_TOOLS_UNPINNED), ".skillchecker.yaml": PACK})
+    assert _mcp_findings(root, ["copilot"]) == [("host.copilot.mcp-all-tools", path),
+                                                 (UNPINNED, path)]
+
+
+@pytest.mark.parametrize("manifest, named, path", [
+    (".claude-plugin/plugin.json", "./mcp/servers.json", "mcp/servers.json"),
+    (".claude-plugin/plugin.json", ["./a.json", {"t": _stdio("node", "t.js")}], "a.json"),
+    (".codex-plugin/plugin.json", "./codex.mcp.json", "codex.mcp.json")])
+def test_the_pack_reads_the_mcp_file_a_claude_code_or_codex_manifest_names(tree, manifest, named,
+                                                                           path):
+    root = tree({f"p/{manifest}": json.dumps({"name": "p", "mcpServers": named}),
+                 f"p/{path}": _servers(s=_stdio("npx", "some-mcp")), ".skillchecker.yaml": PACK})
+    assert _mcp_findings(root, ["spec"]) == [(UNPINNED, f"p/{path}")]
+
+
+@pytest.mark.parametrize("named", ["s.json", "mcp.json"])
+def test_a_named_mcp_file_is_read_in_the_bare_format_too(tree, named):
+    # mcp.json was of the kind before, by its name, and not read in the bare format.
+    root = tree({"p/.codex-plugin/plugin.json": json.dumps({"name": "p", "mcpServers": f"./{named}"}),
+                 f"p/{named}": json.dumps({"s": _stdio("npx", "some-mcp")}), ".skillchecker.yaml": PACK})
+    assert _mcp_findings(root, ["spec"]) == [(UNPINNED, f"p/{named}")]
+
+
+def test_copilot_reports_a_named_file_it_cannot_read_in_place_of_the_unchecked_error(tree):
+    root = tree({"p/plugin.json": json.dumps({"name": "p", "mcpServers": "config/mcp-config.json"}),
+                 "p/config/mcp-config.json": "[]", ".skillchecker.yaml": PACK})
+    assert [f.id for f in run(root, ["spec"])] == ["repo.frontmatter-unchecked"]
+    assert [f.id for f in run(root, ["copilot"])] == ["host.copilot.mcp-config-json"]
+
+
+def test_a_named_file_too_large_to_read_is_not_checked(tree):
+    root = tree({"p/plugin.json": json.dumps({"name": "p", "mcpServers": "s.json"}),
+                 "p/s.json": " " * (1024 * 1024 + 1), ".skillchecker.yaml": PACK})
+    assert [(f.id, f.path) for f in run(root, ["spec"])] == [("repo.not-checked", "p/s.json")]
+
+
+@pytest.mark.parametrize("manifest, named", [
+    # Claude Code and Codex: a path starts with './' and has no '..' name; Claude Code reads a
+    # .json file, not a bundle.
+    (".claude-plugin/plugin.json", "mcp/s.json"),
+    (".claude-plugin/plugin.json", "./x/../mcp/s.json"),
+    (".claude-plugin/plugin.json", "./mcp/s.mcpb"),
+    (".codex-plugin/plugin.json", "mcp/s.json"),
+    # Copilot CLI: no absolute path, no '..' name, no backslash.
+    ("plugin.json", "/mcp/s.json"),
+    ("plugin.json", "x/../mcp/s.json"),
+    ("plugin.json", "mcp\\s.json")])
+def test_a_named_path_the_host_refuses_is_not_read(tree, manifest, named):
+    # A root plugin.json keeps Copilot CLI, whose path rules differ, from reading the other
+    # manifests.
+    root = tree({"p/plugin.json": json.dumps({"name": "p"}),
+                 f"p/{manifest}": json.dumps({"name": "p", "mcpServers": named}),
+                 "p/mcp/s.json": _servers(s=ALL_TOOLS_UNPINNED),
+                 "p/mcp/s.mcpb": _servers(s=ALL_TOOLS_UNPINNED),
+                 ".skillchecker.yaml": PACK})
+    assert _mcp_findings(root, ["spec", "copilot"]) == []
+
+
+def test_a_manifest_the_host_does_not_install_names_no_mcp_file(tree):
+    # Copilot CLI installs no plugin whose legacy name is not lowercase kebab-case; an Agent
+    # Plugins manifest has no mcpServers field.
+    root = tree({"p/plugin.json": json.dumps({"name": "Not Kebab", "mcpServers": "s.json"}),
+                 "q/plugin.json": json.dumps({
+                     "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+                     "name": "q", "mcpServers": "./s.json"}),
+                 "p/s.json": _servers(s=ALL_TOOLS_UNPINNED), "q/s.json": _servers(s=ALL_TOOLS_UNPINNED),
+                 ".skillchecker.yaml": PACK})
+    assert _mcp_findings(root, ["copilot"]) == []
+
+
+def test_copilot_does_not_report_all_tools_in_a_file_only_another_host_names(tree):
+    root = tree({"p/.codex-plugin/plugin.json": json.dumps({"name": "p", "mcpServers": "./s.json"}),
+                 "p/s.json": _servers(s=ALL_TOOLS_UNPINNED)})
+    assert _mcp_findings(root, ["copilot"]) == []

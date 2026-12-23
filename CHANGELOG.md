@@ -6,6 +6,48 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.20.0
+
+- **MCP server files a plugin manifest names are read (#432):** the default `mcp-config` kind
+  also holds the file, of any name, that the `mcpServers` of a manifest a host installs a
+  plugin by names: a Copilot CLI legacy manifest's path, a Claude Code manifest's `.json` path
+  (alone or in a list), or a Codex compatibility manifest's path, each by that host's path
+  rules ([docs/mcp-config.md](docs/mcp-config.md#files-a-manifest-names)). Such a file, and a
+  file 0.20.0 already read whose name, such as `mcp-config.json`, a manifest names, is also read
+  in the bare format, each top-level member a server, when it has neither `mcpServers` nor
+  `servers`. So:
+  - with `rule-packs: [security]`, `security.mcp-unpinned-package` (warning) can come on such a
+    file, and `repo.frontmatter-unchecked` (error) on one that is not a JSON object, unless a
+    selected host's rule reports it;
+  - with `--hosts copilot`, the file a legacy Copilot CLI manifest names, such as
+    `config/mcp-config.json` or `mcp/servers.json`, gets `host.copilot.mcp-all-tools` (info)
+    and `host.copilot.mcp-config-json` (warning), as a plugin's `.mcp.json` does; a
+    `repo.frontmatter-unchecked` error 0.20.0 gave such a file, if it was of the kind, becomes
+    that warning, and its baseline entry is reported unused;
+  - where a rule reads it, `repo.not-checked` (error) comes for such a file that cannot be
+    read, such as one over 1 MiB;
+  - the JSON summary's `mcp-config` count, and the text summary, count these files where a
+    rule reads them.
+
+  So a run that 0.20.0 passed can fail. No fingerprint of a finding 0.20.0 gave moves.
+- **A host profile's `paths` take a kind's items:** an entry of a profile under `host-dirs`
+  may list `{copilot-plugin: mcp-servers}` and the other kind items in `paths`, as the
+  `copilot` profile now does; a profile whose `paths` held only globs loads and checks the
+  same files.
+
+### Added
+
+- Read the MCP server file that a plugin manifest's `mcpServers` names (#432): the kind items
+  `{copilot-plugin: mcp-servers}`, `{claude-plugin: mcp-servers}` and
+  `{codex-plugin: mcp-servers}`, in the default `mcp-config` kind and the `copilot` host's
+  `mcp-config` entry. The file is found with the plugin roots, manifests and path rules that
+  find a plugin's skills and agents. An approximation of the hosts' merge, stated in
+  [docs/mcp-config.md](docs/mcp-config.md#bounds): such a file is read with comments and in
+  the bare format, which no host's page documents for it; a server that a later file or
+  inline map of the same plugin declares again is still read; a marketplace entry's
+  `mcpServers` is read only where it is a Claude Code plugin's manifest. Codex's
+  `config.toml` stays unread (#432).
+
 ## [0.20.0] - 2026-12-23
 
 ### Upgrading from 0.19.0

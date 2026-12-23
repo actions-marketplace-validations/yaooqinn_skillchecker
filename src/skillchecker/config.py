@@ -21,6 +21,10 @@ from .model import HostProfile, KindGlobs, KindProfile, RepoConfig, Rule, Severi
 DATA = Path(__file__).parent / "data"
 PACKS = DATA / "packs"
 CONFIG_NAME = ".skillchecker.yaml"
+# The kind items that name a plugin's files, {<item>: <role>}, by the host whose plugin format
+# (engine.PLUGIN_FORMATS) finds them; meta.schema.json lists the roles of each.
+PLUGIN_ITEMS = {"claude-plugin": "claude-code", "copilot-plugin": "copilot",
+                "codex-plugin": "codex"}
 _META = json.loads((DATA / "meta.schema.json").read_text(encoding="utf-8"))
 
 
@@ -418,7 +422,8 @@ def load_profile(directory: Path, within: Path | None = None) -> HostProfile:
             raise ConfigError(f"{directory}/{name}: x-rule ids {sorted(named)} != rules "
                               f"without a check {sorted(declared)}")
         kinds[name] = KindProfile(spec.get("kind", name), schema, rules,
-                                  tuple(spec.get("skip-in-plugin", ())), tuple(spec.get("paths", ())),
+                                  tuple(spec.get("skip-in-plugin", ())),
+                                  _kind_globs(spec["paths"], ()) if "paths" in spec else None,
                                   spec.get("yaml"))
     return HostProfile(host, kinds, raw.get("yaml", "pyyaml"))
 
@@ -503,20 +508,17 @@ def load_pack(name: str) -> list[dict]:
 
 def _kind_globs(value: list | dict, everywhere: tuple[str, ...]) -> KindGlobs:
     """A `kinds` entry: a list of globs, or {globs, exclude}, that also excludes the config's
-    top-level `exclude` (`everywhere`). An item {claude-plugin: agents} of the globs stands for
-    the files a Claude Code plugin loads as subagents, {skill-folder: files} for the files
-    in or below a folder of the lint root that holds a SKILL.md, and {claude-plugin: manifest},
-    {copilot-plugin: manifest} or {codex-plugin: manifest} for the manifest that Claude Code,
-    Copilot CLI or Codex reads for a plugin."""
+    top-level `exclude` (`everywhere`). An item {skill-folder: files} of the globs stands for
+    the files in or below a folder of the lint root that holds a SKILL.md, and an item
+    {<host>-plugin: <role>} (PLUGIN_ITEMS) for the files a plugin of that host gives the role:
+    `manifest`, the manifest the host reads for a plugin; `agents`, the files a Claude Code
+    plugin loads as subagents; `mcp-servers`, the files a manifest names in `mcpServers`."""
     globs = value if isinstance(value, list) else value["globs"]
     exclude = () if isinstance(value, list) else tuple(value.get("exclude", ()))
-    manifests = frozenset(fmt for item, fmt in (("claude-plugin", "claude-code"),
-                                                ("copilot-plugin", "copilot"),
-                                                ("codex-plugin", "codex"))
-                          if {item: "manifest"} in globs)
+    plugin_files = frozenset((PLUGIN_ITEMS[item], role) for g in globs if isinstance(g, dict)
+                             for item, role in g.items() if item in PLUGIN_ITEMS)
     return KindGlobs(tuple(g for g in globs if isinstance(g, str)), exclude + everywhere,
-                     {"claude-plugin": "agents"} in globs, {"skill-folder": "files"} in globs,
-                     manifests)
+                     {"skill-folder": "files"} in globs, plugin_files)
 
 
 def _from_root(globs: list[str], where: str) -> tuple[str, ...]:
