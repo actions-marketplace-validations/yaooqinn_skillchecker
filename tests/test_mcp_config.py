@@ -88,6 +88,9 @@ def _unpinned_details(tree, command, args):
      "uvx git+https://example.org/some-mcp.git?***"),
     ("npx", ["-y", "git+https://example.org/some-mcp.git?a=secret#path:/token=secret"],
      "npx git+https://example.org/some-mcp.git?***#***"),
+    ("npx", ["-y", "github:owner/some-mcp?access_token=secret"], "npx github:owner/some-mcp?***"),
+    ("npx", ["-y", "alias@gitlab:owner/some-mcp?t=secret#path:/s"],
+     "npx alias@gitlab:owner/some-mcp?***#***"),
 ])
 def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     assert _unpinned_details(tree, command, args) == [f"server 's': {shown}"]

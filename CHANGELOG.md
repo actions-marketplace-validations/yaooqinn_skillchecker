@@ -29,7 +29,10 @@ All notable changes to this project are listed here. The format follows
     file of the kind, and `repo.frontmatter-unchecked` (error) on one that is not a JSON
     object, unless a selected host's rule, such as `host.copilot.mcp-config-json`, reports it;
   - where a rule reads it, `repo.not-checked` (error) comes for such a file that cannot be
-    read, such as one over 1 MiB; a link that leaves the lint root was reported before;
+    read, such as one over 1 MiB; a link that leaves the lint root was reported before, except
+    where the config's `exclude` left out only what lies below its name, such as
+    `.mcp.json/**`: a link whose own name a kind now matches is reported, so exclude the name
+    itself to leave it out;
   - a file that is not a JSON object and is also of another kind that a selected rule reads
     as a mapping, such as a `.mcp.json` a repository `schema` rule of `skill-file` reads, got
     `repo.frontmatter-unchecked` (error) from 0.19.0; with `--hosts copilot` it now gets
@@ -45,7 +48,10 @@ All notable changes to this project are listed here. The format follows
     repository rules too, so a Markdown file of that kind gets `repo.frontmatter-unchecked`
     (error) where a mapping check reads it, and a `.json` file with a comment or a trailing
     comma no longer does, so a run that failed can pass and that finding's baseline entry is
-    reported unused: rename such a kind, and the rules that name it, to keep the old reading.
+    reported unused; a `frontmatter-parses` finding of such a rule can get another message,
+    such as `not a JSON object` for `not JSON: Expecting value` when the reader passes a
+    comment, and so another fingerprint, which leaves its baseline entry unused: rename such a
+    kind, and the rules that name it, to keep the old reading.
 
   So a run that 0.19.0 passed can fail. No other fingerprint of an existing finding moves.
 
@@ -66,8 +72,8 @@ All notable changes to this project are listed here. The format follows
     package, and a uv option that takes a value and is not in its list is read as a flag; a
     spec with a `$` substitution, a launcher inside a shell string or behind `cmd /c`, and
     other launchers such as `pipx run`, `bunx`, `pnpm dlx` or `docker run` (#431), are not
-    read; a Git ref may name a branch; a URL's user and password, its query and a fragment are
-    shown as `***`. Where its
+    read; a Git ref may name a branch; a URL's user and password, a query and a fragment, also
+    in an npm Git shorthand, are shown as `***`. Where its
     reading differs from the launcher's own, such as a help flag in an option cluster, an
     interpreter variant or an npm flag it does not list, it can report a spec the launcher
     does not install, or miss one (#434). On the release trials' 32 public repositories it
