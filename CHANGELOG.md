@@ -44,11 +44,11 @@ All notable changes to this project are listed here. The format follows
     `npx`, `npm exec`, `uvx` or `uv tool run` on a package spec with no exact version, such as
     `some-mcp`, `some-mcp@latest`, `some-mcp@^1.2` or `--with 'helper>=1'`, or on a Git
     source with no ref. It reads the launchers' arguments as their docs describe them, an
-    approximation: an option that takes a value and is not in its lists is read as a flag;
-    `npm exec` options after the first positional argument, a launcher inside a shell string
-    or behind `cmd /c`, and other launchers such as `pipx run`, `bunx`, `pnpm dlx` or
-    `docker run` (#431) are not read; a Git ref may name a branch. On the release trials'
-    32 public repositories it reports 46 servers, each one it names.
+    approximation: an option that takes a value and is not in its lists is read as a flag; a
+    launcher inside a shell string or behind `cmd /c`, and other launchers such as
+    `pipx run`, `bunx`, `pnpm dlx` or `docker run` (#431), are not read; a Git ref may name a
+    branch. On the release trials' 32 public repositories it reports 46 servers, each one it
+    names.
   - `host.copilot.mcp-all-tools` and `host.copilot.plugin-manifest-all-tools` (info): a server
     whose `tools` list holds `"*"`, in a file Copilot CLI reads, or inline in the manifest it
     reads. `host.copilot.mcp-config-json` (warning): such a file that is not a JSON object,

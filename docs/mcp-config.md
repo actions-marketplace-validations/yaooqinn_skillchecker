@@ -208,12 +208,14 @@ what the server may do, and does not fail a run with the default `--fail-on erro
 The check reads `command` by its base name, without `.exe` or `.cmd`, and `args` as the
 launcher reads them:
 
-- `npx`, and `npm` with `exec` first: options come before the first positional argument or
-  `--`. `--package` (and `-p`, for `npx` only; in `npm` it is `--parseable`), `--call`/`-c`,
-  `--workspace`/`-w`, `--registry`, `--userconfig`, `--globalconfig`, `--prefix`, `--cache`
-  and `--node-options` take a value, as the npm page and Copilot CLI's "Private npm registry"
-  section list; any other option is a flag. The packages are the `--package` values, else the
-  first positional argument; with `--call` and no `--package`, none.
+- `npx`, and `npm` with `exec` (or its alias `x`) first. `--package` (and `-p`, for `npx`
+  only; in `npm` it is `--parseable`), `--call`/`-c`, `--workspace`/`-w`, `--registry`,
+  `--userconfig`, `--globalconfig`, `--prefix`, `--cache` and `--node-options` take a value, as
+  the npm page and Copilot CLI's "Private npm registry" section list; any other option is a
+  flag. `npx` reads options up to the first positional argument, and passes what follows to
+  the command; `npm exec` reads them anywhere before `--` ("npm will parse the `--package`
+  option first"). The packages are the `--package` values, else the first positional argument;
+  with `--call` and no `--package`, none.
 - `uvx`, and `uv` with `tool run` first: options come before the command. The options that
   take a value are those the CLI reference lists for `uv tool run` with a value, such as
   `--from`, `--with`/`-w`, `--python`/`-p` and `--index`. The packages are the `--from` value,

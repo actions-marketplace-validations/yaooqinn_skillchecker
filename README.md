@@ -966,11 +966,11 @@ selected. The first three read every `skill`, `skill-file`, `agents-md` and `age
 
 `security.mcp-unpinned-package` reads a launcher's arguments as its docs describe them: the
 `npm exec` options and the `uv tool run` options that take a value, the `--package` and
-`--from` values, `uvx python`, which is no package. Where it may differ: an option that takes a
-value and is not in its lists is read as a flag; `npm exec` options after the first positional
-argument are not read; a launcher inside a shell string (`bash -c "uvx ..."`) or behind
-`cmd /c` is not read; a Git ref may name a branch. Other launchers, such as `pipx run`, `bunx`,
-`pnpm dlx` or `docker run`, are not read yet (#431). The design, the sources and the
+`--from` values, `uvx python`, which is no package; `npx` reads its options up to the package,
+`npm exec` (and `npm x`) up to `--`. Where it may differ: an option that takes a value and is
+not in its lists is read as a flag; a launcher inside a shell string (`bash -c "uvx ..."`) or
+behind `cmd /c` is not read; a Git ref may name a branch. Other launchers, such as `pipx run`,
+`bunx`, `pnpm dlx` or `docker run`, are not read yet (#431). The design, the sources and the
 measurements are in [docs/mcp-config.md](docs/mcp-config.md).
 
 `download-and-run` and `decode-and-run` set `redact: true`, so their findings never print the

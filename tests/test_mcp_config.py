@@ -44,6 +44,9 @@ def _unpinned_details(tree, command, args):
     ("/usr/local/bin/npx", ["-y", "some-mcp"], "npx some-mcp"),
     ("npx.cmd", ["-y", "some-mcp"], "npx some-mcp"),
     ("npm", ["exec", "--", "some-mcp"], "npm exec some-mcp"),
+    ("npm", ["x", "some-mcp"], "npm x some-mcp"),
+    # npm reads its options up to '--', also after the first positional argument.
+    ("npm", ["exec", "some-bin", "--package=some-mcp"], "npm exec some-mcp"),
     ("uvx", ["some-mcp"], "uvx some-mcp"),
     ("uvx", ["some-mcp@latest", "serve"], "uvx some-mcp@latest"),
     ("uvx", ["--from", "some-mcp", "some-bin"], "uvx some-mcp"),
@@ -69,6 +72,9 @@ def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     ("npx", ["-y", "./local-server"]),
     ("npx", ["-c", "some-bin --flag"]),
     ("npx", []),
+    # npx passes what follows the package to it: this --package is the server's own option.
+    ("npx", ["-y", "some-mcp@1.2.3", "--package=other"]),
+    ("npm", ["exec", "some-bin", "--package=some-mcp@1.2.3", "--", "--package=other"]),
     ("uvx", ["some-mcp==1.0.0", "serve"]),
     ("uvx", ["some-mcp@1.0.0"]),
     ("uvx", ["--from", "some-mcp[extra]==1.0.0", "some-bin"]),

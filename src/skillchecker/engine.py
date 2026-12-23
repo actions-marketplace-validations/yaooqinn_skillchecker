@@ -2236,29 +2236,36 @@ def _mcp_servers(ctx: Context) -> Iterator[tuple[tuple[str, ...], str, dict]]:
             yield (*path, name), name, entry
 
 
-def _options(args: list, start: int, valued: frozenset[str]
+def _options(args: list, start: int, valued: frozenset[str], interleaved: bool = False
              ) -> tuple[list[tuple[str, str | None, int]], int | None]:
     """The options of `args` from `start` as a launcher reads them, each as (name, value, index
     of the value), and the index of the first positional argument, or None. An option of
     `valued` takes the next argument as its value unless it has `=value`; any other option is
-    a flag; `--` ends the options."""
+    a flag. `--` ends the options, and so does the first positional argument unless
+    `interleaved`, as npm reads options anywhere before `--`."""
     found: list[tuple[str, str | None, int]] = []
+    first = None
     i = start
     while i < len(args) and isinstance(args[i], str):
         arg = args[i]
         if arg == "--":
-            return found, i + 1 if i + 1 < len(args) and isinstance(args[i + 1], str) else None
+            if first is None and i + 1 < len(args) and isinstance(args[i + 1], str):
+                first = i + 1
+            return found, first
         if not arg.startswith("-") or arg == "-":
-            return found, i
-        name, equals, value = arg.partition("=")
-        if name in valued and not equals:
-            i += 1
-            if i < len(args) and isinstance(args[i], str):
-                found.append((name, args[i], i))
+            if not interleaved:
+                return found, i
+            first = i if first is None else first
         else:
-            found.append((name, value if equals else None, i))
+            name, equals, value = arg.partition("=")
+            if name in valued and not equals:
+                i += 1
+                if i < len(args) and isinstance(args[i], str):
+                    found.append((name, args[i], i))
+            else:
+                found.append((name, value if equals else None, i))
         i += 1
-    return found, None
+    return found, first
 
 
 # The npm options that take a value, from the `npm exec` page and Copilot CLI's list of the
@@ -2283,8 +2290,9 @@ _UV_VALUED = frozenset({
 
 def _npm_packages(args: list, start: int, npx: bool) -> list[tuple[int, str]]:
     """(index, spec) of each package `npx` or `npm exec` installs for `args`: the `--package`
-    values, else, unless `--call` names the command, the first positional argument."""
-    options, first = _options(args, start, _NPM_VALUED | ({"-p"} if npx else set()))
+    values, else, unless `--call` names the command, the first positional argument. npx reads
+    its options up to the package; npm, up to `--`."""
+    options, first = _options(args, start, _NPM_VALUED | ({"-p"} if npx else set()), not npx)
     named = {"--package", "-p"} if npx else {"--package"}
     packages = [(i, value) for name, value, i in options if name in named and value]
     if packages or any(name in ("--call", "-c") for name, _, _ in options) or first is None:
@@ -2360,13 +2368,14 @@ def _python_unpinned(spec: str) -> bool:
 
 def _launched(command: str, args: list) -> tuple[str, list[tuple[int, str]], bool] | None:
     """(the launcher as shown, (index in `args`, spec) of each package it installs, whether the
-    specs are Python's) for a server that starts `npx`, `npm exec`, `uvx` or `uv tool run`,
+    specs are Python's) for a server that starts `npx`, `npm exec` (or `npm x`), `uvx` or
+    `uv tool run`,
     by the command's base name without .exe or .cmd; else None."""
     name = re.sub(r"\.(?:exe|cmd)\Z", "", re.split(r"[/\\]", command)[-1].lower())
     if name == "npx":
         return "npx", _npm_packages(args, 0, True), False
-    if name == "npm" and args[:1] == ["exec"]:
-        return "npm exec", _npm_packages(args, 1, False), False
+    if name == "npm" and args[:1] in (["exec"], ["x"]):
+        return f"npm {args[0]}", _npm_packages(args, 1, False), False
     if name == "uvx":
         return "uvx", _uv_packages(args, 0), True
     if name == "uv" and args[:2] == ["tool", "run"]:
