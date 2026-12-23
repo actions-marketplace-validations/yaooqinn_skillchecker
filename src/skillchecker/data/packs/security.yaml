@@ -1,7 +1,8 @@
 # The 'security' rule pack: enable it with `rule-packs: [security]` in .skillchecker.yaml.
-# Rules for patterns that are rarely legitimate in a skill. They are a lint for risky
-# behaviors a reviewer should see, not a malicious-skill detector. Design and measurements:
-# docs/security-rules.md. Each pattern is the one measured there, word for word.
+# Rules for patterns that are rarely legitimate in a skill or an MCP server configuration. They
+# are a lint for risky behaviors a reviewer should see, not a malicious-skill detector. Design
+# and measurements: docs/security-rules.md, and docs/mcp-config.md for the MCP rule. Each
+# text-absent pattern is the one measured there, word for word.
 # download-and-run and decode-and-run set redact: true, since their match can hold a credential:
 # a header after curl, or a payload after base64 -d or inside eval "$(...)". An invisible-unicode
 # match is one code point, shown as an escape.
@@ -38,3 +39,11 @@ rules:
     prefilter: '64|\('
     pattern: (?i)\bbase64\s+(?:-[^\s|)]+\s+){0,4}?(?:-[a-z]*d[a-z]*|--decode)\b(?:(?!base64\s+-)[^\n|;&`]|&(?![&\s]))*\|\s*(?:sudo\s+(?:-\S+\s+){0,4})?(?:\w+=\S*\s+){0,4}(?:(?:/usr)?(?:/local)?/bin/)?(?:env\s+)?(?:(?:bash|sh|zsh|ksh|dash)(?:\s+(?:-(?![a-zA-Z]*[cn])[a-zA-Z]+|-o\s+(?!noexec\b)\w+|\+o\s+\w+|--(?!rcfile\b|init-file\b|noexec\b|version\b|help\b)[a-z][a-z-]*)){0,8}(?:\s+-(?![a-zA-Z]*[cn])[a-zA-Z]*s[a-zA-Z]*\b(?![^\n;&|`]{0,200}?<(?!\(|&0(?!\d)|\s*/dev/(?:stdin|fd/0)\b|[^\s<>]*>))|(?:\s+--?)?(?:\s*(?:$|[;&|)`>#]|\d>|<(?:&0(?!\d)|\s*/dev/(?:stdin|fd/0)\b))|["']|\s+["'](?=\s*(?:$|[,;&|)\]}+]))))|python[\d.]*(?:\s+(?-i:-(?=[a-zA-Z])[bBdEiIOPqRsStuvx]*(?:[WX]\s*(?:"[^"\n]*"|'[^'\n]*'|[^\s;&|<>()"'`]+))?)){0,8}(?:\s+-(?=\s|$)(?![^\n;&|`]{0,200}?<(?!\(|&0(?!\d)|\s*/dev/(?:stdin|fd/0)\b|[^\s<>]*>))|\s*(?:$|[;&|)`>#]|\d>|<(?:&0(?!\d)|\s*/dev/(?:stdin|fd/0)\b))|["']|\s+["'](?=\s*(?:$|[,;&|)\]}+])))|(?:perl|node)(?:\s+-(?=\s|$)(?![^\n;&|`]{0,200}?<(?!\(|&0(?!\d)|\s*/dev/(?:stdin|fd/0)\b|[^\s<>]*>))|\s*(?:$|[;&|)`>#]|\d>|<(?:&0(?!\d)|\s*/dev/(?:stdin|fd/0)\b))|["']|\s+["'](?=\s*(?:$|[,;&|)\]}+]))))|\b(?:eval|(?:bash|sh|zsh|ksh|dash)\s+-c)\s+[\"']?\$\((?:(?!\$\()[^)\n])*?\bbase64\s+(?:-[^\s|)]+\s+){0,4}?(?:-[a-z]*d[a-z]*|--decode)\b|\b(?:exec|eval)\s*\((?:(?!\b(?:exec|eval)\s*\()(?:\([^()\n]{0,80}\)|[^)\n])){0,80}?(?:b64decode|decodebytes|atob)\s*\(
     redact: true
+# A check of the MCP servers a file declares, not a pattern: docs/mcp-config.md says how it reads
+# a launcher's arguments, and has its measurements.
+- id: security.mcp-unpinned-package
+  kinds: [mcp-config]
+  severity: warning
+  message: an MCP server starts a package launcher on a package with no exact version, or on a Git source with no ref, so which release runs depends on the registry and the cache where it starts, not on this file
+  source: 'https://docs.astral.sh/uv/concepts/tools/#tool-versions (uvx uses the latest available version on the first invocation, then the cached version until a different version is requested, the cache is pruned or refreshed); https://docs.astral.sh/uv/reference/cli/#uv-tool-run (uvx is an alias of uv tool run; the command can include an exact version as <package>@<version>; --from, --with and the other options that take a value); https://github.com/npm/cli/blob/7acc37758c66bd6c7fb04d80e21b61c2e886a71a/docs/lib/content/commands/npm-exec.md#description (npx runs npm exec: the --package values, else the first positional argument, are the packages; a name without a specifier matches whatever version exists in the local project, else it is installed to the npm cache); https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#private-npm-registry (npm options that take a value before the package name); https://packaging.python.org/en/latest/specifications/version-specifiers/#version-matching (== without a wildcard, and ===, match one version); https://github.com/yaooqinn/skillchecker/blob/main/docs/mcp-config.md#rules (design and measurements)'
+  check: {type: mcp-unpinned-package}
