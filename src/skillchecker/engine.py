@@ -43,9 +43,9 @@ JSONC_KINDS = frozenset({"mcp-config"})
 def _parser(kind: str, rel: str, parser: str) -> str:
     """The parser that reads the file at `rel` in the role of `kind`, whose readers' YAML
     parser is `parser`."""
-    if rel.endswith(".json") and kind not in MARKDOWN_KINDS:
-        return "jsonc" if kind in JSONC_KINDS else "json"
-    return parser
+    if kind in JSONC_KINDS:
+        return "jsonc"
+    return "json" if rel.endswith(".json") and kind not in MARKDOWN_KINDS else parser
 
 
 FRONTMATTER_UNCHECKED = Rule(
@@ -2219,21 +2219,32 @@ def check_schema(check: dict, ctx: Context) -> Iterator[Hit]:
         yield hit if isinstance(hit, Finding) else hit[1:]
 
 
-def _mcp_servers(ctx: Context) -> Iterator[tuple[tuple[str, ...], str, dict]]:
-    """(key path, name, entry) of each MCP server the file declares: the members of the object
-    under `mcpServers`, else under `servers` (VS Code's editor-managed format), else of the
-    file's own object, the bare format Copilot CLI reads, whose value is an object. A plugin
-    manifest (`plugin.json`) declares servers only under `mcpServers`."""
+def _mcp_servers(ctx: Context, keys: tuple[str, ...], lists: bool
+                 ) -> Iterator[tuple[tuple[str | int, ...], str, dict]]:
+    """(key path, name, entry) of each MCP server the file declares, whose value is an object:
+    the members of the object under the first of `keys` the file has, else of the file's own
+    object, the bare format Copilot CLI reads. A plugin manifest (`plugin.json`) declares
+    servers only under `mcpServers`, and with `lists` also in a list of such objects, where a
+    later definition of a name replaces an earlier one, as Claude Code reads it; an Agent
+    Plugins manifest declares none."""
     top = ctx.doc.frontmatter
-    manifest = posixpath.basename(ctx.path) == "plugin.json"
-    key = next((k for k in (("mcpServers",) if manifest else ("mcpServers", "servers"))
-                if k in top), None)
-    if key is None and manifest:
-        return
-    servers, path = (top, ()) if key is None else (top[key], (key,))
-    for name, entry in servers.items() if isinstance(servers, dict) else ():
-        if isinstance(entry, dict):
-            yield (*path, name), name, entry
+    if posixpath.basename(ctx.path) == "plugin.json":
+        value = top.get("mcpServers")
+        if _agent_plugins_schema(top):
+            return
+        groups: list[tuple[tuple[str | int, ...], object]] = (
+            [(("mcpServers", i), v) for i, v in enumerate(value)]
+            if lists and isinstance(value, list) else [(("mcpServers",), value)])
+    else:
+        key = next((k for k in keys if k in top), None)
+        groups = [((), top)] if key is None else [((key,), top[key])]
+    servers: dict[str, tuple[tuple[str | int, ...], dict]] = {}
+    for path, group in groups:
+        for name, entry in group.items() if isinstance(group, dict) else ():
+            if isinstance(entry, dict):
+                servers[name] = ((*path, name), entry)
+    for name, (path, entry) in servers.items():
+        yield path, name, entry
 
 
 def _options(args: list, start: int, valued: frozenset[str], interleaved: bool = False
@@ -2269,9 +2280,14 @@ def _options(args: list, start: int, valued: frozenset[str], interleaved: bool =
 
 
 # The npm options that take a value, from the `npm exec` page and Copilot CLI's list of the
-# ones that come before the package name (docs/mcp-config.md); `-p` is `--package` in npx only.
+# ones that come before the package name (docs/mcp-config.md), and the flags the npm exec page
+# names; npm takes any of its configuration options, most with a value.
 _NPM_VALUED = frozenset({"--package", "--call", "-c", "--workspace", "-w", "--registry",
-                         "--userconfig", "--globalconfig", "--prefix", "--cache", "--node-options"})
+                         "--userconfig", "--globalconfig", "--prefix", "--cache", "--node-options",
+                         "--script-shell", "--loglevel"})
+_NPM_FLAGS = frozenset({"-y", "--yes", "--no", "--no-install", "--ws", "--workspaces",
+                        "--include-workspace-root", "--prefer-online", "--prefer-offline",
+                        "--offline", "-q", "--quiet", "--silent"})
 # The `uv tool run` options that take a value, as its CLI reference lists them.
 _UV_VALUED = frozenset({
     "--allow-insecure-host", "--trusted-host", "--build-constraint", "--build-constraints", "-b",
@@ -2290,22 +2306,32 @@ _UV_VALUED = frozenset({
 
 def _npm_packages(args: list, start: int, npx: bool) -> list[tuple[int, str]]:
     """(index, spec) of each package `npx` or `npm exec` installs for `args`: the `--package`
-    values, else, unless `--call` names the command, the first positional argument. npx reads
-    its options up to the package; npm, up to `--`."""
-    options, first = _options(args, start, _NPM_VALUED | ({"-p"} if npx else set()), not npx)
-    named = {"--package", "-p"} if npx else {"--package"}
-    packages = [(i, value) for name, value, i in options if name in named and value]
-    if packages or any(name in ("--call", "-c") for name, _, _ in options) or first is None:
+    values (`-p` too in npx, where it is not `--parseable`), else, unless `--call` names the
+    command, the first positional argument, unless an option the lists do not know comes
+    before it, which may take it as its value. npx reads its options up to the package; npm,
+    up to `--`."""
+    package = {"--package", "-p"} if npx else {"--package"}
+    options, first = _options(args, start, _NPM_VALUED | package, interleaved=not npx)
+    packages = [(i, value) for name, value, i in options if name in package and value]
+    if (packages or first is None or any(name in ("--call", "-c") for name, _, _ in options)
+            or any(value is None and name not in _NPM_FLAGS
+                   for name, value, i in options if i < first)):
         return packages
     return [(first, args[first])]
 
 
 def _uv_packages(args: list, start: int) -> list[tuple[int, str]]:
     """(index, spec) of each package `uv tool run` installs for `args`: the `--from` value,
-    else the command, unless it names Python itself, and each `--with` value."""
+    else the command, unless it names Python itself, and each requirement of each `--with`
+    value, a list split at each comma before a name. A short option's value may be attached,
+    as in `-whelper`."""
+    args = [f"{a[:2]}={a[2:]}" if isinstance(a, str) and re.match(r"-[A-Za-z][^=]", a) else a
+            for a in args]
     options, first = _options(args, start, _UV_VALUED)
-    packages = [(i, value) for name, value, i in options
-                if name in ("--from", "--with", "-w") and value]
+    packages = [(i, value) for name, value, i in options if name == "--from" and value]
+    packages += [(i, requirement) for name, value, i in options
+                 if name in ("--with", "-w") and value
+                 for requirement in re.split(r",(?=\s*[A-Za-z])(?![^\[]*\])", value)]
     if (first is not None and not any(name == "--from" for name, _, _ in options)
             and not re.fullmatch(r"python[0-9.]*(?:@.*)?", args[first])):
         packages.append((first, args[first]))
@@ -2313,23 +2339,41 @@ def _uv_packages(args: list, start: int) -> list[tuple[int, str]]:
 
 
 _NPM_NAME = r"(?:@[a-z0-9~-][a-z0-9._~-]*/)?[a-z0-9~-][a-z0-9._~-]*"
-_SEMVER = r"[v=]?\d+\.\d+\.\d+(?:-[0-9a-z.-]+)?(?:\+[0-9a-z.-]+)?"
+# A version as npm reads it, loosely: '=', 'v' and spaces may come first.
+_SEMVER = r"[v=\s]*\d+\.\d+\.\d+(?:-?[0-9a-z.-]+)?(?:\+[0-9a-z.-]+)?"
 # A Git source npm installs from: a host shorthand, a git URL, or <owner>/<repo>, which a path
 # is not (it starts with '.', '/' or '~').
 _NPM_GIT = re.compile(r"(?:github|gitlab|bitbucket|gist):|git\+|git://|[A-Za-z0-9][\w.-]*/[\w.-]+(?:#|$)")
+# An archive file, which a launcher installs from a path even without './'.
+_ARCHIVE = re.compile(r".*\.(?:tgz|tar|tar\.gz|tar\.bz2|zip|whl)", re.I | re.S)
+
+
+def _npm_git_unpinned(spec: str) -> bool:
+    """Whether an npm Git source names no commit, tag or branch: none of the '::'-separated
+    parts after '#' does but a `path:` folder or a `semver:` range that is not one version."""
+    for part in spec.partition("#")[2].split("::"):
+        if part.startswith("semver:"):
+            if re.fullmatch(_SEMVER, part[len("semver:"):], re.I):
+                return False
+        elif part and not part.startswith("path:"):
+            return False
+    return True
 
 
 def _npm_unpinned(spec: str) -> bool:
     """Whether an npm package spec names a registry package with no exact version, or a Git
-    source with no ref (#); an alias `<name>@npm:<spec>` is read as its spec. Any other spec,
-    such as a path or an archive URL, is not."""
-    alias = re.fullmatch(rf"{_NPM_NAME}@npm:(.+)", spec, re.I)
-    spec = alias[1] if alias else spec
-    if _NPM_GIT.match(spec):
-        return "#" not in spec
-    registry = re.fullmatch(rf"({_NPM_NAME})(?:@(.*))?", spec, re.I)
-    return registry is not None and (registry[2] is None
-                                     or not re.fullmatch(_SEMVER, registry[2], re.I))
+    source with no ref; `<name>@<spec>` is read as its spec, and an alias `<name>@npm:<spec>`
+    as its own. Any other spec, such as a path or an archive, is not."""
+    spec = spec.strip()
+    named = re.fullmatch(rf"({_NPM_NAME})@(.+)", spec, re.I | re.S)
+    target = named[2].strip() if named else spec
+    if named and target[:4].lower() == "npm:":
+        return _npm_unpinned(target[4:])
+    if _NPM_GIT.match(target):
+        return _npm_git_unpinned(target)
+    if named:  # a version, a range or a tag, or a URL or a path, which holds ':', '/' or '\'
+        return not (re.fullmatch(_SEMVER, target, re.I) or re.search(r"[:/\\]", target))
+    return bool(re.fullmatch(_NPM_NAME, spec, re.I)) and not _ARCHIVE.fullmatch(spec)
 
 
 _PYTHON_NAME = r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?"
@@ -2348,11 +2392,12 @@ def _git_unpinned(url: str) -> bool:
 def _python_unpinned(spec: str) -> bool:
     """Whether a Python requirement (PEP 508), or uv's `<name>@<version>`, names a package with
     no exact version (`==` without a wildcard, `===`, `@<version>` other than `@latest`), or a
-    Git source with no ref. Any other spec, such as a path or a URL, is not."""
+    Git source with no ref. Any other spec, such as a path, an archive or a URL, is not."""
+    spec = spec.strip()
     if spec.startswith("git+"):
         return _git_unpinned(spec)
     match = re.fullmatch(rf"({_PYTHON_NAME})\s*(\[[^\]]*\])?\s*(.*)", spec, re.S)
-    if match is None:
+    if match is None or _ARCHIVE.fullmatch(spec):
         return False
     rest = match[3].split(";", 1)[0].strip()
     if rest.startswith("@"):
@@ -2360,7 +2405,9 @@ def _python_unpinned(spec: str) -> bool:
         if target.startswith("git+"):
             return _git_unpinned(target)
         return target == "latest"  # else a version, or a URL or path that is not a package
-    clauses = [_CLAUSE.fullmatch(clause) for clause in rest.split(",")] if rest else []
+    if rest.startswith("(") and rest.endswith(")"):
+        rest = rest[1:-1]
+    clauses = [_CLAUSE.fullmatch(clause) for clause in rest.split(",") if clause.strip()]
     if not all(clauses):
         return False
     return not any(c[1] == "===" or c[1] == "==" and "*" not in c[2] for c in clauses if c)
@@ -2369,8 +2416,7 @@ def _python_unpinned(spec: str) -> bool:
 def _launched(command: str, args: list) -> tuple[str, list[tuple[int, str]], bool] | None:
     """(the launcher as shown, (index in `args`, spec) of each package it installs, whether the
     specs are Python's) for a server that starts `npx`, `npm exec` (or `npm x`), `uvx` or
-    `uv tool run`,
-    by the command's base name without .exe or .cmd; else None."""
+    `uv tool run`, by the command's base name without .exe or .cmd; else None."""
     name = re.sub(r"\.(?:exe|cmd)\Z", "", re.split(r"[/\\]", command)[-1].lower())
     if name == "npx":
         return "npx", _npm_packages(args, 0, True), False
@@ -2384,7 +2430,7 @@ def _launched(command: str, args: list) -> tuple[str, list[tuple[int, str]], boo
 
 
 def check_mcp_unpinned_package(check: dict, ctx: Context) -> Iterator[Hit]:
-    for path, name, entry in _mcp_servers(ctx):
+    for path, name, entry in _mcp_servers(ctx, ("mcpServers", "servers"), lists=True):
         command, args = entry.get("command"), entry.get("args", [])
         launch = (_launched(command, args)
                   if isinstance(command, str) and isinstance(args, list) else None)
@@ -2392,12 +2438,14 @@ def check_mcp_unpinned_package(check: dict, ctx: Context) -> Iterator[Hit]:
             continue
         launcher, packages, python = launch
         for i, spec in packages:
-            if (_python_unpinned if python else _npm_unpinned)(spec):
+            # A host substitution such as ${VERSION} leaves the version out of the file.
+            if "$" not in spec and (_python_unpinned if python else _npm_unpinned)(spec):
                 yield ctx.doc.line_of((*path, "args", i)), f"server {name!r}: {launcher} {spec}"
 
 
 def check_mcp_all_tools(check: dict, ctx: Context) -> Iterator[Hit]:
-    for path, name, entry in _mcp_servers(ctx):
+    # Copilot CLI reads mcpServers or the bare format, not VS Code's servers.
+    for path, name, entry in _mcp_servers(ctx, ("mcpServers",), lists=False):
         tools = entry.get("tools")
         if isinstance(tools, list) and "*" in tools:
             yield ctx.doc.line_of((*path, "tools", tools.index("*"))), f"server {name!r}"

@@ -67,12 +67,13 @@ note says "not documented".
 | Codex | `~/.codex/config.toml` and a trusted project's `.codex/config.toml`, `[mcp_servers.<name>]` tables; a plugin's `.mcp.json` (compatibility manifest) or `mcp.json` (Agent Plugins) | TOML tables; `mcpServers` | TOML |
 
 Copilot CLI's command reference: "Workspace `.mcp.json` and `.github/mcp.json` files support
-comments and trailing commas", and "The `.vscode/mcp.json` file for VS Code is not read by
-Copilot CLI. It uses the unsupported top-level key `servers`." The add-MCP-servers page shows
-the bare format: "Project-level files can use either the `mcpServers` top-level object ... or
-the bare top-level format where each key is an MCP server name." Claude Code's pages show only
-the `mcpServers` object; nine plugins of Anthropic's own plugin marketplace in the corpus use
-the bare format in their `.mcp.json`, which is an observation, not documentation.
+comments and trailing commas". Its add-MCP-servers page: "The `.vscode/mcp.json` file for VS
+Code is not read by Copilot CLI. It uses the unsupported top-level key `servers`", and it
+shows the bare format: "Project-level files can use either the `mcpServers` top-level object
+... or the bare top-level format where each key is an MCP server name." Claude Code's pages
+show the `mcpServers` object, and a plugin manifest's `mcpServers` as a path, an inline map,
+or an array of them; nine plugins of Anthropic's own plugin marketplace in the corpus use the
+bare format in their `.mcp.json`, which is an observation, not documentation.
 
 The Agent Plugins specification, section 7.2.1: "`mcp.json` MUST be a JSON object containing
 the required `$schema` and `mcpServers` fields", and "MCP configuration MUST NOT be declared
@@ -81,9 +82,11 @@ inline in `plugin.json`".
 ### Server entries
 
 A local (stdio) server has `command` and `args`, and `env`; a remote one `url` and `headers`.
-Every host passes `args` to `command` without a shell, as separate arguments (Claude Code,
-Option 3: "Everything after `--` is passed to the server untouched"; the specification, 7.2.1:
-"The `command` field MUST contain a single executable token, not a shell command string").
+`args` is a list of separate arguments. The specification, 7.2.1: "The `command` field MUST
+contain a single executable token, not a shell command string"; Claude Code's
+`claude mcp add`: "Everything after `--` is passed to the server untouched". Whether every host
+starts `command` without a shell is not documented; the check reads `command` and `args` as the
+literal list, with no shell parsing.
 
 Copilot CLI's command reference, "Local server configuration fields" and "Remote server
 configuration fields": `tools` is required, "Tools to enable: `[\"*\"]` for all, or a list of
@@ -153,9 +156,13 @@ mcp-config: ["**/.mcp.json", "**/mcp.json", "**/mcp-config.json",
 
 The kind is read as JSON with comments and trailing commas, which Copilot CLI documents for its
 workspace files and VS Code uses for its own; a strict JSON reader would report a parse error
-for a file these hosts read. The server map is the object under `mcpServers`, else under
+for a file these hosts read. A file of the kind is read so whatever its name, as a `kinds` map
+may give the kind other globs. The server map is the object under `mcpServers`, else under
 `servers`; in a file named other than `plugin.json`, a top-level object with neither key is
-read in the bare format.
+read in the bare format. In a manifest, `mcpServers` may also be a list of paths and server
+maps, as Claude Code reads it, where a later definition of a name replaces an earlier one; a
+manifest whose `$schema` names Agent Plugins declares no inline servers, as the specification
+forbids them and Copilot CLI ignores the field.
 
 Not in scope, each with its reason:
 
@@ -174,16 +181,17 @@ The pack's principle ([docs/security-rules.md](security-rules.md#principles)): "
 reads file content that any host loads. A rule whose effect depends on one host belongs in
 that host's profile."
 
-- An unpinned launcher depends on the launcher, not on the host that starts it: every host
-  passes `command` and `args` as they are. So `security.mcp-unpinned-package` is a pack rule,
-  on the `mcp-config` kind, opt-in with the pack.
+- An unpinned launcher depends on the launcher, not on the host that starts it. So
+  `security.mcp-unpinned-package` is a pack rule, on the `mcp-config` kind, opt-in with the
+  pack.
 - `"tools": ["*"]` means "all tools" only in Copilot's format: Copilot CLI and the portable
   format VS Code reads for the Copilot harness. So the rule is the `copilot` host's. Its
   `mcp-config` entry checks the files Copilot CLI reads, `**/.mcp.json`,
-  `**/.github/mcp.json` and `**/mcp-config.json`; an Agent Plugins `mcp.json` has no `tools`
-  field, and `.vscode/mcp.json` is not read. The inline servers of a manifest are checked by
-  the `plugin-manifest` kind, which is the manifest Copilot CLI reads, under its own id, since
-  one id checks one kind.
+  `**/.github/mcp.json` and `**/mcp-config.json`, under `mcpServers` or in the bare format, not
+  under `servers`, which Copilot CLI does not support; an Agent Plugins `mcp.json` has no
+  `tools` field, and `.vscode/mcp.json` is not read. The inline servers of a legacy manifest
+  are checked by the `plugin-manifest` kind, which is the manifest Copilot CLI reads, under its
+  own id, since one id checks one kind.
 - A workspace file that Copilot CLI cannot read is ignored: "The CLI ignores the current
   contents of a file it cannot read or that has invalid syntax or an invalid top-level
   structure." So the `copilot` entry reports such a file as `host.copilot.mcp-config-json`, as
@@ -210,31 +218,41 @@ launcher reads them:
 
 - `npx`, and `npm` with `exec` (or its alias `x`) first. `--package` (and `-p`, for `npx`
   only; in `npm` it is `--parseable`), `--call`/`-c`, `--workspace`/`-w`, `--registry`,
-  `--userconfig`, `--globalconfig`, `--prefix`, `--cache` and `--node-options` take a value, as
-  the npm page and Copilot CLI's "Private npm registry" section list; any other option is a
-  flag. `npx` reads options up to the first positional argument, and passes what follows to
-  the command; `npm exec` reads them anywhere before `--` ("npm will parse the `--package`
-  option first"). The packages are the `--package` values, else the first positional argument;
-  with `--call` and no `--package`, none.
+  `--userconfig`, `--globalconfig`, `--prefix`, `--cache`, `--node-options`,
+  `--script-shell` and `--loglevel` take a value, as the npm page and Copilot CLI's "Private
+  npm registry" section list; `-y`/`--yes`, `--no`, `--no-install`, `--ws`/`--workspaces`,
+  `--include-workspace-root`, `--prefer-online`, `--prefer-offline`, `--offline`,
+  `-q`/`--quiet` and `--silent` are flags. npm takes "any npm config value", most with a value,
+  so after another option the next argument may be its value: then no positional argument is
+  read as a package. `npx` reads options up to the first positional argument, and passes what
+  follows to the command; `npm exec` reads them anywhere before `--` ("npm will parse the
+  `--package` option first"). The packages are the `--package` values, else the first
+  positional argument; with `--call` and no `--package`, none.
 - `uvx`, and `uv` with `tool run` first: options come before the command. The options that
   take a value are those the CLI reference lists for `uv tool run` with a value, such as
-  `--from`, `--with`/`-w`, `--python`/`-p` and `--index`. The packages are the `--from` value,
-  else the command, and each `--with` value. The command `python`, with or without a version,
-  is no package.
+  `--from`, `--with`/`-w`, `--python`/`-p` and `--index`; a short option's value may be
+  attached (`-whelper`). The packages are the `--from` value, else the command, and each
+  requirement of each `--with` value, a list split at each comma before a name (not one inside
+  `[extras]` or before a version clause). The command `python`, with or without a version, is
+  no package.
 
 A package spec is reported when:
 
 - an npm spec names a registry package, as `name` or `@scope/name`, and no version, or a
-  version that is not one exact semantic version, such as `latest`, `^1.2.0` or `next`; an
-  alias `name@npm:<spec>` is read as its inner spec;
+  version that is not one exact semantic version as npm reads it loosely (`=v1.2.3` is exact),
+  such as `latest`, `^1.2.0`, `~1.2.0` or `next`; `name@<spec>`, and an alias
+  `name@npm:<spec>`, are read as the inner spec;
 - a Python requirement names a package and no version, a version that is not exact
-  (`>=1.0`, `~=1.2`, `==1.*`), or, in the command position, `@latest`; `==` with a version and
-  `===` are exact, as is `@<version>`;
+  (`>=1.0`, `(>=1.0)`, `~=1.2`, `==1.*`), or, in the command position, `@latest`; `==` with a
+  version and `===` are exact, as is `@<version>`;
 - a Git source has no ref: `github:owner/repo`, `owner/repo`, `git+https://...` with no `#ref`
-  (npm) or no `@ref` (uv).
+  (npm; a `#path:` folder or a `#semver:` range is no ref, a `#semver:` exact version is) or no
+  `@ref` (uv).
 
-Other specs are not reported: a path, a URL to an archive, a Git source with a ref (a branch,
-a tag or a commit; a branch is not told apart), or text that is no package spec.
+Other specs are not reported: a path, an archive (`.tgz`, `.whl` and the like, with or without
+a folder), a URL, a Git source with a ref (a branch, a tag or a commit; a branch is not told
+apart), a spec with a `$` substitution, whose value is not in the file (`${VERSION}`), or text
+that is no package spec.
 
 ### How the files enter the engine
 
@@ -247,7 +265,10 @@ a tag or a commit; a branch is not told apart), or text that is no package spec.
 - Two check types, `mcp-unpinned-package` and `mcp-all-tools`, read the parsed object. They
   are mapping checks: as for every such check, a file that does not parse gets
   `repo.frontmatter-unchecked` unless a rule of a selected host reports the error, as
-  `host.copilot.mcp-config-json` does for the files Copilot CLI reads.
+  `host.copilot.mcp-config-json` does for the files Copilot CLI reads. That holds for the
+  file's other kinds too: a `.mcp.json` that is not a JSON object and is also of a kind a
+  repository rule reads gets the host's warning in place of the error, since the one error is
+  reported once.
 - A finding's line is the line of the package spec, or of the `"*"`; its detail names the
   server and, for a launcher, the launcher and the spec, such as
   `server 'docs': uvx markitdown-mcp`.
@@ -299,7 +320,7 @@ Their commands start `npx` 70 times and `uvx` 13 times; no entry starts `npm exe
 
 ### Corpus findings
 
-`security.mcp-unpinned-package` reports 46 servers in 8 repositories: 37 through `npx` and 9
+`security.mcp-unpinned-package` reports 46 servers in 7 repositories: 37 through `npx` and 9
 through `uvx`; 27 name no version, 12 `@latest`, 3 a range and 4 a Git source with no ref. Each
 is the pattern the message names: precision 46 of 46. The other `npx` and `uvx` servers name an
 exact version, such as `@azure/mcp@4.0.0-beta.12`, `since-cutoff==0.5.0`, an alias

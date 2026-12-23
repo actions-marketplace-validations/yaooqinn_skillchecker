@@ -58,6 +58,18 @@ def _unpinned_details(tree, command, args):
     ("uvx", ["--from", "git+https://github.com/owner/some-mcp", "some-bin"],
      "uvx git+https://github.com/owner/some-mcp"),
     ("uv", ["tool", "run", "some-mcp"], "uv tool run some-mcp"),
+    # uv reads a short option's value attached, and --with as a list split at commas.
+    ("uvx", ["-whelper-lib", "some-mcp==1.0.0"], "uvx helper-lib"),
+    ("uvx", ["--with", "helper-lib==1.0,other-lib", "some-mcp==1.0.0"], "uvx other-lib"),
+    # PEP 508 allows parentheses around the specifiers.
+    ("uvx", ["--from", "some-mcp (>=1.0)", "some-bin"], "uvx some-mcp (>=1.0)"),
+    ("uvx", ["--from", "some-mcp>=1.0,", "some-bin"], "uvx some-mcp>=1.0,"),
+    ("npx", ["-y", "github:owner/some-mcp#path:/server"], "npx github:owner/some-mcp#path:/server"),
+    ("npx", ["-y", "github:owner/some-mcp#"], "npx github:owner/some-mcp#"),
+    ("npx", ["-y", "github:owner/some-mcp#semver:^1.0"], "npx github:owner/some-mcp#semver:^1.0"),
+    ("npx", ["-y", "alias@github:owner/some-mcp"], "npx alias@github:owner/some-mcp"),
+    # Options npx and npm read as flags before the package.
+    ("npx", ["--yes", "--prefer-offline", "some-mcp"], "npx some-mcp"),
 ])
 def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     assert _unpinned_details(tree, command, args) == [f"server 's': {shown}"]
@@ -87,6 +99,25 @@ def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     ("node", ["server.js", "some-mcp"]),
     ("bash", ["-c", "uvx some-mcp"]),
     ("npx-wrapper", ["some-mcp"]),
+    # npm takes any of its configuration options, most with a value: after one it does not
+    # list, the next argument may be its value.
+    ("npx", ["--script-shell", "bash", "some-mcp@1.2.3"]),
+    ("npm", ["exec", "--allow-scripts", "esbuild", "--", "some-mcp@1.2.3"]),
+    ("npm", ["exec", "--loglevel", "warn", "some-mcp@1.2.3"]),
+    # Exact versions as npm reads them, loosely.
+    ("npx", ["-y", "some-mcp@=v1.2.3"]),
+    ("npx", ["-y", "some-mcp@= 1.2.3"]),
+    ("npx", ["-y", "alias@npm:some-mcp@1.2.3 "]),
+    # Not a registry package: a Git source with a ref, an archive, a folder.
+    ("npx", ["-y", "alias@github:owner/some-mcp#v1"]),
+    ("npx", ["-y", "github:owner/some-mcp#semver:1.2.3"]),
+    ("npx", ["-y", "alias@https://example.org/some-mcp.tgz"]),
+    ("npx", ["-y", "alias@file:./server"]),
+    ("npx", ["-y", "some-mcp.tgz"]),
+    ("uvx", ["--from", "some_mcp-1.0-py3-none-any.whl", "some-bin"]),
+    # A host substitution: the version is not in the file.
+    ("npx", ["-y", "some-mcp@${VERSION:-1.2.3}"]),
+    ("uvx", ["some-mcp==${VERSION}"]),
 ])
 def test_a_pinned_or_unread_launch_is_not_reported(tree, command, args):
     assert _unpinned_details(tree, command, args) == []
@@ -129,10 +160,37 @@ def test_each_mcp_file_is_read(tree, path, text):
 
 
 def test_a_plugin_manifest_is_read_for_its_mcp_servers_only(tree):
-    # A manifest without mcpServers is not read in the bare format.
     root = tree({"p/.claude-plugin/plugin.json": json.dumps({"name": "p", "author": _stdio("npx", "x")}),
                  ".skillchecker.yaml": PACK})
     assert _pack(root) == []
+
+
+def test_claude_code_reads_inline_servers_in_a_list_and_the_last_definition_wins(tree):
+    servers = ["./.mcp.json", {"a": _stdio("npx", "first-mcp"), "b": _stdio("npx", "b-mcp")},
+               {"a": _stdio("npx", "a-mcp@1.0.0")}]
+    root = tree({"p/.claude-plugin/plugin.json": json.dumps({"name": "p", "mcpServers": servers},
+                                                           indent=1),
+                 ".skillchecker.yaml": PACK})
+    assert [(line, m.split(": ", 1)[1]) for *_, line, m in _pack(root)] == [
+        (15, "server 'b': npx b-mcp")]
+
+
+def test_an_agent_plugins_manifest_has_no_inline_servers(tree):
+    # Agent Plugins 1.0.0 keeps servers in mcp.json, and Copilot CLI ignores the field.
+    server = {**_stdio("npx", "some-mcp"), "tools": ["*"]}
+    root = tree({"p/plugin.json": json.dumps({
+        "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", "name": "p",
+        "mcpServers": {"s": server}}), ".skillchecker.yaml": PACK})
+    found = {f.id for f in run(root, ["copilot"])}
+    assert UNPINNED not in found and "host.copilot.plugin-manifest-all-tools" not in found
+
+
+def test_a_custom_mcp_config_glob_is_read_as_json_whatever_the_name(tree):
+    kinds = {**{k: ["**/x"] for k in ("skill", "skill-file", "agents-md", "agent")},
+             "mcp-config": ["**/*.jsonc"]}
+    root = tree({"servers.jsonc": _servers(s=_stdio("npx", "some-mcp")),
+                 ".skillchecker.yaml": {**PACK, "kinds": kinds}})
+    assert [m.split(": ", 1)[1] for *_, m in _pack(root)] == ["server 's': npx some-mcp"]
 
 
 def test_comments_and_trailing_commas_are_read_and_keep_their_lines(tree):
@@ -155,6 +213,14 @@ def test_copilot_reports_an_mcp_file_it_cannot_read_in_place_of_the_unchecked_er
     found = sorted((f.id, f.path, f.line, f.severity.value) for f in run(root, ["copilot"]))
     assert found == [("host.copilot.mcp-config-json", ".github/mcp.json", 1, "warning"),
                      ("host.copilot.mcp-config-json", ".mcp.json", 1, "warning")]
+
+
+def test_copilot_reports_the_parse_error_once_for_the_other_kinds_of_the_file_too(tree):
+    rule = {"id": "repo.object", "kinds": ["skill-file"], "severity": "warning", "message": "m",
+            "source": "https://example.org", "check": {"type": "schema", "schema": {"type": "object"}}}
+    root = tree({"skills/p/.mcp.json": "[]", ".skillchecker.yaml": {"version": 1, "rules": [rule]}})
+    assert [f.id for f in run(root, ["spec"])] == ["repo.frontmatter-unchecked"]
+    assert [f.id for f in run(root, ["copilot"])] == ["host.copilot.mcp-config-json"]
 
 
 @needs_symlinks
@@ -196,6 +262,13 @@ def test_copilot_reports_a_wildcard_tool_list_in_the_files_it_reads(tree):
 @pytest.mark.parametrize("tools", [["read_file", "search"], [], "*", {"*": {}}])
 def test_copilot_does_not_report_a_tool_list_without_the_wildcard(tree, tools):
     root = tree({".mcp.json": _servers(a={**_stdio("node", "s.js"), "tools": tools})})
+    assert _copilot(root) == []
+
+
+def test_copilot_does_not_read_vs_code_servers_key(tree):
+    # Copilot CLI documents the servers key as unsupported.
+    server = {**_stdio("node", "server.js"), "tools": ["*"]}
+    root = tree({".mcp.json": json.dumps({"servers": {"s": server}})})
     assert _copilot(root) == []
 
 
