@@ -64,7 +64,8 @@ note says "not documented".
 | Copilot CLI | `~/.copilot/mcp-config.json` (`$COPILOT_HOME/mcp-config.json`) | `mcpServers` | not documented |
 | Copilot CLI | a legacy plugin's `.mcp.json`, `.github/mcp.json` or `mcpServers` manifest field (a path or inline servers); an Agent Plugins plugin's `mcp.json` | `mcpServers` | not documented |
 | VS Code | `.vscode/mcp.json` and a profile's `mcp.json` (editor-managed format); workspace-root `.mcp.json` and the Copilot `mcp-config.json` (portable format) | `servers`; `mcpServers` | the MCP pages do not say; VS Code reads its configuration files as JSON with comments |
-| Codex | `~/.codex/config.toml` and a trusted project's `.codex/config.toml`, `[mcp_servers.<name>]` tables; a plugin's `.mcp.json` (compatibility manifest) or `mcp.json` (Agent Plugins) | TOML tables; `mcpServers` | TOML |
+| Codex | `~/.codex/config.toml` and a trusted project's `.codex/config.toml`, `[mcp_servers.<name>]` tables | TOML tables | TOML |
+| Codex | a plugin's `.mcp.json` (compatibility manifest) or `mcp.json` (Agent Plugins) | `mcpServers` | JSON |
 
 Copilot CLI's command reference: "Workspace `.mcp.json` and `.github/mcp.json` files support
 comments and trailing commas". Its add-MCP-servers page: "The `.vscode/mcp.json` file for VS
@@ -191,7 +192,8 @@ that host's profile."
 - `"tools": ["*"]` means "all tools" only in Copilot's format: Copilot CLI and the portable
   format VS Code reads for the Copilot harness. So the rule is the `copilot` host's. Its
   `mcp-config` entry checks the files Copilot CLI reads, `**/.mcp.json`,
-  `**/.github/mcp.json` and `**/mcp-config.json`, under `mcpServers` or in the bare format, not
+  `**/.github/mcp.json` and `**/.copilot/mcp-config.json`, under `mcpServers` or in the bare
+  format (in a `.mcp.json` or a `.github/mcp.json`), not
   under `servers`, which Copilot CLI does not support; an Agent Plugins `mcp.json` has no
   `tools` field, and `.vscode/mcp.json` is not read. The inline servers of a legacy manifest
   are checked by the `plugin-manifest` kind, which is the manifest Copilot CLI reads, under its
@@ -311,6 +313,10 @@ differ from the launcher:
   list, an inline server before a path, whose file may replace it, are not read.
 - A URL's user and password are shown as `***` in a finding; the rest of the spec is shown as
   written.
+- Where this reading differs from a launcher's own parser, such as a help flag inside an
+  option cluster, an interpreter variant (`python3.13d`), a value npx reads as a positional
+  argument, or an npm flag not in the list, the check can report a spec the launcher does not
+  install, or miss one (#434).
 
 ## Corpus
 

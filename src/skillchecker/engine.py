@@ -45,7 +45,7 @@ def _parser(kind: str, rel: str, parser: str) -> str:
     """The parser that reads the file at `rel` in the role of `kind`, whose readers' YAML
     parser is `parser`."""
     if kind in JSONC_KINDS and posixpath.basename(rel) != "plugin.json":
-        return "jsonc"  # whatever its name; a plugin manifest is read as strict JSON
+        return "jsonc"
     return "json" if rel.endswith(".json") and kind not in MARKDOWN_KINDS else parser
 
 
@@ -2252,7 +2252,7 @@ def _mcp_servers(ctx: Context, keys: tuple[str, ...], claude: bool
         if _agent_plugins_schema(top):
             return
         value = top.get("mcpServers")
-        listed = claude and ctx.path.endswith(PLUGIN_MANIFEST)
+        listed = claude and ("/" + ctx.path).endswith("/" + PLUGIN_MANIFEST)
         servers = _inline_servers(value if listed or not isinstance(value, list) else None,
                                   after_files=True)
     else:
@@ -2495,7 +2495,8 @@ def check_mcp_unpinned_package(check: dict, ctx: Context) -> Iterator[Hit]:
         for i, spec in packages:
             # A host substitution such as ${VERSION} leaves the version out of the file.
             if "$" not in spec and (_python_unpinned if python else _npm_unpinned)(spec):
-                shown = re.sub(r"(?<=://)[^/@\s]*@", "***@", spec)  # a URL's user and password
+                # A URL's user and password, up to the last '@' before the host.
+                shown = re.sub(r"(?<=://)[^/\s]*@", "***@", spec)
                 yield ctx.doc.line_of((*path, "args", i)), f"server {name!r}: {launcher} {shown}"
 
 

@@ -81,6 +81,8 @@ def _unpinned_details(tree, command, args):
     # The user and password of a Git URL are not shown.
     ("uvx", ["--from", "git+https://user:secret@example.org/some-mcp.git", "some-bin"],
      "uvx git+https://***@example.org/some-mcp.git"),
+    ("uvx", ["--from", "git+https://user:p@ss@example.org/some-mcp.git", "some-bin"],
+     "uvx git+https://***@example.org/some-mcp.git"),
 ])
 def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     assert _unpinned_details(tree, command, args) == [f"server 's': {shown}"]
@@ -222,9 +224,11 @@ def test_a_server_the_claude_code_manifest_replaces_is_not_read_in_the_plugin_mc
 
 
 def test_only_a_claude_code_manifest_lists_servers(tree):
-    root = tree({"p/plugin.json": json.dumps({"name": "p", "mcpServers": [{"s": _stdio("npx", "x")}]}),
-                 ".skillchecker.yaml": PACK})
-    assert _pack(root, ["copilot"]) == []
+    for folder in ("p", "not.claude-plugin"):
+        root = tree({f"{folder}/plugin.json": json.dumps(
+                         {"name": "p", "mcpServers": [{"s": _stdio("npx", "x")}]}),
+                     ".skillchecker.yaml": PACK})
+        assert _pack(root, ["copilot"]) == []
 
 
 def test_a_manifest_is_read_as_strict_json(tree):
@@ -335,6 +339,14 @@ def test_copilot_reads_the_bare_format_in_workspace_files_only(tree):
     root = tree({"home/.copilot/mcp-config.json": json.dumps({"s": server}),
                  ".github/mcp.json": json.dumps({"s": server})})
     assert [path for _, path, *_ in _copilot(root)] == [".github/mcp.json"]
+
+
+def test_copilot_reads_mcp_config_json_in_its_user_folder_only(tree):
+    server = {**_stdio("node", "server.js"), "tools": ["*"]}
+    root = tree({"home/.copilot/mcp-config.json": _servers(s=server),
+                 "other/mcp-config.json": _servers(s=server), "other/x/mcp-config.json": "[]"})
+    assert [(f.id, f.path) for f in run(root, ["copilot"])] == [
+        ("host.copilot.mcp-all-tools", "home/.copilot/mcp-config.json")]
 
 
 def test_copilot_reports_all_tools_only_for_a_server_with_a_command_or_url(tree):
