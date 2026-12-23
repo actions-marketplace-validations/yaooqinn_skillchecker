@@ -333,7 +333,8 @@ case; the other options would need a page, or a decision to follow observed beha
   legacy component path leaves the plugin (it is dropped, question 9), what an inline `hooks`,
   `mcpServers` or `lspServers` object holds, and that a manifest which resolves outside its
   plugin through a link rejects it.
-- Hooks, MCP and LSP servers, commands, rules and extensions of a plugin.
+- Hooks, LSP servers, commands, rules and extensions of a plugin. Its MCP servers, inline or
+  in the file its manifest names, are checked as [docs/mcp-config.md](mcp-config.md) says.
 - Plugins outside the lint root: those in `~/.copilot/installed-plugins` when a project is
   linted, `--plugin-dir`, `enabledPlugins` and marketplaces in `.github/copilot/settings.json`
   or user settings.

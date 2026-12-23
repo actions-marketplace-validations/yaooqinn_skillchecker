@@ -46,7 +46,7 @@ whatever names reach it (a link, or `pkg` and `PKG` on a case-insensitive volume
 Exit codes: `0` no finding at or above `--fail-on`; `1` at least one; `2` bad input, such as
 an unknown host, a malformed config or a path that is not a directory.
 
-`skillchecker --version` prints the installed version, such as `skillchecker 0.19.0`, and exits
+`skillchecker --version` prints the installed version, such as `skillchecker 0.20.0`, and exits
 `0`. `skillchecker baseline write` writes a baseline that hides every current finding
 ([Write a baseline](#write-a-baseline)).
 
@@ -221,7 +221,7 @@ measurement are in [docs/security-judge.md](docs/security-judge.md).
 
 ```yaml
 - uses: actions/checkout@v7
-- uses: yaooqinn/skillchecker@v0.19.0
+- uses: yaooqinn/skillchecker@v0.20.0
   with:
     paths: .
     hosts: spec,claude-code,copilot
@@ -266,7 +266,7 @@ resources:
     - repository: skillchecker
       type: github
       name: yaooqinn/skillchecker
-      ref: refs/tags/v0.19.0
+      ref: refs/tags/v0.20.0
       endpoint: github  # a GitHub service connection in your project
 
 steps:
@@ -283,7 +283,7 @@ steps:
 | `hosts` | empty | Comma-separated host profiles; empty means the hosts in the config. |
 | `config` | empty | Config file used for every path. |
 | `failOn` | `error` | Fail the step at this severity or higher: `error`, `warning`, `info` or `never`. |
-| `version` | `0.19.0` | The skillchecker version installed from PyPI. |
+| `version` | `0.20.0` | The skillchecker version installed from PyPI. |
 | `pythonVersion` | `3.13` | The Python version `UsePythonVersion@0` selects. |
 
 Each error or warning finding is a `task.logissue` command with the file, line, column and
@@ -315,7 +315,7 @@ its own error stays the one the build shows:
       set -e
       venv=$(mktemp -d "$AGENT_TEMPDIRECTORY/skillchecker-sarif.XXXXXX")
       python -I -m venv "$venv"
-      "$venv/bin/python" -I -m pip install --quiet "skillchecker==0.19.0"
+      "$venv/bin/python" -I -m pip install --quiet "skillchecker==0.20.0"
       mkdir -p "$AGENT_TEMPDIRECTORY/sarif"
       sarif=$(mktemp "$AGENT_TEMPDIRECTORY/skillchecker.sarif.XXXXXX")
       "$venv/bin/python" -I -m skillchecker lint --format sarif --fail-on never -- . > "$sarif"
@@ -339,7 +339,7 @@ each finding as a code scanning alert on its line, with the file path resolved f
 |---|---|
 | `spec` | The [Agent Skills specification](https://agentskills.io/specification) at agentskills/agentskills@83021e2: required fields, field types and lengths, name format, name equal to the directory, known fields only, under 500 lines, no second frontmatter block at the top of the body. Like the reference parser (strictyaml), it reads every YAML scalar as a string and rejects flow style, anchors, aliases, tags, sibling mappings indented differently and a BOM before the frontmatter. |
 | `claude-code` | The [Claude Code skills docs](https://code.claude.com/docs/en/skills): the `.claude/skills` root, plugin skills and the frontmatter reference. The [subagents docs](https://code.claude.com/docs/en/sub-agents): the `.claude/agents` root and its subfolders, the subagent files Claude Code skips (no name or description, a bad name, frontmatter that is not closed or does not parse), and the frontmatter fields and values. The [plugin components docs](https://code.claude.com/docs/en/plugins/components#agents): the subagents a plugin loads (its `agents/` folder, or the files its manifest's `agents` key lists), with the fields a plugin subagent ignores, unknown fields, a name over 256 characters or with `:`, and frontmatter that is not closed or does not parse. |
-| `copilot` | [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills) 1.0.121: skill roots, custom agent roots and fields, and the user-level locations of skills, agents and instructions files that the config names (`user-dirs`). The [CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference): the skills and agents a plugin loads, and the fields of the manifest it reads ([design](docs/copilot-plugins.md)). The [CLI command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-frontmatter-fields): required string `name` and `description`, name format and length, description length, the types of the other skill fields. The [custom instructions docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions): `*.instructions.md` locations, a required `applyTo` and the `excludeAgent` values ([sources](docs/copilot-rules.md)). The [MCP server pages](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers): in the `.mcp.json`, `.github/mcp.json` and `.copilot/mcp-config.json` files it reads (under `mcpServers` or in the bare format) and in a legacy plugin manifest's inline `mcpServers`, a server whose `tools` list holds `"*"` (info), and a file that is not a JSON object ([design](docs/mcp-config.md)). |
+| `copilot` | [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-skills) 1.0.121: skill roots, custom agent roots and fields, and the user-level locations of skills, agents and instructions files that the config names (`user-dirs`). The [CLI plugin reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-plugin-reference): the skills and agents a plugin loads, and the fields of the manifest it reads ([design](docs/copilot-plugins.md)). The [CLI command reference](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference#skill-frontmatter-fields): required string `name` and `description`, name format and length, description length, the types of the other skill fields. The [custom instructions docs](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-custom-instructions): `*.instructions.md` locations, a required `applyTo` and the `excludeAgent` values ([sources](docs/copilot-rules.md)). The [MCP server pages](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers): in the `.mcp.json`, `.github/mcp.json` and `.copilot/mcp-config.json` files it reads, and the file a legacy plugin manifest's `mcpServers` names (under `mcpServers` or in the bare format), and in a legacy plugin manifest's inline `mcpServers`, a server whose `tools` list holds `"*"` (info), and a file that is not a JSON object ([design](docs/mcp-config.md)). |
 | `vscode` | GitHub Copilot in VS Code: the [Agent Skills reference](https://code.visualstudio.com/docs/agents/reference/agent-skills-reference) (skill roots and skills an extension lists in `chatSkills`, required non-empty string `name` and `description`, name format and length, name equal to the directory, description length) and the [custom agent file reference](https://code.visualstudio.com/docs/agents/reference/custom-agent-file-reference) (agent roots, field types and values, the `github` toolsets array and permissions map, the server definitions in `mcp-servers` for `target: github-copilot`, the event names and action arrays in `hooks` by target, `description` for `target: github-copilot` (info without a `target`), the deprecated `infer`, fields an explicit `target` does not accept; in `.claude/agents`, the Claude agent format: its required `name` and `description` and its own fields) and the [custom instructions reference](https://code.visualstudio.com/docs/agents/reference/custom-instructions-reference) (`*.instructions.md` locations and fields, and the anchors, aliases and tags that VS Code's YAML parser reads as text). |
 | `codex` | OpenAI Codex CLI 0.166.0, as recorded in the [NVIDIA SkillEvaluator](https://github.com/NVIDIA/SkillEvaluator) v1.3.1 Codex profile: roots, BOM, repeated keys, description rules, ignored fields. The [Codex skills docs](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills) and the Codex 0.166.0 source: the roots in any folder of the tree, a `SKILL.md` directly in a root, and the hidden folders the scan skips. OpenAI's [plugin packaging docs](https://developers.openai.com/plugins/build/plugins): the skills a Codex plugin loads ([design](docs/codex-plugins.md)), and the [manifest field tables](https://developers.openai.com/plugins/deploy/submission#manifest-fields): the fields of the manifest it reads. For `AGENTS.md`, the Codex 0.174.0 source and the [AGENTS.md guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md): the 32 KiB default size budget, empty files, and an `AGENTS.override.md` in the same folder. |
 | `hermes` | [Hermes Agent](https://github.com/NousResearch/hermes-agent) at caafe5389a: roots, the write-path validator and the advisory linter. |
@@ -375,7 +375,7 @@ The defaults:
 | `plugin-manifest` | `{copilot-plugin: manifest}`: the `plugin.json` Copilot CLI reads as the manifest of a plugin |
 | `codex-plugin-manifest` | `{codex-plugin: manifest}`: the `plugin.json` Codex reads as the manifest of a plugin |
 | `claude-plugin-manifest` | `{claude-plugin: manifest}`: each `.claude-plugin/plugin.json`, the manifest Claude Code reads for a plugin |
-| `mcp-config` | `**/.mcp.json`, `**/mcp.json`, `**/mcp-config.json`, and `{copilot-plugin: manifest}` and `{claude-plugin: manifest}`: the files that declare MCP servers ([design](docs/mcp-config.md)) |
+| `mcp-config` | `**/.mcp.json`, `**/mcp.json`, `**/mcp-config.json`, `{copilot-plugin: manifest}` and `{claude-plugin: manifest}`, and `{copilot-plugin: mcp-servers}`, `{claude-plugin: mcp-servers}` and `{codex-plugin: mcp-servers}`: the files that declare MCP servers ([design](docs/mcp-config.md)) |
 
 A non-empty `kinds` map in the config replaces this list, and its files get every kind of it
 that matches them too: a map that once relied on its order to keep a file out of a later kind,
@@ -437,7 +437,14 @@ root, which Copilot CLI does not read as one, is none. `{codex-plugin: manifest}
 one that Codex reads, in the same way: the root `plugin.json` when it targets Agent Plugins or
 cannot be read as JSON, else `.codex-plugin/plugin.json` (see `plugin-skills: codex` below).
 `{claude-plugin: manifest}` stands for each `.claude-plugin/plugin.json`, the manifest Claude Code
-reads. A file whose name ends in `.json` is read
+reads. `{copilot-plugin: mcp-servers}`, `{claude-plugin: mcp-servers}` and
+`{codex-plugin: mcp-servers}` stand for the files whose name ends in `.json` that the
+`mcpServers` of a manifest the host installs a plugin by names, by that host's path rules, each
+resolving inside the plugin: for Copilot CLI, a legacy manifest's string path, with or without
+`./`, with no `..` name and no backslash, and not absolute; for Claude Code, a path, alone or
+in a list, that starts with `./` and has no `..` name, not a bundle (`.mcpb`, `.dxt`) nor a URL;
+for Codex, a compatibility manifest's string path that starts with `./` and has no `..` name (see
+[design](docs/mcp-config.md#files-in-scope)). A file whose name ends in `.json` is read
 as one JSON value rather than as Markdown with YAML frontmatter: its object is what a schema
 checks, a key repeated in one object keeps its last value and is what a `duplicate-keys` rule
 reports, and JSON that is not an object is a parse error, which a `frontmatter-parses` rule
@@ -454,12 +461,11 @@ commas, whatever its name, which Copilot CLI accepts in its workspace MCP files 
 its configuration files; the comments keep their lines. A plugin manifest is read as strict
 JSON, as the hosts read it. Its MCP servers are the members of the object under `mcpServers`,
 else under `servers` (VS Code's editor-managed format, which Copilot CLI does not read), else,
-in a `.mcp.json` or a `.github/mcp.json`, of the file's own object: the bare format, in which
-each key is a server. A plugin manifest declares servers only under `mcpServers`, a Claude
-Code manifest also as a list of paths and server maps, and an Agent Plugins manifest none; a
-server a Claude Code manifest declares replaces one of the same name in the plugin's
-`.mcp.json`. A file that a manifest's `mcpServers` names under another name, such as
-`./mcp/servers.json`, is not of the kind, nor is Codex's `config.toml` (#432,
+in a `.mcp.json`, a `.github/mcp.json` or a file a plugin's manifest names, of the file's own
+object: the bare format, in which each key is a server. A plugin manifest declares servers only
+under `mcpServers`, a Claude Code manifest also as a list of paths and server maps, and an Agent
+Plugins manifest none; a server a Claude Code manifest declares replaces one of the same name in
+the plugin's `.mcp.json`. Codex's `config.toml` is not of the kind (#432,
 [design](docs/mcp-config.md#files-in-scope)).
 
 To decide what a plugin loads, a plugin manifest that repeats a name in an object, at any
@@ -1043,7 +1049,8 @@ kind's rules do not check, as for files a plugin loads under rules of its own.
 
 A host that reads one kind of file in two formats, by location, gives each format an entry
 under `kinds`. An entry checks the files of its `kind` (by default, the entry's own name) that
-match its `paths` (by default, all of them); `paths` are globs matched as `in-root` roots are.
+match its `paths` (by default, all of them); `paths` are globs and items matched as a kind's
+are, without `exclude`.
 Each file gets, for each of its kinds, the first entry that checks it, so list an entry with
 `paths` before the entry it narrows:
 

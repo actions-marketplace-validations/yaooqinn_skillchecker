@@ -159,25 +159,26 @@ def _present(real_root: str, names: list[str]) -> bool:
 
 def kinds_of(rel: str, above: tuple[str, ...], kinds: dict[str, KindGlobs],
              plugins: dict[str, "Plugins"], skills: "SkillFolders") -> tuple[str, ...]:
-    """Every kind, in the order of `kinds`, whose globs match the file's path from the root or
-    a directory above it (`above`: the root's prefixes), or, for a kind of plugin subagents,
-    that a Claude Code plugin loads, or, for a kind of plugin manifests, that a plugin format of
-    the kind (KindGlobs.plugin_manifests) reads as a plugin's manifest, or, for a kind of skill
-    folders, that is in or below a folder of the root that holds a SKILL.md; and whose
-    `exclude` matches none of the paths from the root or above it. `plugins`: by format
-    (PLUGIN_FORMATS). A host or a skill may read one file in several roles (#32)."""
-    paths = [p + rel for p in above]
+    """Every kind, in the order of `kinds`, that the file has (see has_kind). `plugins`: by
+    format (PLUGIN_FORMATS). A host or a skill may read one file in several roles (#32)."""
+    return tuple(k for k, spec in kinds.items() if has_kind(spec, rel, above, plugins, skills))
 
-    def gets(spec: KindGlobs) -> bool:
-        if spec.globs and any(matches(p, spec.globs) for p in paths):
-            return not any(matches(p, spec.exclude) for p in paths)
-        # The exclusion before the plugin checks, which may read a manifest.
-        return bool(spec.plugin_agents or spec.plugin_manifests or spec.skill_folders) and (
-            not any(matches(p, spec.exclude) for p in paths)
-            and (spec.plugin_agents and plugins["claude-code"].loads_agent(rel)
-                 or any(plugins[fmt].reads_manifest(rel) for fmt in spec.plugin_manifests)
-                 or spec.skill_folders and skills.holds(rel)))
-    return tuple(k for k, spec in kinds.items() if gets(spec))
+
+def has_kind(spec: KindGlobs, rel: str, above: tuple[str, ...], plugins: dict[str, "Plugins"],
+             skills: "SkillFolders") -> bool:
+    """Whether `spec`'s globs match the file's path from the root or a directory above it
+    (`above`: the root's prefixes), or a plugin of a format of `spec.plugin_files` gives the
+    file its role there (Plugins.gives), or, for a kind of skill folders, the file is in or
+    below a folder of the root that holds a SKILL.md; and `spec.exclude` matches none of the
+    paths from the root or above it."""
+    paths = [p + rel for p in above]
+    if spec.globs and any(matches(p, spec.globs) for p in paths):
+        return not any(matches(p, spec.exclude) for p in paths)
+    # The exclusion before the plugin checks, which may read a manifest.
+    return bool(spec.plugin_files or spec.skill_folders) and (
+        not any(matches(p, spec.exclude) for p in paths)
+        and (any(plugins[fmt].gives(role, rel) for fmt, role in sorted(spec.plugin_files))
+             or spec.skill_folders and skills.holds(rel)))
 
 
 def whole_dirs(exclude: tuple[str, ...]) -> tuple[str, ...]:
@@ -190,7 +191,7 @@ def whole_dirs(exclude: tuple[str, ...]) -> tuple[str, ...]:
 
 def none_below(rel: str, above: tuple[str, ...], kinds: dict[str, KindGlobs]) -> bool:
     """Whether no path below the directory `rel` can get a kind (see kinds_of): for each kind,
-    it takes no plugin subagents, plugin manifests nor the files of skill folders, and each of
+    it takes no files from plugins nor the files of skill folders, and each of
     its globs starts with folders (_scanned_from) that neither hold the directory nor lie in
     it, from the root and from each directory above it, or a glob of its `exclude` leaves the
     directory out whole (see whole_dirs). It can be False when no path below gets a kind, as
@@ -201,7 +202,7 @@ def none_below(rel: str, above: tuple[str, ...], kinds: dict[str, KindGlobs]) ->
     folders = [p + rel + "/" for p in above] if rel else list(above)
 
     def none_of(spec: KindGlobs) -> bool:
-        if spec.plugin_agents or spec.plugin_manifests or spec.skill_folders or any(
+        if spec.plugin_files or spec.skill_folders or any(
                 start.startswith(f) or f.startswith(start)
                 for start in map(_scanned_from, spec.globs) for f in folders):
             whole = whole_dirs(spec.exclude)
@@ -740,6 +741,22 @@ def _plugin_agents(plugin: Path, manifest: dict, root: Path) -> PluginAgents:
         if _resolves_inside(plugin / path, plugin, root)))
 
 
+def _claude_mcp(plugin: Path, manifest: dict, root: Path) -> frozenset[str]:
+    """The files Claude Code reads for the `mcpServers` of `manifest`, a manifest of `plugin`:
+    each `.json` path, alone or in a list, that passes the manifest path rules
+    (_component_path) and resolves inside the plugin; not a bundle (`.mcpb`, `.dxt`), which
+    it extracts, nor a path such as `./s.json/`, which names a folder. None from a list that
+    holds anything but paths and inline maps, which fails Claude Code's validation."""
+    value = manifest.get("mcpServers")
+    listed = value if isinstance(value, list) else [value]
+    if not all(isinstance(p, (str, dict)) for p in listed):
+        return frozenset()
+    paths = [p for p in listed
+             if isinstance(p, str) and p.endswith(".json") and _component_path("mcpServers", p)]
+    return frozenset(path for path in map(posixpath.normpath, paths)
+                     if _resolves_inside(plugin / path, plugin, root))
+
+
 # Where Copilot CLI looks for a plugin's manifest, from the plugin root, in its order.
 COPILOT_MANIFESTS = (".plugin/plugin.json", "plugin.json", ".github/plugin/plugin.json",
                      PLUGIN_MANIFEST)
@@ -831,11 +848,11 @@ def _agent_plugins_version(manifest: dict) -> str | None:
     return AGENT_PLUGINS.get(schema) if isinstance(schema, str) else None
 
 
-def _copilot_folders(plugin: Path, value: object, root: Path) -> frozenset[str]:
-    """The folders a legacy component path field lists: each string, a path from the plugin
-    root with or without './', normalized; not one that is absolute (on any system), has a
-    '..' name or a backslash, or resolves outside the plugin. Nothing from a value that is not
-    a string or a list."""
+def _copilot_paths(plugin: Path, value: object, root: Path) -> frozenset[str]:
+    """The paths a legacy component path field lists, folders or a file: each string, a path
+    from the plugin root with or without './', normalized; not one that is absolute (on any
+    system), has a '..' name or a backslash, or resolves outside the plugin. Nothing from a
+    value that is not a string or a list."""
     listed = [value] if isinstance(value, str) else value if isinstance(value, list) else []
     folders = set()
     for path in listed:
@@ -857,7 +874,7 @@ def _copilot_skills(plugin: Path, manifest: dict, root: Path) -> PluginSkills:
     if _agent_plugins_version(manifest) is not None:
         return PluginSkills(parents=frozenset({"skills"}))
     if "skills" in manifest:
-        return PluginSkills(parents=_copilot_folders(plugin, manifest["skills"], root))
+        return PluginSkills(parents=_copilot_paths(plugin, manifest["skills"], root))
     if _is_dir(plugin / "skills", root) is False:
         return PluginSkills(direct=frozenset({"."}))
     return PluginSkills(parents=frozenset({"skills"}))
@@ -873,8 +890,18 @@ def _copilot_agents(plugin: Path, manifest: dict, root: Path) -> PluginAgents:
         return PluginAgents(folders=frozenset(
             {"com.github.copilot/agents"} if version == "1.0.0" else ()))
     if "agents" in manifest:
-        return PluginAgents(folders=_copilot_folders(plugin, manifest["agents"], root))
+        return PluginAgents(folders=_copilot_paths(plugin, manifest["agents"], root))
     return PluginAgents(folders=frozenset({"agents"}))
+
+
+def _copilot_mcp(plugin: Path, manifest: dict, root: Path) -> frozenset[str]:
+    """The file Copilot CLI reads for the `mcpServers` of `manifest`, a legacy manifest of
+    `plugin`: a string path, read as the other component path fields (_copilot_paths). An
+    Agent Plugins manifest has no such field: its servers are in mcp.json."""
+    value = manifest.get("mcpServers")
+    if _agent_plugins_version(manifest) is not None or not isinstance(value, str):
+        return frozenset()
+    return _copilot_paths(plugin, value, root)
 
 
 # Codex's compatibility manifest, read when the plugin root has no Agent Plugins plugin.json.
@@ -910,10 +937,26 @@ def _codex_skills(plugin: Path, manifest: dict, root: Path) -> PluginSkills:
     listed = [listed] if isinstance(listed, str) else listed
     if not (isinstance(listed, list) and all(isinstance(p, str) for p in listed)):
         return PluginSkills()
-    # What follows './' is a path from the plugin root: './/skills' names no such path.
-    return PluginSkills(parents=_copilot_folders(
+    return PluginSkills(parents=_codex_paths(plugin, listed, root) - {"."})
+
+
+def _codex_paths(plugin: Path, listed: list[str], root: Path) -> frozenset[str]:
+    """The paths of a compatibility manifest's path field that `listed` holds: each that starts
+    with './' (the packaging page's path rules), read as Copilot CLI reads one
+    (_copilot_paths). What follows './' is a path from the plugin root: './/skills' names no
+    such path."""
+    return _copilot_paths(
         plugin, [p for p in listed if p.startswith("./") and not p.startswith(".//")], root)
-        - {"."})
+
+
+def _codex_mcp(plugin: Path, manifest: dict, root: Path) -> frozenset[str]:
+    """The file Codex reads for the `mcpServers` of `manifest`, a compatibility manifest of
+    `plugin`: a string path (_codex_paths). A portable plugin's servers are in mcp.json, whatever
+    the manifests declare."""
+    value = manifest.get("mcpServers")
+    if _agent_plugins_version(manifest) is not None or not isinstance(value, str):
+        return frozenset()
+    return _codex_paths(plugin, [value], root)
 
 
 def _no_agents(plugin: Path, manifest: dict, root: Path) -> PluginAgents:
@@ -1030,6 +1073,9 @@ class PluginFormat:
     installs: Callable[[Path, str, object, Path], bool]
     skills: Callable[[Path, dict, Path], PluginSkills]  # (plugin, manifest, root)
     agents: Callable[[Path, dict, Path], PluginAgents]  # (plugin, manifest, root)
+    # (plugin, manifest, root): the normalized paths from the plugin of the files the manifest
+    # names in `mcpServers`, each resolving inside the plugin
+    mcp_servers: Callable[[Path, dict, Path], frozenset[str]]
     contained: bool  # a skill or agent loads only if it resolves inside its plugin
     hidden: bool = True  # a skill loads from a folder whose name starts with '.'
 
@@ -1037,19 +1083,20 @@ class PluginFormat:
 # Claude Code's default skills/ folder is a profile's `plugin-roots`, which needs no manifest.
 PLUGIN_FORMATS = {
     "claude-code": PluginFormat((PLUGIN_MANIFEST,), True, _claude_manifest, _claude_installs,
-                                _plugin_skills, _plugin_agents, False),
+                                _plugin_skills, _plugin_agents, _claude_mcp, False),
     "copilot": PluginFormat(COPILOT_MANIFESTS, False, _copilot_manifest, _copilot_installs,
-                            _copilot_skills, _copilot_agents, True),
+                            _copilot_skills, _copilot_agents, _copilot_mcp, True),
     "codex": PluginFormat(("plugin.json", CODEX_MANIFEST), False, _codex_manifest,
-                          _codex_installs, _codex_skills, _no_agents, True, hidden=False)}
+                          _codex_installs, _codex_skills, _no_agents, _codex_mcp, True,
+                          hidden=False)}
 
 
 class Plugins:
     """The plugins of one format inside the lint root, found as the files ask: each directory
-    is looked at once, and each manifest or marketplace file is read once, for its skills and
-    its subagents alike. A plugin is a directory that holds one of the format's manifests as a
-    regular file inside the root, or, for a format with marketplaces, that an entry of a
-    MARKETPLACE file at or above it adds."""
+    is looked at once, and each manifest or marketplace file is read once, for its skills, its
+    subagents and the MCP server files it names alike. A plugin is a directory that holds one
+    of the format's manifests as a regular file inside the root, or, for a format with
+    marketplaces, that an entry of a MARKETPLACE file at or above it adds."""
 
     def __init__(self, root: Path, plugin_format: PluginFormat, json_of: JsonFiles):
         self.root = root
@@ -1063,6 +1110,28 @@ class Plugins:
         self._manifests: dict[str, dict | None] = {}
         self._agents: dict[str, PluginAgents] = {}
         self._skills: dict[str, PluginSkills] = {}
+        self._mcp: dict[str, frozenset[str]] = {}  # plugin -> see PluginFormat.mcp_servers
+
+    def gives(self, role: str, rel: str) -> bool:
+        """Whether a plugin gives the file `rel` the role of a kind item (KindGlobs.plugin_files):
+        `manifest`, `agents` or `mcp-servers`."""
+        return {"manifest": self.reads_manifest, "agents": self.loads_agent,
+                "mcp-servers": self.names_mcp}[role](rel)
+
+    def names_mcp(self, rel: str) -> bool:
+        """Whether a manifest that a plugin above the file `rel` is installed by names it in
+        `mcpServers` (PluginFormat.mcp_servers). Only a `.json` file: each host's page names a
+        JSON file there, such as `.mcp.json`, and a Claude Code bundle is no file of servers."""
+        if not rel.endswith(".json"):
+            return False
+        for plugin in self.roots(posixpath.dirname(rel)):
+            if plugin not in self._mcp:
+                path = self._path(plugin)
+                self._mcp[plugin] = frozenset().union(
+                    *(self.format.mcp_servers(path, m, self.root) for m in self.manifests(plugin)))
+            if (rel[len(plugin) + 1:] if plugin else rel) in self._mcp[plugin]:
+                return True
+        return False
 
     def _manifest_file(self, plugin: str) -> tuple[str, object] | None:
         if plugin not in self._read:
@@ -2241,9 +2310,10 @@ def _inline_servers(value: object, after_files: bool) -> dict[str, tuple[tuple[s
 def _mcp_servers(ctx: Context, keys: tuple[str, ...], claude: bool
                  ) -> Iterator[tuple[tuple[str | int, ...], str, dict]]:
     """(key path, name, entry) of each MCP server the file declares, whose value is an object:
-    the members of the object under the first of `keys` the file has, else, in a `.mcp.json`
-    or a `.github/mcp.json`, of the file's own object, the bare format Copilot CLI reads for
-    project files. A plugin manifest (`plugin.json`) declares servers only under `mcpServers`,
+    the members of the object under the first of `keys` the file has, else, in a `.mcp.json`,
+    a `.github/mcp.json` or a file a plugin's manifest names in `mcpServers`, of the file's own
+    object, the bare format Copilot CLI reads for project files. A plugin manifest
+    (`plugin.json`) declares servers only under `mcpServers`,
     an Agent Plugins manifest none. With `claude`, as Claude Code reads a plugin: its manifest
     may list them (_inline_servers), and a server of the plugin's `.mcp.json` that the
     manifest declares again is replaced by it."""
@@ -2257,8 +2327,11 @@ def _mcp_servers(ctx: Context, keys: tuple[str, ...], claude: bool
                                   after_files=True)
     else:
         key = next((k for k in keys if k in top), None)
-        bare = posixpath.basename(ctx.path) == ".mcp.json" or ("/" + ctx.path).endswith(
-            "/.github/mcp.json")
+        # A file a plugin's manifest names is read as the plugin's .mcp.json is.
+        bare = key is None and (
+            posixpath.basename(ctx.path) == ".mcp.json"
+            or ("/" + ctx.path).endswith("/.github/mcp.json")
+            or any(plugins.names_mcp(ctx.path) for plugins in ctx.plugins.values()))
         group = top[key] if key is not None else top if bare else None
         servers = {name: ((*(() if key is None else (key,)), name), entry)
                    for name, entry in (group.items() if isinstance(group, dict) else ())
@@ -2495,11 +2568,12 @@ def check_mcp_unpinned_package(check: dict, ctx: Context) -> Iterator[Hit]:
         for i, spec in packages:
             # A host substitution such as ${VERSION} leaves the version out of the file.
             if "$" not in spec and (_python_unpinned if python else _npm_unpinned)(spec):
-                # A URL's user and password, up to the last '@' before the host, its query and
-                # any fragment, which can hold a token, are not shown.
-                shown = re.sub(r"(?<=://)[^/\s]*@", "***@", spec)
-                shown = re.sub(r"(://[^?#\s]*\?)[^#\s]*", r"\1***", shown)
-                shown = re.sub(r"#\S*", "#***", shown)
+                # A URL's user and password, up to the last '@' before the host, a query and a
+                # fragment, which can hold a token, are not shown: each to the end of the
+                # spec, as a URL parser drops tabs and line breaks and whitespace ends nothing.
+                shown = re.sub(r"(?<=://)[^/]*@", "***@", spec)
+                shown = re.sub(r"\?[^#]*", "?***", shown, count=1)
+                shown = re.sub(r"#.*", "#***", shown, count=1, flags=re.S)
                 yield ctx.doc.line_of((*path, "args", i)), f"server {name!r}: {launcher} {shown}"
 
 
@@ -2592,10 +2666,12 @@ def _unchecked(docs: dict[str, Document], owners: list[Owner]) -> Iterator[tuple
             yield doc, lost
 
 
-def _entry(profile: HostProfile, kind: str, rel: str, above: tuple[str, ...]) -> str | None:
+def _entry(profile: HostProfile, kind: str, rel: str, above: tuple[str, ...],
+           plugins: dict[str, "Plugins"], skills: SkillFolders) -> str | None:
     """The name of the first entry of `profile` that checks a file of `kind` at `rel`."""
     return next((name for name, kp in profile.kinds.items() if kp.kind == kind
-                 and (not kp.paths or any(matches(p + rel, kp.paths) for p in above))), None)
+                 and (kp.paths is None or has_kind(kp.paths, rel, above, plugins, skills))),
+                None)
 
 
 def lint(root: Path, config: RepoConfig,
@@ -2654,7 +2730,7 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
         by_kind: dict[str, list[Owner]] = {}
         for kind in kinds:
             entries = [(p, name) for p in selected
-                       if (name := _entry(p, kind, rel, above)) is not None]
+                       if (name := _entry(p, kind, rel, above, plugins, skills)) is not None]
             by_kind[kind] = [
                 (p.host, p.kinds[name].rules, validators.get((p.host, name)),
                  _parser(kind, rel, p.kinds[name].parser or p.parser),

@@ -6,6 +6,61 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.20.0
+
+- **MCP server files a plugin manifest names are read (#432):** the default `mcp-config` kind
+  also holds the file whose name ends in `.json` that the `mcpServers` of a manifest a host
+  installs a plugin by names: a Copilot CLI legacy manifest's path, a Claude Code manifest's
+  path (alone or in a list), or a Codex compatibility manifest's path, each by that host's
+  path rules ([docs/mcp-config.md](docs/mcp-config.md#files-a-manifest-names)). Such a file,
+  also one 0.20.0 read by its name, such as a named `mcp-config.json`, is read in the bare
+  format, each top-level member a server, when it has neither `mcpServers` nor `servers` (for
+  the `copilot` host's rule, when it has no `mcpServers`). Its files are read in that role by
+  the `security` pack, by the `copilot` host for the file a legacy manifest names, by a
+  repository rule of the kind, and by a host profile of the config's `host-dirs` whose `kinds`
+  names it, also through `paths` that held only globs. So:
+  - with `rule-packs: [security]`, `security.mcp-unpinned-package` (warning) can come on such a
+    file, and `repo.frontmatter-unchecked` (error) on one that is not a JSON object, unless a
+    selected host's rule reports it;
+  - with `--hosts copilot`, the file a legacy Copilot CLI manifest names, such as
+    `config/mcp-config.json`, gets `host.copilot.mcp-all-tools` (info) and
+    `host.copilot.mcp-config-json` (warning), as a plugin's `.mcp.json` does; a
+    `repo.frontmatter-unchecked` error 0.20.0 gave such a file, if it was of the kind, becomes
+    that warning, and its baseline entry is reported unused;
+  - where a rule reads it, `repo.not-checked` (error) comes for such a file that cannot be
+    read, such as one over 1 MiB;
+  - the JSON summary's `mcp-config` count, and the text summary, count these files where a
+    rule reads them.
+
+  So a run that 0.20.0 passed can fail. Where such a file is also of another kind that a rule
+  reads as a mapping, a fingerprint suffix can move as the 0.20.0 notes say for two readers of
+  one file; no other fingerprint of a 0.20.0 finding moves.
+- **A host profile's `paths` take a kind's items:** an entry of a profile under `host-dirs`
+  may list `{copilot-plugin: mcp-servers}` and the other kind items in `paths`, as the
+  `copilot` profile now does; globs in `paths` match as before.
+
+### Added
+
+- Read the MCP server file that a plugin manifest's `mcpServers` names (#432): the kind items
+  `{copilot-plugin: mcp-servers}`, `{claude-plugin: mcp-servers}` and
+  `{codex-plugin: mcp-servers}`, all three in the default `mcp-config` kind, and the first in
+  the `copilot` host's `mcp-config` entry. The file is found with the plugin roots, manifests
+  and path rules that find a plugin's skills and agents. An approximation of the hosts, stated
+  in [docs/mcp-config.md](docs/mcp-config.md#bounds): only a `.json` file is read, with
+  comments and in the bare format, which no host's page documents for it; a server that a
+  later file of a Claude Code plugin declares again is still reported; a Copilot CLI or Codex
+  path that holds a backslash, names a drive or has a `..` name is not read; a path is checked
+  to resolve inside the plugin where it ends; a named file called `plugin.json` is read as a
+  manifest; a Copilot CLI marketplace entry's `mcpServers` is not read. Codex's `config.toml`
+  stays unread (#432).
+
+### Changed
+
+- The `source` of `host.copilot.mcp-all-tools` also cites the Copilot CLI plugin reference's
+  `mcpServers` field, so the rule's source text in a JSON or SARIF report changes.
+
+## [0.20.0] - 2026-12-23
+
 ### Upgrading from 0.19.0
 
 - **MCP server configurations are checked (#433):** a new default kind, `mcp-config`, holds
@@ -27,7 +82,10 @@ All notable changes to this project are listed here. The format follows
     file of the kind, and `repo.frontmatter-unchecked` (error) on one that is not a JSON
     object, unless a selected host's rule, such as `host.copilot.mcp-config-json`, reports it;
   - where a rule reads it, `repo.not-checked` (error) comes for such a file that cannot be
-    read, such as one over 1 MiB; a link that leaves the lint root was reported before;
+    read, such as one over 1 MiB; a link that leaves the lint root was reported before, except
+    where the config's `exclude` left out only what lies below its name, such as
+    `.mcp.json/**`: a link whose own name a kind now matches is reported, so exclude the name
+    itself to leave it out;
   - a file that is not a JSON object and is also of another kind that a selected rule reads
     as a mapping, such as a `.mcp.json` a repository `schema` rule of `skill-file` reads, got
     `repo.frontmatter-unchecked` (error) from 0.19.0; with `--hosts copilot` it now gets
@@ -43,7 +101,14 @@ All notable changes to this project are listed here. The format follows
     repository rules too, so a Markdown file of that kind gets `repo.frontmatter-unchecked`
     (error) where a mapping check reads it, and a `.json` file with a comment or a trailing
     comma no longer does, so a run that failed can pass and that finding's baseline entry is
-    reported unused: rename such a kind, and the rules that name it, to keep the old reading.
+    reported unused; a `frontmatter-parses` finding of such a rule can get another message,
+    such as `not a JSON object` for `not JSON: Expecting value` when the reader passes a
+    comment, and so another fingerprint, which leaves its baseline entry unused; any rule on
+    that kind can gain or lose findings, as a check that needs no mapping, such as
+    `body-present`, reads a Markdown file of the kind as JSON; and where such a file is also of
+    another kind, the new parse error can come first and take the old one's fingerprint
+    suffix, so an old baseline entry accepts the new error and the old one is reported, even
+    on another line: rename such a kind, and the rules that name it, to keep the old reading.
 
   So a run that 0.19.0 passed can fail. No other fingerprint of an existing finding moves.
 
@@ -64,8 +129,9 @@ All notable changes to this project are listed here. The format follows
     package, and a uv option that takes a value and is not in its list is read as a flag; a
     spec with a `$` substitution, a launcher inside a shell string or behind `cmd /c`, and
     other launchers such as `pipx run`, `bunx`, `pnpm dlx` or `docker run` (#431), are not
-    read; a Git ref may name a branch; a URL's user and password, its query and a fragment are
-    shown as `***`. Where its
+    read; a Git ref may name a branch; a URL's user and password, a query and a fragment, also
+    in an npm Git shorthand, are shown as `***`, a query or a fragment to the end of the spec.
+    Where its
     reading differs from the launcher's own, such as a help flag in an option cluster, an
     interpreter variant or an npm flag it does not list, it can report a spec the launcher
     does not install, or miss one (#434). On the release trials' 32 public repositories it
@@ -3008,7 +3074,8 @@ First preview release.
 - A GitHub Action that prints findings as annotations and sets an `exit-code` output.
 - Runs on Linux and macOS with Python 3.10 or later. Windows is not supported.
 
-[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/yaooqinn/skillchecker/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/yaooqinn/skillchecker/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/yaooqinn/skillchecker/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/yaooqinn/skillchecker/compare/v0.16.0...v0.17.0
