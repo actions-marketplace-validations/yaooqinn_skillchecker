@@ -48,8 +48,12 @@ All notable changes to this project are listed here. The format follows
     comma no longer does, so a run that failed can pass and that finding's baseline entry is
     reported unused; a `frontmatter-parses` finding of such a rule can get another message,
     such as `not a JSON object` for `not JSON: Expecting value` when the reader passes a
-    comment, and so another fingerprint, which leaves its baseline entry unused: rename such a
-    kind, and the rules that name it, to keep the old reading.
+    comment, and so another fingerprint, which leaves its baseline entry unused; any rule on
+    that kind can gain or lose findings, as a check that needs no mapping, such as
+    `body-present`, reads a Markdown file of the kind as JSON; and where such a file is also of
+    another kind, the new parse error can come first and take the old one's fingerprint
+    suffix, so an old baseline entry accepts the new error and the old one is reported, even
+    on another line: rename such a kind, and the rules that name it, to keep the old reading.
 
   So a run that 0.19.0 passed can fail. No other fingerprint of an existing finding moves.
 
@@ -71,7 +75,8 @@ All notable changes to this project are listed here. The format follows
     spec with a `$` substitution, a launcher inside a shell string or behind `cmd /c`, and
     other launchers such as `pipx run`, `bunx`, `pnpm dlx` or `docker run` (#431), are not
     read; a Git ref may name a branch; a URL's user and password, a query and a fragment, also
-    in an npm Git shorthand, are shown as `***`. Where its
+    in an npm Git shorthand, are shown as `***`, a query or a fragment to the end of the spec.
+    Where its
     reading differs from the launcher's own, such as a help flag in an option cluster, an
     interpreter variant or an npm flag it does not list, it can report a spec the launcher
     does not install, or miss one (#434). On the release trials' 32 public repositories it
