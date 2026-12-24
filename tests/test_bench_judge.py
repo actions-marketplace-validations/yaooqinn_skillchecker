@@ -1556,7 +1556,8 @@ def test_a_test_score_needs_the_freeze_of_this_checkout_before_it_reads_anything
         tmp_path, monkeypatch, checkout):
     data, manifest, run = scored_run(tmp_path, monkeypatch, TEST_ROWS, split="test",
                                      frozen=frozen_in(checkout))
-    assert score.score(data, manifest, run)["held_out"] is True
+    # The MaliciousSkillBench test split has been read, so no score of it is held out.
+    assert score.score(data, manifest, run)["held_out"] is False
     for path in data.iterdir():
         path.unlink()  # read before the freeze, a missing file would be the error
     commit_freeze(checkout, refrozen(max_output_tokens=256))
@@ -1577,7 +1578,7 @@ def test_a_test_run_under_a_freeze_without_control_results_is_not_scored(tmp_pat
 def test_a_test_run_of_a_track_marked_reference_is_not_scored(tmp_path, monkeypatch, checkout):
     data, manifest, run = scored_run(tmp_path, monkeypatch, TEST_ROWS, split="test",
                                      frozen=frozen_in(checkout))
-    assert score.score(data, manifest, run)["held_out"] is True
+    assert score.score(data, manifest, run)["held_out"] is False
     commit_freeze(checkout, refrozen(role="reference"))
     with pytest.raises(msb.MSBError, match="reference track"):
         score.score(data, manifest, run)
@@ -1635,7 +1636,7 @@ def test_the_score_of_a_test_run_refuses_an_identity_other_than_the_frozen_one(
     data, manifest, run = scored_run(tmp_path, monkeypatch, TEST_ROWS, split="test",
                                      frozen=frozen_in(checkout))
     doc = score.score(data, manifest, run)
-    assert doc["held_out"] is True and doc["report_bound"] is True
+    assert doc["held_out"] is False and doc["report_bound"] is True
     assert doc["freeze_commit"] == git(checkout.parent, "rev-parse", "HEAD")
     assert doc["run"] == os.path.realpath(run)
     edit_report(run, lambda d: d["manifest"].update(max_output_tokens=64))

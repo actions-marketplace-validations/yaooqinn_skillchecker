@@ -15,7 +15,9 @@ holds each id's SKILL.md exactly once, with its digest. Every stored call names 
 model, or none where it has no reply (a refusal by HTTP status, stored with "by": "status", or
 any refusal in a run of report format 1; a reply that held a key), and a hosted run's report
 has the endpoint its identity names. Any difference is refused. The score names the run
-directory and the freeze commit; the template control's names, under `record`,
+directory and the freeze commit, and says `"held_out": false` for every split, test included:
+this dataset's test split has been read, so it decides no acceptance. The template control's
+score names, under `record`,
 what the freeze records of it (null for a sample or a report its checks do not name).
 
 The score is the table of label by verdict, and from it: recall, TP over the malicious skills;
@@ -331,7 +333,9 @@ def _score(loaded: Run, ids=None) -> dict:
     return {
         "split": manifest["split"], "directory": manifest["directory"],
         "transform": manifest["transform"], "sample": manifest["sample"],
-        "held_out": manifest["split"] == "test", **loaded.provenance,
+        # No split of this dataset is held out: the test split has been read, so a new freeze is
+        # accepted on a fresh labelled set (docs/security-judge.md, Acceptance on a fresh set).
+        "held_out": False, **loaded.provenance,
         "identity": loaded.identity,
         "counts": {"malicious": nm, "benign": nb}, "table": table, "tp": tp, "fp": fp,
         **_rates(table),
