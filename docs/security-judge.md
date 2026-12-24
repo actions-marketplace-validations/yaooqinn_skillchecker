@@ -853,6 +853,7 @@ distinct eligible contents it holds. Retries are extra HTTP requests, capped by 
 | Template control | 832 |
 | Injection check | at most 1,200 |
 | Test, the acceptance track only | distinct eligible test contents, at most 1,384 |
+| Fresh set, the acceptance track only | distinct eligible contents of the set, at most its `m + b` skills |
 
 ## Test result
 
