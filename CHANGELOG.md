@@ -13,43 +13,45 @@ All notable changes to this project are listed here. The format follows
   home folder, its user file (a `.codex` folder linted as the root, only inside a Git
   checkout). A file of the kind whose name ends in `.toml` is read as TOML, and its servers are
   the tables under `mcp_servers`
-  ([docs/mcp-config.md](docs/mcp-config.md#codexs-configtoml)). Only the `security` pack, a
-  repository rule of the kind and a host profile of the config's `host-dirs` whose `kinds`
-  names it read such a file; no shipped host's rule does. So:
-  - with `rule-packs: [security]`, `security.mcp-unpinned-package` (warning) can come on such a
-    file;
-  - a repository rule whose `kinds` names `mcp-config` now runs on such a file too, under its
-    own id and severity, so its findings can come without the pack, such as a `schema` rule
-    written for a JSON file's layout that a TOML file does not have;
-  - where a rule reads such a file and the file does not parse, a rule that reports a parse
-    failure itself, such as a `frontmatter-parses` rule, reports it under its own id and
-    severity, which may be a warning; otherwise `repo.frontmatter-unchecked` (error) comes,
-    with the detail `not UTF-8: byte 0xNN (repo)` for a file that is not UTF-8,
-    `not TOML (repo)` for one that is not TOML, `not TOML: an integer outside 64 bits (repo)`
-    for an integer Codex refuses, `TOML nests deeper than 100 levels (repo)`, or
-    `TOML has over 1,000,000 key path parts (repo)`; and `repo.not-checked` (error) comes on
-    one that cannot be read, such as one over 1 MiB;
-  - the JSON summary's `mcp-config` count, and the text summary, count these files where they
-    are read, also when they do not parse; not one too large to read.
+  ([docs/mcp-config.md](docs/mcp-config.md#codexs-configtoml)). Every rule that reads the
+  `mcp-config` kind now runs on such a file as on any file of the kind, under its own id,
+  severity and check: the `security` pack's `security.mcp-unpinned-package` (warning), a
+  repository rule whose `kinds` names `mcp-config`, and a host profile of the config's
+  `host-dirs` whose `kinds` names it; no shipped host's rule does. So findings of those rules
+  can come on these files, without the pack too, such as those of a `schema` rule written for
+  a JSON file's layout, of a text check, or of a parse check. Where a check needs the parsed
+  file and the file does not parse, a rule that reports the parse failure itself, such as a
+  `frontmatter-parses` rule, reports it under its own id and severity, which may be a warning;
+  otherwise `repo.frontmatter-unchecked` (error) comes, with a detail such as
+  `not UTF-8: byte 0xNN`, `not TOML`, `not TOML: an integer outside 64 bits`,
+  `TOML nests deeper than 100 levels` or `TOML has over 1,000,000 key path parts`, and the
+  reading host in parentheses, such as `(repo)`. `repo.not-checked` (error) comes on one that
+  cannot be read, such as one over 1 MiB. The JSON summary's `mcp-config` count, and the text
+  summary, count these files where they are read, also when they do not parse; not one too
+  large to read.
 
-  So a run that 0.21.0 passed can fail. The new findings have fingerprints of their own. Where
-  such a file is also of another kind that a rule reads as a mapping, such as a `skill-file` in
-  a skill folder, the TOML reading can add a finding with the same rule, host, path and shown
-  detail as one that 0.21.0 gave for the other kind, as the 0.20.0 notes say for two readers
-  of one file: such as a second `repo.frontmatter-unchecked`, or a second finding of a rule
-  whose `kinds` names both kinds and whose detail is redacted. The two share the 16 hex
-  digits, numbered by line, so the `-N` of the one 0.21.0 gave can move: its baseline entry
-  can accept the new finding and leave the old one reported; check which finding each such
-  entry accepts. No other fingerprint of a 0.21.0 finding moves. A config's `kinds` map that
-  puts a file whose name ends in `.toml` in `mcp-config` gets it read as TOML, where 0.21.0
-  read it as JSON with comments: its findings can come and go, and a run that 0.21.0 failed
-  can pass.
+  So a run that 0.21.0 passed can fail. A file new to the kind gets fingerprints of its own.
+  Where such a file is also of another kind that a rule reads, such as a `skill-file` in a
+  skill folder, it gets one more reader, and its findings can come, go and change as the
+  0.20.0 notes say for two readers of one file. A finding with the same rule, host, path and
+  shown detail as one 0.21.0 gave, such as a second `repo.frontmatter-unchecked` or a second
+  finding of a rule with a redacted detail, shares its 16 hex digits, so the `-N` can move and
+  a baseline entry can accept the new finding and leave the old one reported. A parse failure
+  both readers meet can be reported by the new reader's rule in place of the
+  `repo.frontmatter-unchecked` that 0.21.0 gave, so that finding goes, its baseline entry is
+  reported unused, and a run that 0.21.0 failed can pass. Check what each baseline entry for
+  such a file accepts. A config's `kinds` map that puts a file whose name ends in `.toml` in
+  `mcp-config` gets it read as TOML, where 0.21.0 read it as JSON with comments: its findings
+  can come, go and change, a parse finding's detail, and so its 16 hex digits, included, so a
+  baseline entry for it can be reported unused; a run that 0.21.0 failed can pass, and one it
+  passed can fail.
 - **Tomli on Python 3.10:** on Python 3.10, which has no `tomllib`, installing skillchecker
   also installs Tomli (`tomli>=2.0.1`), the package `tomllib` was made from. Python 3.11 and
   later install nothing new.
 
 - **A schema check that recurses too deep is reported (#445):** on a file whose value makes a
-  repository rule's `schema` check pass Python's recursion limit, such as a `.mcp.json` whose
+  `schema` check, of a repository rule or of a host profile, pass Python's recursion limit,
+  such as a `.mcp.json` whose
   `items` holds two different arrays nested 350 deep under `uniqueItems`, lint crashed with a
   `RecursionError` and printed no report. It now reports `repo.not-checked` (an error) for the
   file, with no line and no other finding of that check, and prints the report. So such a run
@@ -75,7 +77,8 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
-- A repository rule's `schema` check no longer crashes lint with a `RecursionError` when
+- A `schema` check, of a repository rule or of a host profile, no longer crashes lint with a
+  `RecursionError` when
   `jsonschema` recurses through a value past Python's recursion limit, such as `uniqueItems`
   comparing two deeply nested arrays. The file gets `repo.not-checked` (an error) with the
   detail `the schema check stopped: nests too deeply`, in place of that check's other
