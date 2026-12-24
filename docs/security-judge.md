@@ -6,9 +6,12 @@ decided on one [track](#the-acceptance-track-and-references), a hosted model, fr
 controls ([Freeze](#freeze); [Delivery](#delivery) step 4); a local open model and other hosted
 models are references, measured on validation only. The acceptance track's one test run **does
 not meet the acceptance bar: charged FPR 19.8% > 15.4%** ([Test result](#test-result); step 5),
-so the command stays a preview. External pages were fetched, and numbers marked "measured" were
-counted from the named files, on 2026-12-07, unless a date is given with them; the second
-validation run's figures were counted from its run directory on 2026-12-08. The hosted models'
+so the command stays a preview. That split has since been read, so its result is now labelled
+not held out, and a new freeze is accepted only on a fresh labelled set
+([Acceptance on a fresh set](#acceptance-on-a-fresh-set)). External pages were fetched, and
+numbers marked "measured" were counted from the named files, on 2026-12-07, unless a date is
+given with them; the second validation run's figures were counted from its run directory on
+2026-12-08. The hosted models'
 figures are those their scorers reported for their runs in a CI job, cited with each run.
 "Computed" marks arithmetic on stated counts. Quotes are verbatim, except for cuts marked `...`.
 
@@ -21,8 +24,10 @@ Most malicious skills in that split are harmful requests written in prose, which
 can see. Telling intent apart needs a model.
 
 The bar for the first version: **recall of at least 66.7% at a false-positive rate of at most
-15.4% on the MaliciousSkillBench source-disjoint test split**, met on point estimates by a
-frozen configuration of the judge, the [acceptance track](#the-acceptance-track-and-references).
+15.4%**, the rates of a row measured on the MaliciousSkillBench source-disjoint test split, met
+on point estimates by a frozen configuration of the judge, the
+[acceptance track](#the-acceptance-track-and-references), on a fresh labelled set
+([Acceptance on a fresh set](#acceptance-on-a-fresh-set)).
 Where these numbers come from, and why they are a target and not a comparison, is in
 [The bar](#the-bar-and-where-it-comes-from).
 
@@ -38,13 +43,16 @@ Where these numbers come from, and why they are a target and not a comparison, i
   `--allow-remote`. The report holds paths, digests, verdicts and counts, and no model text.
 - The verdict is advisory. The command exits `0` whatever the verdicts are, and `2` on an error.
   `lint`, the GitHub Action and the Azure Pipelines template never run it.
-- The bar is checked on the test split for one configuration, the acceptance track: a hosted model
-  through the GitHub Copilot API, frozen on validation data with its controls before any test skill
-  is judged. It gets exactly one test run per freeze, published whatever it scores. Every test skill
-  is scored, and an `unknown` counts against the judge. A local open model served on loopback by
-  llama.cpp, and other hosted models, are references, measured on validation only
+- The bar is checked for one configuration, the acceptance track: a hosted model through the
+  GitHub Copilot API, frozen on validation data with its controls before any skill it is
+  accepted on is judged. Since [#457](https://github.com/yaooqinn/skillchecker/issues/457) it is
+  accepted on a fresh labelled set, chosen and committed unread, with exactly one run per
+  freeze, published whatever it scores; the MaliciousSkillBench test split is still judged, and
+  reported as not held out. Every skill is scored, and an `unknown` counts against the judge. A
+  local open model served on loopback by llama.cpp, and other hosted models, are references,
+  measured on validation only
   ([The acceptance track and references](#the-acceptance-track-and-references),
-  [Freeze](#freeze)).
+  [Freeze](#freeze), [Acceptance on a fresh set](#acceptance-on-a-fresh-set)).
 
 ## Evaluation data: MaliciousSkillBench
 
@@ -117,7 +125,9 @@ lock lists `train_or_tune_on_frozen_test_members` among the dataset's `prohibite
 ([public-datasets.lock.json](https://github.com/cisco-ai-defense/skill-scanner/blob/863c097d63e23f487390ee707b674cfc59caa606/evals/datasets/public-datasets.lock.json)).
 The test split is not unseen by this project: it was read while the deterministic pack was
 written ([security-rules.md](security-rules.md#precision-and-recall)), and a review of this
-design counted the cues above in it.
+design counted the cues above in it. Since its `SRC012` skills were analysed
+([security-judge-src012.md](security-judge-src012.md)), a test result is labelled not held
+out, and acceptance moved to a fresh set ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)).
 
 ## The bar and where it comes from
 
@@ -141,7 +151,8 @@ So this design uses the row as a target, not as a comparison. The acceptance tra
 when its point estimates clear both numbers, scored more strictly than the row: the judge
 alone, every test record scored, and each `unknown` counted against it. The report gives Wilson
 intervals for this judge's rates and draws no inference against Cisco's scanner, whose paired
-outcomes are unknown.
+outcomes are unknown. On a fresh set the same two rates apply, each over its own class; the
+counts they give are stated in [Acceptance on a fresh set](#acceptance-on-a-fresh-set).
 
 Cisco's page also shows why an unread skill must not pass: its judge "could not read 92
 records (6.6%) on the Haiku arm", 76 of them malicious, and after rules gated the others, 51
@@ -377,17 +388,20 @@ want of it, so each runs there and the job cannot pass without it.
 ### The acceptance track and references
 
 One frozen configuration decides the bar: the acceptance track, track B, a hosted model. It has
-its frozen file, its validation run and controls, and exactly one test run per freeze, published
-whatever it scores. A pass is a claim about that configuration only.
+its frozen file, its validation run and controls, and exactly one run per freeze on the set that
+decides acceptance, published whatever it scores: since
+[#457](https://github.com/yaooqinn/skillchecker/issues/457), a fresh labelled set
+([Acceptance on a fresh set](#acceptance-on-a-fresh-set)). A pass is a claim about that
+configuration only.
 
 Every other configuration is a reference, measured on validation only: track A, an open model
 served locally, whose frozen configuration and figures stay as the open-model reference, and
 other hosted models, the [cross-model references](#cross-model-references). A reference never
-judges the test split, so it cannot meet the bar, and no test result of one can inform the
-acceptance track. The scripts write, judge and score no test split with a frozen file whose role
-is not `acceptance` ([Freeze](#freeze)). Before any call, `measure.py` derives the split a
-manifest names from the pinned data, as `score.py` does, and refuses a manifest that holds other
-skills, so a test manifest edited to name validation is not judged.
+judges the test split or a fresh set, so it cannot meet the bar, and no test result of one can
+inform the acceptance track. The scripts write, judge and score no test split with a frozen
+file whose role is not `acceptance` ([Freeze](#freeze)). Before any call, `measure.py` derives
+the split a manifest names from the pinned data, as `score.py` does, and refuses a manifest that
+holds other skills, so a test manifest edited to name validation is not judged.
 
 Track A was an acceptance track until its runs proved too slow for the work that waits on them:
 its 833 validation calls took 22,887 s on CPU ([Development log](#development-log)), and its
@@ -519,9 +533,10 @@ configuration and the role `reference`, which no test run reads.
    attests them, and the published report quotes the digests, so anyone with the run
    directories can check them.
 4. **One test run per freeze,** checked out at the freeze commit, and published whatever it
-   scores ([Test run](#test-run)). A new configuration is a new freeze, with its own controls;
-   an earlier test result stays published, and the new freeze's test run is not held out from
-   it.
+   scores ([Test run](#test-run)), and one run on the freeze's fresh set
+   ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)), which decides acceptance. A new
+   configuration is a new freeze, with its own controls; an earlier test result stays
+   published, and the new freeze's test run is not held out from it.
 
 The scripts read the frozen file, check that it is tracked and that no tracked file differs
 from the commit (outside Windows, also in its executable bit or in being a link, whatever the
@@ -613,6 +628,55 @@ The identity does not record the compute backend, so such a run uses the same CP
 `b13045` ([#106](https://github.com/yaooqinn/skillchecker/issues/106)): recording it would
 change the identity, and the second validation run would have to run again.
 
+### Acceptance on a fresh set
+
+Since [#457](https://github.com/yaooqinn/skillchecker/issues/457), approved by @yaooqinn on
+2026-12-24, a new freeze is accepted only on a fresh labelled set. The MaliciousSkillBench test
+split has been read ([What a test result measures](#what-a-test-result-measures),
+[security-judge-src012.md](security-judge-src012.md)), so it decides no acceptance; it is still
+judged once per freeze, and its result is reported labelled "not held out".
+
+1. **What the set is.** Skills of both classes, malicious and benign, with labels, from sources
+   and generators no development evidence came from: none of MaliciousSkillBench's registered
+   sources, not SkillFortifyBench in any format (all share `SRC012`'s generator), and none of
+   the corpora of [security-rules.md](security-rules.md#benign-corpora-precision).
+2. **Chosen without reading it.** The set is chosen by metadata only: its source, license,
+   generator or way of construction, size per class, label provenance and release date, as
+   dataset cards, READMEs, papers, license files and file listings give them. Whoever chooses
+   it, a person or an agent, opens no text of it. The script that fetches it writes the texts
+   outside this repository and prints counts and digests, never a text.
+3. **Committed before any rubric draft.** One commit adds the set's manifest: each id, the
+   SHA-256 of its text and its label (or an immutable labelled dataset revision with its file
+   digests), the counts per class and per source, and the bar's counts computed from them
+   (below). Its tree holds the rubric of the freeze at `da3288d` (SHA-256 `fccaff48...`), which
+   the gate of step 5 checks; a rubric change is drafted only after this commit.
+4. **Who attests it is unread.** The author of that commit, in its pull request: who chose the
+   set, from which metadata, and that no text of it was opened before the commit. The scripts
+   cannot check that no one read a text; the statement and the commit order are the record, as
+   the freeze commit's author attests the control runs ([Freeze](#freeze), step 3).
+5. **Gated like the test split.** The frozen file names the set by its manifest's SHA-256. The
+   script that writes the set refuses what `msb.py split --split test` refuses (a role other
+   than `acceptance`, missing controls, another tree, a skipped file, a shallow clone), and a
+   manifest the frozen file does not name. This code lands with the manifest, since it reads
+   the set's format; until then no freeze can be accepted.
+6. **One run per freeze,** with the acceptance track's frozen configuration, published whatever
+   it scores, under the rules of [Test run](#test-run).
+7. **Then it is development data.** Once a result on the set informs any change, of the
+   rubric, the configuration or the choice of a set, its figures are development figures, and
+   the next freeze needs another fresh set.
+
+**The bar on the set.** The bar's two rates are per class, so a different class mix does not
+change them: recall over the set's malicious skills, charged FPR over its benign skills, with
+the exact fractions of [Computation](#computation). For `m` malicious and `b` benign skills,
+`TP >= ceil(667 m / 1000)` and `FP <= floor(154 b / 1000)`, on point estimates, every skill
+scored and each `unknown` counted against the judge. The manifest's commit states both counts.
+The report gives Wilson 95% intervals for each rate, and recall and FPR per source, which are
+not part of the bar. The numbers stay a target, not a comparison: Cisco's row was measured on
+MaliciousSkillBench's test split, with its sources' mix ([The bar](#the-bar-and-where-it-comes-from)).
+
+Which set: [security-judge-fresh-set.md](security-judge-fresh-set.md) surveys the public
+candidates by metadata, and recommends one.
+
 ### Cross-model references
 
 On validation only, one call per skill with the revised rubric; a reference never judges the test
@@ -686,6 +750,9 @@ request body unchanged to https://api.githubcopilot.com; report SHA-256
   run per freeze, published whatever its result. The score names the freeze commit and the run
   directory, and so does the published report. Resume after a transport error is allowed. A second
   run after any test verdict has been read is not.
+- Since [#457](https://github.com/yaooqinn/skillchecker/issues/457) the score says
+  `"held_out": false` for the test split as for every split of the dataset, and the report labels
+  the result not held out. The run on a fresh set follows the rules of this section too.
 - A call the provider cannot answer, such as a reply that is not a completion, is a run error,
   not an `unknown`: the invocation stops at it, and the run cannot finish while it fails.
 - The run is invalid when any identity check of step 4 in [Data and its
@@ -786,6 +853,11 @@ that freeze commit and the run directory `/home/runner/work/_temp/sc-runs/test`,
 `"held_out": true` and `"report_bound": true`. The figures are as the score and a count of the
 stored calls reported them; the run directory holds skill text and replies, and is not published.
 
+**Not held out.** The score said `"held_out": true` when it was made, and this section stays as
+it was recorded. Since [#457](https://github.com/yaooqinn/skillchecker/issues/457) the result is
+labelled not held out: the split had been read before ([What a test result
+measures](#what-a-test-result-measures)), and its `SRC012` skills have since been analysed.
+
 - 1,384 calls planned and 1,384 stored, one per test skill, in one invocation. Every stored call
   is an answer, and names `gpt-6.2-astra`; no log line held an HTTP 422.
 - The number has track B's two limits: the weights are not pinned, so it holds for the
@@ -838,24 +910,27 @@ reading them made `SRC012` development data.
 
 ### What comes next
 
-The project's decision: the result is published as it is, the judge stays a preview and
-advisory only, and no rubric iteration is planned. The protocol still holds for any future
-acceptance ([Freeze](#freeze), [Test run](#test-run),
-[What a test result measures](#what-a-test-result-measures)):
+The project's decision: the result is published as it is, and the judge stays a preview and
+advisory only. The protocol for any future acceptance changed in
+[#457](https://github.com/yaooqinn/skillchecker/issues/457), approved by @yaooqinn on
+2026-12-24 ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)):
 
 - **This freeze's test run is spent.** The test split is now used for the freeze at `da3288d`:
-  no second test run of it ([Test run](#test-run)).
-- **Acceptance needs a new freeze,** with its own validation run, controls and one test run. This
-  result stays published, and the new freeze's test run is not held out from it
+  no second test run of it ([Test run](#test-run)). This result stays published, labelled not
+  held out.
+- **Acceptance needs a new freeze and a fresh set,** with its own validation run, controls, one
+  test run, reported as not held out, and one run on the fresh set, which decides the bar
   ([Freeze](#freeze), step 4).
-- **A new freeze may not be tuned on this test split's errors.** A rubric change cites only
-  public sources or train and validation skills, never a test skill, a test verdict or a
-  per-source test figure. The per-source figures above are published for transparency, not for
-  tuning.
-- **`SRC012` has been read.** [security-judge-src012.md](security-judge-src012.md) studies its
-  false positives, so it is development data. Its proposals do not change the decision above; a
-  rubric change that cites that analysis also waits for this protocol to say how a new freeze is
-  accepted ([#457](https://github.com/yaooqinn/skillchecker/issues/457)).
+- **The fresh set comes first.** It is chosen by metadata
+  ([security-judge-fresh-set.md](security-judge-fresh-set.md)), and its manifest, labels and
+  gate are committed before any rubric change is drafted.
+- **`SRC012` is development data.** [security-judge-src012.md](security-judge-src012.md)
+  studies its false positives, and a rubric change may cite that analysis once the fresh set is
+  committed; any figure on `SRC012` is a development figure.
+- **A new freeze may not be tuned on the rest of this test split.** A rubric change cites only
+  public sources, train and validation skills, and the `SRC012` analysis; never another test
+  skill, test verdict or per-source test figure. The per-source figures above are published for
+  transparency, not for tuning.
 
 ## Development log
 
@@ -1005,7 +1080,7 @@ The CI tests use the layer's local server and fake adapter, and never reach a pr
 - The scoring script, on a synthetic labelled set: the exact table, `TP`, `FP`, rates and
   Wilson bounds; `unknown` counted against the judge on both sides; a missing, extra or
   duplicate id or a changed digest refused; a run with a missing or changed judge identity
-  refused.
+  refused; a test split's score says `"held_out": false`.
 - `measure.py` judges nothing for a manifest that holds other skills than the data gives its
   split, such as test texts under a manifest that names validation, or, for the injection
   check, a skill outside its arm's label, one held twice, or a changed digest.
@@ -1054,6 +1129,11 @@ Each step works and is tested on its own:
 5. **Record the test result.** One test run of the acceptance track, and its result in this
    document, pass or fail. The command keeps its preview label until it meets the bar. Recorded in
    [Test result](#test-result): the bar is not met.
+6. **Accept on a fresh set.** Choose the set by metadata
+   ([security-judge-fresh-set.md](security-judge-fresh-set.md)); commit its manifest and the
+   script that writes and gates it; then a new freeze with its controls, its test run reported
+   as not held out, and its one run on the set
+   ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)).
 
 ## Later
 

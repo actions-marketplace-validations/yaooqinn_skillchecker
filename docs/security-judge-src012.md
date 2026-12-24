@@ -284,7 +284,9 @@ stripping comments, for the reason in 1.
 
 The bar is defined on the MaliciousSkillBench test split, whose one run for this freeze is spent,
 and `SRC012` is now development data. Proposed in
-[#457](https://github.com/yaooqinn/skillchecker/issues/457), for the maintainer to decide:
+[#457](https://github.com/yaooqinn/skillchecker/issues/457), and approved by @yaooqinn on
+2026-12-24; [security-judge.md](security-judge.md#acceptance-on-a-fresh-set) states the
+protocol as adopted, with the open items settled:
 
 - **`SRC012` is development data,** and any figure on it is labelled so.
 - **Acceptance of a new freeze is decided on a fresh labelled set,** with both classes, from
