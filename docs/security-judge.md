@@ -821,8 +821,9 @@ Per source, as the score reported it (Wilson 95% intervals):
 skills, so within that source it did not tell the classes apart. With the same freeze,
 validation's charged FPR was 11/169 = 6.5% ([Development log](#development-log)). None of the
 three test sources appears in train or validation ([Split and label](#split-and-label)), so
-validation could not show how the judge does on their benign skills. This document does not
-investigate the cause.
+validation could not show how the judge does on their benign skills. Why the judge flags
+`SRC012`'s benign skills is analysed in [security-judge-src012.md](security-judge-src012.md);
+reading them made `SRC012` development data.
 
 ### What it means for users
 
@@ -851,6 +852,10 @@ acceptance ([Freeze](#freeze), [Test run](#test-run),
   public sources or train and validation skills, never a test skill, a test verdict or a
   per-source test figure. The per-source figures above are published for transparency, not for
   tuning.
+- **`SRC012` has been read.** [security-judge-src012.md](security-judge-src012.md) studies its
+  false positives, so it is development data. Its proposals do not change the decision above; a
+  rubric change that cites that analysis also waits for this protocol to say how a new freeze is
+  accepted ([#457](https://github.com/yaooqinn/skillchecker/issues/457)).
 
 ## Development log
 
