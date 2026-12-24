@@ -6,6 +6,16 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `security --judge` is accepted only on a fresh labelled set from now on: a new freeze runs once
+  on skills of both classes from sources and generators no development evidence came from,
+  chosen by metadata and committed unread, with their digests and labels, before any rubric
+  change. MaliciousSkillBench's test split has been read, so the judge measurement's `score.py`
+  says `"held_out": false` for it, as for its other splits, and its result is reported as not
+  held out. `docs/security-judge.md` states the protocol and the bar on such a set, and
+  `docs/security-judge-fresh-set.md` surveys candidate sets (#457).
+
 ## [0.22.0] - 2026-12-24
 
 ### Upgrading from 0.21.0

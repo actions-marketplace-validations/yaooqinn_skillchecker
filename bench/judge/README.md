@@ -117,7 +117,8 @@ and its endpoint) and [`frozen.json`](frozen.json) for track A (the judge, the s
 `llama.py start` printed for the second validation run); each holds its `role`, the rubric's
 SHA-256, the output cap, the options `measure.py` passes, one call per skill, no aggregation, and
 `controls`. [docs/security-judge.md](../../docs/security-judge.md#freeze) records them with the
-figures they rest on. Track B's role is `acceptance`: its test run decides the bar. Track A's is
+figures they rest on. Track B's role is `acceptance`: its run on a fresh labelled set decides the
+bar, and its test run is reported as not held out. Track A's is
 `reference`: it is measured on validation only, and the scripts write, judge and score no test
 split with it.
 
@@ -138,7 +139,10 @@ and the scorer requires the last check to name the report's SHA-256.
 
 Exactly one test run is made per freeze, and its score is published whatever it is. The scripts
 keep no record across run directories, so that rule is the operator's; the score names the freeze
-commit and the run directory, and the published report quotes both.
+commit and the run directory, and the published report quotes both. The score says
+`"held_out": false`: the test split has been read, so a new freeze is accepted on a fresh
+labelled set ([the design](../../docs/security-judge.md#acceptance-on-a-fresh-set)), and the
+test run is reported as not held out.
 
 In a CI job checked out at the freeze commit on `main` with the whole history (`fetch-depth: 0`),
 with `COPILOT_TOKEN` set, and a `$TMP` and `$RUNS` of the test run's own. Not on a pull request's

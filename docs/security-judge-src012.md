@@ -21,19 +21,22 @@ Why does track B flag them?
 - **So `SRC012` is development data from now on,** both classes. Any later figure on it is a
   development figure, never a held-out one. No `SRC009` or `SRC011` text was opened for this
   analysis; for them only the published counts are used.
-- **This departs from the protocol in one place, and would in another.** A reference never judges
-  the test split
+- **This departed from the protocol in one place, and would have in another.** A reference never
+  judges the test split
   ([The acceptance track and references](security-judge.md#the-acceptance-track-and-references)),
   but the diagnostic run below judged 30 `SRC012` skills with track A. That run is not a test run
-  and scores nothing against the bar. And [What comes next](security-judge.md#what-comes-next)
-  says a rubric change cites only public sources or train and validation skills, never a test
-  skill, a test verdict or a per-source test figure: using this analysis to change the rubric
-  would break that rule. This analysis changes no rubric.
-- **What waits for a protocol change:** a rubric change that cites this analysis, and the track B
-  diagnostic in [Proposals](#proposals). That diagnostic would judge test-split texts again with
-  the acceptance configuration, and [Test run](security-judge.md#test-run) forbids it once test
-  verdicts have been read. [#457](https://github.com/yaooqinn/skillchecker/issues/457) proposes
-  the change; [The acceptance plan](#the-acceptance-plan) says what it proposes.
+  and scores nothing against the bar. And when this analysis was written,
+  [What comes next](security-judge.md#what-comes-next) said a rubric change cites only public
+  sources or train and validation skills, never a test skill, a test verdict or a per-source
+  test figure: using this analysis to change the rubric would have broken that rule. This
+  analysis changes no rubric.
+- **What waited for a protocol change, and now waits for the fresh set:** a rubric change that
+  cites this analysis, and the track B diagnostic in [Proposals](#proposals).
+  [#457](https://github.com/yaooqinn/skillchecker/issues/457) proposed the change, and it was
+  approved on 2026-12-24 ([The acceptance plan](#the-acceptance-plan)). Both now wait for the
+  fresh set's manifest to be committed. The diagnostic judges `SRC012` texts as development data
+  and selects no change, so it is not a second test run of the spent freeze; the rest of the
+  test split stays off limits for tuning.
 
 ## Where `SRC012` comes from
 
@@ -282,9 +285,12 @@ stripping comments, for the reason in 1.
 
 ## The acceptance plan
 
-The bar is defined on the MaliciousSkillBench test split, whose one run for this freeze is spent,
-and `SRC012` is now development data. Proposed in
-[#457](https://github.com/yaooqinn/skillchecker/issues/457), for the maintainer to decide:
+The bar was defined on the MaliciousSkillBench test split, whose one run for this freeze is
+spent, and `SRC012` is now development data. This plan was proposed in
+[#457](https://github.com/yaooqinn/skillchecker/issues/457) and approved by @yaooqinn on
+2026-12-24. [security-judge.md](security-judge.md#acceptance-on-a-fresh-set) states it as
+adopted; in this note, "after the protocol change" now means after the fresh set's manifest is
+committed.
 
 - **`SRC012` is development data,** and any figure on it is labelled so.
 - **Acceptance of a new freeze is decided on a fresh labelled set,** with both classes, from
@@ -295,10 +301,10 @@ and `SRC012` is now development data. Proposed in
   drafted; the freeze names them, and the scripts write, judge and score the set only under the
   frozen file, as they do the test split today. It gets one run per freeze,
   published whatever it scores. Once a result on it informs a change, it is development data too.
-- **Open items for that decision:** which set; who attests that no one on the project has read
-  it (as the freeze commit's author attests the control runs today); and what the bar means on
-  it, since its two numbers come from a MaliciousSkillBench row
-  ([The bar](security-judge.md#the-bar-and-where-it-comes-from)) and counts recomputed for other
-  class sizes change that meaning.
+- **The open items are settled there:** the set is chosen by metadata only, and
+  [security-judge-fresh-set.md](security-judge-fresh-set.md) recommends one; the author of the
+  commit that adds its manifest attests that no one on the project read it; and the bar keeps
+  its two rates, each over its own class, as exact fractions of the set's counts.
 - **The MaliciousSkillBench test split is still reported** with each new freeze, for continuity,
-  labelled "not held out". The published result of the freeze at `da3288d` keeps its status.
+  labelled "not held out". The published result of the freeze at `da3288d` stays as recorded,
+  labelled not held out.
