@@ -1,7 +1,8 @@
 """Parse a file into its lines and its YAML frontmatter, with the file line of every key; or,
-for a JSON file, into its lines and its object."""
+for a JSON or TOML file, into its lines and its object."""
 import json
 import re
+import sys
 from bisect import bisect_left, bisect_right
 from collections.abc import Callable, Hashable, Iterator
 from dataclasses import dataclass, field
@@ -9,6 +10,11 @@ from itertools import islice
 from typing import Any
 
 import yaml
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:  # Tomli, which tomllib was made from, is a dependency on Python 3.10 only
+    import tomli as tomllib
 
 KeyPath = tuple[Hashable, ...]  # mapping keys as built, and sequence item indexes
 _MERGE, _VALUE = "tag:yaml.org,2002:merge", "tag:yaml.org,2002:value"
@@ -896,7 +902,8 @@ Header = tuple[dict, dict[KeyPath, int], tuple[str, int] | None, str | None,
 
 def parse_bytes(data: bytes, parser: str = "pyyaml",
                 loaded: dict[tuple[str, str], Header] | None = None) -> Document:
-    """A file's bytes as a Document; `parser` "json" reads the whole file as JSON (parse_json).
+    """A file's bytes as a Document; `parser` "json" reads the whole file as JSON (parse_json),
+    "toml" as TOML (parse_toml).
     Bytes that are not UTF-8 (an invalid sequence) give no lines, so text rules skip the file,
     and an error at the bad byte's line, so a manifest that needs its frontmatter cannot pass.
     A NUL byte is UTF-8 text, as hosts read it: a character of its line to text rules, which
@@ -911,6 +918,8 @@ def parse_bytes(data: bytes, parser: str = "pyyaml",
                         present=first.rstrip() == b"---", text=False)
     if parser in ("json", "jsonc"):
         return parse_json(text, comments=parser == "jsonc")
+    if parser == "toml":
+        return parse_toml(text)
     return parse(text, parser, loaded)
 
 
@@ -1121,3 +1130,118 @@ def parse_json(text: str, comments: bool = False) -> Document:
         return Document(lines, {}, error=("not a JSON object", line_of(start)))
     lines_of_keys, repeats = _json_key_lines(text, line_of)
     return Document(lines, value, lines_of_keys, duplicate_keys=tuple(repeats))
+
+
+# What may come between two TOML tokens: whitespace, line breaks and comments.
+_TOML_GAP = re.compile(r"(?:[ \t\r\n]|#[^\r\n]*)*")
+_TOML_SPACE = re.compile(r"[ \t]*")
+_TOML_KEY = re.compile(r"""[A-Za-z0-9_-]+|"(?:[^"\\]|\\.)*"|'[^']*'""")
+_TOML_DOT = re.compile(r"[ \t]*\.[ \t]*")
+_TOML_EQUALS = re.compile(r"[ \t]*=[ \t]*")
+# A string, in each of its four forms (a multi-line one may end in one or two more quotes,
+# which are its own), else any other value up to what ends it: a date and time may hold a space.
+_TOML_VALUE = re.compile("|".join([
+    r'"""(?:[^"\\]|\\[\s\S]|"(?!""))*"""(?:"{1,2})?', r"'''(?:[^']|'(?!''))*'''(?:'{1,2})?",
+    r'"(?:[^"\\]|\\.)*"', r"'[^']*'", r"\d{4}-\d{2}-\d{2} \d{2}:[^\s,\]}#]*", r"[^\s,\]}#]+"]))
+_TOML_ERROR_AT = re.compile(r"\(at line (\d+), column (\d+)\)$")
+
+
+def _toml_key(text: str, i: int) -> tuple[tuple[str, ...], int]:
+    """The parts of the dotted key at `i`, each as the reader builds it, and where it ends."""
+    parts: list[str] = []
+    while True:
+        part = _TOML_KEY.match(text, i)
+        # A quoted part is read by the reader itself, so its escapes give what the reader gives.
+        parts.append(part[0] if part[0][0] not in "\"'" else tomllib.loads(f"k = {part[0]}")["k"])
+        dot = _TOML_DOT.match(text, part.end())
+        if dot is None:
+            return tuple(parts), part.end()
+        i = dot.end()
+
+
+def _toml_value(text: str, i: int, path: KeyPath, out: dict[KeyPath, int],
+                line_of: Callable[[int], int]) -> int:
+    """Where the value at `i`, whose key path is `path`, ends; the line of each key and array
+    item inside it goes into `out`. An inline table may hold line breaks and comments, as TOML
+    1.1 allows. Recursive, a frame a level where the reader takes two or more, so a value the
+    reader has read never nests too deeply here."""
+    if text[i] == "[":
+        i, n = _TOML_GAP.match(text, i + 1).end(), 0
+        while text[i] != "]":
+            out[(*path, n)] = line_of(i)
+            i = _TOML_GAP.match(text, _toml_value(text, i, (*path, n), out, line_of)).end()
+            if text[i] == ",":
+                i, n = _TOML_GAP.match(text, i + 1).end(), n + 1
+        return i + 1
+    if text[i] == "{":
+        i = _TOML_GAP.match(text, i + 1).end()
+        while text[i] != "}":
+            i = _TOML_GAP.match(text, _toml_pair(text, i, path, out, line_of)).end()
+            if text[i] == ",":
+                i = _TOML_GAP.match(text, i + 1).end()
+        return i + 1
+    return _TOML_VALUE.match(text, i).end()
+
+
+def _toml_pair(text: str, i: int, table: KeyPath, out: dict[KeyPath, int],
+               line_of: Callable[[int], int]) -> int:
+    """Where the key and value at `i`, in the table at `table`, end; see _toml_value."""
+    keys, end = _toml_key(text, i)
+    line = line_of(i)
+    for n in range(1, len(keys) + 1):  # a dotted key also makes the tables it names
+        out.setdefault((*table, *keys[:n]), line)
+    return _toml_value(text, _TOML_EQUALS.match(text, end).end(), (*table, *keys), out, line_of)
+
+
+def _toml_key_lines(text: str, line_of: Callable[[int], int]) -> dict[KeyPath, int]:
+    """The line of each key, table and array item of `text`, which the reader has read, by key
+    path; a table of an array of tables by its index, as the reader builds it, and a table
+    a header or a dotted key makes on the line where it first comes."""
+    out: dict[KeyPath, int] = {}
+    arrays: dict[KeyPath, int] = {}  # each array of tables, by path: the index of its last table
+    table: KeyPath = ()
+    i = _TOML_GAP.match(text).end()
+    while i < len(text):
+        if text[i] == "[":
+            array = text.startswith("[[", i)
+            keys, end = _toml_key(text, _TOML_SPACE.match(text, i + 1 + array).end())
+            table = ()
+            for n, key in enumerate(keys):
+                table = (*table, key)
+                if table in arrays and not (array and n == len(keys) - 1):
+                    table = (*table, arrays[table])  # a header names the last table of an array
+                out.setdefault(table, line_of(i))
+            if array:
+                arrays[table] = arrays.get(table, -1) + 1
+                table = (*table, arrays[table])
+                out[table] = line_of(i)
+            i = _TOML_SPACE.match(text, end).end() + 1 + array
+        else:
+            i = _toml_pair(text, i, table, out, line_of)
+        i = _TOML_GAP.match(text, i).end()
+    return out
+
+
+def parse_toml(text: str) -> Document:
+    """A TOML file as a Document whose mapping is the file's table, as Python's TOML reader
+    reads it (tomllib, or Tomli on Python 3.10), with the line of each key, table and array
+    item. A BOM at the start is skipped, as Codex's TOML reader skips it. Not TOML is an error at
+    its line that shows no text of the file: the reader's message can quote it, and differs
+    between Python versions and Tomli releases, so a fingerprint would move with them."""
+    lines = split_lines(text)
+    text = text.removeprefix("\ufeff")  # one character of the first line: no line moves
+    line_of = line_numbers(text)
+    try:
+        value = tomllib.loads(text)
+        lines_of_keys = _toml_key_lines(text, line_of)
+    except tomllib.TOMLDecodeError as exc:
+        # The reader counts lines by LF only; the index it names gives the line as counted here.
+        at = _TOML_ERROR_AT.search(str(exc))  # else "(at end of document)"
+        index = len(text)
+        if at:
+            starts = [0, *(m.end() for m in re.finditer("\n", text))]
+            index = starts[int(at[1]) - 1] + int(at[2]) - 1
+        return Document(lines, {}, error=("not TOML", line_of(index)), error_text=str(exc))
+    except RecursionError:  # Tomli 2.5 raises one of its own at 400 levels
+        return Document(lines, {}, error=("not TOML: nests too deeply", 1))
+    return Document(lines, value, lines_of_keys)

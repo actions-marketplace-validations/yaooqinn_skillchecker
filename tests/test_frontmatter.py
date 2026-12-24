@@ -461,3 +461,81 @@ def test_key_lines_are_found_in_time_linear_in_the_frontmatter():
     # 3.1 to 3.9 times.
     ratio = cpu_seconds(8000, 1) / cpu_seconds(1000, 8)
     assert ratio < 2, (ratio, tick)
+
+
+# Each TOML form whose text can hide or look like a key, a table or an array item.
+TOML = ('# a Codex config\n'                       # 1
+        'model = "m" # comment [x]\n'              # 2
+        'when = 1979-05-27 07:32:00Z\n'            # 3
+        'note = """\n'                             # 4
+        '[not.a.table]\n'                          # 5
+        'two quotes at the end """""\n'            # 6
+        "lit = '''\n"                              # 7
+        "a = ['''''\n"                             # 8
+        '"quoted key" = \'x\'\n'                   # 9
+        'site."google.com".v = true\n'             # 10
+        'arr = [\n'                                # 11
+        '  1, # one ]\n'                           # 12
+        '  [2, 3],\n'                              # 13
+        '  { k = "}" },\n'                         # 14
+        ']\n'                                      # 15
+        '[t]\n'                                    # 16
+        'x.y = 1\n'                                # 17
+        '[[t.list]]\n'                             # 18
+        'n = 1\n'                                  # 19
+        '[t.list.sub]\n'                           # 20
+        'm = 1\n'                                  # 21
+        '[[t.list]]\n'                             # 22
+        'n = 2\n'                                  # 23
+        '[[t.list.inner]]\n'                       # 24
+        'z = 1\n'                                  # 25
+        '[ mcp_servers . "my.server" ]\n'          # 26
+        'args = ["--from", "s"]\n')                # 27
+
+
+def _paths(value, path=()):
+    """Every key path of a parsed TOML value: each table member and array item."""
+    items = (value.items() if isinstance(value, dict)
+             else enumerate(value) if isinstance(value, list) else ())
+    for key, item in items:
+        yield (*path, key)
+        yield from _paths(item, (*path, key))
+
+
+def test_a_toml_file_has_the_line_of_each_key_table_and_array_item():
+    doc = parse_bytes(TOML.encode(), "toml")
+    assert doc.error is None
+    assert doc.frontmatter["note"] == '[not.a.table]\ntwo quotes at the end ""'
+    assert {path: doc.key_lines[path] for path in [
+        ("model",), ("when",), ("note",), ("lit",), ("quoted key",), ("site", "google.com", "v"),
+        ("arr", 0), ("arr", 1, 1), ("arr", 2, "k"), ("t", "x", "y"), ("t", "list", 0, "n"),
+        ("t", "list", 0, "sub", "m"), ("t", "list", 1, "n"), ("t", "list", 1, "inner", 0, "z"),
+        ("mcp_servers", "my.server", "args", 1)]} == {
+        ("model",): 2, ("when",): 3, ("note",): 4, ("lit",): 7, ("quoted key",): 9,
+        ("site", "google.com", "v"): 10, ("arr", 0): 12, ("arr", 1, 1): 13, ("arr", 2, "k"): 14,
+        ("t", "x", "y"): 17, ("t", "list", 0, "n"): 19, ("t", "list", 0, "sub", "m"): 21,
+        ("t", "list", 1, "n"): 23, ("t", "list", 1, "inner", 0, "z"): 25,
+        ("mcp_servers", "my.server", "args", 1): 27}
+    assert set(_paths(doc.frontmatter)) <= set(doc.key_lines)
+
+
+def test_a_bom_before_a_toml_file_is_skipped():
+    doc = parse_bytes(b'\xef\xbb\xbfa = 1\nb = [\n  "x"]\n', "toml")
+    assert (doc.error, doc.frontmatter, doc.key_lines[("b", 0)]) == (None, {"a": 1, "b": ["x"]}, 3)
+
+
+@pytest.mark.parametrize("text, line", [
+    ("a = 1\nb = \n", 2),
+    ("a = [1,\n", 2),  # at the end of the document
+    # The reader's message quotes the names, which the error does not show.
+    ("[mcp_servers.secret-name]\n[mcp_servers.secret-name]\n", 2),
+    ("a = 1\nb = \"\x01\"\n", 2),
+])
+def test_a_file_that_is_not_toml_is_an_error_at_its_line_that_shows_no_text_of_it(text, line):
+    doc = parse_bytes(text.encode(), "toml")
+    assert (doc.frontmatter, doc.error) == ({}, ("not TOML", line))
+
+
+def test_a_toml_file_that_nests_too_deeply_is_an_error():
+    doc = parse_bytes(("a = " + "[" * 3000 + "]" * 3000).encode(), "toml")
+    assert (doc.frontmatter, doc.error) == ({}, ("not TOML: nests too deeply", 1))

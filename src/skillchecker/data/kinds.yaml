@@ -38,12 +38,13 @@ codex-plugin-manifest: [{codex-plugin: manifest}]
 # {claude-plugin: manifest} stands for the .claude-plugin/plugin.json that Claude Code reads as the
 # manifest of a plugin inside the lint root, read as JSON.
 claude-plugin-manifest: [{claude-plugin: manifest}]
-# Files that declare MCP servers, read as JSON with comments (docs/mcp-config.md): .mcp.json
-# (Claude Code, Copilot CLI, Codex and VS Code), mcp.json (such as .github/mcp.json,
-# .vscode/mcp.json and an Agent Plugins plugin's), Copilot CLI's user mcp-config.json, the
+# Files that declare MCP servers (docs/mcp-config.md), read as JSON with comments, a plugin
+# manifest as JSON and Codex's config.toml as TOML: .mcp.json (Claude Code, Copilot CLI, Codex
+# and VS Code), mcp.json (such as .github/mcp.json, .vscode/mcp.json and an Agent Plugins
+# plugin's), Copilot CLI's user mcp-config.json, Codex's user and project .codex/config.toml, the
 # manifests Copilot CLI and Claude Code read, for their inline mcpServers, and
 # {<host>-plugin: mcp-servers}, the .json file that the manifest a host installs a plugin
 # by names in mcpServers.
-mcp-config: ["**/.mcp.json", "**/mcp.json", "**/mcp-config.json", {copilot-plugin: manifest},
-             {claude-plugin: manifest}, {copilot-plugin: mcp-servers},
+mcp-config: ["**/.mcp.json", "**/mcp.json", "**/mcp-config.json", "**/.codex/config.toml",
+             {copilot-plugin: manifest}, {claude-plugin: manifest}, {copilot-plugin: mcp-servers},
              {claude-plugin: mcp-servers}, {codex-plugin: mcp-servers}]

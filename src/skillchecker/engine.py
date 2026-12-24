@@ -35,17 +35,24 @@ MAPPING_CHECKS = frozenset({"schema", "name-matches-dir", "duplicate-keys", "fie
 # them a file is never read as JSON; in the role of any other kind it is read as JSON when its
 # name ends in .json.
 MARKDOWN_KINDS = frozenset({"skill", "agent", "agents-md", "instructions", "plugin-agent"})
-# The kinds whose files, whatever their name, are read as JSON with comments and trailing commas,
-# as Copilot CLI reads its workspace MCP files and VS Code its configuration files; a plugin
-# manifest among them is read as strict JSON, as the hosts read it (docs/mcp-config.md).
-JSONC_KINDS = frozenset({"mcp-config"})
+# The kinds of files that declare MCP servers, read by their format whatever their name: a plugin
+# manifest as strict JSON, as the hosts read it; a .toml file, Codex's config.toml, as TOML; any
+# other as JSON with comments and trailing commas, as Copilot CLI reads its workspace MCP files
+# and VS Code its configuration files (docs/mcp-config.md).
+MCP_KINDS = frozenset({"mcp-config"})
+
+
+def _toml(rel: str) -> bool:
+    """Whether a file of an MCP kind at `rel` is read as TOML."""
+    return rel.endswith(".toml")
 
 
 def _parser(kind: str, rel: str, parser: str) -> str:
     """The parser that reads the file at `rel` in the role of `kind`, whose readers' YAML
     parser is `parser`."""
-    if kind in JSONC_KINDS and posixpath.basename(rel) != "plugin.json":
-        return "jsonc"
+    if kind in MCP_KINDS:
+        return ("json" if posixpath.basename(rel) == "plugin.json" else "toml" if _toml(rel)
+                else "jsonc")
     return "json" if rel.endswith(".json") and kind not in MARKDOWN_KINDS else parser
 
 
@@ -2330,8 +2337,13 @@ def _mcp_servers(ctx: Context, keys: tuple[str, ...], pack: bool
     names is read in the bare format, and as Claude Code reads a plugin, its manifest may list
     servers (_inline_servers), and a server of the plugin's `.mcp.json` that the manifest
     declares again is replaced by it. Else as Copilot CLI reads: only a file a Copilot CLI
-    manifest names is read in the bare format."""
+    manifest names is read in the bare format. A TOML file, Codex's config.toml, declares its
+    servers under `mcp_servers` only, and only the pack reads it: Copilot CLI reads no TOML."""
     top = ctx.doc.frontmatter
+    if _toml(ctx.path):
+        if not pack:
+            return
+        keys = ("mcp_servers",)
     if posixpath.basename(ctx.path) == "plugin.json":
         if _agent_plugins_schema(top):
             return

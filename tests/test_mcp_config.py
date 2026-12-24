@@ -529,3 +529,76 @@ def test_a_host_profile_of_the_config_gets_a_named_mcp_file(tree, paths):
                  "p/s.json": _servers(s=ALL_TOOLS_UNPINNED), "hosts/acme/profile.yaml": profile,
                  ".skillchecker.yaml": {"version": 1, "host-dirs": ["hosts"]}})
     assert [(f.id, f.path) for f in run(root, ["acme"])] == [("host.acme.all", "p/s.json")]
+
+
+CODEX = ".codex/config.toml"
+CODEX_SERVER = '[mcp_servers.docs]\ncommand = "uvx"\nargs = ["--from", "markitdown-mcp", "markitdown"]\n'
+
+
+def _toml_pack(tree, text, path=CODEX):
+    root = tree({path: text, ".skillchecker.yaml": PACK})
+    return [(p, line, m.split(": ", 1)[1]) for _, p, line, m in _pack(root)]
+
+
+@pytest.mark.parametrize("text, line", [
+    # A [mcp_servers.<name>] table, as Codex's MCP page shows them.
+    ('model = "m"\n\n[mcp_servers.docs]\ncommand = "uvx"\nargs = [\n  "--from",\n'
+     '  "markitdown-mcp",  # latest\n  "markitdown",\n]\n', 7),
+    # Dotted keys, with a quoted name.
+    ('mcp_servers."docs".command = "uvx"\n'
+     'mcp_servers."docs".args = ["--from", \'markitdown-mcp\', "markitdown"]\n', 2),
+    # An inline table under [mcp_servers], its array over two lines.
+    ('[mcp_servers]\ndocs = { command = "uvx", args = [\n  "--from", "markitdown-mcp", "markitdown"] }\n',
+     3),
+    # Text that looks like a table, a key or an array, in strings and comments.
+    ('note = """\n[mcp_servers.docs]\nargs = ["x"]\n"""\n# args = [\n[mcp_servers.docs]\n'
+     'env = { A = "]", B = \'#\' }\ncommand = "uvx" # [x]\n'
+     'args = ["--from", """markitdown-mcp""", "markitdown"]\n', 9),
+    # Arrays of tables before the server, and its env table after it.
+    ('[[skills.config]]\npath = "a"\n[[skills.config]]\npath = "b"\n' + CODEX_SERVER
+     + '[mcp_servers.docs.env]\nA = "1"\n', 7),
+    # Codex skips a BOM at the start, as does the reading.
+    ("\ufeff" + CODEX_SERVER, 3),
+])
+def test_codex_config_toml_servers_are_reported_on_the_line_of_the_package_spec(tree, text, line):
+    assert _toml_pack(tree, text) == [(CODEX, line, "server 'docs': uvx markitdown-mcp")]
+
+
+@pytest.mark.parametrize("path", [CODEX, "sub/dir/.codex/config.toml"])
+def test_each_codex_config_toml_is_read(tree, path):
+    # .codex/config.toml at the root is also the user's file, linting the home folder.
+    assert [p for p, _, _ in _toml_pack(tree, CODEX_SERVER, path)] == [path]
+
+
+@pytest.mark.parametrize("path", ["config.toml", "codex/config.toml", ".codex/other.toml",
+                                  "p/.codex-plugin/config.toml"])
+def test_a_toml_file_other_than_a_codex_config_toml_is_not_read(tree, path):
+    assert _toml_pack(tree, CODEX_SERVER, path) == []
+
+
+@pytest.mark.parametrize("text", [
+    # Codex reads its servers under mcp_servers only.
+    '[mcpServers.docs]\ncommand = "npx"\nargs = ["some-mcp"]\n',
+    '[servers.docs]\ncommand = "npx"\nargs = ["some-mcp"]\n',
+    'docs = { command = "npx", args = ["some-mcp"] }\n',
+    # An exact version, and a remote server.
+    '[mcp_servers.a]\ncommand = "npx"\nargs = ["-y", "some-mcp@1.2.3"]\n'
+    '[mcp_servers.b]\nurl = "https://mcp.example.test/mcp"\n',
+])
+def test_a_codex_config_toml_without_an_unpinned_server_is_not_reported(tree, text):
+    assert _toml_pack(tree, text) == []
+
+
+def test_a_codex_config_toml_that_is_not_toml_is_not_checked_and_says_so(tree):
+    root = tree({CODEX: '[mcp_servers.secret-name]\n[mcp_servers.secret-name]\n',
+                 ".skillchecker.yaml": PACK})
+    found = [(f.id, f.path, f.line, f.message) for f in run(root, ["spec", "copilot", "codex"])]
+    assert found == [("repo.frontmatter-unchecked", CODEX, 2,
+                      "frontmatter does not parse, so these checks did not run: not TOML (repo)")]
+
+
+def test_copilot_reads_no_codex_config_toml(tree):
+    text = '[mcp_servers.s]\ncommand = "npx"\nargs = ["some-mcp"]\ntools = ["*"]\n'
+    root = tree({CODEX: text, "s/.mcp.json": "[]", ".skillchecker.yaml": {"version": 1}})
+    assert [(f.id, f.path) for f in run(root, ["copilot"])] == [
+        ("host.copilot.mcp-config-json", "s/.mcp.json")]
