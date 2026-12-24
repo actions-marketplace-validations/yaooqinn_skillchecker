@@ -95,7 +95,7 @@ Counted from the CSV joined with the Parquet file on `benchmark_id` (measured):
 | `SRC011` ATR Skill Security Benchmark | 21 | 455 |
 | `SRC012` SkillFortifyBench | 90 | 90 |
 
-So the bar's recall mostly measures SkillHarm skills, and its false-positive rate mostly
+So on this split, recall mostly measures SkillHarm skills, and the false-positive rate mostly
 measures ATR's benign skills.
 
 `label` is `1` for malicious and `0` for benign: the sources' labels, not a review of each
@@ -650,12 +650,15 @@ judged once per freeze, and its result is reported labelled "not held out".
 3. **Committed before any rubric draft.** One commit adds the set's manifest: each id, the
    SHA-256 of its text and its label (or an immutable labelled dataset revision with its file
    digests), the counts per class and per source, and the bar's counts computed from them
-   (below). Its tree holds the rubric of the freeze at `da3288d` (SHA-256 `fccaff48...`), which
-   the gate of step 5 checks; a rubric change is drafted only after this commit.
+   (below). Its tree holds the rubric of the last freeze, which the gate of step 5 checks: for
+   the first set, the freeze at `da3288d` (SHA-256 `fccaff48...`). A rubric change is drafted
+   only after this commit.
 4. **Who attests it is unread.** The author of that commit, in its pull request: who chose the
    set, from which metadata, and that no text of it was opened before the commit. Nobody on the
    project opens one afterwards either, until its one run is scored; the pull request that
-   records the freeze's controls says so again. The scripts cannot check that no one read a
+   records the freeze's controls says so again, and the published result of the run says so
+   for the time up to its score. A run whose result cannot say so is reported, labelled not
+   held out, and cannot establish acceptance. The scripts cannot check that no one read a
    text; these statements and the commit order are the record, as the freeze commit's author
    attests the control runs ([Freeze](#freeze), step 3).
 5. **Gated like the test split.** The frozen file names the set by its manifest's SHA-256. The
@@ -767,9 +770,11 @@ request body unchanged to https://api.githubcopilot.com; report SHA-256
   also when the report's endpoint differs from it, or a stored call names another model or none,
   other than a refusal by HTTP status or a reply that held a key. The scorer checks this before it
   computes a score, and refuses an invalid run. A new run may replace it. If the frozen model can no
-  longer be served, the track cannot meet the bar on this split.
+  longer be served, the freeze cannot be accepted.
 
-- A run that breaks these rules is reported, labelled "not held out", and cannot meet the bar.
+- A run that breaks these rules is reported, labelled "not held out", and cannot establish
+  acceptance. A test split run decides no acceptance in any case
+  ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)).
 
 ### Computation
 

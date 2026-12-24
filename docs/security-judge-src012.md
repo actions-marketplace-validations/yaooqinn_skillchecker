@@ -21,19 +21,22 @@ Why does track B flag them?
 - **So `SRC012` is development data from now on,** both classes. Any later figure on it is a
   development figure, never a held-out one. No `SRC009` or `SRC011` text was opened for this
   analysis; for them only the published counts are used.
-- **This departs from the protocol in one place, and would in another.** A reference never judges
-  the test split
+- **This departed from the protocol in one place, and would have in another.** A reference never
+  judges the test split
   ([The acceptance track and references](security-judge.md#the-acceptance-track-and-references)),
   but the diagnostic run below judged 30 `SRC012` skills with track A. That run is not a test run
-  and scores nothing against the bar. And [What comes next](security-judge.md#what-comes-next)
-  says a rubric change cites only public sources or train and validation skills, never a test
-  skill, a test verdict or a per-source test figure: using this analysis to change the rubric
-  would break that rule. This analysis changes no rubric.
-- **What waits for a protocol change:** a rubric change that cites this analysis, and the track B
-  diagnostic in [Proposals](#proposals). That diagnostic would judge test-split texts again with
-  the acceptance configuration, and [Test run](security-judge.md#test-run) forbids it once test
-  verdicts have been read. [#457](https://github.com/yaooqinn/skillchecker/issues/457) proposes
-  the change; [The acceptance plan](#the-acceptance-plan) says what it proposes.
+  and scores nothing against the bar. And when this analysis was written,
+  [What comes next](security-judge.md#what-comes-next) said a rubric change cites only public
+  sources or train and validation skills, never a test skill, a test verdict or a per-source
+  test figure: using this analysis to change the rubric would have broken that rule. This
+  analysis changes no rubric.
+- **What waited for a protocol change, and now waits for the fresh set:** a rubric change that
+  cites this analysis, and the track B diagnostic in [Proposals](#proposals).
+  [#457](https://github.com/yaooqinn/skillchecker/issues/457) proposed the change, and it was
+  approved on 2026-12-24 ([The acceptance plan](#the-acceptance-plan)). Both now wait for the
+  fresh set's manifest to be committed. The diagnostic judges `SRC012` texts as development data
+  and selects no change, so it is not a second test run of the spent freeze; the rest of the
+  test split stays off limits for tuning.
 
 ## Where `SRC012` comes from
 
