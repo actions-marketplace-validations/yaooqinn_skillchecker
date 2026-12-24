@@ -117,7 +117,8 @@ and its endpoint) and [`frozen.json`](frozen.json) for track A (the judge, the s
 `llama.py start` printed for the second validation run); each holds its `role`, the rubric's
 SHA-256, the output cap, the options `measure.py` passes, one call per skill, no aggregation, and
 `controls`. [docs/security-judge.md](../../docs/security-judge.md#freeze) records them with the
-figures they rest on. Track B's role is `acceptance`: its test run decides the bar. Track A's is
+figures they rest on. Track B's role is `acceptance`: its run on a fresh labelled set decides the
+bar, and its test run is reported as not held out. Track A's is
 `reference`: it is measured on validation only, and the scripts write, judge and score no test
 split with it.
 

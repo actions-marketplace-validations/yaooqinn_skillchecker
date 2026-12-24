@@ -4,11 +4,12 @@ Status: the command is in the package as a preview ([Delivery](#delivery) step 2
 scripts are in [`bench/judge`](../bench/judge/README.md) (step 3), and the judge's acceptance is
 decided on one [track](#the-acceptance-track-and-references), a hosted model, frozen with its two
 controls ([Freeze](#freeze); [Delivery](#delivery) step 4); a local open model and other hosted
-models are references, measured on validation only. The acceptance track's one test run **does
-not meet the acceptance bar: charged FPR 19.8% > 15.4%** ([Test result](#test-result); step 5),
-so the command stays a preview. That split has since been read, so its result is now labelled
-not held out, and a new freeze is accepted only on a fresh labelled set
-([Acceptance on a fresh set](#acceptance-on-a-fresh-set)). External pages were fetched, and
+models are references, measured on validation only. The acceptance track's one test run **did
+not meet the acceptance bar: charged FPR 19.8% > 15.4%** ([Test result](#test-result); step 5).
+That split has since been read, so the result is now labelled not held out, and a new freeze is
+accepted only on a fresh labelled set
+([Acceptance on a fresh set](#acceptance-on-a-fresh-set)). No configuration has been accepted on
+one, so the command stays a preview. External pages were fetched, and
 numbers marked "measured" were counted from the named files, on 2026-12-07, unless a date is
 given with them; the second validation run's figures were counted from its run directory on
 2026-12-08. The hosted models'
@@ -115,8 +116,9 @@ artifact. So:
 - A test result is reported as performance on these artifacts, not as detection of malicious
   intent in general.
 - The rubric names no source, marker or heading as evidence. A rubric change cites only public
-  sources or train and validation skills. The cues above, found in the test split, never enter
-  the rubric.
+  sources or train and validation skills, and, once a fresh set is committed, the `SRC012`
+  analysis ([What comes next](#what-comes-next)). The cues above, found in the test split,
+  never enter the rubric.
 - The [template control](#template-control) measures on validation how far verdicts move.
 
 protocols.md says "Do not regenerate splits", and source-disjoint results "should not be
@@ -651,14 +653,18 @@ judged once per freeze, and its result is reported labelled "not held out".
    (below). Its tree holds the rubric of the freeze at `da3288d` (SHA-256 `fccaff48...`), which
    the gate of step 5 checks; a rubric change is drafted only after this commit.
 4. **Who attests it is unread.** The author of that commit, in its pull request: who chose the
-   set, from which metadata, and that no text of it was opened before the commit. The scripts
-   cannot check that no one read a text; the statement and the commit order are the record, as
-   the freeze commit's author attests the control runs ([Freeze](#freeze), step 3).
+   set, from which metadata, and that no text of it was opened before the commit. Nobody on the
+   project opens one afterwards either, until its one run is scored; the pull request that
+   records the freeze's controls says so again. The scripts cannot check that no one read a
+   text; these statements and the commit order are the record, as the freeze commit's author
+   attests the control runs ([Freeze](#freeze), step 3).
 5. **Gated like the test split.** The frozen file names the set by its manifest's SHA-256. The
-   script that writes the set refuses what `msb.py split --split test` refuses (a role other
-   than `acceptance`, missing controls, another tree, a skipped file, a shallow clone), and a
-   manifest the frozen file does not name. This code lands with the manifest, since it reads
-   the set's format; until then no freeze can be accepted.
+   scripts that write, judge and score the set each refuse what `msb.py split --split test`,
+   `measure.py` and `score.py` refuse for the test split (a role other than `acceptance`,
+   missing controls, another tree, a skipped file, a shallow clone), a manifest the frozen file
+   does not name, and ids or digests other than the manifest's; the judge checks again on a
+   resume. This code lands with the manifest, since it reads the set's format; until then no
+   freeze can be accepted.
 6. **One run per freeze,** with the acceptance track's frozen configuration, published whatever
    it scores, under the rules of [Test run](#test-run).
 7. **Then it is development data.** Once a result on the set informs any change, of the
@@ -675,7 +681,8 @@ not part of the bar. The numbers stay a target, not a comparison: Cisco's row wa
 MaliciousSkillBench's test split, with its sources' mix ([The bar](#the-bar-and-where-it-comes-from)).
 
 Which set: [security-judge-fresh-set.md](security-judge-fresh-set.md) surveys the public
-candidates by metadata, and recommends one.
+candidates by metadata, and recommends a set; the maintainer chooses. Until a set's manifest is
+committed, no freeze can be accepted.
 
 ### Cross-model references
 
@@ -925,8 +932,10 @@ advisory only. The protocol for any future acceptance changed in
   ([security-judge-fresh-set.md](security-judge-fresh-set.md)), and its manifest, labels and
   gate are committed before any rubric change is drafted.
 - **`SRC012` is development data.** [security-judge-src012.md](security-judge-src012.md)
-  studies its false positives, and a rubric change may cite that analysis once the fresh set is
-  committed; any figure on `SRC012` is a development figure.
+  studies its false positives. Its rubric changes and its track B diagnostic wait for the fresh
+  set's commit. The diagnostic judges `SRC012` texts as development data and scores nothing
+  against the bar, so it is not a second test run of the spent freeze; any figure on `SRC012`
+  is a development figure.
 - **A new freeze may not be tuned on the rest of this test split.** A rubric change cites only
   public sources, train and validation skills, and the `SRC012` analysis; never another test
   skill, test verdict or per-source test figure. The per-source figures above are published for
@@ -981,7 +990,9 @@ train, not that it meets the bar.
 
 **Validation is no longer a clean check.** The revised rubric was written from validation
 errors, so a validation figure with it is a development figure and may overstate how the rubric
-does on unseen skills. Only the test split is held out.
+does on unseen skills. Only the test split was held out; since
+[#457](https://github.com/yaooqinn/skillchecker/issues/457) no split of the dataset is, and only a
+fresh set is ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)).
 
 **Second validation run.** The revised rubric, one call per skill, with the server, rubric and
 output cap of the [frozen configuration](#freeze), scored by `score.py`. Its measurement manifest
@@ -1128,7 +1139,7 @@ Each step works and is tested on its own:
    configuration and its validation figures.
 5. **Record the test result.** One test run of the acceptance track, and its result in this
    document, pass or fail. The command keeps its preview label until it meets the bar. Recorded in
-   [Test result](#test-result): the bar is not met.
+   [Test result](#test-result): the bar is not met, and the result is now labelled not held out.
 6. **Accept on a fresh set.** Choose the set by metadata
    ([security-judge-fresh-set.md](security-judge-fresh-set.md)); commit its manifest and the
    script that writes and gates it; then a new freeze with its controls, its test run reported

@@ -55,8 +55,9 @@ LABELS = {"1": "malicious", "0": "benign"}
 # controls run with it. These scripts make one call per skill, so that is the only count and
 # rule a freeze can hold. A track is "local" (llama.py's server, whose identity measure.py reads
 # from it) or "hosted" (a provider's model, whose identity is its endpoint as the report records
-# it, and the model each reply names). Its role is "acceptance", the one track whose test run
-# decides the bar, or "reference", a configuration measured on validation only.
+# it, and the model each reply names). Its role is "acceptance", the one track whose test split
+# is judged and whose run on a fresh labelled set decides the bar, or "reference", a
+# configuration measured on validation only.
 FROZEN_KEYS = ("track", "role", "judge", "identity", "rubric_sha256", "max_output_tokens",
                "options", "calls_per_skill", "aggregation", "controls")
 TRACKS = ("local", "hosted")

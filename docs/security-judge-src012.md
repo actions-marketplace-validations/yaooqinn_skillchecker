@@ -282,11 +282,12 @@ stripping comments, for the reason in 1.
 
 ## The acceptance plan
 
-The bar is defined on the MaliciousSkillBench test split, whose one run for this freeze is spent,
-and `SRC012` is now development data. Proposed in
-[#457](https://github.com/yaooqinn/skillchecker/issues/457), and approved by @yaooqinn on
-2026-12-24; [security-judge.md](security-judge.md#acceptance-on-a-fresh-set) states the
-protocol as adopted, with the open items settled:
+The bar was defined on the MaliciousSkillBench test split, whose one run for this freeze is
+spent, and `SRC012` is now development data. This plan was proposed in
+[#457](https://github.com/yaooqinn/skillchecker/issues/457) and approved by @yaooqinn on
+2026-12-24. [security-judge.md](security-judge.md#acceptance-on-a-fresh-set) states it as
+adopted; in this note, "after the protocol change" now means after the fresh set's manifest is
+committed.
 
 - **`SRC012` is development data,** and any figure on it is labelled so.
 - **Acceptance of a new freeze is decided on a fresh labelled set,** with both classes, from
@@ -297,10 +298,10 @@ protocol as adopted, with the open items settled:
   drafted; the freeze names them, and the scripts write, judge and score the set only under the
   frozen file, as they do the test split today. It gets one run per freeze,
   published whatever it scores. Once a result on it informs a change, it is development data too.
-- **Open items for that decision:** which set; who attests that no one on the project has read
-  it (as the freeze commit's author attests the control runs today); and what the bar means on
-  it, since its two numbers come from a MaliciousSkillBench row
-  ([The bar](security-judge.md#the-bar-and-where-it-comes-from)) and counts recomputed for other
-  class sizes change that meaning.
+- **The open items are settled there:** the set is chosen by metadata only, and
+  [security-judge-fresh-set.md](security-judge-fresh-set.md) recommends one; the author of the
+  commit that adds its manifest attests that no one on the project read it; and the bar keeps
+  its two rates, each over its own class, as exact fractions of the set's counts.
 - **The MaliciousSkillBench test split is still reported** with each new freeze, for continuity,
-  labelled "not held out". The published result of the freeze at `da3288d` keeps its status.
+  labelled "not held out". The published result of the freeze at `da3288d` stays as recorded,
+  labelled not held out.
