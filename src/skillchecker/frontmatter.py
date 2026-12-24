@@ -1142,11 +1142,32 @@ _TOML_KEY = re.compile(r"""[A-Za-z0-9_-]+|"(?:[^"\\]|\\.)*"|'[^']*'""")
 _TOML_DOT = re.compile(r"[ \t]*\.[ \t]*")
 _TOML_EQUALS = re.compile(r"[ \t]*=[ \t]*")
 # A string, in each of its four forms (a multi-line one may end in one or two more quotes,
-# which are its own), else any other value up to what ends it: a date and time may hold a space.
-_TOML_VALUE = re.compile("|".join([
-    r'"""(?:[^"\\]|\\[\s\S]|"(?!""))*"""(?:"{1,2})?', r"'''(?:[^']|'(?!''))*'''(?:'{1,2})?",
-    r'"(?:[^"\\]|\\.)*"', r"'[^']*'", r"\d{4}-\d{2}-\d{2} \d{2}:[^\s,\]}#]*", r"[^\s,\]}#]+"]))
+# which are its own).
+_TOML_STRINGS = [r'"""(?:[^"\\]|\\[\s\S]|"(?!""))*"""(?:"{1,2})?',
+                 r"'''(?:[^']|'(?!''))*'''(?:'{1,2})?", r'"(?:[^"\\]|\\.)*"', r"'[^']*'"]
+# A string, else any other value up to what ends it: a date and time may hold a space.
+_TOML_VALUE = re.compile("|".join([*_TOML_STRINGS, r"\d{4}-\d{2}-\d{2} \d{2}:[^\s,\]}#]*",
+                                   r"[^\s,\]}#]+"]))
 _TOML_ERROR_AT = re.compile(r"\(at line (\d+), column (\d+)\)$")
+# A string or a comment, in which a dot is text, else a dot or a character that ends a key.
+_TOML_KEY_END = re.compile("|".join([*_TOML_STRINGS, r"#[^\r\n]*", r"[.=,\r\n{}\[\]]"]))
+
+
+def _toml_key_too_deep(text: str) -> bool:
+    """Whether a key or a table header of `text` has more than MAX_DEPTH dotted parts: a run of
+    dots outside strings and comments that nothing which ends a key breaks (a number or a time
+    holds one). Checked before the reader reads the text: for a dotted key of n parts, the
+    reader keeps each of its n prefixes, so its memory grows by n squared, and one key of a
+    1 MiB file could exhaust it before a later check runs."""
+    dots = 0
+    for token in _TOML_KEY_END.finditer(text):
+        if token[0] == ".":
+            dots += 1
+            if dots >= MAX_DEPTH:
+                return True
+        elif token[0][0] not in "\"'#":
+            dots = 0
+    return False
 
 
 def _toml_key(text: str, i: int) -> tuple[tuple[str, ...], int]:
@@ -1270,6 +1291,8 @@ def parse_toml(text: str) -> Document:
     lines = split_lines(text)
     text = text.removeprefix("\ufeff")  # one character of the first line: no line moves
     line_of = line_numbers(text)
+    if _toml_key_too_deep(text):
+        return Document(lines, {}, error=(f"TOML nests deeper than {MAX_DEPTH} levels", 1))
     try:
         value = tomllib.loads(text)
         lines_of_keys = _TomlWalk(text, line_of).run()

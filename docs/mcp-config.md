@@ -618,9 +618,7 @@ no page names it and the loader at that tag reads no such file, so it is not in 
   take, is `not TOML: an integer outside 64 bits`, on its line: Codex's reader refuses it, as
   TOML requires, its `toml::Value` holding an `i64`
   ([`toml` 0.9.11 `value.rs#L438-L448`](https://github.com/toml-rs/toml/blob/toml-v0.9.11/crates/toml/src/value.rs#L438-L448),
-  [`de/deserializer/value.rs#L95-L106`](https://github.com/toml-rs/toml/blob/toml-v0.9.11/crates/toml/src/de/deserializer/value.rs#L95-L106)),
-  and a schema check's message could not print one in another base, such as `0x` and 3,600
-  digits, past Python's digit limit.
+  [`de/deserializer/value.rs#L95-L106`](https://github.com/toml-rs/toml/blob/toml-v0.9.11/crates/toml/src/de/deserializer/value.rs#L95-L106)).
 - The reader gives values without their positions, so `_TomlWalk` walks the text the
   reader has accepted and records the line of each key, table and array item by key path, as
   `_json_key_lines` does for JSON: table headers, an array of tables by its index, dotted and
@@ -638,6 +636,11 @@ no page names it and the loader at that tag reads no such file, so it is not in 
   on, so a file past both limits gets the depth error, which is also what a reader that stops
   first gives (a `RecursionError`, or Tomli's own limit of 400 levels): each Python gives one
   finding. The 176 files below have at most 178 key paths, 786 parts and 7 levels.
+- Before the reader runs, a dotted key or a table header of more than 100 parts is the same
+  depth error (`_toml_key_too_deep`, a run of dots outside strings and comments): the reader
+  keeps each prefix of a dotted key, so its memory grows by the square of the key's parts, and
+  120 keys of 900 parts, 216 KB, took the `tomllib` of Python 3.13 419 MB. Under the limit,
+  1 MB of 100-part keys took it 364 MB and 3.5 s (measured 2026-12-24).
 
 ### Bounds of the config.toml reading
 

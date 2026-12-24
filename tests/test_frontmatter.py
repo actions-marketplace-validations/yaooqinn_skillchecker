@@ -542,6 +542,9 @@ def test_a_file_that_is_not_toml_is_an_error_at_its_line_that_shows_no_text_of_i
     ("a = " + "[" * 3000 + "]" * 3000, ("TOML nests deeper than 100 levels", 1)),
     ("a = " + "[" * 405 + "]" * 405, ("TOML nests deeper than 100 levels", 1)),
     ("\n\na = " + "[" * 101 + "]" * 101, ("TOML nests deeper than 100 levels", 1)),
+    # A dotted key or a header of 101 parts: the reader's memory grows by its parts squared.
+    ("x = 1\n" + "k." * 100 + "x = 1\n", ("TOML nests deeper than 100 levels", 1)),
+    ("[" + "k . " * 100 + "x]\n", ("TOML nests deeper than 100 levels", 1)),
     # A small file of deep arrays: each item's key path is a tuple of its own.
     ("x = 1\na = " + "[" * 99 + "0," * 10_000 + "]" * 99,
      ("TOML has over 1,000,000 key path parts", 2)),
@@ -556,6 +559,9 @@ def test_a_toml_file_too_deep_or_large_to_walk_is_an_error(text, error):
 
 @pytest.mark.parametrize("text", [
     "a = " + "[" * 99 + "0," * 9_000 + "]" * 99,
+    # Dots in strings, comments and numbers are not a key's.
+    "k." * 98 + "x = 1\n" + 'y = "' + "." * 200 + '"  # ' + "." * 200 + "\n"
+    + "z = [" + "1.5, " * 200 + "]\n" + "w = '''\n" + "." * 200 + "\n'''\n",
     # Many keys of a few parts each, such as the projects a user trusts.
     '[mcp_servers.docs]\ncommand = "npx"\nargs = ["pkg"]\n'
     + "".join(f'[projects."/src/p{i}"]\ntrust_level = "trusted"\n' for i in range(5000)),

@@ -23,7 +23,8 @@ All notable changes to this project are listed here. The format follows
     (`TOML nests deeper than 100 levels (repo)`) or whose key paths hold over 1,000,000 parts
     (`TOML has over 1,000,000 key path parts (repo)`), and `repo.not-checked` (error) on one
     that cannot be read, such as one over 1 MiB;
-  - the JSON summary's `mcp-config` count, and the text summary, count these files.
+  - the JSON summary's `mcp-config` count, and the text summary, count these files where they
+    are read, also when they are not TOML; not one too large to read.
 
   So a run that 0.21.0 passed can fail. The new findings have fingerprints of their own. Where
   such a file is also of another kind that a rule reads as a mapping, such as a `skill-file` in
