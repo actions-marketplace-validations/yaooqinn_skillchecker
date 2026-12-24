@@ -358,13 +358,19 @@ def _schema_errors(validator: Validator, doc: Document, allowed: frozenset[str],
     jsonschema matches the patterns of patternProperties with `re`, which raises a TypeError on
     a key that is not a string, such as YAML's 1 or true. Then the check reports only a
     SCHEMA_UNCHECKED finding for the file. It names no key or line, and keeps no error found
-    before: which key jsonschema meets first, and what it finds before, can follow set order."""
+    before: which key jsonschema meets first, and what it finds before, can follow set order.
+    jsonschema also recurses through the value, such as uniqueItems comparing two deeply nested
+    arrays, and can pass Python's recursion limit; then it reports a NOT_CHECKED finding for
+    the file, in the same way (#445)."""
     try:
         errors = list(validator.iter_errors(doc.frontmatter))
     except TypeError as exc:
         if not _searched_a_key(exc, doc.frontmatter):
             raise
         yield Finding.make(SCHEMA_UNCHECKED, rel, None)
+        return
+    except RecursionError:
+        yield Finding.make(NOT_CHECKED, rel, None, "the schema check stopped: nests too deeply")
         return
     mappings: dict[int, dict] = {}
     for err in errors:

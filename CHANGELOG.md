@@ -6,6 +6,25 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.21.0
+
+- **A schema check that recurses too deep is reported (#445):** on a file whose value makes a
+  repository rule's `schema` check pass Python's recursion limit, such as a `.mcp.json` whose
+  `items` holds two different arrays nested 350 deep under `uniqueItems`, lint crashed with a
+  `RecursionError` and printed no report. It now reports `repo.not-checked` (an error) for the
+  file, with no line and no other finding of that check, and prints the report. So such a run
+  ends in a report that fails, with a new finding whose fingerprint hashes the file's path and
+  the detail `the schema check stopped: nests too deeply`. A run that 0.21.0 finished does not
+  change.
+
+### Fixed
+
+- A repository rule's `schema` check no longer crashes lint with a `RecursionError` when
+  `jsonschema` recurses through a value past Python's recursion limit, such as `uniqueItems`
+  comparing two deeply nested arrays. The file gets `repo.not-checked` (an error) with the
+  detail `the schema check stopped: nests too deeply`, in place of that check's other
+  findings (#445).
+
 ## [0.21.0] - 2026-12-23
 
 ### Upgrading from 0.20.0

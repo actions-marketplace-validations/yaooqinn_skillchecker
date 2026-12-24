@@ -553,7 +553,9 @@ pattern (`patternProperties`) cannot be matched against such a key, so a schema 
 one reports only `repo.schema-unchecked` (an error), once for the file, however many schemas
 stop. It names no key and keeps no other finding of that check, since which key a schema meets
 first, and what it finds before, can change from run to run. Quote such keys to have them
-checked.
+checked. A schema check that recurses past Python's recursion limit on a deeply nested value,
+such as `uniqueItems` comparing two arrays nested hundreds deep, stops too: it reports
+`repo.not-checked` (an error) for the file in place of that check's other findings.
 
 Like the reference parser, the frontmatter ends at the first later line that is `---`, even
 when that line was meant as a thematic break in the body. So a second frontmatter block, such

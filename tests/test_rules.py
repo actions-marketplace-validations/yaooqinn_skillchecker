@@ -3,6 +3,7 @@ import builtins
 import dataclasses
 import hashlib
 import io
+import json
 import os
 import re
 import time
@@ -1316,6 +1317,26 @@ def test_a_host_schema_reports_the_stop_alone_and_with_a_rule(tree):
               "check": {"type": "schema", "schema": {"patternProperties": {"^[a-z]+$": {}}}}}]
     root = tree({".skillchecker.yaml": {"version": 1, "host-dirs": ["hosts"], "rules": rules}})
     assert [(f.id, f.line) for f in run(root, ["acme"])] == [("repo.schema-unchecked", None)]
+
+
+def test_a_value_too_deep_for_a_schema_check_is_reported_not_a_crash(tree, capsys,
+                                                                    monkeypatch):
+    # jsonschema compares the two arrays recursively, past Python's recursion limit (#445).
+    a, b = 0, 1
+    for _ in range(350):
+        a, b = [a], [b]
+    rules = [{"id": "repo.unique", "kinds": ["mcp-config"], "severity": "warning",
+              "message": "expected unique items", "source": "https://example.com/guide",
+              "check": {"type": "schema",
+                        "schema": {"properties": {"items": {"uniqueItems": True}}}}}]
+    root = tree({".mcp.json": json.dumps({"mcpServers": {}, "items": [a, b]}),
+                 ".skillchecker.yaml": {"version": 1, "rules": rules}})
+    monkeypatch.chdir(root)
+    assert main(["lint", ".", "--hosts", "spec", "--format", "json"]) == 1
+    findings = json.loads(capsys.readouterr().out)["findings"]
+    assert [(f["id"], f["path"], f["line"], f["severity"]) for f in findings] == [
+        ("repo.not-checked", ".mcp.json", None, "error")]
+    assert findings[0]["message"] == "not checked: the schema check stopped: nests too deeply"
 
 
 @pytest.mark.parametrize("call", ["raise", "compile", "escape", "search-value", "search-list",
