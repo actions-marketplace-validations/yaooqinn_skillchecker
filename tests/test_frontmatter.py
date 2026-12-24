@@ -542,17 +542,25 @@ def test_a_file_that_is_not_toml_is_an_error_at_its_line_that_shows_no_text_of_i
     ("a = " + "[" * 3000 + "]" * 3000, ("TOML nests deeper than 100 levels", 1)),
     ("a = " + "[" * 405 + "]" * 405, ("TOML nests deeper than 100 levels", 1)),
     ("\n\na = " + "[" * 101 + "]" * 101, ("TOML nests deeper than 100 levels", 1)),
-    # A small file may hold far more keys and items than a configuration has.
-    ("a = 1\nb = [" + "0," * 10_000 + "]\n", ("TOML has over 10,000 keys and array items", 2)),
+    # A small file of deep arrays: each item's key path is a tuple of its own.
+    ("x = 1\na = " + "[" * 99 + "0," * 10_000 + "]" * 99,
+     ("TOML has over 1,000,000 key path parts", 2)),
+    # Past both: the depth, whichever the reader stops at first.
+    ("a = " + "[" * 99 + "0," * 10_000 + "]" * 99 + "\nb = " + "[" * 405 + "]" * 405,
+     ("TOML nests deeper than 100 levels", 1)),
 ])
 def test_a_toml_file_too_deep_or_large_to_walk_is_an_error(text, error):
     doc = parse_bytes(text.encode(), "toml")
     assert (doc.frontmatter, doc.error) == ({}, error)
 
 
-@pytest.mark.parametrize("text", ["a = " + "[" * 100 + "]" * 100,
-                                  "b = [" + "0," * 9_999 + "]\n"])
-def test_a_toml_file_at_the_limits_is_read(text):
+@pytest.mark.parametrize("text", [
+    "a = " + "[" * 99 + "0," * 9_000 + "]" * 99,
+    # Many keys of a few parts each, such as the projects a user trusts.
+    '[mcp_servers.docs]\ncommand = "npx"\nargs = ["pkg"]\n'
+    + "".join(f'[projects."/src/p{i}"]\ntrust_level = "trusted"\n' for i in range(5000)),
+])
+def test_a_toml_file_within_the_limits_is_read(text):
     assert parse_bytes(text.encode(), "toml").error is None
 
 
@@ -560,3 +568,13 @@ def test_a_toml_file_at_the_limits_is_read(text):
 def test_an_integer_longer_than_python_converts_is_not_toml(default_int_digit_limit):
     doc = parse_bytes(("a = 1\nb = " + "1" * 5000 + "\n").encode(), "toml")
     assert (doc.frontmatter, doc.error) == ({}, ("not TOML", 1))
+
+
+@pytest.mark.parametrize("text, error", [
+    ("a = 9223372036854775807\nb = -9223372036854775808\n", None),
+    ("a = 1\nb = [\n  9223372036854775808]\n", ("not TOML: an integer outside 64 bits", 3)),
+    # Read in another base, it passes the digits Python prints (a schema check's message).
+    ("x = 0x" + "f" * 3600 + "\n", ("not TOML: an integer outside 64 bits", 1)),
+])
+def test_an_integer_outside_64_bits_is_not_toml_as_codex_reads_it(text, error):
+    assert parse_bytes(text.encode(), "toml").error == error

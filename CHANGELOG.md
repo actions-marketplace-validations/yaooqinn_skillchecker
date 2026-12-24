@@ -18,10 +18,11 @@ All notable changes to this project are listed here. The format follows
   names it read such a file; no shipped host's rule does. So, with `rule-packs: [security]`:
   - `security.mcp-unpinned-package` (warning) can come on such a file;
   - `repo.frontmatter-unchecked` (error) comes on one that is not TOML, with the detail
-    `not TOML (repo)`, on one that nests deeper than 100 levels
-    (`TOML nests deeper than 100 levels (repo)`) or that has over 10,000 keys and array items
-    (`TOML has over 10,000 keys and array items (repo)`), and `repo.not-checked` (error) on
-    one that cannot be read, such as one over 1 MiB;
+    `not TOML (repo)`, or `not TOML: an integer outside 64 bits (repo)` for an integer Codex
+    refuses, on one that nests deeper than 100 levels
+    (`TOML nests deeper than 100 levels (repo)`) or whose key paths hold over 1,000,000 parts
+    (`TOML has over 1,000,000 key path parts (repo)`), and `repo.not-checked` (error) on one
+    that cannot be read, such as one over 1 MiB;
   - the JSON summary's `mcp-config` count, and the text summary, count these files.
 
   So a run that 0.21.0 passed can fail. The new findings have fingerprints of their own. Where
@@ -57,10 +58,9 @@ All notable changes to this project are listed here. The format follows
   [docs/mcp-config.md](docs/mcp-config.md#bounds-of-the-configtoml-reading): the file is read
   as Python's reader reads it, TOML 1.0 with `tomllib` up to Python 3.14 and with Tomli before
   2.4.0, where Codex reads TOML 1.1, so a file that uses TOML 1.1 syntax can be reported as
-  not TOML, and an integer outside 64 bits, which Codex refuses, is read; each file is read
-  alone, though Codex merges a server's keys across its files; a project file is read
-  whatever a user's trust, and a server with `enabled = false` as any other; a user's file is
-  read only where a lint root holds `.codex/config.toml`.
+  not TOML; each file is read alone, though Codex merges a server's keys across its files; a
+  project file is read whatever a user's trust, and a server with `enabled = false` as any
+  other; a user's file is read only where a lint root holds `.codex/config.toml`.
 
 ### Fixed
 

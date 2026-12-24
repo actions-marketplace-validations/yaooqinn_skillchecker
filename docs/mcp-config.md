@@ -546,9 +546,10 @@ The source says the same, and what the pages leave out:
   ([`loader/mod.rs#L165-L178`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/loader/mod.rs#L165-L178)).
   A STDIO server's `command` is a string and `args` a list of strings
   ([`mcp_types.rs#L698-L708`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/mcp_types.rs#L698-L708)).
-- The layers are merged table by table: a key of a later layer's table is merged into the same
-  key of the one below, and any other value replaces it
-  ([`merge.rs#L160-L171`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/merge.rs#L160-L171)).
+- The `mcp_servers` tables of the layers are merged key by key: a key of a later layer's table
+  is merged into the same key of the one below, and any other value replaces it
+  ([`merge.rs#L160-L171`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/merge.rs#L160-L171);
+  the function's other branches are for other keys, such as `tui.status_line_provider`).
   So a project's `[mcp_servers.docs]` that sets only `args` keeps the `command` of the user's
   `[mcp_servers.docs]`.
 - A file that is not TOML: in a trusted project, a project file stops the load with "Error
@@ -613,21 +614,30 @@ no page names it and the loader at that tag reads no such file, so it is not in 
   line, for an error at the end of the document, and line 1 for an integer longer than Python
   converts). The reader's own message is not shown: it can quote the file, such as a table
   name it says is declared twice, and it differs between Python versions and Tomli releases,
-  which would move a fingerprint.
-- The reader gives values without their positions, so `_toml_key_lines` walks the text the
+  which would move a fingerprint. An integer outside the 64-bit range, which Python's readers
+  take, is `not TOML: an integer outside 64 bits`, on its line: Codex's reader refuses it, as
+  TOML requires, its `toml::Value` holding an `i64`
+  ([`toml` 0.9.11 `value.rs#L438-L448`](https://github.com/toml-rs/toml/blob/toml-v0.9.11/crates/toml/src/value.rs#L438-L448),
+  [`de/deserializer/value.rs#L95-L106`](https://github.com/toml-rs/toml/blob/toml-v0.9.11/crates/toml/src/de/deserializer/value.rs#L95-L106)),
+  and a schema check's message could not print one in another base, such as `0x` and 3,600
+  digits, past Python's digit limit.
+- The reader gives values without their positions, so `_TomlWalk` walks the text the
   reader has accepted and records the line of each key, table and array item by key path, as
   `_json_key_lines` does for JSON: table headers, an array of tables by its index, dotted and
   quoted keys, inline tables and arrays over several lines, comments, and the four forms of
   string, in which text that looks like a table or a key is not read as one. On the 176 files
   below, it gives a line to every key path the reader builds, and each of the 479 strings in
   an `args` list is on its line, or, for one multi-line string, starts on it.
-- Each key path is a tuple of its own, so the walk stops a file that nests deeper than 100
-  levels (`TOML nests deeper than 100 levels`, on line 1) or that has over 10,000 keys and
-  array items (`TOML has over 10,000 keys and array items`), the limits YAML frontmatter has
-  (`MAX_DEPTH`, `MAX_NODES`): without them, a small file of deep arrays takes memory by the
-  product of its depth and its items. The depth error is also what a reader that stops first
-  gives (a `RecursionError`, or Tomli's own limit of 400 levels), so each Python gives one
-  finding. The 176 files below have at most 178 key paths and 7 levels.
+- Each key path is a tuple of its own, so a small file of deep arrays would take memory by
+  the product of its depth and its items. The walk stops a file that nests deeper than 100
+  levels (`TOML nests deeper than 100 levels`, on line 1), the limit YAML frontmatter has
+  (`MAX_DEPTH`), and one whose key paths hold over 1,000,000 parts in all
+  (`TOML has over 1,000,000 key path parts`, on the line where they run out,
+  `MAX_PATH_PARTS`), such as 10,000 items 99 levels deep; a flat file, such as a user's 5,000
+  trusted projects, stays far below it. Past the parts, the walk keeps no more paths and goes
+  on, so a file past both limits gets the depth error, which is also what a reader that stops
+  first gives (a `RecursionError`, or Tomli's own limit of 400 levels): each Python gives one
+  finding. The 176 files below have at most 178 key paths, 786 parts and 7 levels.
 
 ### Bounds of the config.toml reading
 
@@ -636,14 +646,13 @@ no page names it and the loader at that tag reads no such file, so it is not in 
   and later. Codex reads TOML 1.1. On a TOML 1.0 reader, a file that uses TOML 1.1 syntax, such
   as a line break or a trailing comma in an inline table, the escapes `\e` and `\xHH`, or a
   time without seconds, is reported as not TOML, and its servers are not read, though Codex
-  reads them. The other way, Python's readers take an integer outside 64 bits, which Codex's
-  refuses: its `toml::Value` holds an `i64`
-  ([`toml` 0.9.11 `value.rs#L438-L448`](https://github.com/toml-rs/toml/blob/toml-v0.9.11/crates/toml/src/value.rs#L438-L448),
-  [`de/deserializer/value.rs#L95-L106`](https://github.com/toml-rs/toml/blob/toml-v0.9.11/crates/toml/src/de/deserializer/value.rs#L95-L106)).
-  All 176 files below parse with the `tomllib` of Python 3.13.
-- **One file at a time.** Codex merges the layers table by table, so a server's `command` can
-  come from one file and its `args` from another. The check reads what each file declares: a
-  server whose launcher and package spec are in different files is not reported.
+  reads them. A file with two errors, such as a syntax error and nesting past 400 levels, can
+  get either, by which the reader meets first. All 176 files below parse with the `tomllib` of
+  Python 3.13.
+- **One file at a time.** Codex merges the `mcp_servers` tables of its files key by key, so a
+  server's `command` can come from one file and its `args` from another. The check reads what
+  each file declares: a server whose launcher and package spec are in different files is not
+  reported.
 - **Trust and `enabled`** are not read: a project file is checked whether or not a user
   trusts the project, and a server with `enabled = false`, which a later layer can enable, is
   read as any other. None of the 81 servers reported below is disabled.
