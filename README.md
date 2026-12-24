@@ -22,7 +22,8 @@ Status: preview. Install with `pip install skillchecker` or use the GitHub Actio
 pip install git+https://github.com/yaooqinn/skillchecker
 ```
 
-It needs Python 3.10 or later on Linux, macOS or Windows. It depends on PyYAML and jsonschema.
+It needs Python 3.10 or later on Linux, macOS or Windows. It depends on PyYAML and jsonschema,
+and on Python 3.10 on Tomli, to read TOML.
 
 ## Command line
 
@@ -375,7 +376,7 @@ The defaults:
 | `plugin-manifest` | `{copilot-plugin: manifest}`: the `plugin.json` Copilot CLI reads as the manifest of a plugin |
 | `codex-plugin-manifest` | `{codex-plugin: manifest}`: the `plugin.json` Codex reads as the manifest of a plugin |
 | `claude-plugin-manifest` | `{claude-plugin: manifest}`: each `.claude-plugin/plugin.json`, the manifest Claude Code reads for a plugin |
-| `mcp-config` | `**/.mcp.json`, `**/mcp.json`, `**/mcp-config.json`, `{copilot-plugin: manifest}` and `{claude-plugin: manifest}`, and `{copilot-plugin: mcp-servers}`, `{claude-plugin: mcp-servers}` and `{codex-plugin: mcp-servers}`: the files that declare MCP servers ([design](docs/mcp-config.md)) |
+| `mcp-config` | `**/.mcp.json`, `**/mcp.json`, `**/mcp-config.json`, `**/.codex/config.toml`, `{copilot-plugin: manifest}` and `{claude-plugin: manifest}`, and `{copilot-plugin: mcp-servers}`, `{claude-plugin: mcp-servers}` and `{codex-plugin: mcp-servers}`: the files that declare MCP servers ([design](docs/mcp-config.md)) |
 
 A non-empty `kinds` map in the config replaces this list, and its files get every kind of it
 that matches them too: a map that once relied on its order to keep a file out of a later kind,
@@ -465,8 +466,10 @@ in a `.mcp.json`, a `.github/mcp.json` or a file a plugin's manifest names, of t
 object: the bare format, in which each key is a server. A plugin manifest declares servers only
 under `mcpServers`, a Claude Code manifest also as a list of paths and server maps, and an Agent
 Plugins manifest none; a server a Claude Code manifest declares replaces one of the same name in
-the plugin's `.mcp.json`. Codex's `config.toml` is not of the kind (#432,
-[design](docs/mcp-config.md#files-in-scope)).
+the plugin's `.mcp.json`. A file of the kind whose name ends in `.toml`, such as Codex's
+`.codex/config.toml`, is read as TOML instead, with Python's `tomllib` (Tomli on Python
+3.10), and its servers are the tables under `mcp_servers`; of the shipped rules, only
+`security.mcp-unpinned-package` reads them ([design](docs/mcp-config.md#codexs-configtoml)).
 
 To decide what a plugin loads, a plugin manifest that repeats a name in an object, at any
 depth, such as `{"name": "p", "skills": "./a", "skills": "./b"}`, is read as one that cannot be
@@ -724,7 +727,7 @@ Check types:
 | `max-bytes` | A file larger than `max` bytes. |
 | `chain-max-bytes` | A file that a host reads after others, one per folder from a project root down to the file's folder, and cuts or skips because they leave less than its size of a budget of `max` bytes. In each folder the host reads the first of `names` that is a regular file; the project root is the nearest folder at or above the file's that holds one of `markers` (any entry, links followed; in the lint root, a link whose target leaves it counts, as where it leads is not looked up), and without one only the file's folder is read. A file is cut to the bytes left and loaded, using them, only when the text it keeps is not blank (Rust's `str::trim()`); once nothing is left, the next files are skipped unread. The finding shows the whole bytes of the files loaded on the way, its own included. A file over `max` alone, a blank one, or one that another of `names` in its folder replaces, is not reported; a blank file of at most `max` bytes that is cut inside one of its characters is, as the part kept decodes to U+FFFD and is loaded. Folders above the lint root are not read: a marker there starts the count at the root. |
 | `sibling-absent` | A file with a regular file named `file` next to it (it is not read). `file` is a file name, not a path. |
-| `mcp-unpinned-package` | In a file that declares MCP servers (`mcp-config`, [read so](#files-it-checks)), a server that starts `npx`, `npm exec`, `uvx` or `uv tool run` on a package spec with no exact version, or on a Git source with no ref ([design](docs/mcp-config.md#how-a-launcher-is-read)). Servers under `mcpServers`, else `servers`, else the bare format. |
+| `mcp-unpinned-package` | In a file that declares MCP servers (`mcp-config`, [read so](#files-it-checks)), a server that starts `npx`, `npm exec`, `uvx` or `uv tool run` on a package spec with no exact version, or on a Git source with no ref ([design](docs/mcp-config.md#how-a-launcher-is-read)). Servers under `mcpServers`, else `servers`, else the bare format; in a TOML file, under `mcp_servers`. |
 | `mcp-all-tools` | In such a file, a server with a `command` or a `url` whose `tools` list holds `"*"`, as Copilot CLI reads it: under `mcpServers` or in the bare format, not under `servers`. |
 
 With `extension-contributes: chatSkills`, `in-root` also accepts a file that an entry of
@@ -1003,7 +1006,9 @@ written, so it is not an independent estimate. Corpora, method and every rule's 
 [docs/security-rules.md](docs/security-rules.md). On the 32 public repositories of the release
 trials, with 524 MCP server entries, `security.mcp-unpinned-package` reports 46 servers, each a
 package with no exact version or a Git source with no ref
-([measurements](docs/mcp-config.md#corpus-findings)).
+([measurements](docs/mcp-config.md#corpus-findings)); on 176 public Codex
+`.codex/config.toml` files, with 302 servers, it reports 81, each of the same patterns
+([measurements](docs/mcp-config.md#measured-on-codexs-configtoml-files)).
 
 The pack is a lint for risky patterns that a reviewer should see, not a malware detector: a
 pattern split across lines or encoded is not seen, and most malicious skills of that test split

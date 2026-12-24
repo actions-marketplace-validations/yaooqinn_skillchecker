@@ -8,6 +8,36 @@ All notable changes to this project are listed here. The format follows
 
 ### Upgrading from 0.21.0
 
+- **Codex's `config.toml` is read (#432):** the default `mcp-config` kind also holds
+  `**/.codex/config.toml`, Codex's project files and, where a lint root holds it, such as the
+  home folder, its user file (a `.codex` folder linted as the root, only inside a Git
+  checkout). A file of the kind whose name ends in `.toml` is read as TOML, and its servers are
+  the tables under `mcp_servers`
+  ([docs/mcp-config.md](docs/mcp-config.md#codexs-configtoml)). Only the `security` pack, a
+  repository rule of the kind and a host profile of the config's `host-dirs` whose `kinds`
+  names it read such a file; no shipped host's rule does. So, with `rule-packs: [security]`:
+  - `security.mcp-unpinned-package` (warning) can come on such a file;
+  - `repo.frontmatter-unchecked` (error) comes on one that is not TOML, with the detail
+    `not TOML (repo)`, or `not TOML: an integer outside 64 bits (repo)` for an integer Codex
+    refuses, on one that nests deeper than 100 levels
+    (`TOML nests deeper than 100 levels (repo)`) or whose key paths hold over 1,000,000 parts
+    (`TOML has over 1,000,000 key path parts (repo)`), and `repo.not-checked` (error) on one
+    that cannot be read, such as one over 1 MiB;
+  - the JSON summary's `mcp-config` count, and the text summary, count these files where they
+    are read, also when they are not TOML; not one too large to read.
+
+  So a run that 0.21.0 passed can fail. The new findings have fingerprints of their own. Where
+  such a file is also of another kind that a rule reads as a mapping, such as a `skill-file` in
+  a skill folder, a second `repo.frontmatter-unchecked` can come for it, as the 0.20.0 notes
+  say for two readers of one file: the two share the 16 hex digits, numbered by line, so the
+  `-N` of the one 0.21.0 gave can move, and its baseline entry can accept the new one; no
+  other fingerprint of a 0.21.0 finding moves. A config's `kinds` map that puts a file whose
+  name ends in `.toml` in `mcp-config` gets it read as TOML, where 0.21.0 read it as JSON with
+  comments: its findings can come and go, and a run that 0.21.0 failed can pass.
+- **Tomli on Python 3.10:** on Python 3.10, which has no `tomllib`, installing skillchecker
+  also installs Tomli (`tomli>=2.0.1`), the package `tomllib` was made from. Python 3.11 and
+  later install nothing new.
+
 - **A schema check that recurses too deep is reported (#445):** on a file whose value makes a
   repository rule's `schema` check pass Python's recursion limit, such as a `.mcp.json` whose
   `items` holds two different arrays nested 350 deep under `uniqueItems`, lint crashed with a
@@ -16,6 +46,22 @@ All notable changes to this project are listed here. The format follows
   ends in a report that fails, with a new finding whose fingerprint hashes the file's path and
   the detail `the schema check stopped: nests too deeply`. A run that 0.21.0 finished does not
   change.
+
+### Added
+
+- Read the MCP servers of Codex's `config.toml` (#432): `**/.codex/config.toml` in the default
+  `mcp-config` kind, read as TOML with Python's `tomllib`, or Tomli on Python 3.10, a new
+  dependency there only, and `security.mcp-unpinned-package` on its `[mcp_servers.<name>]`
+  tables, on the line where the string of the package spec starts. On 176 public
+  `.codex/config.toml` files it reports 81 servers, each a package with no exact version or a
+  Git source with no ref. No `codex` host rule comes with it: Codex stops with an error that
+  names a file it cannot parse. An approximation of Codex, stated in
+  [docs/mcp-config.md](docs/mcp-config.md#bounds-of-the-configtoml-reading): the file is read
+  as Python's reader reads it, TOML 1.0 with `tomllib` up to Python 3.14 and with Tomli before
+  2.4.0, where Codex reads TOML 1.1, so a file that uses TOML 1.1 syntax can be reported as
+  not TOML; each file is read alone, though Codex merges a server's keys across its files; a
+  project file is read whatever a user's trust, and a server with `enabled = false` as any
+  other; a user's file is read only where a lint root holds `.codex/config.toml`.
 
 ### Fixed
 
