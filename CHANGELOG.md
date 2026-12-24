@@ -15,25 +15,35 @@ All notable changes to this project are listed here. The format follows
   the tables under `mcp_servers`
   ([docs/mcp-config.md](docs/mcp-config.md#codexs-configtoml)). Only the `security` pack, a
   repository rule of the kind and a host profile of the config's `host-dirs` whose `kinds`
-  names it read such a file; no shipped host's rule does. So, with `rule-packs: [security]`:
-  - `security.mcp-unpinned-package` (warning) can come on such a file;
-  - `repo.frontmatter-unchecked` (error) comes on one that is not TOML, with the detail
-    `not TOML (repo)`, or `not TOML: an integer outside 64 bits (repo)` for an integer Codex
-    refuses, on one that nests deeper than 100 levels
-    (`TOML nests deeper than 100 levels (repo)`) or whose key paths hold over 1,000,000 parts
-    (`TOML has over 1,000,000 key path parts (repo)`), and `repo.not-checked` (error) on one
-    that cannot be read, such as one over 1 MiB;
+  names it read such a file; no shipped host's rule does. So:
+  - with `rule-packs: [security]`, `security.mcp-unpinned-package` (warning) can come on such a
+    file;
+  - a repository rule whose `kinds` names `mcp-config` now runs on such a file too, under its
+    own id and severity, so its findings can come without the pack, such as a `schema` rule
+    written for a JSON file's layout that a TOML file does not have;
+  - where a rule reads such a file and the file does not parse, a rule that reports a parse
+    failure itself, such as a `frontmatter-parses` rule, reports it under its own id and
+    severity, which may be a warning; otherwise `repo.frontmatter-unchecked` (error) comes,
+    with the detail `not UTF-8: byte 0xNN (repo)` for a file that is not UTF-8,
+    `not TOML (repo)` for one that is not TOML, `not TOML: an integer outside 64 bits (repo)`
+    for an integer Codex refuses, `TOML nests deeper than 100 levels (repo)`, or
+    `TOML has over 1,000,000 key path parts (repo)`; and `repo.not-checked` (error) comes on
+    one that cannot be read, such as one over 1 MiB;
   - the JSON summary's `mcp-config` count, and the text summary, count these files where they
-    are read, also when they are not TOML; not one too large to read.
+    are read, also when they do not parse; not one too large to read.
 
   So a run that 0.21.0 passed can fail. The new findings have fingerprints of their own. Where
   such a file is also of another kind that a rule reads as a mapping, such as a `skill-file` in
-  a skill folder, a second `repo.frontmatter-unchecked` can come for it, as the 0.20.0 notes
-  say for two readers of one file: the two share the 16 hex digits, numbered by line, so the
-  `-N` of the one 0.21.0 gave can move, and its baseline entry can accept the new one; no
-  other fingerprint of a 0.21.0 finding moves. A config's `kinds` map that puts a file whose
-  name ends in `.toml` in `mcp-config` gets it read as TOML, where 0.21.0 read it as JSON with
-  comments: its findings can come and go, and a run that 0.21.0 failed can pass.
+  a skill folder, the TOML reading can add a finding with the same rule, host, path and shown
+  detail as one that 0.21.0 gave for the other kind, as the 0.20.0 notes say for two readers
+  of one file: such as a second `repo.frontmatter-unchecked`, or a second finding of a rule
+  whose `kinds` names both kinds and whose detail is redacted. The two share the 16 hex
+  digits, numbered by line, so the `-N` of the one 0.21.0 gave can move: its baseline entry
+  can accept the new finding and leave the old one reported; check which finding each such
+  entry accepts. No other fingerprint of a 0.21.0 finding moves. A config's `kinds` map that
+  puts a file whose name ends in `.toml` in `mcp-config` gets it read as TOML, where 0.21.0
+  read it as JSON with comments: its findings can come and go, and a run that 0.21.0 failed
+  can pass.
 - **Tomli on Python 3.10:** on Python 3.10, which has no `tomllib`, installing skillchecker
   also installs Tomli (`tomli>=2.0.1`), the package `tomllib` was made from. Python 3.11 and
   later install nothing new.
