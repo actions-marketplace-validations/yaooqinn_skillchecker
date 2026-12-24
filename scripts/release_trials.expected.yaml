@@ -1,9 +1,11 @@
-# The differences of the 0.21.0 release trials against 0.20.0 that the changelog explains:
-# - host.copilot.mcp-all-tools: the rule's `source` also cites the Copilot CLI plugin reference's
-#   mcpServers field, so its two findings in one .mcp.json show a changed source, with all
-#   hosts. Their fingerprints, lines and messages stay.
-# The files a plugin manifest names (#432) change no finding in these trees. Of the corpus, 12
-# such files are new to the mcp-config kind, all in hashgraph-online_awesome-codex-plugins and
-# all named by Codex compatibility manifests. Only the `security` pack checks such a file there,
-# and that tree's own config does not enable the pack. No exit code or summary changes.
-- {target: jonathan-vella_apex-accelerator, rule: host.copilot.mcp-all-tools}
+# The differences of the 0.22.0 release trials against 0.21.0 that the changelog explains.
+# No tree of the script's own nor of the corpus (scripts/corpus.yaml) changes; the corpus holds
+# no .codex/config.toml. The one other tree, codex-config-toml-sample, is the 176 public
+# .codex/config.toml files of the docs (docs/mcp-config.md, "Measured on Codex's config.toml
+# files"), each at <owner>__<repo>/<path> with a config that turns the security pack on:
+# - security.mcp-unpinned-package: with all hosts, 81 servers come, each a package with no
+#   exact version or a Git source with no ref, now that Codex's config.toml is read (#432);
+# - summary: with all hosts, the mcp-config count goes from 0 to 176 and the findings from 0
+#   to 81. The exit code stays 0, as the findings are warnings.
+- {target: codex-config-toml-sample, rule: security.mcp-unpinned-package}
+- {target: codex-config-toml-sample, rule: summary}
