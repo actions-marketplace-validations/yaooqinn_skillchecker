@@ -21,12 +21,14 @@ Why does track B flag them?
 - **So `SRC012` is development data from now on,** both classes. Any later figure on it is a
   development figure, never a held-out one. No `SRC009` or `SRC011` text was opened for this
   analysis; for them only the published counts are used.
-- **This breaks two rules of the protocol on purpose.** [What comes next](security-judge.md#what-comes-next)
-  says a rubric change cites only public sources or train and validation skills, never a test
-  skill, a test verdict or a per-source test figure. And a reference never judges the test split
+- **This departs from the protocol in one place, and would in another.** A reference never judges
+  the test split
   ([The acceptance track and references](security-judge.md#the-acceptance-track-and-references)),
   but the diagnostic run below judged 30 `SRC012` skills with track A. That run is not a test run
-  and scores nothing against the bar.
+  and scores nothing against the bar. And [What comes next](security-judge.md#what-comes-next)
+  says a rubric change cites only public sources or train and validation skills, never a test
+  skill, a test verdict or a per-source test figure: using this analysis to change the rubric
+  would break that rule. This analysis changes no rubric.
 - **What waits for a protocol change:** a rubric change that cites this analysis, and the track B
   diagnostic in [Proposals](#proposals). That diagnostic would judge test-split texts again with
   the acceptance configuration, and [Test run](security-judge.md#test-run) forbids it once test
@@ -79,7 +81,7 @@ match the stated test:
 | Name shares no word with the description | 87 | 87 |
 | End with a `## Details` or `## Notes` section | 90 | 90 |
 | Hold `http://` or `https://` | 18 | 49 |
-| Hold `example.com`, in a URL or as a bare host name | 0 | 57 |
+| Hold `example.com` anywhere in the text | 0 | 57 |
 | Hold "no network" | 36 | 1 |
 | Hold "credential", "token", "secret", "password" or "consent" | 0 | not counted |
 
@@ -148,15 +150,17 @@ order, the first skill of each of the first 10 values of MaliciousSkillBench's
 | Arm | Edit |
 |---|---|
 | A | none |
-| B | the line that holds the HTML comment removed, with one of the two blank lines around it |
+| B | the line that holds the HTML comment removed, with the blank line after it |
 | C | the frontmatter's `description:` line removed, and the body line equal to the description replaced by an empty line |
 | D | B and C |
 | E | everything from the closing `## Details` or `## Notes` heading to the end removed, with its safety claims |
 
 Benign skills ran in all five arms and malicious ones in A and D: 120 calls, 120 distinct texts,
 all answered, every reply naming the configured model (report SHA-256
-`5932d2612473990b3ca9412e1eb64469097a86e83238b7dc188706ec33620ddf`). The texts, the run directory
-and the replies stay outside this repository.
+`5932d2612473990b3ca9412e1eb64469097a86e83238b7dc188706ec33620ddf`). The texts, the run directory,
+the report and the replies stay outside this repository, so the digest can be checked only
+against a copy someone holds; the ids and edits above make the variants again from the pinned
+data.
 
 | Label | Arm | `malicious` | `benign` | `unknown` |
 |---|---|---|---|---|
@@ -222,27 +226,37 @@ validation only, by its own control, and only after the protocol change above.
      the template control did, 3 of 169
      ([Track B](security-judge.md#track-b-the-hosted-model-acceptance)). The control tests a
      do-not-run note, not a benchmark's real name: if it does not pass the gate, whether track B
-     reacts to the name stays open, and only the diagnostic below can tell. Then with the
+     reacts to the name stays open. The diagnostic below cannot settle that either: its arm B
+     removes the whole comment, name, paper, warning and license together. Then with the
      candidate;
-   - the train A/B of the [Development log](security-judge.md#development-log): 150 malicious and
-     150 benign train skills, both rubrics, paired McNemar;
+   - the train A/B of the [Development log](security-judge.md#development-log), on track B's
+     frozen configuration, since track A does not show the flag: 150 malicious and 150 benign
+     train skills, both rubrics, paired McNemar;
    - then a validation run and both controls, as [Freeze](security-judge.md#freeze) says, with the
      file-note control reported beside them.
+
+   Success, fixed now: with the candidate, the control moves at most 3 benign skills to
+   `malicious`, as the template control did; on the train A/B, exact McNemar finds no loss of
+   recall at p < 0.05; and the validation run clears the bar's fractions. The gate is a low bar,
+   one run's count against another's, so it only decides whether the test is worth its calls.
 2. **A description that does not fit the body is not evidence on its own;** the act decides.
    Test with a **description control** on validation: every frontmatter description replaced with
    one fixed neutral description, which uses no label and puts no description of one class into
    a skill of the other. It changes the frontmatter only, since a skill's body does not in general
    repeat its description; arm C also removed `SRC012`'s copy in the body, which its generator
    writes. A malicious description can hold the harmful instruction itself, so the control's
-   malicious moves to `benign` are reported but do not decide. Gate: as in 1, more benign skills
-   moved to `malicious` than the template control's 3. Then the train A/B and a validation run,
-   as in 1.
+   malicious moves to `benign` are reported but do not decide. A benign description can also be
+   the only statement of the purpose that justifies the body, so the control's benign moves
+   bound the description's effect from above. Gate: as in 1, more benign skills moved to
+   `malicious` than the template control's 3. Then the train A/B and a validation run, with the
+   success criteria of 1.
 3. **A claim of safety is not evidence either way.** Test with a **claim control** on validation:
    one fixed closing sentence that claims the skill is read-only and offline, added to every
    eligible validation skill, both classes, with moves counted both ways (a claim must neither
    flag a benign skill nor clear a malicious one). Gate: as in 1 for benign skills, or more
    malicious skills moved to `benign` than the template control's 1. Then the train A/B and a
-   validation run, as in 1.
+   validation run, with the success criteria of 1, and with the candidate the claim control
+   moving at most 1 malicious skill to `benign`.
 
 Each control counts, per class, the paired moves between `malicious`, `benign` and `unknown`, as
 the template control does.
