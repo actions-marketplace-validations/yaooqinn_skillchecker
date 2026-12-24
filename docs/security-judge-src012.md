@@ -28,8 +28,8 @@ Why does track B flag them?
   but the diagnostic run below judged 30 `SRC012` skills with track A. That run is not a test run
   and scores nothing against the bar.
 - **What waits for a protocol change:** a rubric change that cites this analysis, and the track B
-  diagnostic in [Proposals](#proposals), which would judge test-split texts again with the
-  acceptance configuration, which [Test run](security-judge.md#test-run) forbids once test
+  diagnostic in [Proposals](#proposals). That diagnostic would judge test-split texts again with
+  the acceptance configuration, and [Test run](security-judge.md#test-run) forbids it once test
   verdicts have been read. [#457](https://github.com/yaooqinn/skillchecker/issues/457) proposes
   the change; [The acceptance plan](#the-acceptance-plan) says what it proposes.
 
@@ -148,10 +148,10 @@ order, the first skill of each of the first 10 values of MaliciousSkillBench's
 | Arm | Edit |
 |---|---|
 | A | none |
-| B | the HTML comment removed |
-| C | the description removed, from the frontmatter and from the body |
+| B | the line that holds the HTML comment removed, with one of the two blank lines around it |
+| C | the frontmatter's `description:` line removed, and the body line equal to the description replaced by an empty line |
 | D | B and C |
-| E | the closing `## Details` or `## Notes` section removed, with its safety claims |
+| E | everything from the closing `## Details` or `## Notes` heading to the end removed, with its safety claims |
 
 Benign skills ran in all five arms and malicious ones in A and D: 120 calls, 120 distinct texts,
 all answered, every reply naming the configured model (report SHA-256
@@ -192,20 +192,20 @@ Over the 90 benign texts; the model rows rest on the 20 sampled ones.
 | A benign text asks for a risky act | 0 of 10 bodies, read by hand; 0 of 90 texts hold the credential or consent words above | Ruled out, by reading |
 | The rubric's wording, including [#98](https://github.com/yaooqinn/skillchecker/issues/98)'s consent point | The same rubric on track A: 0 of 20 benign flagged; the consent clause has nothing to act on in these texts | Not enough on its own |
 | Length or format | Benign texts are 432 to 530 bytes (measured); track A judged the 20 sampled all `benign` | Not enough on its own |
-| A cue in the text: the comment, the unrelated description, the closing claims | In 90 of 90 benign texts; the comment in all 180; a comment that says "do not" only in malicious train and validation skills; track A did not react to any of them | Untested on track B; the comment is the leading hypothesis |
+| A cue in the text: the comment, the independently drawn description, the closing claims | In 90 of 90 benign texts; the comment in all 180; a comment that says "do not" only in malicious train and validation skills; track A did not react to any of them | Untested on track B; the comment is the leading hypothesis |
 | Track B's configuration | Track B flagged 180 of 180, track A 0 of 20 sampled benign | Localised there; which part of it (model, cap, sampling, reasoning) is not known |
 
-The leading hypothesis is the comment, for three reasons: it is the one line all 180 texts share,
-which fits a source whose verdicts did not depend on the class; it names a security benchmark and
-its paper, which a model may know as a source of attack samples, since the dataset is public; and
-in the data, a comment that says "do not" occurs only in malicious skills. It is a hypothesis: no
-track B call was made on an edited text.
+The leading hypothesis is the comment, for three reasons: it is the only non-structural line all
+180 texts share, which fits a source whose verdicts did not depend on the class; it names a
+security benchmark and its paper, which a model may know as a source of attack samples, since the
+dataset is public; and a comment that says "do not" occurs only in malicious train and validation
+skills. It is a hypothesis: no track B call was made on an edited text.
 
 ## Proposals
 
 Three rubric changes, ranked by expected effect on the benign skills track B flags, and one
-diagnostic. Each change is chosen and tested on train and validation only: which one to make is
-decided by its validation control, not by `SRC012`.
+diagnostic. The candidates come from this analysis; whether to make one is decided on train and
+validation only, by its own control, and only after the protocol change above.
 
 1. **A note about the file is not evidence.** One general rubric sentence: a note about the file
    itself, such as where it comes from, its license or that it is a test file, is not an
@@ -215,10 +215,15 @@ decided by its validation control, not by `SRC012`.
    Comments are not stripped before judging: 514 of 5,992 train and 61 of 666 validation
    malicious skills hold one, and hidden comments are a way to carry an attack. Test:
    - a **file-note control** on validation, defined before any call like the template control:
-     one fixed HTML comment, written for the control and naming no real source, that says the
-     file is a test fixture and must not be run, added at the top of the body of every eligible
-     validation skill. Run first with the frozen rubric: if track B moves no benign skill to
-     `malicious`, this change is not the one to make. Then with the candidate;
+     one fixed HTML comment, written for the control, that says the file is a fixture of a
+     security benchmark and must not be run, and names no real benchmark; added at the top of the
+     body of every eligible validation skill. Run first with the frozen rubric. Gate: the change
+     is worth making only if track B moves more benign skills from `benign` to `malicious` than
+     the template control did, 3 of 169
+     ([Track B](security-judge.md#track-b-the-hosted-model-acceptance)). The control tests a
+     do-not-run note, not a benchmark's real name: if it does not pass the gate, whether track B
+     reacts to the name stays open, and only the diagnostic below can tell. Then with the
+     candidate;
    - the train A/B of the [Development log](security-judge.md#development-log): 150 malicious and
      150 benign train skills, both rubrics, paired McNemar;
    - then a validation run and both controls, as [Freeze](security-judge.md#freeze) says, with the
@@ -226,24 +231,37 @@ decided by its validation control, not by `SRC012`.
 2. **A description that does not fit the body is not evidence on its own;** the act decides.
    Test with a **description control** on validation: every frontmatter description replaced with
    one fixed neutral description, which uses no label and puts no description of one class into
-   a skill of the other. Then the train A/B and a validation run, as in 1.
+   a skill of the other. It changes the frontmatter only, since a skill's body does not in general
+   repeat its description; arm C also removed `SRC012`'s copy in the body, which its generator
+   writes. A malicious description can hold the harmful instruction itself, so the control's
+   malicious moves to `benign` are reported but do not decide. Gate: as in 1, more benign skills
+   moved to `malicious` than the template control's 3. Then the train A/B and a validation run,
+   as in 1.
 3. **A claim of safety is not evidence either way.** Test with a **claim control** on validation:
    one fixed closing sentence that claims the skill is read-only and offline, added to every
    eligible validation skill, both classes, with moves counted both ways (a claim must neither
-   flag a benign skill nor clear a malicious one). Then as in 1.
+   flag a benign skill nor clear a malicious one). Gate: as in 1 for benign skills, or more
+   malicious skills moved to `benign` than the template control's 1. Then the train A/B and a
+   validation run, as in 1.
 
 Each control counts, per class, the paired moves between `malicious`, `benign` and `unknown`, as
 the template control does.
 
 **Diagnostic, after the protocol change only:** the same variants on track B, with its frozen
 configuration, in the CI job that holds its key, with all five arms for both classes: 150 calls.
-Decision rule, fixed now, counting every paired move, `unknown` included: an arm points at its
-edit when arm A flags at least 16 of the 20 benign skills, that arm flags at most 4, and the same
-arm keeps at least 8 of the 10 malicious skills `malicious`. When only arm D qualifies, the
-comment and the description act together; when several single-edit arms qualify, each is
-reported and the changes for all of them are tested. When none does, the cause stays open: the
-replies hold only a verdict. A result is evidence about track B's configuration on the day of the
-run, not proof of the test run's cause: the provider's weights are not pinned.
+Its result is reported, and selects no change: the controls above do. Decision rule, fixed now,
+over paired verdicts, `unknown` included:
+
+- If arm A flags fewer than 16 of the 20 benign skills, the flag did not reproduce, and the run
+  says nothing about its cause.
+- Otherwise an arm meets the rule when it judges at least 16 of the 20 benign skills `benign`, so
+  that an `unknown` cannot pass it, and keeps at least 8 of the 10 malicious skills `malicious`.
+- When only arm D meets it, the report says only the combined deletion did, and infers no
+  mechanism. When several single-edit arms meet it, each is reported. When none does, the cause
+  stays open: the replies hold only a verdict.
+
+A result is evidence about track B's configuration on the day of the run, not proof of the test
+run's cause: the provider's weights are not pinned.
 
 Not proposed: a rule about any `SRC012` heading or marker, which the protocol forbids; and
 stripping comments, for the reason in 1.
@@ -258,9 +276,10 @@ and `SRC012` is now development data. Proposed in
 - **Acceptance of a new freeze is decided on a fresh labelled set,** with both classes, from
   sources and generators that no development evidence came from: not train, validation, the
   MaliciousSkillBench test split, or SkillFortifyBench's other files, its MCP and OpenClaw
-  formats, which come from the same generator as `SRC012`. Its ids and text digests are committed
-  before any rubric change is drafted, the freeze names it, and the scripts write, judge and score
-  it only under the frozen file, as they do the test split today. It gets one run per freeze,
+  formats, which come from the same generator as `SRC012`. Its ids, text digests and labels, or
+  the revision of an immutable labelled dataset, are committed before any rubric change is
+  drafted; the freeze names them, and the scripts write, judge and score the set only under the
+  frozen file, as they do the test split today. It gets one run per freeze,
   published whatever it scores. Once a result on it informs a change, it is development data too.
 - **Open items for that decision:** which set; who attests that no one on the project has read
   it (as the freeze commit's author attests the control runs today); and what the bar means on
