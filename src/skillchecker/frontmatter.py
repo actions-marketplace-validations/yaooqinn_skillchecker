@@ -1159,16 +1159,30 @@ def _toml_key(text: str, i: int) -> tuple[tuple[str, ...], int]:
         i = dot.end()
 
 
+def _toml_record(out: dict[KeyPath, int], path: KeyPath, line: int, setdefault: bool = False
+                 ) -> None:
+    """Record the line of `path`, which must not pass MAX_DEPTH nor make `out` hold more than
+    MAX_NODES paths: each path is its own tuple, so a small file of deep arrays would otherwise
+    take memory by the product of its depth and its items. A depth error is on line 1, where a
+    reader's own depth limit puts it, so each Python gives one finding."""
+    if len(path) > MAX_DEPTH:
+        raise Unwalkable(f"TOML nests deeper than {MAX_DEPTH} levels", 1)
+    if setdefault and path in out:
+        return
+    out[path] = line
+    if len(out) > MAX_NODES:
+        raise Unwalkable(f"TOML has over {MAX_NODES:,} keys and array items", line)
+
+
 def _toml_value(text: str, i: int, path: KeyPath, out: dict[KeyPath, int],
                 line_of: Callable[[int], int]) -> int:
     """Where the value at `i`, whose key path is `path`, ends; the line of each key and array
-    item inside it goes into `out`. An inline table may hold line breaks and comments, as TOML
-    1.1 allows. Recursive, a frame a level where the reader takes two or more, so a value the
-    reader has read never nests too deeply here."""
+    item inside it goes into `out` (_toml_record). An inline table may hold line breaks and
+    comments, as TOML 1.1 allows."""
     if text[i] == "[":
         i, n = _TOML_GAP.match(text, i + 1).end(), 0
         while text[i] != "]":
-            out[(*path, n)] = line_of(i)
+            _toml_record(out, (*path, n), line_of(i))
             i = _TOML_GAP.match(text, _toml_value(text, i, (*path, n), out, line_of)).end()
             if text[i] == ",":
                 i, n = _TOML_GAP.match(text, i + 1).end(), n + 1
@@ -1189,14 +1203,15 @@ def _toml_pair(text: str, i: int, table: KeyPath, out: dict[KeyPath, int],
     keys, end = _toml_key(text, i)
     line = line_of(i)
     for n in range(1, len(keys) + 1):  # a dotted key also makes the tables it names
-        out.setdefault((*table, *keys[:n]), line)
+        _toml_record(out, (*table, *keys[:n]), line, setdefault=True)
     return _toml_value(text, _TOML_EQUALS.match(text, end).end(), (*table, *keys), out, line_of)
 
 
 def _toml_key_lines(text: str, line_of: Callable[[int], int]) -> dict[KeyPath, int]:
     """The line of each key, table and array item of `text`, which the reader has read, by key
     path; a table of an array of tables by its index, as the reader builds it, and a table
-    a header or a dotted key makes on the line where it first comes."""
+    a header or a dotted key makes on the line where it first comes. Raises Unwalkable past
+    MAX_DEPTH or MAX_NODES (_toml_record)."""
     out: dict[KeyPath, int] = {}
     arrays: dict[KeyPath, int] = {}  # each array of tables, by path: the index of its last table
     table: KeyPath = ()
@@ -1210,11 +1225,11 @@ def _toml_key_lines(text: str, line_of: Callable[[int], int]) -> dict[KeyPath, i
                 table = (*table, key)
                 if table in arrays and not (array and n == len(keys) - 1):
                     table = (*table, arrays[table])  # a header names the last table of an array
-                out.setdefault(table, line_of(i))
+                _toml_record(out, table, line_of(i), setdefault=True)
             if array:
                 arrays[table] = arrays.get(table, -1) + 1
                 table = (*table, arrays[table])
-                out[table] = line_of(i)
+                _toml_record(out, table, line_of(i))
             i = _TOML_SPACE.match(text, end).end() + 1 + array
         else:
             i = _toml_pair(text, i, table, out, line_of)
@@ -1234,14 +1249,16 @@ def parse_toml(text: str) -> Document:
     try:
         value = tomllib.loads(text)
         lines_of_keys = _toml_key_lines(text, line_of)
-    except tomllib.TOMLDecodeError as exc:
+    except Unwalkable as exc:
+        return Document(lines, {}, error=(str(exc), exc.line))
+    except RecursionError:  # past MAX_DEPTH, where the reader stops; Tomli 2.5 at 400 levels
+        return Document(lines, {}, error=(f"TOML nests deeper than {MAX_DEPTH} levels", 1))
+    except ValueError as exc:  # TOMLDecodeError, or an integer longer than int() converts
         # The reader counts lines by LF only; the index it names gives the line as counted here.
-        at = _TOML_ERROR_AT.search(str(exc))  # else "(at end of document)"
-        index = len(text)
+        at = _TOML_ERROR_AT.search(str(exc))  # else "(at end of document)", or no position
+        index = len(text) if isinstance(exc, tomllib.TOMLDecodeError) else 0
         if at:
             starts = [0, *(m.end() for m in re.finditer("\n", text))]
             index = starts[int(at[1]) - 1] + int(at[2]) - 1
         return Document(lines, {}, error=("not TOML", line_of(index)), error_text=str(exc))
-    except RecursionError:  # Tomli 2.5 raises one of its own at 400 levels
-        return Document(lines, {}, error=("not TOML: nests too deeply", 1))
     return Document(lines, value, lines_of_keys)

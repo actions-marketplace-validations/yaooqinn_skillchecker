@@ -557,7 +557,7 @@ def _toml_pack(tree, text, path=CODEX):
     # Arrays of tables before the server, and its env table after it.
     ('[[skills.config]]\npath = "a"\n[[skills.config]]\npath = "b"\n' + CODEX_SERVER
      + '[mcp_servers.docs.env]\nA = "1"\n', 7),
-    # Codex skips a BOM at the start, as does the reading.
+    # A BOM at the start, which Codex skips.
     ("\ufeff" + CODEX_SERVER, 3),
 ])
 def test_codex_config_toml_servers_are_reported_on_the_line_of_the_package_spec(tree, text, line):
@@ -568,6 +568,15 @@ def test_codex_config_toml_servers_are_reported_on_the_line_of_the_package_spec(
 def test_each_codex_config_toml_is_read(tree, path):
     # .codex/config.toml at the root is also the user's file, linting the home folder.
     assert [p for p, _, _ in _toml_pack(tree, CODEX_SERVER, path)] == [path]
+
+
+@pytest.mark.parametrize("git, found", [(True, [("config.toml", 3)]), (False, [])])
+def test_a_codex_folder_linted_as_the_root_is_read_inside_a_git_checkout(tree, git, found):
+    # A kind's globs match from each folder above the root up to the Git root, and only then.
+    root = tree({CODEX: CODEX_SERVER, ".codex/.skillchecker.yaml": PACK})
+    if git:
+        (root / ".git").mkdir()
+    assert [(p, line) for _, p, line, _ in _pack(root / ".codex")] == found
 
 
 @pytest.mark.parametrize("path", ["config.toml", "codex/config.toml", ".codex/other.toml",
@@ -602,3 +611,13 @@ def test_copilot_reads_no_codex_config_toml(tree):
     root = tree({CODEX: text, "s/.mcp.json": "[]", ".skillchecker.yaml": {"version": 1}})
     assert [(f.id, f.path) for f in run(root, ["copilot"])] == [
         ("host.copilot.mcp-config-json", "s/.mcp.json")]
+
+
+def test_a_toml_file_of_a_kind_read_as_markdown_keeps_its_frontmatter_servers(tree):
+    # Only the reader of the role decides the format: here YAML frontmatter, as in 0.21.0.
+    rule = {"id": "repo.launch", "kinds": ["custom"], "severity": "warning", "message": "m",
+            "source": "https://example.test/guide", "check": {"type": "mcp-unpinned-package"}}
+    root = tree({"custom.toml": "---\nmcpServers:\n  docs: {command: npx, args: [foo]}\n---\n",
+                 ".skillchecker.yaml": {"version": 1, "kinds": {"custom": ["**/*.toml"]},
+                                        "rules": [rule]}})
+    assert [(f.id, f.line) for f in run(root, ["spec"])] == [("repo.launch", 3)]

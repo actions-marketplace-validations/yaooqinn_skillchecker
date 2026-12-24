@@ -42,17 +42,12 @@ MARKDOWN_KINDS = frozenset({"skill", "agent", "agents-md", "instructions", "plug
 MCP_KINDS = frozenset({"mcp-config"})
 
 
-def _toml(rel: str) -> bool:
-    """Whether a file of an MCP kind at `rel` is read as TOML."""
-    return rel.endswith(".toml")
-
-
 def _parser(kind: str, rel: str, parser: str) -> str:
     """The parser that reads the file at `rel` in the role of `kind`, whose readers' YAML
     parser is `parser`."""
     if kind in MCP_KINDS:
-        return ("json" if posixpath.basename(rel) == "plugin.json" else "toml" if _toml(rel)
-                else "jsonc")
+        return ("json" if posixpath.basename(rel) == "plugin.json"
+                else "toml" if rel.endswith(".toml") else "jsonc")
     return "json" if rel.endswith(".json") and kind not in MARKDOWN_KINDS else parser
 
 
@@ -228,6 +223,7 @@ def _dir_paths(rel: str, above: tuple[str, ...]) -> list[str]:
 class Context:
     path: str
     doc: Document
+    parser: str  # the parser that read `doc` (_parser)
     root: Path
     real_root: str  # os.path.realpath(root), found once per lint run
     above: tuple[str, ...]  # prefixes(root)
@@ -2337,10 +2333,11 @@ def _mcp_servers(ctx: Context, keys: tuple[str, ...], pack: bool
     names is read in the bare format, and as Claude Code reads a plugin, its manifest may list
     servers (_inline_servers), and a server of the plugin's `.mcp.json` that the manifest
     declares again is replaced by it. Else as Copilot CLI reads: only a file a Copilot CLI
-    manifest names is read in the bare format. A TOML file, Codex's config.toml, declares its
-    servers under `mcp_servers` only, and only the pack reads it: Copilot CLI reads no TOML."""
+    manifest names is read in the bare format. A file read as TOML, Codex's config.toml,
+    declares its servers under `mcp_servers` only, and only with `pack`: Copilot CLI reads no
+    TOML."""
     top = ctx.doc.frontmatter
-    if _toml(ctx.path):
+    if ctx.parser == "toml":
         if not pack:
             return
         keys = ("mcp_servers",)
@@ -2787,7 +2784,7 @@ def _lint(root: Path, config: RepoConfig, profiles: dict[str, HostProfile],
                 for parser in {o[3] for o in by_host + repo}}
 
         def context(owner: Owner) -> Context:
-            return Context(rel, docs[owner[3]], root, real_root, above, data, checks,
+            return Context(rel, docs[owner[3]], owner[3], root, real_root, above, data, checks,
                            contributions, plugins, owner[4], config.user_dirs, chains, settings)
 
         owners: list[Owner] = []

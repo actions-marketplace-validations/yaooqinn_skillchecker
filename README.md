@@ -22,7 +22,8 @@ Status: preview. Install with `pip install skillchecker` or use the GitHub Actio
 pip install git+https://github.com/yaooqinn/skillchecker
 ```
 
-It needs Python 3.10 or later on Linux, macOS or Windows. It depends on PyYAML and jsonschema.
+It needs Python 3.10 or later on Linux, macOS or Windows. It depends on PyYAML and jsonschema,
+and on Python 3.10 on Tomli, to read TOML.
 
 ## Command line
 
@@ -467,8 +468,8 @@ under `mcpServers`, a Claude Code manifest also as a list of paths and server ma
 Plugins manifest none; a server a Claude Code manifest declares replaces one of the same name in
 the plugin's `.mcp.json`. A file of the kind whose name ends in `.toml`, such as Codex's
 `.codex/config.toml`, is read as TOML instead, with Python's `tomllib` (Tomli on Python
-3.10), and its servers are the tables under `mcp_servers`; only the `security` pack reads them
-([design](docs/mcp-config.md#codexs-configtoml)).
+3.10), and its servers are the tables under `mcp_servers`; of the shipped rules, only
+`security.mcp-unpinned-package` reads them ([design](docs/mcp-config.md#codexs-configtoml)).
 
 To decide what a plugin loads, a plugin manifest that repeats a name in an object, at any
 depth, such as `{"name": "p", "skills": "./a", "skills": "./b"}`, is read as one that cannot be

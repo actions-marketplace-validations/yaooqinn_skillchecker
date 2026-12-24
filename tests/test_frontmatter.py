@@ -536,6 +536,27 @@ def test_a_file_that_is_not_toml_is_an_error_at_its_line_that_shows_no_text_of_i
     assert (doc.frontmatter, doc.error) == ({}, ("not TOML", line))
 
 
-def test_a_toml_file_that_nests_too_deeply_is_an_error():
-    doc = parse_bytes(("a = " + "[" * 3000 + "]" * 3000).encode(), "toml")
-    assert (doc.frontmatter, doc.error) == ({}, ("not TOML: nests too deeply", 1))
+@pytest.mark.parametrize("text, error", [
+    # Past what one reader reads (a RecursionError, or Tomli's limit of 400 levels), and past
+    # what the line walk keeps, which every reader reads: one error, whatever the Python.
+    ("a = " + "[" * 3000 + "]" * 3000, ("TOML nests deeper than 100 levels", 1)),
+    ("a = " + "[" * 405 + "]" * 405, ("TOML nests deeper than 100 levels", 1)),
+    ("\n\na = " + "[" * 101 + "]" * 101, ("TOML nests deeper than 100 levels", 1)),
+    # A small file may hold far more keys and items than a configuration has.
+    ("a = 1\nb = [" + "0," * 10_000 + "]\n", ("TOML has over 10,000 keys and array items", 2)),
+])
+def test_a_toml_file_too_deep_or_large_to_walk_is_an_error(text, error):
+    doc = parse_bytes(text.encode(), "toml")
+    assert (doc.frontmatter, doc.error) == ({}, error)
+
+
+@pytest.mark.parametrize("text", ["a = " + "[" * 100 + "]" * 100,
+                                  "b = [" + "0," * 9_999 + "]\n"])
+def test_a_toml_file_at_the_limits_is_read(text):
+    assert parse_bytes(text.encode(), "toml").error is None
+
+
+@pytest.mark.skipif(not HAS_DIGIT_LIMIT, reason="this Python converts an int of any length")
+def test_an_integer_longer_than_python_converts_is_not_toml(default_int_digit_limit):
+    doc = parse_bytes(("a = 1\nb = " + "1" * 5000 + "\n").encode(), "toml")
+    assert (doc.frontmatter, doc.error) == ({}, ("not TOML", 1))

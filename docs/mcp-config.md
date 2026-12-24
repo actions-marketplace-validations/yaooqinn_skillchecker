@@ -533,8 +533,6 @@ The source says the same, and what the pages leave out:
 - A project layer is the `.codex` folder of each folder from the project root down to the
   working folder, in that order, and its `config.toml`; a `.codex` folder that is `CODEX_HOME`
   is not one ([`loader/mod.rs#L2000-L2049`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/loader/mod.rs#L2000-L2049)).
-  The project root is the nearest folder with a root marker, `.git` by default
-  ([`project_root_markers.rs#L5`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/project_root_markers.rs#L5)).
 - Trust: a project layer is disabled unless the decision for its folder is `trusted`
   ([`loader/mod.rs#L1221-L1223`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/loader/mod.rs#L1221-L1223),
   [#L2041-L2042](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/loader/mod.rs#L2041-L2042));
@@ -575,23 +573,27 @@ no page names it and the loader at that tag reads no such file, so it is not in 
 
 - **Files**: `**/.codex/config.toml` joins the default `mcp-config` kind. In a repository it is
   each project file, in any folder, as Codex reads one in each folder from the project root
-  down to where it starts. The user's file is read where a lint root holds it, linting the home
-  folder, as Copilot CLI's `.copilot/mcp-config.json` is. A project file is read whatever a
-  user's trust: trust is a choice on a user's machine, not in the file, and a reviewer reviews
-  what a project that a user trusts would load.
+  down to where it starts, whichever folder that root is. The user's file is read where a lint
+  root holds it, linting the home folder, as Copilot CLI's `.copilot/mcp-config.json` is. A
+  project file is read whatever a user's trust: trust is a choice on a user's machine, not in
+  the file, and a reviewer reviews what a project that a user trusts would load.
 - **Servers**: the members of the top-level `mcp_servers` table whose value is a table, read
   for a launcher as a JSON server is ([How a launcher is read](#how-a-launcher-is-read)). Codex
   has no other key for them and no bare format.
-- **Rules**: `security.mcp-unpinned-package` only, as the launchers are the same whatever the
-  file's format. No `copilot` rule reads the file: Copilot CLI reads no TOML.
+- **Rules**: of the shipped rules, `security.mcp-unpinned-package` only, as the launchers are
+  the same whatever the file's format; a repository rule of the `mcp-unpinned-package` type
+  reads the servers too. The `mcp-all-tools` check, the `copilot` host's, reads none: Copilot
+  CLI reads no TOML. The format is the parser's that read the file in the rule's role, so a
+  `.toml` file of another kind, such as one a config reads as Markdown, keeps its frontmatter.
 - **No `codex` host rule.** The one Codex behavior a host rule could report is a file that is
   not TOML, as `host.copilot.mcp-config-json` does for Copilot CLI. It is not warranted:
   Copilot CLI ignores such a file without a word, while Codex stops in a trusted project, and
   for the user's file, with an error that names the file, which its user sees at the next
   start; with the pack, such a file already gets `repo.frontmatter-unchecked`, an error; and
   none of the 176 files measured below fails to parse.
-- **The finding** is on the line of the package spec in `args`, with the server's name, as for
-  JSON: `server 'docs': uvx markitdown-mcp`.
+- **The finding** is on the line where the string of the package spec in `args` starts, with
+  the server's name, as for JSON: `server 'docs': uvx markitdown-mcp`. For a multi-line string,
+  that is the line of its opening quotes, though TOML drops a line break right after them.
 
 ### How a config.toml is read
 
@@ -600,14 +602,18 @@ no page names it and the loader at that tag reads no such file, so it is not in 
   from Python 3.11, and on Python 3.10, which skillchecker supports and which has no
   `tomllib`, Tomli, the package `tomllib` was made from. Tomli is a dependency on Python 3.10
   only (`tomli>=2.0.1; python_version < '3.11'`), so Python 3.11 and later install nothing
-  new; 2.0.1 is the oldest release the tests were run with. Skipping the file on Python 3.10
-  instead would give one tree other findings, fingerprints and exit code by the Python version
-  that lints it, and a baseline made on one version would not hold on the other.
+  new. Since 2.0.0 Tomli refuses a dotted key that defines a value in a table a header
+  defined, such as `b.c.t = 9` under `[a]` after `[a.b.c]`, as the `tomllib` of Python 3.11
+  does and Tomli 1.2.3 does not; 2.0.1 is the oldest release the tests were run with. Skipping
+  the file on Python 3.10 instead would give one tree other findings, fingerprints and exit
+  code by the Python version that lints it, and a baseline made on one version would not hold
+  on the other.
 - A BOM at the start is skipped, as Codex's reader skips it.
 - A file that is not TOML is the error `not TOML`, on the line the reader names (or the last
-  line, for an error at the end of the document). The reader's own message is not shown: it
-  can quote the file, such as a table name it says is declared twice, and it differs between
-  Python versions and Tomli releases, which would move a fingerprint.
+  line, for an error at the end of the document, and line 1 for an integer longer than Python
+  converts). The reader's own message is not shown: it can quote the file, such as a table
+  name it says is declared twice, and it differs between Python versions and Tomli releases,
+  which would move a fingerprint.
 - The reader gives values without their positions, so `_toml_key_lines` walks the text the
   reader has accepted and records the line of each key, table and array item by key path, as
   `_json_key_lines` does for JSON: table headers, an array of tables by its index, dotted and
@@ -615,6 +621,13 @@ no page names it and the loader at that tag reads no such file, so it is not in 
   string, in which text that looks like a table or a key is not read as one. On the 176 files
   below, it gives a line to every key path the reader builds, and each of the 479 strings in
   an `args` list is on its line, or, for one multi-line string, starts on it.
+- Each key path is a tuple of its own, so the walk stops a file that nests deeper than 100
+  levels (`TOML nests deeper than 100 levels`, on line 1) or that has over 10,000 keys and
+  array items (`TOML has over 10,000 keys and array items`), the limits YAML frontmatter has
+  (`MAX_DEPTH`, `MAX_NODES`): without them, a small file of deep arrays takes memory by the
+  product of its depth and its items. The depth error is also what a reader that stops first
+  gives (a `RecursionError`, or Tomli's own limit of 400 levels), so each Python gives one
+  finding. The 176 files below have at most 178 key paths and 7 levels.
 
 ### Bounds of the config.toml reading
 
@@ -623,17 +636,26 @@ no page names it and the loader at that tag reads no such file, so it is not in 
   and later. Codex reads TOML 1.1. On a TOML 1.0 reader, a file that uses TOML 1.1 syntax, such
   as a line break or a trailing comma in an inline table, the escapes `\e` and `\xHH`, or a
   time without seconds, is reported as not TOML, and its servers are not read, though Codex
-  reads them. All 176 files below parse with the `tomllib` of Python 3.13.
+  reads them. The other way, Python's readers take an integer outside 64 bits, which Codex's
+  refuses: its `toml::Value` holds an `i64`
+  ([`toml` 0.9.11 `value.rs#L438-L448`](https://github.com/toml-rs/toml/blob/toml-v0.9.11/crates/toml/src/value.rs#L438-L448),
+  [`de/deserializer/value.rs#L95-L106`](https://github.com/toml-rs/toml/blob/toml-v0.9.11/crates/toml/src/de/deserializer/value.rs#L95-L106)).
+  All 176 files below parse with the `tomllib` of Python 3.13.
 - **One file at a time.** Codex merges the layers table by table, so a server's `command` can
   come from one file and its `args` from another. The check reads what each file declares: a
   server whose launcher and package spec are in different files is not reported.
 - **Trust and `enabled`** are not read: a project file is checked whether or not a user
   trusts the project, and a server with `enabled = false`, which a later layer can enable, is
   read as any other. None of the 81 servers reported below is disabled.
-- **Other places**: a user's file is read only where a lint root holds `.codex/config.toml`:
-  not linting the `.codex` folder itself, nor in a `CODEX_HOME` of another name. A profile
-  file (`<name>.config.toml` in `CODEX_HOME`), the system file (`/etc/codex/config.toml`), and
-  a `config.toml` that a plugin manifest names are not read.
+- **Other places**: a user's file is read where a lint root holds `.codex/config.toml`. A
+  `.codex` folder linted as the root is read only inside a Git checkout, as a kind's globs
+  match the path from each folder above the root up to the Git root
+  ([README](../README.md#files-it-checks)), not in a home folder outside one; nor is a
+  `CODEX_HOME` of another name. A profile file (`<name>.config.toml` in `CODEX_HOME`), the
+  system file (`/etc/codex/config.toml`), and a `config.toml` that a plugin manifest names are
+  not read.
+- **A config's `kinds` map**: a file it puts in `mcp-config` whose name ends in `.toml` is read
+  as TOML, which 0.21.0 read as JSON with comments.
 
 ### Measured on Codex's config.toml files
 
