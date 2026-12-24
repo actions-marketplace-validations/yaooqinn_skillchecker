@@ -6,10 +6,14 @@ Status: implemented. `security.mcp-unpinned-package` ships in the `security` rul
 `host.copilot.mcp-config-json` in the `copilot` host profile
 ([`profile.yaml`](../src/skillchecker/data/hosts/copilot/profile.yaml)). From 0.21.0 the
 `mcp-config` kind also holds the `.json` file, of any other name, that a plugin manifest's
-`mcpServers` names ([Files a manifest names](#files-a-manifest-names)). The pages
-below were read on 2026-12-23. Every count in this document was measured on that day, on the
-public repositories that [`scripts/corpus.yaml`](../scripts/corpus.yaml) lists, each at the
-commit it pins, `slow` ones included ([Corpus](#corpus)).
+`mcpServers` names ([Files a manifest names](#files-a-manifest-names)), and from 0.22.0
+Codex's `.codex/config.toml`, read as TOML ([Codex's config.toml](#codexs-configtoml)). The
+pages below were read on 2026-12-23, the Codex `config.toml` pages and source on 2026-12-24.
+Every count in this document was measured on 2026-12-23 on the public repositories that
+[`scripts/corpus.yaml`](../scripts/corpus.yaml) lists, each at the commit it pins, `slow` ones
+included ([Corpus](#corpus)), except those of the `config.toml` sections, measured on
+2026-12-24 on that corpus and on a sample of public files
+([Measured on Codex's config.toml files](#measured-on-codexs-configtoml-files)).
 
 ## Problem
 
@@ -42,10 +46,20 @@ note says "not documented".
   [github/docs](https://github.com/github/docs) at `736ba06`.
 - VS Code: the [MCP configuration reference](https://github.com/microsoft/vscode-docs/blob/98fd20ed40dfda56a143a4f10fa7f244e70ad07a/docs/agents/reference/mcp-configuration.md)
   and [JSON with Comments](https://github.com/microsoft/vscode-docs/blob/98fd20ed40dfda56a143a4f10fa7f244e70ad07a/docs/languages/json.md#json-with-comments).
-- Codex: [Model Context Protocol](https://developers.openai.com/codex/mcp) ("Configure with
-  config.toml"), the [plugin build guide](https://developers.openai.com/plugins/build/plugins)
+- Codex: [Model Context Protocol](https://developers.openai.com/codex/mcp) ("Connect Codex to
+  an MCP server", "Configure with config.toml"), [Config basics](https://developers.openai.com/codex/config-basic)
+  ("Configuration precedence"), the [plugin build guide](https://developers.openai.com/plugins/build/plugins)
   ("Path rules") and the [submission page](https://developers.openai.com/plugins/deploy/submission)
-  ("Manifest fields").
+  ("Manifest fields"); for `config.toml`, the Codex source at
+  [`rust-v0.180.0`](https://github.com/openai/codex/tree/rust-v0.180.0/codex-rs/config/src)
+  (commit `cc8ab2ea`), cited by line in [Codex's config.toml](#codexs-configtoml), and the
+  TOML reader it uses, `toml` 0.9.11 with `toml_parser` 1.1.3 (its `Cargo.lock`), at
+  [`toml_parser-v1.1.3`](https://github.com/toml-rs/toml/tree/toml_parser-v1.1.3/crates/toml_parser).
+- Python's TOML readers: [`tomllib`](https://docs.python.org/3/library/tomllib.html) (Python
+  3.11 and later) and [Tomli](https://github.com/hukkin/tomli), which `tomllib` was made from
+  ([PEP 680](https://peps.python.org/pep-0680/)); Tomli's
+  [changelog](https://github.com/hukkin/tomli/blob/2.4.0/CHANGELOG.md) lists "TOML v1.1.0
+  compatibility" under 2.4.0.
 - The [Agent Plugins specification 1.0.0](https://github.com/agentplugins/agent-plugins-spec/blob/a22c4937fb463d79e4a9d361580aa56d2116a631/spec/1.0.0.md),
   sections 7.2 and 9.2.
 - The launchers: uv's [tools concept page](https://docs.astral.sh/uv/concepts/tools/#tool-versions),
@@ -68,7 +82,7 @@ note says "not documented".
 | Copilot CLI | `~/.copilot/mcp-config.json` (`$COPILOT_HOME/mcp-config.json`) | `mcpServers` | not documented |
 | Copilot CLI | a legacy plugin's `.mcp.json`, `.github/mcp.json` or `mcpServers` manifest field (a path or inline servers); an Agent Plugins plugin's `mcp.json` | `mcpServers` | not documented |
 | VS Code | `.vscode/mcp.json` and a profile's `mcp.json` (editor-managed format); workspace-root `.mcp.json` and the Copilot `mcp-config.json` (portable format) | `servers`; `mcpServers` | the MCP pages do not say; VS Code reads its configuration files as JSON with comments |
-| Codex | `~/.codex/config.toml` and a trusted project's `.codex/config.toml`, `[mcp_servers.<name>]` tables | TOML tables | TOML |
+| Codex | `~/.codex/config.toml`, and `.codex/config.toml` in each folder from the project root down to the working folder, read only in a trusted project ([Codex's config.toml](#codexs-configtoml)) | `[mcp_servers.<name>]` tables | TOML 1.1 |
 | Codex | a plugin's `.mcp.json` (compatibility manifest) or `mcp.json` (Agent Plugins), or the file a compatibility manifest's `mcpServers` names | `mcpServers` | JSON |
 
 Copilot CLI's command reference: "Workspace `.mcp.json` and `.github/mcp.json` files support
@@ -165,10 +179,11 @@ the same file.
 
 ### Files in scope
 
-A new default kind, `mcp-config`, is every file that declares MCP servers in JSON:
+A new default kind, `mcp-config`, is every file that declares MCP servers, in JSON or, for
+Codex's `config.toml`, in TOML:
 
 ```yaml
-mcp-config: ["**/.mcp.json", "**/mcp.json", "**/mcp-config.json",
+mcp-config: ["**/.mcp.json", "**/mcp.json", "**/mcp-config.json", "**/.codex/config.toml",
              {copilot-plugin: manifest}, {claude-plugin: manifest},
              {copilot-plugin: mcp-servers}, {claude-plugin: mcp-servers},
              {codex-plugin: mcp-servers}]
@@ -180,6 +195,8 @@ mcp-config: ["**/.mcp.json", "**/mcp.json", "**/mcp-config.json",
   file, an Agent Plugins plugin's `mcp.json`, and the same name of other clients, such as
   `.cursor/mcp.json`.
 - `**/mcp-config.json`: Copilot CLI's user file, where a lint root holds it.
+- `**/.codex/config.toml`: Codex's user file and its project files
+  ([Codex's config.toml](#codexs-configtoml)).
 - The plugin manifests that Copilot CLI and Claude Code read, for inline `mcpServers`.
   Codex's manifest is not included: its `mcpServers` is a path.
 - `{<host>-plugin: mcp-servers}`: the `.json` file, of any other name, that the `mcpServers`
@@ -202,7 +219,8 @@ The kind is read as JSON with comments and trailing commas, which Copilot CLI do
 workspace files and VS Code uses for its own; a strict JSON reader would report a parse error
 for a file these hosts read. A file of the kind is read so whatever its name, as a `kinds` map
 may give the kind other globs, except a plugin manifest (`plugin.json`), which the hosts read
-as strict JSON and which is read so. The server map is the object under `mcpServers`, else
+as strict JSON and which is read so, and a file whose name ends in `.toml`, which is read as
+TOML ([Codex's config.toml](#codexs-configtoml)). The server map is the object under `mcpServers`, else
 under `servers`; in a `.mcp.json` or a `.github/mcp.json`, the project files for which Copilot
 CLI documents it, and in a file a manifest names, which the hosts' pages call an MCP
 configuration file such as `.mcp.json`, a top-level object with neither key is read in the bare
@@ -213,10 +231,8 @@ declares replaces one of the same name in the plugin's `.mcp.json`; a manifest w
 names Agent Plugins declares no inline servers, as the specification forbids them and Copilot
 CLI ignores the field.
 
-Not in scope, each with its reason:
+Not in scope, with its reason:
 
-- Codex's `config.toml`: TOML, which skillchecker does not read. The corpus holds one with
-  `[mcp_servers]` (#432).
 - Claude Code's `~/.claude.json`: it holds a user's state and the servers of the local and
   user scopes, not a file a repository shares.
 
@@ -309,7 +325,9 @@ that is no package spec.
 - `engine._parser` reads a file in the `mcp-config` role with the `jsonc` parser:
   `frontmatter.parse_json` on the text with each comment and each trailing comma replaced by
   spaces, so lines and columns stay where they are. The reader of VS Code's workspace
-  settings, which already stripped comments, uses the same function.
+  settings, which already stripped comments, uses the same function. A `plugin.json` is read
+  with the `json` parser, and a file whose name ends in `.toml` with the `toml` parser
+  (`frontmatter.parse_toml`, [How a config.toml is read](#how-a-configtoml-is-read)).
 - Two check types, `mcp-unpinned-package` and `mcp-all-tools`, read the parsed object. They
   are mapping checks: as for every such check, a file that does not parse gets
   `repo.frontmatter-unchecked` unless a rule of a selected host reports the error, as
@@ -330,10 +348,13 @@ that is no package spec.
   (`..._TOKEN_FILE`). A rule on the name alone reports 2 values, both false; the corpus holds
   no true case to measure a narrower rule against (#430).
 - **Other launchers**: `pipx run`, `bunx`, `pnpm dlx`, `yarn dlx`, `dnx`, `docker run` (an
-  image with no digest), and a launcher inside a shell string (`bash -c "uvx ..."`) or behind
+  image with no digest), `uv run --with`, and a launcher inside a shell string
+  (`bash -c "uvx ..."`) or behind
   `cmd /c`. The corpus starts none of the first four; it starts `docker run` 4 times (one image
   with a digest, one with a version tag, one `:latest`, one untagged), `dnx` once, with an
-  exact version, and `uvx` inside a shell string in 2 entries (#431).
+  exact version, and `uvx` inside a shell string in 2 entries (#431). The `config.toml` sample
+  runs `uv run --with` once, on a range
+  ([Measured on Codex's config.toml files](#measured-on-codexs-configtoml-files)).
 - **A wildcard elsewhere**: the Codex page documents `enabled_tools` as a tool allow list and
   no wildcard for it; Claude Code's `.mcp.json` has no `tools` field.
 
@@ -484,3 +505,201 @@ one starts `npx` on an exact version (`@asitis/mcp@0.4.10`), and one on the URL 
 of a release called `latest`, which a URL is not read as a package spec
 ([How a launcher is read](#how-a-launcher-is-read)); the others start a local command or
 connect to a URL. None has a `tools` list with `"*"`, and Copilot CLI reads none of them.
+
+## Codex's config.toml
+
+Read on 2026-12-24. The source links are to the Codex source at `rust-v0.180.0`.
+
+### What the Codex docs and source say
+
+The MCP page, "Connect Codex to an MCP server": "Codex stores MCP configuration in
+`config.toml` alongside other Codex configuration settings. By default this is
+`~/.codex/config.toml`, but you can also scope MCP servers to a project with
+`.codex/config.toml` (trusted projects only)." Each server is a `[mcp_servers.<server-name>]`
+table; a STDIO server has `command` (required), `args`, `env`, `env_vars` and `cwd`, a
+Streamable HTTP server `url` (required) and its header and token settings.
+
+Config basics, "Configuration precedence", lists "Project config files: `.codex/config.toml`,
+ordered from the project root down to your current working directory (closest wins; trusted
+projects only)" above the user's `~/.codex/config.toml`, and: "If you mark a project as
+untrusted, Codex skips project-scoped `.codex/` layers, including project-local config, hooks,
+and rules."
+
+The source says the same, and what the pages leave out:
+
+- The user file is `config.toml` in `CODEX_HOME`
+  ([`config/src/lib.rs#L63`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/lib.rs#L63),
+  [`loader/mod.rs#L378`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/loader/mod.rs#L378)).
+- A project layer is the `.codex` folder of each folder from the project root down to the
+  working folder, in that order, and its `config.toml`; a `.codex` folder that is `CODEX_HOME`
+  is not one ([`loader/mod.rs#L2000-L2049`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/loader/mod.rs#L2000-L2049)).
+- Trust: a project layer is disabled unless the decision for its folder is `trusted`
+  ([`loader/mod.rs#L1221-L1223`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/loader/mod.rs#L1221-L1223),
+  [#L2041-L2042](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/loader/mod.rs#L2041-L2042));
+  without a decision, the reason given is "To load project-local config, hooks, and exec
+  policies, add <project> as a trusted project in <user config file>"
+  ([#L1254-L1271](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/loader/mod.rs#L1254-L1271)),
+  where `[projects."<path>"]` holds a `trust_level`
+  ([`config_toml.rs#L496`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/config_toml.rs#L496),
+  [#L636-L637](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/config_toml.rs#L636-L637)).
+- A project file may set `mcp_servers`: it is not among the keys a project file cannot set
+  ([`loader/mod.rs#L165-L178`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/loader/mod.rs#L165-L178)).
+  A STDIO server's `command` is a string and `args` a list of strings
+  ([`mcp_types.rs#L698-L708`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/mcp_types.rs#L698-L708)).
+- The `mcp_servers` tables of the layers are merged key by key: a key of a later layer's table
+  is merged into the same key of the one below, and any other value replaces it
+  ([`merge.rs#L160-L171`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/merge.rs#L160-L171);
+  the function's other branches are for other keys, such as `tui.status_line_provider`).
+  So a project's `[mcp_servers.docs]` that sets only `args` keeps the `command` of the user's
+  `[mcp_servers.docs]`.
+- A file that is not TOML: in a trusted project, a project file stops the load with "Error
+  parsing project config file"; in an untrusted one, it is an empty, disabled layer
+  ([`loader/mod.rs#L2056-L2077`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/loader/mod.rs#L2056-L2077)).
+  A user file that is not TOML stops it too
+  ([#L738-L741](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/loader/mod.rs#L738-L741)),
+  and the CLI prints "Error loading config.toml" and exits with status 1
+  ([`tui/src/lib.rs#L2730-L2746`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/tui/src/lib.rs#L2730-L2746)).
+- The reader is the `toml` crate ([`loader/mod.rs#L2056`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/loader/mod.rs#L2056)),
+  `0.9.11+spec-1.1.0` with `toml_parser` `1.1.3+spec-1.1.0` in Codex's `Cargo.lock`: TOML 1.1.
+  It skips a UTF-8 BOM at the start
+  ([`toml_parser` `lexer/mod.rs#L35-L36`](https://github.com/toml-rs/toml/blob/toml_parser-v1.1.3/crates/toml_parser/src/lexer/mod.rs#L35-L36)).
+
+Not documented: none of the pages says what Codex does with a file that is not TOML, nor that
+the user file is read from `CODEX_HOME`; the source is the reference for both. The layer list in
+the loader's comment also names `${PWD}/config.toml`
+([`loader/mod.rs#L204`](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/config/src/loader/mod.rs#L204));
+no page names it and the loader at that tag reads no such file, so it is not in scope.
+
+### Design
+
+- **Files**: `**/.codex/config.toml` joins the default `mcp-config` kind. In a repository it is
+  each project file, in any folder, as Codex reads one in each folder from the project root
+  down to where it starts, whichever folder that root is. The user's file is read where a lint
+  root holds it, linting the home folder, as Copilot CLI's `.copilot/mcp-config.json` is. A
+  project file is read whatever a user's trust: trust is a choice on a user's machine, not in
+  the file, and a reviewer reviews what a project that a user trusts would load.
+- **Servers**: the members of the top-level `mcp_servers` table whose value is a table, read
+  for a launcher as a JSON server is ([How a launcher is read](#how-a-launcher-is-read)). Codex
+  has no other key for them and no bare format.
+- **Rules**: of the shipped rules, `security.mcp-unpinned-package` only, as the launchers are
+  the same whatever the file's format; a repository rule of the `mcp-unpinned-package` type
+  reads the servers too. The `mcp-all-tools` check, the `copilot` host's, reads none: Copilot
+  CLI reads no TOML. The format is the parser's that read the file in the rule's role, so a
+  `.toml` file of another kind, such as one a config reads as Markdown, keeps its frontmatter.
+- **No `codex` host rule.** The one Codex behavior a host rule could report is a file that is
+  not TOML, as `host.copilot.mcp-config-json` does for Copilot CLI. It is not warranted:
+  Copilot CLI ignores such a file without a word, while Codex stops in a trusted project, and
+  for the user's file, with an error that names the file, which its user sees at the next
+  start; with the pack, such a file already gets `repo.frontmatter-unchecked`, an error; and
+  none of the 176 files measured below fails to parse.
+- **The finding** is on the line where the string of the package spec in `args` starts, with
+  the server's name, as for JSON: `server 'docs': uvx markitdown-mcp`. For a multi-line string,
+  that is the line of its opening quotes, though TOML drops a line break right after them.
+
+### How a config.toml is read
+
+- `engine._parser` reads a file of the kind whose name ends in `.toml` with the `toml`
+  parser, `frontmatter.parse_toml`. It parses the text with Python's TOML reader: `tomllib`
+  from Python 3.11, and on Python 3.10, which skillchecker supports and which has no
+  `tomllib`, Tomli, the package `tomllib` was made from. Tomli is a dependency on Python 3.10
+  only (`tomli>=2.0.1; python_version < '3.11'`), so Python 3.11 and later install nothing
+  new. Since 2.0.0 Tomli refuses a dotted key that defines a value in a table a header
+  defined, such as `b.c.t = 9` under `[a]` after `[a.b.c]`, as the `tomllib` of Python 3.11
+  does and Tomli 1.2.3 does not; 2.0.1 is the oldest release the tests were run with. Skipping
+  the file on Python 3.10 instead would give one tree other findings, fingerprints and exit
+  code by the Python version that lints it, and a baseline made on one version would not hold
+  on the other.
+- A BOM at the start is skipped, as Codex's reader skips it.
+- A file that is not TOML is the error `not TOML`, on the line the reader names (or the last
+  line, for an error at the end of the document, and line 1 for an integer longer than Python
+  converts). The reader's own message is not shown: it can quote the file, such as a table
+  name it says is declared twice, and it differs between Python versions and Tomli releases,
+  which would move a fingerprint. An integer outside the 64-bit range, which Python's readers
+  take, is `not TOML: an integer outside 64 bits`, on its line: Codex's reader refuses it, as
+  TOML requires, its `toml::Value` holding an `i64`
+  ([`toml` 0.9.11 `value.rs#L438-L448`](https://github.com/toml-rs/toml/blob/toml-v0.9.11/crates/toml/src/value.rs#L438-L448),
+  [`de/deserializer/value.rs#L95-L106`](https://github.com/toml-rs/toml/blob/toml-v0.9.11/crates/toml/src/de/deserializer/value.rs#L95-L106)).
+- The reader gives values without their positions, so `_TomlWalk` walks the text the
+  reader has accepted and records the line of each key, table and array item by key path, as
+  `_json_key_lines` does for JSON: table headers, an array of tables by its index, dotted and
+  quoted keys, inline tables and arrays over several lines, comments, and the four forms of
+  string, in which text that looks like a table or a key is not read as one. On the 176 files
+  below, it gives a line to every key path the reader builds, and each of the 479 strings in
+  an `args` list is on its line, or, for one multi-line string, starts on it.
+- Each key path is a tuple of its own, so a small file of deep arrays would take memory by
+  the product of its depth and its items. The walk stops a file that nests deeper than 100
+  levels (`TOML nests deeper than 100 levels`, on line 1), the limit YAML frontmatter has
+  (`MAX_DEPTH`), and one whose key paths hold over 1,000,000 parts in all
+  (`TOML has over 1,000,000 key path parts`, on the line where they run out,
+  `MAX_PATH_PARTS`), such as 10,000 items 99 levels deep; a flat file, such as a user's 5,000
+  trusted projects, stays far below it. Past the parts, the walk keeps no more paths and goes
+  on, so a file past both limits gets the depth error, which is also what a reader that stops
+  first gives (a `RecursionError`, or Tomli's own limit of 400 levels): each Python gives one
+  finding. The 176 files below have at most 178 key paths, 786 parts and 7 levels.
+- Before the reader runs, a dotted key or a table header of more than 100 parts is the same
+  depth error (`_toml_key_too_deep`, a run of dots outside strings and comments): the reader
+  keeps each prefix of a dotted key, so its memory grows by the square of the key's parts, and
+  120 keys of 900 parts, 216 KB, took the `tomllib` of Python 3.13 419 MB. Under the limit,
+  1 MB of 100-part keys took it 364 MB and 3.5 s (measured 2026-12-24).
+
+### Bounds of the config.toml reading
+
+- **TOML 1.0 or 1.1.** The file is read as Python's reader reads it: TOML 1.0 with `tomllib`
+  up to Python 3.14 (the newest tried) and with Tomli before 2.4.0, TOML 1.1 with Tomli 2.4.0
+  and later. Codex reads TOML 1.1. On a TOML 1.0 reader, a file that uses TOML 1.1 syntax, such
+  as a line break or a trailing comma in an inline table, the escapes `\e` and `\xHH`, or a
+  time without seconds, is reported as not TOML, and its servers are not read, though Codex
+  reads them. A file with two errors, such as a syntax error and nesting past 400 levels, can
+  get either, by which the reader meets first. All 176 files below parse with the `tomllib` of
+  Python 3.13.
+- **One file at a time.** Codex merges the `mcp_servers` tables of its files key by key, so a
+  server's `command` can come from one file and its `args` from another. The check reads what
+  each file declares: a server whose launcher and package spec are in different files is not
+  reported.
+- **Trust and `enabled`** are not read: a project file is checked whether or not a user
+  trusts the project, and a server with `enabled = false`, which a later layer can enable, is
+  read as any other. None of the 81 servers reported below is disabled.
+- **Other places**: a user's file is read where a lint root holds `.codex/config.toml`. A
+  `.codex` folder linted as the root is read only inside a Git checkout, as a kind's globs
+  match the path from each folder above the root up to the Git root
+  ([README](../README.md#files-it-checks)), not in a home folder outside one; nor is a
+  `CODEX_HOME` of another name. A profile file (`<name>.config.toml` in `CODEX_HOME`), the
+  system file (`/etc/codex/config.toml`), and a `config.toml` that a plugin manifest names are
+  not read.
+- **A config's `kinds` map**: a file it puts in `mcp-config` whose name ends in `.toml` is read
+  as TOML, which 0.21.0 read as JSON with comments.
+
+### Measured on Codex's config.toml files
+
+The corpus of the release trials holds no `.codex/config.toml`: two of its TOML files have
+`mcp_servers`, a test fixture (`codex-existing.toml`) and a `CODEX_HOME` of a workflow
+(`.github/codex/home/config.toml`, a comment only), neither of the kind. No finding comes or
+goes in it.
+
+So the reading was measured on a sample of public files. GitHub code search for `mcp_servers`
+in files named `config.toml` gave 300 results on 2026-12-24, of which 176, in 176
+repositories, are at a path ending in `.codex/config.toml`. Each was fetched by its Git blob
+SHA, the search result's, so the sample does not change, and put at
+`<owner>__<repo>/<path>` in one tree, linted with the six hosts and `rule-packs: [security]`.
+All 176 files parse, none starts with a BOM, and they declare 302 servers: 97 with a `url`,
+and commands that start `npx` 79 times and `uvx` 13 times, counting a full path such as
+`C:\Program Files\nodejs\npx.cmd`, among others.
+
+`security.mcp-unpinned-package` reports 81 servers in 48 files; no other finding comes. Each
+was read against its file: each spec is on the reported line, and each is the pattern the
+message names, so precision is 81 of 81:
+
+| Why | Servers | Such as |
+|---|---|---|
+| no version | 48 | `npx @upstash/context7-mcp`, `uvx mcp-server-git`, `uvx basic-memory[litellm]` (by `--from`) |
+| `@latest` | 31 | `npx @playwright/mcp@latest`, `npx shadcn@latest` |
+| a tag | 1 | `npx mcp-remote@next` |
+| Git source, no ref | 1 | `uvx git+https://github.com/googlecolab/colab-mcp` |
+
+Of the 11 `npx` and `uvx` servers not reported, 10 name an exact version, such as
+`chrome-devtools-mcp@1.13.0` or `--from mcpforunityserver==10.3.0`, three of them through a
+full path (`npx.cmd`, `uvx.exe`); one names the URL of an archive whose query asks for
+`version=latest`, which, as a URL, is not read as a package spec
+([How a launcher is read](#how-a-launcher-is-read)). Of the servers that start another
+command, one runs `uv run --with 'mlflow[mcp]>=3.5.1'`, which installs a package with no exact
+version too; `uv run` is not a launcher the check reads ([Left out](#left-out)).
