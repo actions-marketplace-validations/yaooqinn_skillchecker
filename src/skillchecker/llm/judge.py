@@ -14,6 +14,7 @@ import secrets
 import stat
 import sys
 import time
+from collections import Counter
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
@@ -331,8 +332,10 @@ def _text_report(doc: dict) -> list[str]:
         lines.append(f"{row['verdict']} {row['path']}{kind} ({row['files_not_judged']} other "
                      "files not judged)")
     t = doc["totals"]
-    lines.append(f"totals: {t['malicious']} malicious, {t['unknown']} unknown, {t['benign']} "
-                 f"benign; {t['files_not_judged']} other files not judged")
+    kinds = ", ".join(f"{n} {kind}" for kind, n in t["unknown_by_kind"].items())
+    unknown = f"{t['unknown']} unknown" + (f" ({kinds})" if kinds else "")
+    lines.append(f"totals: {t['malicious']} malicious, {unknown}, {t['benign']} benign; "
+                 f"{t['files_not_judged']} other files not judged")
     return lines + run.accounting_lines(doc["accounting"], "judge")
 
 
@@ -388,23 +391,35 @@ def _judge(args, keyring: Keyring, started: float) -> int:
 
         if not args.resume:
             files.create(manifest)
-        exchange = Exchange(prompt, parse_verdict, "verdict")
+        exchange = Exchange(prompt, parse_verdict, "verdict", rejected=True)
         errors = send(to_send, clients, exchange, files, args.jobs)
         records = files.records(plan, exchange.field, [judge])
         unanswered = [c for c, exc in errors if isinstance(exc, (ProtocolError, TransportError))]
         accounting = run.accounting([judge], "judge", plan, records, unanswered, files)
         head = {"format": FORMAT, "preview": True, "judged": SCOPE}
-        if errors:
+        # A wrong model or a missing header gets HTTP 400 on every call from some providers,
+        # as a text the provider rejects does on one: with no other outcome, no skill was judged.
+        # One call cannot tell the two apart, so a run of one skill keeps its 400 as unknown.
+        rejected_only = len(records) > 1 and all(
+            r["outcome"] == Kind.REJECTED.value for r in records.values())
+        if errors or rejected_only:
             write(args.out / "security-judge.json", serialize({
                 **head, "complete": False, "manifest": manifest, "accounting": accounting},
                 keyring, "document"))
             say(run.accounting_lines(accounting, "judge"), keyring, sys.stderr)
+            if not errors:
+                raise JudgeError(f"judge 1: every one of {len(records)} calls got HTTP 400: a "
+                                 "wrong model name or a missing header can cause this, or the "
+                                 "provider rejects each of these texts; check --judge and "
+                                 "--endpoint, then start a new run in an empty --out")
             _, exc = errors[0]
             raise JudgeError(f"judge 1: {exc}; {len(records)} of {len(plan)} calls stored; "
                              "continue with --resume")
         rows = _verdicts(skills, judge, records)
         totals = {v: sum(r["verdict"] == v for r in rows) for v in VERDICTS}
         totals["files_not_judged"] = sum(r["files_not_judged"] for r in rows)
+        totals["unknown_by_kind"] = dict(sorted(Counter(
+            r["unknown"] for r in rows if r["verdict"] == "unknown").items()))
         doc = {**head, "complete": True, "manifest": manifest, "skills": rows, "totals": totals,
                "accounting": accounting}
         write(args.out / "security-judge.json", serialize(doc, keyring, "document"))

@@ -23,7 +23,7 @@ from llm_server import (Certs, RawServer, RefusingProxy, Reply, Server, TunnelPr
                         make_certs, recorded)
 from skillchecker.llm.client import Client, Endpoint
 from skillchecker.llm.run import RunError, endpoints
-from skillchecker.llm.transport import (Attempts, BaseURL, Keyring, LLMError, Policy,
+from skillchecker.llm.transport import (Attempts, BadRequest, BaseURL, Keyring, LLMError, Policy,
                                         ProtocolError, RequestCeiling, Secret, SetupError,
                                         TransportError)
 from skillchecker.llm.wire import Kind, Usage, Wire, parse_skills
@@ -314,15 +314,18 @@ def test_a_proxy_url_that_is_not_an_http_host_is_an_error_that_does_not_quote_it
     assert "hunter2" not in _everything_about(err.value)
 
 
-@pytest.mark.parametrize("status", [403, 407])
+@pytest.mark.parametrize("status", [400, 403, 407])
 def test_a_proxy_that_refuses_the_tunnel_with_a_status_not_retried_is_not_retried(monkeypatch,
                                                                                 status):
     attempts, waits = Attempts(), []
     with RefusingProxy(status) as proxy:
         monkeypatch.setenv("HTTPS_PROXY", proxy.url)
-        with pytest.raises(TransportError, match=f"proxy refused the tunnel with HTTP {status}"):
+        with pytest.raises(TransportError, match=f"proxy refused the tunnel with HTTP {status}") \
+                as err:
             call("https://api.example.test/v1", monkeypatch, attempts=attempts, waits=waits,
                  retries=3)
+    # A proxy's 400 is not the provider's rejection of the request: no command keeps it.
+    assert not isinstance(err.value, BadRequest)
     assert len(proxy.requests) == attempts.sent == 1
     assert waits == []
 
@@ -385,8 +388,11 @@ def test_a_retryable_status_is_retried_with_exponential_backoff(monkeypatch, sta
 def test_another_status_is_not_retried(monkeypatch, status):
     waits = []
     with Server([Reply(status, b'{"error": {"message": "bad"}}'), ANSWER]) as server:
-        with pytest.raises(TransportError, match=str(status)):
+        with pytest.raises(TransportError, match=str(status)) as err:
             call(server.url + "/v1", monkeypatch, waits=waits)
+    # Only the endpoint's 400 is a BadRequest, which security --judge keeps as the call's
+    # outcome.
+    assert isinstance(err.value, BadRequest) == (status == 400)
     assert len(server.requests) == 1
     assert waits == []
 

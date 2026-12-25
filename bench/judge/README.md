@@ -64,7 +64,8 @@ with `measure.py --hosted` in place of the server, in a CI job whose secret
 `COPILOT_TOKEN` holds a fine-grained personal access token with access to the GitHub Copilot
 API. No server is started; every judged text is sent to the API. A test split needs the whole
 history (`fetch-depth: 0`). A call the API refuses with HTTP 422 for flagged content is
-`no answer: refusal`, an `unknown`, and the run goes on.
+`no answer: refusal`, an `unknown`, and the run goes on; so is a call it answers with HTTP 400,
+as `no answer: HTTP 400`.
 
 ```bash
 COPILOT_TOKEN=... python bench/judge/measure.py --hosted --data "$DATA" \
@@ -73,9 +74,9 @@ COPILOT_TOKEN=... python bench/judge/measure.py --hosted --data "$DATA" \
 
 Its identity checks hold the endpoint the track is configured with, and `score.py` requires the
 report's endpoint to be that one and each stored reply to name the configured model, except a
-refusal by HTTP status (stored with `"by": "status"`; in a run of report format 1, any refusal)
-and a reply stored without its text because it held a key. A run whose replies name another
-model is invalid.
+refusal or an HTTP 400 by status (stored with `"by": "status"`; in a run of report format 1, any
+refusal) and a reply stored without its text because it held a key. A run whose replies name
+another model is invalid.
 
 ## The controls
 

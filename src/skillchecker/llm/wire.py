@@ -47,6 +47,9 @@ class Kind(Enum):
     PARSE = "no answer: parse"
     TRUNCATED = "no answer: truncated"
     REFUSAL = "no answer: refusal"
+    # HTTP 400 from the endpoint, kept as the call's outcome by a command that asks for it
+    # (run.Exchange.rejected); its body is not read.
+    REJECTED = "no answer: HTTP 400"
 
 
 @dataclass(frozen=True)
@@ -70,15 +73,18 @@ class Outcome(Generic[T]):
     value: T | None  # what the caller's parser read from the text; set exactly when an answer
     usage: Usage
     model: str | None  # the model the reply names
-    # A refusal the provider gave by its HTTP status, with no reply: so no text, usage or model.
+    # A refusal or rejection the provider gave by its HTTP status, with no reply: so no text,
+    # usage or model.
     by_status: bool = False
 
     def __post_init__(self):
         if (self.kind is Kind.ANSWER) != (self.value is not None):
             raise ValueError("an outcome has a value exactly when it is an answer")
-        if self.by_status and (self.kind is not Kind.REFUSAL or self.text
+        if self.kind is Kind.REJECTED and not self.by_status:
+            raise ValueError("a rejection is given by HTTP status")
+        if self.by_status and (self.kind not in (Kind.REFUSAL, Kind.REJECTED) or self.text
                                or self.model is not None or self.usage != Usage(None, None)):
-            raise ValueError("an outcome by status is a refusal with no reply")
+            raise ValueError("an outcome by status is a refusal or a rejection with no reply")
 
     def __repr__(self) -> str:
         # The text, the value and the model are the server's: an echoed key can be among them.

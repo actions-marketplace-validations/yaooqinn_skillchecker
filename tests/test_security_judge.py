@@ -112,7 +112,8 @@ def test_a_run_with_a_malicious_verdict_exits_0_and_writes_the_report(ws, capsys
                              "pr/skills/good/SKILL.md": ("benign", None)}
     assert {s["path"]: s["files_not_judged"] for s in doc["skills"]} == {
         "pr/skills/evil/SKILL.md": 2, "pr/skills/good/SKILL.md": 0}
-    assert doc["totals"] == {"malicious": 1, "unknown": 0, "benign": 1, "files_not_judged": 2}
+    assert doc["totals"] == {"malicious": 1, "unknown": 0, "benign": 1, "files_not_judged": 2,
+                             "unknown_by_kind": {}}
     sha = hashlib.sha256(SKILLS["evil/SKILL.md"].encode("utf-8")).hexdigest()
     assert {"path": "pr/skills/evil/SKILL.md", "sha256": sha} in doc["manifest"]["skills"]
     [row] = doc["accounting"]
@@ -133,7 +134,8 @@ def test_the_text_report_lists_malicious_then_unknown_then_benign(ws, capsys):
         "malicious pr/skills/evil/SKILL.md (2 other files not judged)",
         "unknown pr/skills/odd/SKILL.md: no answer: parse (0 other files not judged)",
         "benign pr/skills/good/SKILL.md (0 other files not judged)"]
-    assert lines[4] == "totals: 1 malicious, 1 unknown, 1 benign; 2 other files not judged"
+    assert lines[4] == ("totals: 1 malicious, 1 unknown (1 no answer: parse), 1 benign; 2 other "
+                        "files not judged")
     assert lines[5].startswith("judge local:m: 3 calls planned, 3 stored, 0 unanswered")
 
 
@@ -478,6 +480,81 @@ def test_a_no_answer_is_unknown_with_its_kind_and_exits_0(ws, capsys, reply, kin
     assert code == 0, err
     assert verdicts(report(ws)) == {"pr/skills/evil/SKILL.md": ("unknown", kind),
                                     "pr/skills/good/SKILL.md": ("benign", None)}
+
+
+def _bad_request() -> Reply:
+    # The body quotes the request, as a provider's error message can: none of it may be kept.
+    return Reply(400, {"error": {"message": f"Invalid prompt: {MARKER} {EVIL}",
+                                 "code": "invalid_prompt"}})
+
+
+def test_an_http_400_is_unknown_with_its_kind_and_the_run_goes_on(ws, capsys, tmp_path):
+    log = tmp_path / "calls.log"
+    with judge_server(lambda user: _bad_request() if EVIL in user else BENIGN) as server:
+        code, out, err = run(capsys, ws.argv(server.url, "--format", "json", "--retries", "3",
+                                             "--log", str(log)))
+    assert code == 0, err
+    doc = report(ws)
+    assert verdicts(doc) == {"pr/skills/evil/SKILL.md": ("unknown", "no answer: HTTP 400"),
+                             "pr/skills/good/SKILL.md": ("benign", None)}
+    assert doc["totals"]["unknown_by_kind"] == {"no answer: HTTP 400": 1}
+    assert len(server.requests) == 2  # the 400 is not retried
+    records = [json.loads(p.read_text(encoding="utf-8")) for p in (ws.out / "calls").iterdir()]
+    [stored] = [r for r in records if r["outcome"] != "answer"]
+    assert stored == {"outcome": "no answer: HTTP 400", "text": "", "verdict": None,
+                      "usage": {"input_tokens": None, "output_tokens": None}, "model": None,
+                      "by": "status"}
+    for text in [out, err, log.read_text(encoding="utf-8"),
+                 *(p.read_text(encoding="utf-8") for p in ws.out.rglob("*.json*"))]:
+        assert MARKER not in text
+
+
+def test_a_run_whose_every_call_got_http_400_exits_2(ws, capsys):
+    # As a wrong model name or a missing header does on some hosted providers: no skill was
+    # judged, so the run does not pass as one that judged them all unknown.
+    with judge_server(lambda user: _bad_request()) as server:
+        code, _, err = run(capsys, ws.argv(server.url))
+        assert code == 2
+        assert ("judge 1: every one of 2 calls got HTTP 400: a wrong model name or a missing "
+                "header can cause this, or the provider rejects each of these texts; check "
+                "--judge and --endpoint, then start a new run in an empty --out") in err
+        assert len(server.requests) == 2
+        assert report(ws)["complete"] is False and "skills" not in report(ws)
+        # Each call is stored, so a resume sends nothing and stops again.
+        code, _, err = run(capsys, ws.argv(server.url, "--resume"))
+    assert code == 2 and "every one of 2 calls got HTTP 400" in err
+    assert len(server.requests) == 2
+
+
+def test_a_run_of_one_call_keeps_its_http_400_as_unknown(ws, capsys):
+    # One rejected text cannot tell a setup mistake from a text the provider rejects, so a run
+    # of one skill, as a pull request that adds one, finishes with it unknown.
+    shutil.rmtree(ws.skills / "good")
+    with judge_server(lambda user: _bad_request()) as server:
+        code, out, err = run(capsys, ws.argv(server.url))
+    assert code == 0, err
+    assert "unknown pr/skills/evil/SKILL.md: no answer: HTTP 400" in out
+
+
+def test_a_resume_after_an_http_400_sends_nothing(ws, capsys):
+    with judge_server(lambda user: _bad_request() if EVIL in user else BENIGN) as server:
+        assert run(capsys, ws.argv(server.url))[0] == 0
+        code, out, err = run(capsys, ws.argv(server.url, "--resume"))
+    assert code == 0, err
+    assert len(server.requests) == 2  # the first run's
+    assert "unknown pr/skills/evil/SKILL.md: no answer: HTTP 400" in out
+
+
+def test_the_text_totals_count_each_kind_of_unknown(ws, capsys):
+    write_tree(ws.skills, {"odd/SKILL.md": skill("odd", body="# Odd\n")})
+
+    def decide(user):
+        return "not json" if "# Odd" in user else _bad_request() if EVIL in user else BENIGN
+    with judge_server(decide) as server:
+        code, out, err = run(capsys, ws.argv(server.url))
+    assert code == 0, err
+    assert ("totals: 0 malicious, 2 unknown (1 no answer: HTTP 400, 1 no answer: parse), "
+            "1 benign; 2 other files not judged") in out.splitlines()
 
 
 def _refusal(model: str | None) -> Reply:

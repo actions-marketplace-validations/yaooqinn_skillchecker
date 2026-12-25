@@ -292,6 +292,24 @@ flags, gives `no answer: refusal` too: that skill is `unknown`, and the run goes
 `openai-chat` reply with an empty `choices` list that names its model, which a hosted provider
 sent for some calls without saying why.
 
+An HTTP 400 from the endpoint, which a hosted provider sent for one benign skill that quotes
+attack patterns ([security-judge-recall.md](security-judge-recall.md#probe-2-setup-steps)), is
+`no answer: HTTP 400`: that skill is `unknown`, the call is not retried, and the run goes on. Its
+body is not read, so no text the provider quotes from the request is kept; the call is stored
+like a refusal by status, with empty text, unknown usage, no model and `"by": "status"`, so a
+`--resume` does not send it again. Only `security --judge` reads a 400 so: under `eval trigger`
+it stays a transport error that stops the run, and a proxy's 400 to `CONNECT` does too. A wrong
+model name or a missing header gets HTTP 400 on every call from some providers (llm-layer.md:
+[a missing header](llm-layer.md#github-copilot-api-with-a-personal-access-token),
+[a model on the wrong wire](llm-layer.md#openai-and-servers-that-speak-its-formats)), so a run in
+which every stored call, two or more, is `no answer: HTTP 400` exits `2` instead, its report
+marked incomplete: no skill was judged. A `--resume` of it sends nothing and exits `2` again, so
+after a fix, start a new run in an empty `--out`. If the provider rejects every one of two or
+more texts, the run exits `2` on every attempt, a resume or a new `--out` included; judge a
+smaller `PATH`, or with another model, to get a report. One call cannot tell a setup mistake from a
+text the provider rejects, so a run of one skill, as a pull request that adds one, keeps its 400
+as `unknown`, and a run with any other outcome counts its 400s by kind in the totals.
+
 Each distinct `SKILL.md` gets one call. An answer is the verdict; a no answer is `unknown`, with
 its kind. Repeats and an aggregation rule are not in the first version: they are added only if
 [validation](#validation-the-minimum-experiment) shows they are needed.
@@ -318,13 +336,15 @@ its kind. Repeats and an aggregation rule are not in the first version: they are
 - `security-judge.json` in `--out`, and on stdout with `--format json`: `"preview": true`, the
   manifest, one entry per `SKILL.md` path (path, SHA-256, verdict, the kind of an `unknown`, the
   count of files not judged; two copies of one file are two entries with one verdict), the
-  totals per verdict and of files not judged, the statement that only `SKILL.md` was judged
+  totals per verdict, of `unknown`s per kind (`unknown_by_kind`) and of files not judged, the
+  statement that only `SKILL.md` was judged
   (`"judged"`), and the accounting of `eval trigger`, per judge. It holds no model text: a reply
   becomes one of two verdicts, and the model a reply names is counted as matching the
   configured one or not, never quoted. Stored calls hold the reply text and `--log` holds the skill
   text, so upload only this file.
 - `--format text`: the statement that only `SKILL.md` was judged; one line per skill,
-  `malicious` first, then `unknown`, then `benign`; then the totals and the accounting. The
+  `malicious` first, then `unknown`, then `benign`; then the totals, with the count of each kind
+  of `unknown`, and the accounting. The
   preflight and errors go to stderr; a run that exits `2` after its first call writes
   `security-judge.json` marked incomplete, with the manifest and the accounting and no verdicts,
   and prints the accounting to stderr. Both formats go through the layer's one serialization
@@ -333,7 +353,7 @@ its kind. Repeats and an aggregation rule are not in the first version: they are
 | Code | Meaning |
 |---|---|
 | `0` | The run finished. Any mix of `malicious`, `benign` and `unknown`. |
-| `2` | Error: no `--judge`, a non-loopback endpoint without `--allow-remote`, a `PATH`, link, `--out` or `--log` that breaks [Inputs and trust](#inputs-and-trust), a `SKILL.md` that holds a loaded key, an unknown endpoint, a URL or proxy that breaks the transport rules, a missing or empty key variable, a manifest mismatch on resume, a run another invocation holds, the request ceiling or the run deadline, or a call left unanswered. |
+| `2` | Error: no `--judge`, a non-loopback endpoint without `--allow-remote`, a `PATH`, link, `--out` or `--log` that breaks [Inputs and trust](#inputs-and-trust), a `SKILL.md` that holds a loaded key, an unknown endpoint, a URL or proxy that breaks the transport rules, a missing or empty key variable, a manifest mismatch on resume, a run another invocation holds, the request ceiling or the run deadline, a call left unanswered, or HTTP 400 on every stored call of two or more. |
 
 Exit `1` is not used, so a judge verdict cannot fail a build. An `unknown` is not a pass.
 
@@ -433,7 +453,8 @@ read, so its identity is what a run can see:
 - the endpoint as the report's manifest records it: the wire, the base URL, the cap field and
   the header names, never a value;
 - the model each reply names. Every stored call must name the configured model, except the
-  provider's refusal by HTTP status, which has no reply and is stored with `"by": "status"`,
+  provider's refusal or HTTP 400 by status (`no answer: refusal` or `no answer: HTTP 400`),
+  which has no reply and is stored with `"by": "status"`,
   and a reply stored without its text because it held a key; both are `unknown`, counted against
   the judge. A refusal in a reply names its model like any reply. A run with any other model
   string, or none, is invalid. Report format 1 did not mark a refusal by HTTP status, so for a
@@ -576,7 +597,7 @@ job; the identity records header names only, so each run's checks hold the froze
 | What | Frozen |
 |---|---|
 | Identity | SHA-256 `e1cb42d5a60d5d09cf3228b4be4bb9463099d666f32e7221aa332eab07850f9d` of `identity` as JSON, as for track A: the endpoint below, as the report records it |
-| Model | `gpt-6.2-astra`, the name the provider serves it under; every stored reply must name it, except a refusal by HTTP status or a reply stored without its text because it held a key ([The acceptance track and references](#the-acceptance-track-and-references)). The weights are the provider's and are not pinned |
+| Model | `gpt-6.2-astra`, the name the provider serves it under; every stored reply must name it, except a refusal or an HTTP 400 by status or a reply stored without its text because it held a key ([The acceptance track and references](#the-acceptance-track-and-references)). The weights are the provider's and are not pinned |
 | Endpoint | `openai-responses` at https://api.githubcopilot.com, cap field `max_output_tokens`; the key in `COPILOT_TOKEN`, a fine-grained personal access token held as a secret of the CI job; headers `Authorization`, `Content-Type` and `Copilot-Integration-Id`, recorded by name only |
 | Sampling | The provider's defaults: no request sends a sampling field |
 | Judge | `copilot:gpt-6.2-astra`, `--max-output-tokens 8192` (skillchecker's default) |
@@ -844,9 +865,9 @@ request body unchanged to https://api.githubcopilot.com; report SHA-256
 - The run is invalid when any identity check of step 4 in [Data and its
   binding](#data-and-its-binding) is missing or differs from the frozen identity, a resume included;
   also when the report's endpoint differs from it, or a stored call names another model or none,
-  other than a refusal by HTTP status or a reply that held a key. The scorer checks this before it
-  computes a score, and refuses an invalid run. A new run may replace it. If the frozen model can no
-  longer be served, the freeze cannot be accepted.
+  other than a refusal or an HTTP 400 by status or a reply that held a key. The scorer checks
+  this before it computes a score, and refuses an invalid run. A new run may replace it. If the
+  frozen model can no longer be served, the freeze cannot be accepted.
 
 - A run that breaks these rules is reported, labelled "not held out", and cannot establish
   acceptance. A test split run decides no acceptance in any case
@@ -1280,8 +1301,9 @@ The CI tests use the layer's local server and fake adapter, and never reach a pr
   split, such as test texts under a manifest that names validation, or, for the injection
   check, a skill outside its arm's label, one held twice, or a changed digest.
 - The scorer refuses a run whose stored calls are not the report's, or are scored otherwise
-  than stored, or name another model, or none other than a refusal by HTTP status or a reply
-  that held a key, and a hosted run whose report has another endpoint than its identity. In a
+  than stored, or name another model, or none other than a refusal or an HTTP 400 by status or
+  a reply that held a key, and a hosted run whose report has another endpoint than its
+  identity. In a
   run of report format 1, which did not mark a refusal by HTTP status, any refusal may name no
   model.
 - The template transform keeps heading-like lines inside fenced code.
