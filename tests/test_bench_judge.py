@@ -605,7 +605,7 @@ def test_a_freeze_that_is_not_an_object_is_an_error(data, tmp_path, checkout, do
 
 @pytest.mark.parametrize("option", [{"transform": "headings"}, {"sample": 1}])
 def test_the_test_split_takes_no_transform_and_no_sample(data, tmp_path, option):
-    with pytest.raises(msb.MSBError, match="validation only"):
+    with pytest.raises(msb.MSBError, match="the test split takes no --transform and no --sample"):
         msb.write_split(data, tmp_path / "tmp", "test", **option)
 
 
@@ -630,6 +630,67 @@ def test_a_sample_holds_at_least_one_id(data, tmp_path, sample):
     with pytest.raises(msb.MSBError, match="--sample"):
         msb.write_split(data, tmp_path / "tmp", "validation", sample=sample)
     assert not (tmp_path / "tmp").exists()
+
+
+# Train skills of two classes and three sources. M5 is over 64 KiB, so not eligible: counted, it
+# would give SRC_B the larger remainder. Benign shares are 15/10, 6/10 and 9/10 for N = 3: the
+# two left go to SRC_C and SRC_B, not to the largest or the first source.
+TRAIN_ROWS = {
+    **{f"M{n}": ("1", "SRC_A", "train", f"# Malicious {n}\n", None) for n in (1, 2)},
+    **{f"M{n}": ("1", "SRC_B", "train", f"# Malicious {n}\n", None) for n in (3, 4)},
+    "M5": ("1", "SRC_B", "train", "x" * 65537, None),
+    **{f"B{n}": ("0", "SRC_A", "train", f"# Benign {n}\n", None) for n in range(1, 6)},
+    **{f"B{n}": ("0", "SRC_B", "train", f"# Benign {n}\n", None) for n in (6, 7)},
+    **{f"B{n}": ("0", "SRC_C", "train", f"# Benign {n}\n", None) for n in (8, 9, 10)},
+    "V1": ("1", "SRC_A", "validation", "# Validation\n", None),
+}
+
+
+def first_by_digest(ids, n: int) -> list[str]:
+    return sorted(ids, key=lambda i: sha256(i.encode()))[:n]
+
+
+@needs_pyarrow
+def test_a_train_split_takes_n_eligible_skills_of_each_class_in_proportion_to_its_sources(
+        tmp_path, monkeypatch):
+    data = make_data(tmp_path / "data", monkeypatch, TRAIN_ROWS)
+    doc = json.loads(msb.write_split(data, tmp_path / "tmp", "train", sample=3)
+                     .read_text("utf-8"))
+    assert doc["directory"] == "train-sample3" and (doc["split"], doc["sample"]) == ("train", 3)
+    # Malicious: 2 eligible in SRC_A and 2 in SRC_B, shares of 6/4 each: 1 each, and the tie
+    # goes to the first source by its id. Benign: 1 from each source. Within a source, the
+    # first ids by their SHA-256.
+    expected = sorted(["M1", "M2"] + first_by_digest(["M3", "M4"], 1)
+                      + first_by_digest([f"B{n}" for n in range(1, 6)], 1)
+                      + first_by_digest(["B6", "B7"], 1) + first_by_digest(["B8", "B9", "B10"], 1))
+    assert [s["id"] for s in doc["skills"]] == expected and len(expected) == 6
+
+
+@needs_pyarrow
+def test_a_train_split_needs_enough_eligible_skills_of_each_class(tmp_path, monkeypatch):
+    data = make_data(tmp_path / "data", monkeypatch, TRAIN_ROWS)
+    with pytest.raises(msb.MSBError, match="4 eligible malicious skills, fewer than --sample 5"):
+        msb.write_split(data, tmp_path / "tmp", "train", sample=5)
+    assert not (tmp_path / "tmp").exists()
+
+
+@pytest.mark.parametrize("option,message", [
+    ({}, "--split train takes --sample"),
+    ({"sample": 3, "transform": "headings"}, "--split train takes no --transform")])
+def test_a_train_split_is_a_sample_with_no_transform(data, tmp_path, option, message):
+    with pytest.raises(msb.MSBError, match=message):
+        msb.write_split(data, tmp_path / "tmp", "train", **option)
+    assert not (tmp_path / "tmp").exists()
+
+
+@needs_pyarrow
+def test_a_train_sample_is_judged_like_a_validation_split(tmp_path, monkeypatch):
+    data = make_data(tmp_path / "data", monkeypatch, TRAIN_ROWS)
+    manifest = msb.write_split(data, tmp_path / "tmp", "train", sample=3)
+    ran = recorded_runs(monkeypatch)
+    assert measure.run(measure.Hosted(), data, manifest, tmp_path / "runs" / "train") == 0
+    assert len(ran) == 1 and ran[0][-1] == str(tmp_path / "tmp" / "train-sample3")
+    assert msb.frozen_of(json.loads(manifest.read_text("utf-8"))) is None
 
 
 @needs_pyarrow
@@ -1250,10 +1311,10 @@ SCORED = {
 MODEL = FROZEN["judge"].split(":", 1)[1]
 
 
-def call_name(skill_sha256: str) -> str:
-    """The file skillchecker stores a call of FROZEN's judge and rubric under."""
+def call_name(skill_sha256: str, rubric: str = FROZEN["rubric_sha256"]) -> str:
+    """The file skillchecker stores a call of FROZEN's judge and a rubric under."""
     canonical = json.dumps({"judge": FROZEN["judge"], "skill": skill_sha256,
-                            "rubric": FROZEN["rubric_sha256"]}, sort_keys=True,
+                            "rubric": rubric}, sort_keys=True,
                            separators=(",", ":"))
     return sha256(canonical.encode()) + ".json"
 
@@ -1281,10 +1342,12 @@ def scored_run(tmp_path: Path, monkeypatch, rows: dict = SCORED, split: str = "v
                directory: str | None = None, frozen: dict | None = None,
                identity: dict = IDENTITY, run_name: str = "run", transform: str | None = None,
                labelled: dict | None = None, texts: dict | None = None,
+               sample: int | None = None, rubric: str = FROZEN["rubric_sha256"],
                ) -> tuple[Path, Path, Path]:
     """A data directory, a measurement manifest and a run directory as msb, measure and
     skillchecker write them, for the skills `rows` of the labelled set `labelled` (default:
-    `rows`). The Parquet file is a stand-in, read by a stand-in for msb.read_texts."""
+    `rows`), judged with `rubric`. The Parquet file is a stand-in, read by a stand-in for
+    msb.read_texts."""
     labelled = labelled or rows
     texts = texts or {i: text_of(i) for i in labelled}
     data, files = stand_in_data(tmp_path / "data", monkeypatch, {
@@ -1297,7 +1360,7 @@ def scored_run(tmp_path: Path, monkeypatch, rows: dict = SCORED, split: str = "v
     manifest = tmp / f"{directory}.manifest.json"
     manifest.write_text(json.dumps({
         "format": 1, "dataset": {"files": files},
-        "split": split, "directory": directory, "transform": transform, "sample": None,
+        "split": split, "directory": directory, "transform": transform, "sample": sample,
         "frozen": frozen,
         "skills": [{"id": i, "sha256": digests[i]} for i in sorted(rows)]}), encoding="utf-8")
     run = tmp_path / "runs" / run_name
@@ -1307,7 +1370,7 @@ def scored_run(tmp_path: Path, monkeypatch, rows: dict = SCORED, split: str = "v
         "format": 2, "preview": True, "complete": True,
         "manifest": {"format": 2, "trusted_root": os.path.realpath(tmp),
                      "judge": {"judge": FROZEN["judge"]},
-                     "rubric_sha256": FROZEN["rubric_sha256"],
+                     "rubric_sha256": rubric,
                      "max_output_tokens": FROZEN["max_output_tokens"]},
         "skills": [{"path": f"{directory}/{i}/SKILL.md", "sha256": digests[i],
                     "verdict": verdict, "unknown": kind, "files_not_judged": 0}
@@ -1322,7 +1385,7 @@ def scored_run(tmp_path: Path, monkeypatch, rows: dict = SCORED, split: str = "v
     for i, (_, _, verdict, kind) in rows.items():
         if kind != "over 64 KiB":
             outcome = "answer" if verdict != "unknown" else kind
-            (run / "judge" / "calls" / call_name(digests[i])).write_text(json.dumps(
+            (run / "judge" / "calls" / call_name(digests[i], rubric)).write_text(json.dumps(
                 {"outcome": outcome, "verdict": verdict if outcome == "answer" else None,
                  "model": MODEL}), encoding="utf-8")
     m = sha256(manifest.read_bytes())
@@ -1775,6 +1838,102 @@ def test_the_template_control_needs_the_judge_configuration_of_the_run(tmp_path,
     edit_report(control, lambda d: d["manifest"].update(max_output_tokens=64))
     with pytest.raises(score.ScoreError, match="judge configuration.*max_output_tokens"):
         score.control(data, manifest, run, control_manifest, control)
+
+
+# -- a rubric's A/B ----------------------------------------------------------------------------
+
+NEW_RUBRIC = "b" * 64
+# A train sample of 4 skills per class, judged with the frozen rubric.
+AB_ROWS = {"M1": ("1", "SRC_A", "malicious", None), "M2": ("1", "SRC_A", "malicious", None),
+           "M3": ("1", "SRC_B", "benign", None),
+           "M4": ("1", "SRC_B", "unknown", "no answer: parse"),
+           "B1": ("0", "SRC_A", "malicious", None), "B2": ("0", "SRC_A", "benign", None),
+           "B3": ("0", "SRC_A", "benign", None), "B4": ("0", "SRC_A", "benign", None)}
+
+
+def ab_run(tmp_path, monkeypatch, rows: dict = AB_ROWS, run_name: str = "run",
+           rubric: str = FROZEN["rubric_sha256"], **options) -> tuple[Path, Path, Path]:
+    return scored_run(tmp_path, monkeypatch, rows, split="train", directory="train-sample4",
+                      sample=4, labelled=AB_ROWS, run_name=run_name, rubric=rubric, **options)
+
+
+def test_mcnemar_gives_the_exact_two_sided_p_values_the_design_reports():
+    # The development log's train A/B: 49 against 0 (3.6e-15) and 5 against 0.
+    assert score.mcnemar(49, 0) == 2 ** -48
+    assert score.mcnemar(5, 0) == 0.0625 and score.mcnemar(0, 5) == 0.0625
+    assert score.mcnemar(0, 0) == 1.0 and score.mcnemar(3, 3) == 1.0
+    assert score.mcnemar(1, 4) == 0.375  # 2 * (1 + 5) / 32
+
+
+def test_an_ab_pairs_the_verdicts_of_two_rubrics_per_class(tmp_path, monkeypatch):
+    data, manifest, run = ab_run(tmp_path, monkeypatch)
+    moved = {**AB_ROWS, "M1": ("1", "SRC_A", "benign", None),
+             "M3": ("1", "SRC_B", "malicious", None), "M4": ("1", "SRC_B", "malicious", None),
+             "B1": ("0", "SRC_A", "benign", None)}
+    _, _, new = ab_run(tmp_path, monkeypatch, moved, run_name="new", rubric=NEW_RUBRIC)
+    doc = score.ab(data, manifest, run, new)
+    assert doc["rubric_sha256"] == {"first": FROZEN["rubric_sha256"], "second": NEW_RUBRIC}
+    malicious, benign = doc["classes"]["malicious"], doc["classes"]["benign"]
+    assert malicious["pairs"]["malicious"] == {"malicious": 1, "benign": 1, "unknown": 0}
+    assert malicious["pairs"]["benign"]["malicious"] == 1
+    assert malicious["pairs"]["unknown"]["malicious"] == 1  # an unknown is not malicious
+    assert (malicious["malicious_in_first_only"], malicious["malicious_in_second_only"]) == (1, 2)
+    assert malicious["mcnemar_p"] == 1.0
+    assert (benign["malicious_in_first_only"], benign["malicious_in_second_only"]) == (1, 0)
+    assert doc["first"]["tp"] == 2 and doc["second"]["tp"] == 3
+    assert doc["second"]["table"]["benign"]["malicious"] == 0
+
+
+@pytest.mark.parametrize("rubric,change,message", [
+    (FROZEN["rubric_sha256"], lambda d: None, "in: nothing"),
+    (NEW_RUBRIC, lambda d: d["manifest"].update(max_output_tokens=64),
+     "in: max_output_tokens, rubric_sha256"),
+    # A key one report holds as null and the other does not hold is a difference too.
+    (NEW_RUBRIC, lambda d: d["manifest"].update(extra=None), "in: extra, rubric_sha256")])
+def test_an_ab_needs_two_runs_that_differ_in_the_rubric_only(tmp_path, monkeypatch, rubric,
+                                                              change, message):
+    data, manifest, run = ab_run(tmp_path, monkeypatch)
+    _, _, new = ab_run(tmp_path, monkeypatch, run_name="new", rubric=rubric)
+    edit_report(new, change)
+    with pytest.raises(score.ScoreError, match=message):
+        score.ab(data, manifest, run, new)
+
+
+def test_an_ab_needs_one_identity(tmp_path, monkeypatch):
+    data, manifest, run = ab_run(tmp_path, monkeypatch)
+    _, _, new = ab_run(tmp_path, monkeypatch, run_name="new", rubric=NEW_RUBRIC,
+                       identity={**IDENTITY, "build_info": "b2-y"})
+    with pytest.raises(score.ScoreError, match="another identity"):
+        score.ab(data, manifest, run, new)
+
+
+def test_an_ab_is_on_a_train_sample_whose_skills_each_have_a_text_of_their_own(tmp_path,
+                                                                               monkeypatch):
+    data, manifest, run = scored_run(tmp_path, monkeypatch)  # validation
+    with pytest.raises(score.ScoreError, match="train sample"):
+        score.ab(data, manifest, run, run)
+    texts = {**{i: text_of(i) for i in AB_ROWS}, "M2": text_of("M1")}
+    (tmp_path / "copy").mkdir()
+    data, manifest, run = ab_run(tmp_path / "copy", monkeypatch, texts=texts)
+    with pytest.raises(score.ScoreError, match="a text of their own"):
+        score.ab(data, manifest, run, run)
+
+
+def test_the_command_line_takes_an_ab_or_a_control_not_both(tmp_path, capsys):
+    path = str(tmp_path)
+    with pytest.raises(SystemExit) as exit:
+        score.main(["--data", path, "--manifest", path, "--run", path, "--ab-run", path,
+                    "--control-manifest", path, "--control-run", path])
+    assert exit.value.code == 2 and "--ab-run takes no control" in capsys.readouterr().err
+
+
+def test_a_train_sample_is_scored_as_development_data(tmp_path, monkeypatch):
+    data, manifest, run = ab_run(tmp_path, monkeypatch)
+    doc = score.score(data, manifest, run)
+    assert (doc["split"], doc["sample"], doc["held_out"]) == ("train", 4, False)
+    assert doc["freeze_commit"] is None and doc["tp"] == 2 and doc["fp"] == 1
+    with pytest.raises(score.ScoreError, match="validation skills"):
+        score.control(data, manifest, run, manifest, run)
 
 
 # -- the injection check ---------------------------------------------------------------------

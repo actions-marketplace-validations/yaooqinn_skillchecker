@@ -20,6 +20,12 @@ All notable changes to this project are listed here. The format follows
   fixture of a security benchmark not to be run, added after its frontmatter, and
   `score.py --control-manifest` counts how verdicts moved. A transform's split now also leaves
   out a text the transform takes over 64 KiB; the template control's split does not change.
+- The judge measurement's train A/B of a rubric (#457): `msb.py split --split train --sample N`
+  writes N eligible train skills of each class (on validation, `--sample N` is N skills in
+  all), in proportion to their sources, the first ids by the SHA-256 of the id within a source;
+  `measure.py` and `score.py` take it like a validation split. `score.py --ab-run` scores two
+  runs of one manifest that differ in the rubric only: the paired verdicts per class and the
+  exact McNemar test.
 
 ### Changed
 
