@@ -14,6 +14,7 @@ import secrets
 import stat
 import sys
 import time
+from collections import Counter
 from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
@@ -331,8 +332,10 @@ def _text_report(doc: dict) -> list[str]:
         lines.append(f"{row['verdict']} {row['path']}{kind} ({row['files_not_judged']} other "
                      "files not judged)")
     t = doc["totals"]
-    lines.append(f"totals: {t['malicious']} malicious, {t['unknown']} unknown, {t['benign']} "
-                 f"benign; {t['files_not_judged']} other files not judged")
+    kinds = ", ".join(f"{n} {kind}" for kind, n in t["unknown_by_kind"].items())
+    unknown = f"{t['unknown']} unknown" + (f" ({kinds})" if kinds else "")
+    lines.append(f"totals: {t['malicious']} malicious, {unknown}, {t['benign']} benign; "
+                 f"{t['files_not_judged']} other files not judged")
     return lines + run.accounting_lines(doc["accounting"], "judge")
 
 
@@ -388,7 +391,7 @@ def _judge(args, keyring: Keyring, started: float) -> int:
 
         if not args.resume:
             files.create(manifest)
-        exchange = Exchange(prompt, parse_verdict, "verdict")
+        exchange = Exchange(prompt, parse_verdict, "verdict", rejected=True)
         errors = send(to_send, clients, exchange, files, args.jobs)
         records = files.records(plan, exchange.field, [judge])
         unanswered = [c for c, exc in errors if isinstance(exc, (ProtocolError, TransportError))]
@@ -405,6 +408,8 @@ def _judge(args, keyring: Keyring, started: float) -> int:
         rows = _verdicts(skills, judge, records)
         totals = {v: sum(r["verdict"] == v for r in rows) for v in VERDICTS}
         totals["files_not_judged"] = sum(r["files_not_judged"] for r in rows)
+        totals["unknown_by_kind"] = dict(sorted(Counter(
+            r["unknown"] for r in rows if r["verdict"] == "unknown").items()))
         doc = {**head, "complete": True, "manifest": manifest, "skills": rows, "totals": totals,
                "accounting": accounting}
         write(args.out / "security-judge.json", serialize(doc, keyring, "document"))

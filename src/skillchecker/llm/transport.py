@@ -81,6 +81,11 @@ class TransportError(LLMError):
     timeout, after any retries."""
 
 
+class BadRequest(TransportError):
+    """HTTP 400 from the endpoint itself, not from a proxy: the provider rejected this request.
+    Its body is not read. A command may record it as the call's outcome (Kind.REJECTED)."""
+
+
 class RequestCeiling(LLMError):
     """The request ceiling is reached: no more attempts are sent."""
 
@@ -854,6 +859,8 @@ class Transport:
         status, where = exc.code, self._where
         if 300 <= status < 400:
             return TransportError(f"{where}: HTTP {status} redirect refused")
+        if status == 400:
+            return BadRequest(f"{where}: HTTP 400")
         return self._by_status(status, exc.headers.get("Retry-After"), f"HTTP {status}")
 
     def _flagged(self, response) -> bool:

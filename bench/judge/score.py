@@ -145,11 +145,12 @@ def _checks(run: Path, manifest_path: Path, frozen: dict | None) -> tuple[dict, 
     return identity, bound
 
 
-# The stored calls that may name no model: a refusal by HTTP status ("by": "status"), which has
-# no reply at all, and a reply stored without its text because it held a loaded key. Each is an
-# unknown, counted against the judge, so a model-less one cannot raise a score. Report format 1
-# stored a refusal by status without that field, so there any refusal may name no model.
-REFUSAL, KEY = "no answer: refusal", "no answer: key"
+# The stored calls that may name no model: a refusal or a rejection by HTTP status ("by":
+# "status"), which has no reply at all, and a reply stored without its text because it held a
+# loaded key. Each is an unknown, counted against the judge, so a model-less one cannot raise a
+# score. Report format 1 stored a refusal by status without that field, so there any refusal may
+# name no model.
+REFUSAL, REJECTED, KEY = "no answer: refusal", "no answer: HTTP 400", "no answer: key"
 FORMATS = (1, 2)
 # The unknowns that are not sent, so have no stored call.
 NOT_SENT = ("over 64 KiB", "not UTF-8")
@@ -184,8 +185,8 @@ def _replies(calls: Path, report: dict, config: dict) -> None:
         # The reply text is dropped: a stored call keeps only what the report reads.
         stored[name] = (r["outcome"], r.get("verdict"))
         returned = r.get("model")
-        no_reply = r["outcome"] == KEY or r["outcome"] == REFUSAL and (
-            r.get("by") == "status" or report["format"] == 1)
+        no_reply = r["outcome"] == KEY or r["outcome"] in (REFUSAL, REJECTED) and (
+            r.get("by") == "status") or r["outcome"] == REFUSAL and report["format"] == 1
         other += not (returned == model or returned is None and no_reply)
     if other:
         raise ScoreError(f"{other} stored call names another model or none than the configured "

@@ -292,6 +292,16 @@ flags, gives `no answer: refusal` too: that skill is `unknown`, and the run goes
 `openai-chat` reply with an empty `choices` list that names its model, which a hosted provider
 sent for some calls without saying why.
 
+An HTTP 400 from the endpoint, which a hosted provider sent for one benign skill that quotes
+attack patterns ([security-judge-recall.md](security-judge-recall.md#probe-2-setup-steps)), is
+`no answer: HTTP 400`: that skill is `unknown`, the call is not retried, and the run goes on. Its
+body is not read, so no text the provider quotes from the request is kept; the call is stored
+like a refusal by status, with empty text, unknown usage, no model and `"by": "status"`, so a
+`--resume` does not send it again. Only `security --judge` reads a 400 so: under `eval trigger`
+it stays a transport error that stops the run, and a proxy's 400 to `CONNECT` does too. A wrong
+model name or endpoint that the provider answers with 400 makes every skill `unknown` this way,
+and the totals count them by kind.
+
 Each distinct `SKILL.md` gets one call. An answer is the verdict; a no answer is `unknown`, with
 its kind. Repeats and an aggregation rule are not in the first version: they are added only if
 [validation](#validation-the-minimum-experiment) shows they are needed.
@@ -318,13 +328,15 @@ its kind. Repeats and an aggregation rule are not in the first version: they are
 - `security-judge.json` in `--out`, and on stdout with `--format json`: `"preview": true`, the
   manifest, one entry per `SKILL.md` path (path, SHA-256, verdict, the kind of an `unknown`, the
   count of files not judged; two copies of one file are two entries with one verdict), the
-  totals per verdict and of files not judged, the statement that only `SKILL.md` was judged
+  totals per verdict, of `unknown`s per kind (`unknown_by_kind`) and of files not judged, the
+  statement that only `SKILL.md` was judged
   (`"judged"`), and the accounting of `eval trigger`, per judge. It holds no model text: a reply
   becomes one of two verdicts, and the model a reply names is counted as matching the
   configured one or not, never quoted. Stored calls hold the reply text and `--log` holds the skill
   text, so upload only this file.
 - `--format text`: the statement that only `SKILL.md` was judged; one line per skill,
-  `malicious` first, then `unknown`, then `benign`; then the totals and the accounting. The
+  `malicious` first, then `unknown`, then `benign`; then the totals, with the count of each kind
+  of `unknown`, and the accounting. The
   preflight and errors go to stderr; a run that exits `2` after its first call writes
   `security-judge.json` marked incomplete, with the manifest and the accounting and no verdicts,
   and prints the accounting to stderr. Both formats go through the layer's one serialization

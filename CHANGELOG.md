@@ -12,6 +12,12 @@ All notable changes to this project are listed here. The format follows
   exits `2` with zero calls, since the rubric's SHA-256 names each stored call; keep that run as
   it is and start a new one in an empty `--out`. A verdict can change either way; a changed
   verdict alone does not change the command's exit code.
+- **`security --judge` keeps an HTTP 400 as the skill's `unknown`:** a run that 0.22.0 stopped
+  with exit `2` on an endpoint's HTTP 400 now finishes with exit `0`, that skill `unknown` as
+  `no answer: HTTP 400`. The totals line of `--format text` now counts each kind of `unknown` in
+  brackets after the `unknown` count, such as `2 unknown (1 no answer: HTTP 400, 1 no answer:
+  parse)`, and the JSON totals hold them as `unknown_by_kind`; a parser of that line can need a
+  change.
 
 ### Added
 
@@ -61,6 +67,17 @@ All notable changes to this project are listed here. The format follows
   result, per source, and what it means for users (#457). The maintainer chose on 2026-12-25 to
   continue raising recall, so that set is now development data, and the next freeze is accepted
   only on another fresh set.
+
+### Fixed
+
+- `security --judge` no longer stops a run on one skill the provider answers with HTTP 400, as a
+  hosted provider did for a benign skill that quotes attack patterns: that skill is `unknown`
+  with the kind `no answer: HTTP 400`, the call is not retried and is stored with no reply, like
+  a refusal by status (`"by": "status"`), so a `--resume` does not send it again, and the run
+  goes on. The response body is not read. The totals count each kind of `unknown`
+  (`unknown_by_kind`). `eval trigger` still stops on an HTTP 400, and a proxy's 400 to the
+  tunnel stays a transport error. The judge measurement's `score.py` takes such a stored call
+  with no model, as a refusal by status.
 
 ## [0.22.0] - 2026-12-24
 

@@ -1545,12 +1545,14 @@ def test_the_score_refuses_a_verdict_for_a_skill_that_was_not_sent(tmp_path, mon
 
 @pytest.mark.parametrize("record", [
     {"outcome": "no answer: refusal", "model": None, "by": "status"},
+    {"outcome": "no answer: HTTP 400", "model": None, "by": "status"},
     {"outcome": "no answer: key", "reason": "reply holds a key"},
 ])
 def test_a_refusal_by_status_or_a_reply_with_a_key_needs_no_model(tmp_path, monkeypatch,
                                                                    record):
-    # A provider's refusal by HTTP status has no reply, and a reply that held a key is stored
-    # without it: neither names a model, and each is an unknown counted against the judge.
+    # A provider's refusal or rejection by HTTP status has no reply, and a reply that held a
+    # key is stored without it: none names a model, and each is an unknown counted against the
+    # judge.
     outcome = record["outcome"]
     rows = {**SCORED, "M6": ("1", "SRC_B", "unknown", outcome)}
     data, manifest, run = scored_run(tmp_path, monkeypatch, rows)

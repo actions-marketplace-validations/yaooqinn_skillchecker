@@ -64,7 +64,8 @@ with `measure.py --hosted` in place of the server, in a CI job whose secret
 `COPILOT_TOKEN` holds a fine-grained personal access token with access to the GitHub Copilot
 API. No server is started; every judged text is sent to the API. A test split needs the whole
 history (`fetch-depth: 0`). A call the API refuses with HTTP 422 for flagged content is
-`no answer: refusal`, an `unknown`, and the run goes on.
+`no answer: refusal`, an `unknown`, and the run goes on; so is a call it answers with HTTP 400,
+as `no answer: HTTP 400`, which `score.py` also takes with no model.
 
 ```bash
 COPILOT_TOKEN=... python bench/judge/measure.py --hosted --data "$DATA" \
