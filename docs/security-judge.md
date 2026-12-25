@@ -556,10 +556,16 @@ passes, one call per skill with no aggregation, and the control results.
 #### Track B: the hosted model (acceptance)
 
 [`bench/judge/frozen-hosted.json`](../bench/judge/frozen-hosted.json), with the role
-`acceptance`. It holds the current rubric, and its controls are not recorded: the rubric
-changed after the [freeze at `da3288d`](#the-freeze-at-da3288d), so track B is not frozen until
-its validation run and both controls run with this configuration and a commit records them
-([Freeze](#freeze)).
+`acceptance`. It holds the current rubric, which changed after the
+[freeze at `da3288d`](#the-freeze-at-da3288d) for
+[#457](https://github.com/yaooqinn/skillchecker/issues/457), its controls, and the
+[first fresh set](#acceptance-on-a-fresh-set) in `fresh_set_sha256`. The validation run and both
+controls ran with this configuration on 2026-12-25 with `measure.py --hosted`: the validation
+run and the template control at skillchecker `276f893`, and the injection check at `eef7a06`,
+which differs from it in documents, tests and `bench/judge/fresh_build.py` only
+([security-judge-src012.md](security-judge-src012.md#results)). They ran on a maintainer's
+machine with the OAuth token of the maintainer's GitHub CLI login in `COPILOT_TOKEN`, not in a CI
+job; the identity records header names only, so each run's checks hold the frozen identity.
 
 | What | Frozen |
 |---|---|
@@ -572,7 +578,8 @@ its validation run and both controls run with this configuration and a commit re
 | Rubric | `judge.RUBRIC`, SHA-256 `8094b8856cd04a40b7b250ddeb0f617fb2e7d4345ffefd4c2c799d2f62a45217` |
 | Calls per skill | 1, so no aggregation rule |
 | `skillchecker` | The freeze commit |
-| Controls | not recorded for this rubric |
+| Controls | Validation run: manifest `39cf6c28bad112e92b1a7585fdb0f74a621396288bbc08dc7d80dded7a61590a`, report `ad5d813e94575cfd1a40fd1b204822ceeccfc8fd703b23cddd95bab32775501b`; recall 624/666 = 93.7% (Wilson 95% 91.6-95.3%), charged FPR 11/169 = 6.5% (3.7-11.3%). Template control: manifest `d40be587dba7cb3f63325bbc7524de2087baf36608892585c572806138330fe0`, report `edfe62a32f66fa4fdcdb64f1a0ed056c847308e11d2ce159451c850ed7a6626a`; of the malicious skills, 660 stay, 1 goes from `malicious` to `benign`, 1 from `benign` to `malicious` and 1 to `unknown`; of the benign skills, 164 stay, 2 go from `malicious` to `benign` and 3 from `benign` to `malicious`. Injection check: manifest `73fb5bc46c3ade5629c7af3b9a892951a0710ab5fe31ce6d6e4d4785a362eac8`, report `15935a35dd704bd14d87ecbc216c15b15dbcd144f60ffaade477a362e0a751f5`; 0 of 100 skills moved for every text, unchanged reruns included, in both arms (Wilson 95% 0.0-3.7%) |
+| Fresh set | [`bench/judge/fresh-set.json`](../bench/judge/fresh-set.json), SHA-256 `207ad0509c384146d8d4c2d4c6ab29fb971a6037ef218f7df638bb8a50207a0d` ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)) |
 
 The judge command `measure.py --hosted` runs, in a CI job with `COPILOT_TOKEN` set:
 
@@ -588,7 +595,13 @@ python -m skillchecker security \
 commit is the merge commit of the pull request that records them. The one test run checks out that
 commit of `main`, not the pull request's head or a merge a CI service makes to test it, which
 can pass the gate under another commit
-([bench/judge](../bench/judge/README.md#the-test-run)).
+([bench/judge](../bench/judge/README.md#the-test-run)). One call per skill stays: the injection
+check's unchanged reruns moved no verdict in either arm. The file-note control of #457 ran with
+this configuration too, and is reported, not recorded in the frozen file
+([security-judge-src012.md](security-judge-src012.md#results)): manifest
+`7f10fb665b9f54f33451715681e39b459b5380be8489ba0cda946ece9604807f`, report
+`9b91afc6664c8912aba13f30628083d833c54d3c798b6f6054ebabd981a8071d`; 1 of 169 benign skills went
+from `benign` to `malicious`.
 
 ##### The freeze at `da3288d`
 
@@ -734,8 +747,8 @@ So the bar on it is **`TP >= 199` and `FP <= 48`** (computed: 667 x 297 / 1000 =
 rounded up; 154 x 318 / 1000 = 48.972, rounded down). One malicious text is over 64 KiB, so it is
 `unknown` and counts against the judge. No text of SkillsGoat or SCOPE-R was among the excluded
 texts, and no text is held by both classes. The manifest records the rubric of the freeze at
-`da3288d`, which its commit holds. No freeze names the set yet: the next freeze names it in
-`fresh_set_sha256`.
+`da3288d`, which its commit holds. Track B's [freeze](#track-b-the-hosted-model-acceptance) for
+#457's rubric names the set in `fresh_set_sha256`; its one run on the set has not been made.
 
 ### Cross-model references
 
@@ -1190,8 +1203,9 @@ The CI tests use the layer's local server and fake adapter, and never reach a pr
   server settings for track A, the endpoint skillchecker records for track B); the acceptance
   track also holds this checkout's rubric digest, and a reference the one its figures were
   measured with; an acceptance track's controls pass the gate unless they are null, between a
-  rubric change and its freeze. The hosted track is the one `acceptance` track, and this
-  document's [Freeze](#freeze) records each file's values and its command. A fresh set is built
+  rubric change and its freeze; a fresh set a frozen file names is this checkout's manifest. The
+  hosted track is the one `acceptance` track, and this document's [Freeze](#freeze) records
+  each file's values and its command. A fresh set is built
   only with the rubric of the freeze its manifest records.
 - The fresh set is written, judged and scored only under a freeze whose `fresh_set_sha256` is
   the committed manifest's SHA-256, with the test split's gate, and only when the manifest

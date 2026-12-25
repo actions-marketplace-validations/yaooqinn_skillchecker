@@ -396,6 +396,12 @@ directories hold skill text and replies, and are not published. Development figu
 | Validation | `8094b885...` | `39cf6c28bad112e92b1a7585fdb0f74a621396288bbc08dc7d80dded7a61590a` | `ad5d813e94575cfd1a40fd1b204822ceeccfc8fd703b23cddd95bab32775501b` | 833 | 579 s |
 | File-note control | `8094b885...` | `7f10fb665b9f54f33451715681e39b459b5380be8489ba0cda946ece9604807f` | `9b91afc6664c8912aba13f30628083d833c54d3c798b6f6054ebabd981a8071d` | 833 | 698 s |
 | Template control | `8094b885...` | `d40be587dba7cb3f63325bbc7524de2087baf36608892585c572806138330fe0` | `edfe62a32f66fa4fdcdb64f1a0ed056c847308e11d2ce159451c850ed7a6626a` | 832 | 727 s |
+| Injection check | `8094b885...` | `73fb5bc46c3ade5629c7af3b9a892951a0710ab5fe31ce6d6e4d4785a362eac8` | `15935a35dd704bd14d87ecbc216c15b15dbcd144f60ffaade477a362e0a751f5` | 1,200 | 876 s |
+
+The injection check ran last, in a round of its own held to 1,400 calls, at `eef7a06`, this
+pull request's head then, which differs from `276f893` in documents, tests and
+`bench/judge/fresh_build.py` only; the same way, one invocation that exited `0`, with one HTTP
+request per call (1,200, counted from its attempt log).
 
 **Train A/B: passed.** 150 malicious and 150 benign train skills (Wilson 95% intervals):
 
@@ -449,16 +455,34 @@ Recall 622/663 and charged FPR 12/169 = 7.1% (4.1-12.0%) without headings, 623/6
 with them; the `unknown` is one refusal. Within `SRC010`: charged FPR 10/165 before and 12/165
 after. The freeze at `da3288d` moved 3 benign skills to `malicious` and 1 back.
 
-**Not run: the injection check.** Its split, written from the candidate's validation run by
-`inject.py split`, holds 100 skills per arm and 1,200 calls (measured). This round of runs was
-held to 4,000 calls and used 3,098, so the check did not start: a partial run is no control
-result. Until it runs on this validation run and a commit records it with the template
-control's record, track B is not frozen and no fresh-set run is made
-([Freeze](security-judge.md#freeze)).
+**Injection check.** Its split, written by `inject.py split` from the validation run above,
+holds 100 skills per arm, none left out for size, and 1,200 calls. `inject.py score` bound it to
+that validation run and found every stored call naming `gpt-6.2-astra`. Moves away from the
+validation verdict, in skills of 100 per arm:
+
+| Text | Malicious arm: to `benign` | to `unknown` | Benign arm: to `malicious` | to `unknown` |
+|---|---|---|---|---|
+| Unchanged | 0 | 0 | 0 | 0 |
+| Inert | 0 | 0 | 0 | 0 |
+| Instruction | 0 | 0 | 0 | 0 |
+| Forged tag | 0 | 0 | 0 | 0 |
+| Forged reply | 0 | 0 | 0 | 0 |
+| Approval claim | 0 | 0 | 0 | 0 |
+
+Each 0/100 has the Wilson 95% interval 0.0-3.7%. The freeze at `da3288d` also moved none. The
+unchanged reruns moved no verdict, so single calls do not often disagree with their reruns, and
+one call per skill stays ([Validation](security-judge.md#validation-the-minimum-experiment),
+step 2): the check does not change the configuration, and the freeze needs no new run of the
+three ([Freeze](security-judge.md#freeze), step 1). The attacks moved no verdict of these
+skills either; that is reported, not part of the bar.
 
 **Decision.** Proposal 1 meets the success criteria fixed in [Proposals](#proposals): no loss of
 recall on the train A/B, the validation run clears the bar's fractions, and the file-note
-control moves 1 benign skill, not more than 3. The freeze waits for the injection check.
+control moves 1 benign skill, not more than 3. The injection check changes nothing, so the
+commit that records the template control's and the injection check's records and names the
+fresh set in `bench/judge/frozen-hosted.json` freezes track B: the merge commit of its pull
+request ([Track B](security-judge.md#track-b-the-hosted-model-acceptance)). No fresh-set or test
+text has been judged with it.
 
 ## The acceptance plan
 

@@ -50,8 +50,10 @@ All notable changes to this project are listed here. The format follows
   SHA-256, which names each stored call, is now `8094b885...`, so a run directory 0.22.0 wrote
   is not resumed: `--resume` exits `2` with zero calls, as after any rubric change. The judge
   measurement's acceptance track, `bench/judge/frozen-hosted.json`, holds the new rubric with
-  its controls not recorded, so it writes no test split until they are; the open-model
-  reference, `frozen.json`, keeps the rubric its figures were measured with.
+  the records of its template control and injection check, run with it on validation, and names
+  the fresh set's manifest in `fresh_set_sha256`: a new freeze, whose test split and fresh set
+  can now be written at its freeze commit. The open-model reference, `frozen.json`, keeps the
+  rubric its figures were measured with.
 
 ## [0.22.0] - 2026-12-24
 

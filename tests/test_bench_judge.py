@@ -963,8 +963,10 @@ def test_each_committed_freeze_is_a_freeze_the_scripts_read():
                               ("frozen-hosted.json", "hosted", "acceptance")):
         path = BENCH / name
         frozen = json.loads(path.read_text(encoding="utf-8"))
-        assert sorted(frozen) == sorted(msb.FROZEN_KEYS) and frozen["track"] == track
-        assert frozen["role"] == role
+        assert sorted(set(frozen) - set(msb.OPTIONAL_KEYS)) == sorted(msb.FROZEN_KEYS)
+        assert frozen["track"] == track and frozen["role"] == role
+        if "fresh_set_sha256" in frozen:  # a freeze names the set this checkout commits
+            assert frozen["fresh_set_sha256"] == sha256((BENCH / "fresh-set.json").read_bytes())
         assert (frozen["calls_per_skill"], frozen["aggregation"]) == (1, "none")
         if role == "acceptance":  # a reference keeps the rubric its figures were measured with
             assert frozen["rubric_sha256"] == judge.rubric_sha256()
@@ -1029,7 +1031,7 @@ def test_the_committed_freeze_is_what_this_checkout_runs_and_the_design_records(
 
 def test_the_hosted_freeze_is_what_this_checkout_runs_and_the_design_records():
     frozen = json.loads((BENCH / "frozen-hosted.json").read_text(encoding="utf-8"))
-    assert {k: v for k, v in frozen.items() if k != "controls"} == {
+    assert {k: v for k, v in frozen.items() if k not in ("controls", "fresh_set_sha256")} == {
         "track": "hosted", "role": "acceptance", "judge": measure.HOSTED_JUDGE,
         "identity": measure.HOSTED_IDENTITY,
         "rubric_sha256": judge.rubric_sha256(),
@@ -1047,7 +1049,8 @@ def test_the_hosted_freeze_is_what_this_checkout_runs_and_the_design_records():
         ("Options", [" ".join(frozen["options"])]),
         ("Rubric", [frozen["rubric_sha256"]]),
         ("Calls per skill", [f"{frozen['calls_per_skill']}, so no aggregation"]),
-        ("Controls", controls_row(frozen))))
+        ("Controls", controls_row(frozen)),
+        ("Fresh set", [frozen["fresh_set_sha256"]])))
     _, *run = measure.command(measure.Hosted(), measure.HOSTED_ENDPOINT, '"$TMP"',
                               '"$RUNS/test/judge"', '"$TMP/test"', frozen["max_output_tokens"],
                               resume=False)
