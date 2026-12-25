@@ -605,7 +605,7 @@ def test_a_freeze_that_is_not_an_object_is_an_error(data, tmp_path, checkout, do
 
 @pytest.mark.parametrize("option", [{"transform": "headings"}, {"sample": 1}])
 def test_the_test_split_takes_no_transform_and_no_sample(data, tmp_path, option):
-    with pytest.raises(msb.MSBError, match="validation only"):
+    with pytest.raises(msb.MSBError, match="the test split takes no --transform and no --sample"):
         msb.write_split(data, tmp_path / "tmp", "test", **option)
 
 
@@ -630,6 +630,66 @@ def test_a_sample_holds_at_least_one_id(data, tmp_path, sample):
     with pytest.raises(msb.MSBError, match="--sample"):
         msb.write_split(data, tmp_path / "tmp", "validation", sample=sample)
     assert not (tmp_path / "tmp").exists()
+
+
+# Train skills of two classes and three sources; M6 is over 64 KiB, so not eligible.
+TRAIN_ROWS = {
+    **{f"M{n}": ("1", "SRC_A", "train", f"# Malicious {n}\n", None) for n in range(1, 6)},
+    "M6": ("1", "SRC_A", "train", "x" * 65537, None),
+    **{f"M{n}": ("1", "SRC_B", "train", f"# Malicious {n}\n", None) for n in range(7, 10)},
+    **{f"B{n}": ("0", "SRC_A", "train", f"# Benign {n}\n", None) for n in range(1, 3)},
+    **{f"B{n}": ("0", "SRC_C", "train", f"# Benign {n}\n", None) for n in range(3, 5)},
+    "V1": ("1", "SRC_A", "validation", "# Validation\n", None),
+}
+
+
+def first_by_digest(ids, n: int) -> list[str]:
+    return sorted(ids, key=lambda i: sha256(i.encode()))[:n]
+
+
+@needs_pyarrow
+def test_a_train_split_takes_n_eligible_skills_of_each_class_in_proportion_to_its_sources(
+        tmp_path, monkeypatch):
+    data = make_data(tmp_path / "data", monkeypatch, TRAIN_ROWS)
+    doc = json.loads(msb.write_split(data, tmp_path / "tmp", "train", sample=3)
+                     .read_text("utf-8"))
+    assert doc["directory"] == "train-sample3" and (doc["split"], doc["sample"]) == ("train", 3)
+    # Malicious: 5 eligible in SRC_A and 3 in SRC_B, so shares of 15/8 and 9/8: 1 each, and
+    # the one left goes to the larger remainder, SRC_A's. Benign: 2 and 2, shares of 6/4 each:
+    # 1 each, and the tie goes to the first source by its id. Within a source, the first ids
+    # by their SHA-256.
+    malicious_a = first_by_digest([f"M{n}" for n in range(1, 6)], 2)
+    expected = sorted(malicious_a + first_by_digest(["M7", "M8", "M9"], 1)
+                      + ["B1", "B2"] + first_by_digest(["B3", "B4"], 1))
+    assert [s["id"] for s in doc["skills"]] == expected
+    assert "M6" not in expected and "V1" not in expected
+
+
+@needs_pyarrow
+def test_a_train_split_needs_enough_eligible_skills_of_each_class(tmp_path, monkeypatch):
+    data = make_data(tmp_path / "data", monkeypatch, TRAIN_ROWS)
+    with pytest.raises(msb.MSBError, match="4 eligible benign skills, fewer than --sample 5"):
+        msb.write_split(data, tmp_path / "tmp", "train", sample=5)
+    assert not (tmp_path / "tmp").exists()
+
+
+@pytest.mark.parametrize("option,message", [
+    ({}, "--split train takes --sample"),
+    ({"sample": 3, "transform": "headings"}, "--split train takes no --transform")])
+def test_a_train_split_is_a_sample_with_no_transform(data, tmp_path, option, message):
+    with pytest.raises(msb.MSBError, match=message):
+        msb.write_split(data, tmp_path / "tmp", "train", **option)
+    assert not (tmp_path / "tmp").exists()
+
+
+@needs_pyarrow
+def test_a_train_sample_is_judged_like_a_validation_split(tmp_path, monkeypatch):
+    data = make_data(tmp_path / "data", monkeypatch, TRAIN_ROWS)
+    manifest = msb.write_split(data, tmp_path / "tmp", "train", sample=3)
+    ran = recorded_runs(monkeypatch)
+    assert measure.run(measure.Hosted(), data, manifest, tmp_path / "runs" / "train") == 0
+    assert len(ran) == 1 and ran[0][-1] == str(tmp_path / "tmp" / "train-sample3")
+    assert msb.frozen_of(json.loads(manifest.read_text("utf-8"))) is None
 
 
 @needs_pyarrow

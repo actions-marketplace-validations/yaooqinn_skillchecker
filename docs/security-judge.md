@@ -1135,6 +1135,9 @@ The CI tests use the layer's local server and fake adapter, and never reach a pr
 - The file-note transform adds its one fixed note after the frontmatter's closing line, or at
   the start where none closes; its split leaves out a text the note takes over 64 KiB, and the
   scorer counts its moves as the template control's.
+- A train split is a sample of N eligible skills of each class, in proportion to their sources
+  by largest remainder, the first ids by digest within a source; it needs a sample and takes no
+  transform, and is judged like a validation split.
 - The injection check: the five texts have one length; each arm takes the skills judged as
   labelled, in order of the id's digest, and leaves out and counts a skill whose variants pass
   64 KiB; the counts per arm and text; a check run with another identity, judge configuration
