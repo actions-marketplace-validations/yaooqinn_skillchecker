@@ -154,8 +154,9 @@ def _records(doc: dict) -> list[dict]:
         paths = []
         for f in s["files"]:
             rel = f.get("path") if isinstance(f, dict) else None
-            # The judge skips a .git directory, so a file below one would not be judged.
-            if not isinstance(rel, str) or "\\" in rel or "\0" in rel or any(
+            # The judge skips a .git directory, so a file below one would not be judged; a colon
+            # can name a drive on Windows, where the path would leave the folder.
+            if not isinstance(rel, str) or any(c in rel for c in "\\\0:") or any(
                     p in ("", ".", "..", ".git") for p in rel.split("/")):
                 raise msb.MSBError(f"{i}: a file of its folder has not a plain path")
             if not isinstance(f.get("binary"), bool) or not isinstance(f.get("sha256"), str):
@@ -166,6 +167,9 @@ def _records(doc: dict) -> list[dict]:
             paths.append(rel)
         if len(set(paths)) != len(paths):
             raise msb.MSBError(f"{i}: the manifest lists a path twice in its folder")
+        dirs = {rel.rsplit("/", k)[0] for rel in paths for k in range(1, rel.count("/") + 1)}
+        if dirs & set(paths):
+            raise msb.MSBError(f"{i}: the manifest lists a file and a directory of one path")
         skill_md = next(f for f in s["files"] if f["path"] == "SKILL.md") \
             if "SKILL.md" in paths else None
         if skill_md is None or skill_md["binary"] is not False or \
@@ -193,7 +197,21 @@ def _folder(data: Path, skill: dict) -> dict[str, bytes]:
             from None
     if any(hashlib.sha256(b).hexdigest() != texts[rel] for rel, b in files.items()):
         raise msb.MSBError(f"{i}: a file in {data} has another SHA-256 than the manifest's")
+    # The rule's text file, as the judge reads one.
+    if not all(is_text(b) for b in files.values()):
+        raise msb.MSBError(f"{i}: a file in {data} that the manifest calls text is not text")
     return {**files, **{f["path"]: PLACEHOLDER for f in skill["files"] if f["binary"]}}
+
+
+def is_text(data: bytes) -> bool:
+    """A text file: UTF-8, and no NUL byte."""
+    if b"\0" in data:
+        return False
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
 
 
 def freeze(frozen: Path, fs: FreshSet = FIRST) -> dict:

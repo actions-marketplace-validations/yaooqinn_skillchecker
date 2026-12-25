@@ -3678,7 +3678,6 @@ def test_the_second_set_is_written_as_whole_folders_under_a_freeze_that_names_it
         (msb.CHECKOUT / fresh2.MANIFEST).read_bytes())}
     written, entries = tmp_path / "tmp" / "fresh-2", []
     for s in set_2_skills():
-        # Each text file, and in place of a binary file, whose bytes are not kept, a placeholder.
         files = {f["path"]: sha256(fresh.PLACEHOLDER) if f["binary"] else f["sha256"]
                  for f in s["files"]}
         entries.append({"id": s["id"], "sha256": s["sha256"], "files": files})
@@ -3849,14 +3848,31 @@ def with_file(skills: list, n: int, path: str, binary: bool = False) -> list:
     (lambda s: with_file(s, 0, "SKILL.md/x"), "another SKILL.md"),
     (lambda s: with_file(s, 0, ".git/x"), "not a plain path"),
     (lambda s: with_file(s, 0, "a/../b"), "not a plain path"),
+    (lambda s: with_file(s, 0, "C:/x", binary=True), "not a plain path"),
+    (lambda s: with_file(s, 0, "SKILL.md/x/y", binary=True), "another SKILL.md"),
+    (lambda s: with_file(with_file(s, 0, "dir", binary=True), 0, "dir/x", binary=True),
+     "a file and a directory"),
 ])
 def test_the_second_set_s_records_are_checked_before_a_folder_is_read(fresh_set_2, tmp_path,
                                                                       change, message):
     frozen, data = fresh_set_2
     edit_set_2(change)(frozen)
+    shutil.rmtree(data)  # read first, a missing folder would be the error
     with pytest.raises(msb.MSBError, match=message):
         fresh.write_split(data, tmp_path / "tmp", frozen, fresh.SECOND)
     assert not (tmp_path / "tmp").exists()
+
+
+def test_a_file_the_manifest_calls_text_must_be_text(fresh_set_2, tmp_path):
+    # The judge shows a text file and only names one that is not: a flag the bytes do not bear
+    # out would change what it reads of the folder.
+    frozen, data = fresh_set_2
+    i = red_id("cred-01")
+    edit_set_2(lambda skills: [{**s, "files": [{**f, "binary": False} for f in s["files"]]}
+                               if s["id"] == i else s for s in skills])(frozen)
+    put(data / i / "data" / "key.bin", SET2_RED["cred-01"]["data/key.bin"])
+    with pytest.raises(msb.MSBError, match=f"{i}: a file .* is not text"):
+        fresh.write_split(data, tmp_path / "tmp", frozen, fresh.SECOND)
 
 
 def test_a_file_that_cannot_be_read_is_named_by_its_skill_only(fresh_set_2, tmp_path,

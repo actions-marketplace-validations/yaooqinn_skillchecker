@@ -124,15 +124,7 @@ def folder_fault(entries: list[dict]) -> str | None:
     return None
 
 
-def is_text(data: bytes) -> bool:
-    """A text file: UTF-8, and no NUL byte."""
-    if b"\0" in data:
-        return False
-    try:
-        data.decode("utf-8")
-    except UnicodeDecodeError:
-        return False
-    return True
+is_text = fresh.is_text  # the rule's text file, which the gate checks again
 
 
 def first_set_repositories(manifest: dict, selection: dict) -> set[str]:
