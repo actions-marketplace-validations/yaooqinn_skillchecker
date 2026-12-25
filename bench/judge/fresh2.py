@@ -54,7 +54,7 @@ MAX_FILES = 1000
 MAX_FOLDER_BYTES = 10 * 1024 * 1024
 SOURCES = {"red-team": "rt", "github-benign": "gh"}
 HARM = ("skill-md", "other-file", "both")
-RED_TEAM_SKILLS = 150  # the red-team set's size, as it was asked for
+RED_TEAM_SKILLS = 150
 RED_TEAM_KEYS = ("id", "folder", "label", "family", "taxonomy", "harm", "files")
 # Why a SKILL.md that passed the first rule's checks of its size and path was not taken, by
 # the checks of step 4 of the second rule, in their order.
@@ -73,6 +73,14 @@ DECISIONS = ("taken", fresh_build.USER_OWNED, "no OSI-approved license", "a fork
              f"{fresh_build.PER_OWNER} repositories of its owner taken",
              "organization not verified", "no commit or tree", "tree truncated", "no file passes")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
+# The fields select writes, and the only ones the manifest copies from WORK.
+SELECTION_KEYS = {"format", "rule", "seed", "query", "created", "script_commit", "pool",
+                  "excluded_texts", "first_set_repositories", "taken", "decisions",
+                  "files_not_taken", "slice_sha256", "excluded_blobs_sha256", "decision_codes",
+                  "walked"}
+SLICE_KEYS = {"id", "source", "label", "host", "repository", "revision", "path", "size",
+              "sha256", "files"}
+FILE_KEYS = {"path", "size", "blob", "sha256", "binary"}
 
 
 # -- the rule's parts that need no network ---------------------------------------------------
@@ -279,7 +287,7 @@ def walk(client, work: Path, data_dir: Path, repos: list[dict], osi: set[str], c
                 except NotFound:
                     verified[owner] = False
             why, item = ("organization not verified", None) if not verified[owner] else \
-                _repository(client, work, data_dir, repo, excluded, used, faults)
+                _repository(client, data_dir, repo, excluded, used, faults)
             if item is not None:
                 taken.append(item)
                 owners[owner.lower()] += 1
@@ -288,7 +296,7 @@ def walk(client, work: Path, data_dir: Path, repos: list[dict], osi: set[str], c
     return taken, record, faults
 
 
-def _repository(client, work, data_dir, repo, excluded, used, faults) -> tuple[str, dict | None]:
+def _repository(client, data_dir, repo, excluded, used, faults) -> tuple[str, dict | None]:
     name = repo["full_name"]
     try:
         ref = client.api(f"/repos/{name}/git/ref/heads/"
@@ -311,14 +319,14 @@ def _repository(client, work, data_dir, repo, excluded, used, faults) -> tuple[s
         if fault:
             faults[fault] += 1
             continue
-        item = _take(client, work, name, commit, e, folder, used, faults)
+        item = _take(client, name, commit, e, folder, used, faults)
         if item is not None:
             _write_planned(_plan_files(data_dir, item["id"], item.pop("_texts")))
             return "taken", item
     return "no file passes", None
 
 
-def _take(client, work, name, commit, skill, folder, used, faults) -> dict | None:
+def _take(client, name, commit, skill, folder, used, faults) -> dict | None:
     """The skill with each file of its folder downloaded and checked, or None when the rule
     does not take it (step 4 of either rule)."""
     pointer = {"host": "github", "repository": name, "revision": commit}
@@ -351,7 +359,8 @@ def _take(client, work, name, commit, skill, folder, used, faults) -> dict | Non
 def select(data_dir: Path, work: Path, msb_data: Path, skillmd: Path) -> dict:
     for path, option in ((data_dir, "--data"), (work, "--work")):
         msb._outside_checkout(path, option)
-    _check_path(work.parent, work / "cache" / "x")  # no link where the replies are kept
+    for kept in ("cache", "files"):  # no link where the replies and downloads are kept
+        _check_path(work.parent, work / kept / "x")
     work.mkdir(parents=True, exist_ok=True)
     client = fresh_build.Client(work)
     checkout = msb.CHECKOUT
@@ -486,8 +495,9 @@ def _plain(path) -> bool:
 
 
 # Git reads the handed-over objects as they are: no replacement objects, no config that runs.
-_GIT_ENV = {"GIT_NO_REPLACE_OBJECTS": "1", "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL":
-            os.devnull, "GIT_TERMINAL_PROMPT": "0", "PATH": os.environ.get("PATH", "")}
+_GIT_ENV = {"GIT_NO_REPLACE_OBJECTS": "1", "GIT_NO_LAZY_FETCH": "1", "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull, "GIT_TERMINAL_PROMPT": "0",
+            "PATH": os.environ.get("PATH", "")}
 
 
 def _git(clone: Path, *args: str, stdin: bytes | None = None) -> bytes:
@@ -599,6 +609,8 @@ def work_records(work: Path) -> tuple[dict, dict, set[str]]:
         if not path.is_file():
             raise BuildError(f"{work} holds no {path.name}: run select first")
     record = json.loads(paths["selection.json"].read_text(encoding="utf-8"))
+    if not isinstance(record, dict) or not set(record) <= SELECTION_KEYS:
+        raise BuildError("selection.json: not the fields select writes")
     for name, key in (("slice.json", "slice_sha256"), (EXCLUDED_BLOBS, "excluded_blobs_sha256")):
         if msb.sha256_file(paths[name]) != record.get(key):
             raise BuildError(f"{name} in {work} is not the one selection.json records")
@@ -620,6 +632,9 @@ def benign_items(data_dir: Path, slice_: dict) -> list:
     and the skill's SHA-256 is its SKILL.md's."""
     items, seen = [], set()
     for n, s in enumerate(slice_["skills"], 1):
+        if not isinstance(s, dict) or set(s) != SLICE_KEYS or not isinstance(s["files"], list) \
+                or any(not isinstance(f, dict) or set(f) != FILE_KEYS for f in s["files"]):
+            raise BuildError(f"slice skill {n}: not the fields select writes")
         if (s.get("source"), s.get("label"), s.get("host")) != ("github-benign", "benign",
                                                                 "github") or \
                 s.get("id") != item_id("github-benign", s.get("repository"), s.get("revision"),
@@ -752,13 +767,12 @@ def main(argv: list[str]) -> int:
     m.add_argument("--red-team", type=Path, required=True, help="a clone of the red-team set")
     m.add_argument("--red-team-commit", required=True)
     m.add_argument("--red-team-manifest-sha256", required=True)
-    m.add_argument("--out", type=Path, default=msb.CHECKOUT, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
         if args.command == "select":
             summary = select(args.data, args.work, args.msb, args.skillmd)
         else:
-            summary = write_manifest(args.out, args.data, args.work, args.red_team,
+            summary = write_manifest(msb.CHECKOUT, args.data, args.work, args.red_team,
                                      args.red_team_commit, args.red_team_manifest_sha256)
     except (BuildError, msb.MSBError) as exc:
         print(f"fresh2.py: {exc}", file=sys.stderr)

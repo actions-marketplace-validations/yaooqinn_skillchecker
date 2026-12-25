@@ -3152,8 +3152,9 @@ def test_the_manifest_command_prints_counts_and_never_a_text(tmp_path, last_free
     monkeypatch.setattr(fresh2, "RED_TEAM_SKILLS", 1)
     rt, commit, digest = red_team(tmp_path, {"cred-01": {"SKILL.md": b"A " + marker}})
     data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C " + marker}})
+    monkeypatch.setattr(msb, "CHECKOUT", tmp_path / "checkout")  # where the CLI writes
     args = ["manifest", "--data", str(data), "--work", str(work), "--red-team", str(rt),
-            "--red-team-commit", commit, "--out", str(tmp_path / "checkout")]
+            "--red-team-commit", commit]
     assert fresh2.main([*args, "--red-team-manifest-sha256", digest]) == 0
     printed = capsys.readouterr()
     assert marker.decode() not in printed.out + printed.err
@@ -3389,9 +3390,10 @@ def test_a_free_text_in_a_slice_id_never_reaches_the_output(tmp_path, last_freez
     doc["skills"][0]["id"] = marker
     (work / "slice.json").write_text(json.dumps(doc), encoding="utf-8")
     rebind(work)
+    monkeypatch.setattr(msb, "CHECKOUT", tmp_path / "checkout")
     assert fresh2.main(["manifest", "--data", str(data), "--work", str(work), "--red-team",
                         str(rt), "--red-team-commit", commit, "--red-team-manifest-sha256",
-                        digest, "--out", str(tmp_path / "checkout")]) == 2
+                        digest]) == 2
     printed = capsys.readouterr()
     assert "slice skill 1" in printed.err and marker not in printed.out + printed.err
 
@@ -3435,3 +3437,43 @@ def test_the_bar_is_computed_from_the_classes_left(tmp_path, last_freeze):
     # 3, and floor(154 * 6 / 1000) = 0, where 7 gives 1.
     assert (doc["counts"]["malicious"], doc["counts"]["benign"]) == (2, 6)
     assert doc["bar"] == {"tp_at_least": 2, "fp_at_most": 0}
+
+
+@pytest.mark.parametrize("record", ["selection.json", "slice.json"])
+def test_a_field_select_does_not_write_is_refused_before_any_write(tmp_path, last_freeze,
+                                                                    record):
+    marker = "TEXT-MARKER-never-printed"
+    rt, commit, digest = red_team(tmp_path, {"cred-01": {"SKILL.md": b"A\n"}})
+    data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C\n"}})
+    if record == "slice.json":
+        doc = json.loads((work / "slice.json").read_text("utf-8"))
+        doc["skills"][0]["note"] = marker
+        (work / "slice.json").write_text(json.dumps(doc), encoding="utf-8")
+        rebind(work)
+    else:
+        doc = json.loads((work / "selection.json").read_text("utf-8"))
+        doc["note"] = marker
+        (work / "selection.json").write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(fresh_build.BuildError) as exc:
+        build_manifest(tmp_path / "checkout", data, work, rt, commit, digest)
+    assert "fields select" in str(exc.value) and marker not in str(exc.value)
+    assert not (tmp_path / "checkout").exists()
+
+
+def test_the_pool_counts_a_halved_window_s_incomplete_search_only_when_asked(monkeypatch):
+    start, end = fresh_build.START, fresh_build.START + timedelta(seconds=9)
+    mid = start + timedelta(seconds=4)
+
+    def search(client, a, b):
+        n = 101 if (a, b) == (start, end) else 50
+        items = [] if n > 100 else [{"full_name": f"o/{a.second}-{i}", "name": "r",
+                                     "owner": {"login": "o", "type": "Organization"}}
+                                    for i in range(n)]
+        return {"total_count": n, "incomplete_results": (a, b) == (start, end), "items": items}
+
+    monkeypatch.setattr(fresh_build, "search", search)
+    _, plain = fresh_build.pool(None, start, end)
+    _, counted = fresh_build.pool(None, start, end, all_searches=True)
+    assert [w["to"] for w in plain["windows"]] == [fresh_build.iso(mid), fresh_build.iso(end)]
+    assert "incomplete_searches" not in plain and plain["incomplete_windows"] == 0
+    assert counted["incomplete_searches"] == 1
