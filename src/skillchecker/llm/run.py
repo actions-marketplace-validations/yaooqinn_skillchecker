@@ -29,8 +29,9 @@ from ..emit import plain
 from ..files import inside
 from . import hermes_source
 from .client import DEFAULT_MAX_OUTPUT_TOKENS, Client, Endpoint
-from .transport import Attempt, Attempts, BaseURL, Keyring, LLMError, Policy, SetupError
-from .wire import Outcome, Wire
+from .transport import (Attempt, Attempts, BadRequest, BaseURL, Keyring, LLMError, Policy,
+                        SetupError)
+from .wire import Kind, Outcome, Usage, Wire
 
 KEY_IN_REPLY = "no answer: key"  # a reply that holds a loaded key, stored without its text
 KEY_RECORD = {"outcome": KEY_IN_REPLY, "reason": "reply holds a key"}
@@ -404,6 +405,9 @@ class Exchange(Generic[C, T]):
     # The prompt as --log shows it, where the one sent holds text that no output may show;
     # None: as sent.
     shown: Callable[[C], tuple[str, str]] | None = None
+    # True: an HTTP 400 from the endpoint is the call's outcome, stored as Kind.REJECTED, and
+    # the run goes on; False: it stops the run, as any other error status.
+    rejected: bool = False
 
 
 class KeyInOutput(Exception):
@@ -600,7 +604,7 @@ class RunFiles:
 
 def _record(outcome: Outcome[T], exchange: Exchange[C, T]) -> dict:
     """The stored call, as the reply gave it; it is scored as stored (see RunFiles.store). A
-    refusal by HTTP status, which has no reply, says so ("by": "status")."""
+    refusal or rejection by HTTP status, which has no reply, says so ("by": "status")."""
     usage = outcome.usage
     record = {"outcome": outcome.kind.value, "text": outcome.text,
               exchange.field: outcome.value,
@@ -627,7 +631,14 @@ def send(calls: list[C], clients: dict[str, Client], exchange: Exchange[C, T], f
             system, user = exchange.prompt(call)  # once: a prompt may draw a nonce
             files.log(call, client.body(*(exchange.shown(call) if exchange.shown is not None
                                           else (system, user))))
-            files.store(call, _record(client.call(system, user, exchange.parse), exchange))
+            try:
+                outcome = client.call(system, user, exchange.parse)
+            except BadRequest:
+                if not exchange.rejected:
+                    raise
+                outcome = Outcome(Kind.REJECTED, "", None, Usage(None, None), None,
+                                  by_status=True)
+            files.store(call, _record(outcome, exchange))
         except (LLMError, OSError) as exc:
             with lock:
                 errors.append((call, exc))

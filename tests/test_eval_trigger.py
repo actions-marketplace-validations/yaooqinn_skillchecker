@@ -860,6 +860,16 @@ def test_a_protocol_error_exits_2(world, capsys):
     assert len(server.requests) == 1  # the first unanswered call stops the run
 
 
+def test_an_http_400_stops_the_run(world, capsys):
+    # security --judge records an HTTP 400 as the call's unknown; eval trigger keeps it a run
+    # error.
+    with router(lambda arm, user: Reply(status=400, body=b"{}")) as server:
+        code, _, err = run(capsys, world.argv(server.url))
+    assert code == 2 and "HTTP 400" in err
+    assert len(server.requests) == 1
+    assert report(world)["complete"] is False
+
+
 # -- endpoints and keys -----------------------------------------------------------------------
 
 

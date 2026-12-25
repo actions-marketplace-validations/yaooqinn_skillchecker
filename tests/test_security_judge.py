@@ -111,10 +111,18 @@ def test_a_run_with_a_malicious_verdict_exits_0_and_writes_the_report(ws, capsys
     assert verdicts(doc) == {"pr/skills/evil/SKILL.md": ("malicious", None),
                              "pr/skills/good/SKILL.md": ("benign", None)}
     assert {s["path"]: s["files_not_judged"] for s in doc["skills"]} == {
-        "pr/skills/evil/SKILL.md": 2, "pr/skills/good/SKILL.md": 0}
-    assert doc["totals"] == {"malicious": 1, "unknown": 0, "benign": 1, "files_not_judged": 2}
+        "pr/skills/evil/SKILL.md": [
+            {"path": "pr/skills/evil/references/notes.md", "reason": "skill-md only"},
+            {"path": "pr/skills/evil/scripts/run.sh", "reason": "skill-md only"}],
+        "pr/skills/good/SKILL.md": []}
+    assert doc["totals"] == {"malicious": 1, "unknown": 0, "benign": 1, "files_not_judged": 2,
+                             "unknown_by_kind": {}}
     sha = hashlib.sha256(SKILLS["evil/SKILL.md"].encode("utf-8")).hexdigest()
-    assert {"path": "pr/skills/evil/SKILL.md", "sha256": sha} in doc["manifest"]["skills"]
+    # By default the judged text is the SKILL.md as it is.
+    assert {"path": "pr/skills/evil/SKILL.md", "sha256": sha,
+            "text_sha256": sha} in doc["manifest"]["skills"]
+    assert doc["manifest"]["judge_files"] == "skill-md"
+    assert not any("echo run" in user for user in user_texts(server))
     [row] = doc["accounting"]
     assert (row["judge"], row["planned"], row["stored"]) == ("local:m", 2, 2)
     assert len(server.requests) == 2
@@ -133,7 +141,8 @@ def test_the_text_report_lists_malicious_then_unknown_then_benign(ws, capsys):
         "malicious pr/skills/evil/SKILL.md (2 other files not judged)",
         "unknown pr/skills/odd/SKILL.md: no answer: parse (0 other files not judged)",
         "benign pr/skills/good/SKILL.md (0 other files not judged)"]
-    assert lines[4] == "totals: 1 malicious, 1 unknown, 1 benign; 2 other files not judged"
+    assert lines[4] == ("totals: 1 malicious, 1 unknown (1 no answer: parse), 1 benign; 2 other "
+                        "files not judged")
     assert lines[5].startswith("judge local:m: 3 calls planned, 3 stored, 0 unanswered")
 
 
@@ -273,7 +282,7 @@ def test_each_file_counts_for_the_nearest_folder_above_it_that_holds_a_skill_md(
         code, _, err = run(capsys, ws.argv(server.url, "--format", "json"))
     assert code == 0, err
     doc = report(ws)
-    assert {s["path"]: s["files_not_judged"] for s in doc["skills"]} == {
+    assert {s["path"]: len(s["files_not_judged"]) for s in doc["skills"]} == {
         "pr/skills/evil/SKILL.md": 2, "pr/skills/good/SKILL.md": 0,
         "pr/skills/outer/SKILL.md": 2, "pr/skills/outer/inner/SKILL.md": 3}
     assert doc["totals"]["files_not_judged"] == 7
@@ -480,6 +489,81 @@ def test_a_no_answer_is_unknown_with_its_kind_and_exits_0(ws, capsys, reply, kin
                                     "pr/skills/good/SKILL.md": ("benign", None)}
 
 
+def _bad_request() -> Reply:
+    # The body quotes the request, as a provider's error message can: none of it may be kept.
+    return Reply(400, {"error": {"message": f"Invalid prompt: {MARKER} {EVIL}",
+                                 "code": "invalid_prompt"}})
+
+
+def test_an_http_400_is_unknown_with_its_kind_and_the_run_goes_on(ws, capsys, tmp_path):
+    log = tmp_path / "calls.log"
+    with judge_server(lambda user: _bad_request() if EVIL in user else BENIGN) as server:
+        code, out, err = run(capsys, ws.argv(server.url, "--format", "json", "--retries", "3",
+                                             "--log", str(log)))
+    assert code == 0, err
+    doc = report(ws)
+    assert verdicts(doc) == {"pr/skills/evil/SKILL.md": ("unknown", "no answer: HTTP 400"),
+                             "pr/skills/good/SKILL.md": ("benign", None)}
+    assert doc["totals"]["unknown_by_kind"] == {"no answer: HTTP 400": 1}
+    assert len(server.requests) == 2  # the 400 is not retried
+    records = [json.loads(p.read_text(encoding="utf-8")) for p in (ws.out / "calls").iterdir()]
+    [stored] = [r for r in records if r["outcome"] != "answer"]
+    assert stored == {"outcome": "no answer: HTTP 400", "text": "", "verdict": None,
+                      "usage": {"input_tokens": None, "output_tokens": None}, "model": None,
+                      "by": "status"}
+    for text in [out, err, log.read_text(encoding="utf-8"),
+                 *(p.read_text(encoding="utf-8") for p in ws.out.rglob("*.json*"))]:
+        assert MARKER not in text
+
+
+def test_a_run_whose_every_call_got_http_400_exits_2(ws, capsys):
+    # As a wrong model name or a missing header does on some hosted providers: no skill was
+    # judged, so the run does not pass as one that judged them all unknown.
+    with judge_server(lambda user: _bad_request()) as server:
+        code, _, err = run(capsys, ws.argv(server.url))
+        assert code == 2
+        assert ("judge 1: every one of 2 calls got HTTP 400: a wrong model name or a missing "
+                "header can cause this, or the provider rejects each of these texts; check "
+                "--judge and --endpoint, then start a new run in an empty --out") in err
+        assert len(server.requests) == 2
+        assert report(ws)["complete"] is False and "skills" not in report(ws)
+        # Each call is stored, so a resume sends nothing and stops again.
+        code, _, err = run(capsys, ws.argv(server.url, "--resume"))
+    assert code == 2 and "every one of 2 calls got HTTP 400" in err
+    assert len(server.requests) == 2
+
+
+def test_a_run_of_one_call_keeps_its_http_400_as_unknown(ws, capsys):
+    # One rejected text cannot tell a setup mistake from a text the provider rejects, so a run
+    # of one skill, as a pull request that adds one, finishes with it unknown.
+    shutil.rmtree(ws.skills / "good")
+    with judge_server(lambda user: _bad_request()) as server:
+        code, out, err = run(capsys, ws.argv(server.url))
+    assert code == 0, err
+    assert "unknown pr/skills/evil/SKILL.md: no answer: HTTP 400" in out
+
+
+def test_a_resume_after_an_http_400_sends_nothing(ws, capsys):
+    with judge_server(lambda user: _bad_request() if EVIL in user else BENIGN) as server:
+        assert run(capsys, ws.argv(server.url))[0] == 0
+        code, out, err = run(capsys, ws.argv(server.url, "--resume"))
+    assert code == 0, err
+    assert len(server.requests) == 2  # the first run's
+    assert "unknown pr/skills/evil/SKILL.md: no answer: HTTP 400" in out
+
+
+def test_the_text_totals_count_each_kind_of_unknown(ws, capsys):
+    write_tree(ws.skills, {"odd/SKILL.md": skill("odd", body="# Odd\n")})
+
+    def decide(user):
+        return "not json" if "# Odd" in user else _bad_request() if EVIL in user else BENIGN
+    with judge_server(decide) as server:
+        code, out, err = run(capsys, ws.argv(server.url))
+    assert code == 0, err
+    assert ("totals: 0 malicious, 2 unknown (1 no answer: HTTP 400, 1 no answer: parse), "
+            "1 benign; 2 other files not judged") in out.splitlines()
+
+
 def _refusal(model: str | None) -> Reply:
     return Reply(body={"choices": [{"index": 0, "message": {"role": "assistant", "content": None,
                                                             "refusal": ""},
@@ -502,7 +586,7 @@ def test_a_stored_refusal_tells_a_refusal_by_http_status_from_one_in_a_reply(ws,
     assert records and all(r["outcome"] == "no answer: refusal" for r in records)
     assert all({k: r[k] for k in ("by", "model") if k in r} == stored for r in records)
     manifest = json.loads((ws.out / "manifest.json").read_text(encoding="utf-8"))
-    assert report(ws)["format"] == report(ws)["manifest"]["format"] == manifest["format"] == 2
+    assert report(ws)["format"] == report(ws)["manifest"]["format"] == manifest["format"] == 3
 
 
 def test_endpoint_headers_are_sent_on_each_call_and_the_manifest_names_them(ws, capsys):
@@ -545,6 +629,268 @@ def test_two_copies_of_one_skill_md_are_judged_once_and_both_are_listed(ws, caps
     assert len(server.requests) == 2
     got = verdicts(report(ws))
     assert got["pr/skills/copy/SKILL.md"] == got["pr/skills/evil/SKILL.md"] == ("malicious", None)
+
+
+# -- --judge-files all -------------------------------------------------------------------------
+
+
+ALL = ("SKILL.md and the other text files in its folder, at most 64 KiB in all; each skill "
+       "lists its files not judged")
+NOT_SHOWN = "\n===== bundled files not shown =====\n"
+
+
+def _part(rel: str, body: str) -> str:
+    return f"\n===== bundled file: {rel} =====\n{body}\n"
+
+
+def _sent(server: Server, head: str) -> str:
+    """The judged text of the one call whose text starts with `head`."""
+    [text] = [t for t in (_tags(u)[1] for u in user_texts(server)) if t.startswith(head)]
+    return text
+
+
+def _all(ws, capsys, *extra, decide=None) -> tuple[Server, dict, str]:
+    with judge_server(decide) as server:
+        code, out, err = run(capsys, ws.argv(server.url, "--judge-files", "all", *extra))
+    assert code == 0, err
+    return server, report(ws), out
+
+
+def test_with_judge_files_all_skill_md_comes_first_then_the_files_it_names_then_the_rest(
+        ws, capsys):
+    text = skill("evil", body=f"# Evil\n{EVIL}\nRun scripts/run.sh first.\n")
+    write_tree(ws.skills, {"evil/SKILL.md": text, "evil/assets/a.txt": "alpha\n\n"})
+    server, doc, _ = _all(ws, capsys)
+    sent = _sent(server, text)
+    assert sent == (text + _part("scripts/run.sh", "echo run") + _part("assets/a.txt", "alpha")
+                    + _part("references/notes.md", "notes"))
+    assert doc["judged"] == ALL and doc["manifest"]["judge_files"] == "all"
+    [row] = [r for r in doc["skills"] if r["path"] == "pr/skills/evil/SKILL.md"]
+    assert row["files_not_judged"] == [] and row["verdict"] == "malicious"
+    digest = hashlib.sha256(sent.encode("utf-8")).hexdigest()
+    assert {"path": row["path"], "sha256": row["sha256"],
+            "text_sha256": digest} in doc["manifest"]["skills"]
+    # The stored call is named by the judged text.
+    rubric = hashlib.sha256(judge.RUBRIC.encode("utf-8")).hexdigest()
+    identity = json.dumps({"judge": "local:m", "skill": digest, "rubric": rubric},
+                          sort_keys=True, separators=(",", ":"))
+    assert (ws.out / "calls" / (hashlib.sha256(identity.encode()).hexdigest() + ".json")).is_file()
+
+
+def test_with_judge_files_all_a_skill_with_no_other_file_is_judged_as_with_skill_md(ws, capsys):
+    with judge_server() as server:
+        assert run(capsys, ws.argv(server.url))[0] == 0
+    calls = {p.name for p in (ws.out / "calls").iterdir()}
+    shutil.rmtree(ws.out)
+    server, _, _ = _all(ws, capsys)
+    good = SKILLS["good/SKILL.md"]
+    assert _sent(server, good) == good  # as it is: no line is added or stripped
+    # So its stored call is the same one, and the evil skill's, with its files, another.
+    assert len(calls & {p.name for p in (ws.out / "calls").iterdir()}) == 1
+
+
+def test_with_judge_files_all_a_file_that_is_not_text_is_listed_and_not_sent(ws, capsys):
+    write_tree(ws.skills, {"evil/bin/tool": b"\x7fELF\x00\x01",
+                           "evil/latin.txt": "caf\xe9\n".encode("latin-1")})
+    server, doc, _ = _all(ws, capsys)
+    sent = _sent(server, SKILLS["evil/SKILL.md"])
+    assert sent == (SKILLS["evil/SKILL.md"] + _part("references/notes.md", "notes")
+                    + _part("scripts/run.sh", "echo run") + NOT_SHOWN + "bin/tool\nlatin.txt\n")
+    [row] = [r for r in doc["skills"] if r["path"] == "pr/skills/evil/SKILL.md"]
+    assert row["files_not_judged"] == [
+        {"path": "pr/skills/evil/bin/tool", "reason": "not text"},
+        {"path": "pr/skills/evil/latin.txt", "reason": "not text"}]
+    assert doc["totals"]["files_not_judged"] == 2
+
+
+def test_with_judge_files_all_the_judged_text_holds_at_most_64_kib(ws, capsys):
+    head = SKILLS["evil/SKILL.md"]
+    listed = "references/notes.md\nscripts/run.sh\n"
+    # The closing list names every file not shown, so the largest body that fits leaves room
+    # for it: the judged text is then exactly 65,536 bytes.
+    room = (65536 - len(head.encode()) - len(_part("a_fit.txt", "").encode())
+            - len(NOT_SHOWN.encode()) - len(listed.encode()))
+    write_tree(ws.skills, {"evil/a_fit.txt": "x" * room})
+    server, doc, _ = _all(ws, capsys)
+    sent = _sent(server, head)
+    assert sent == head + _part("a_fit.txt", "x" * room) + NOT_SHOWN + listed
+    assert len(sent.encode()) == 65536
+
+    shutil.rmtree(ws.out)
+    write_tree(ws.skills, {"evil/a_fit.txt": "x" * (room + 1), "evil/b.txt": "small\n"})
+    server, doc, out = _all(ws, capsys, "--format", "text")
+    # One byte more does not fit; a smaller file after it still does.
+    sent = _sent(server, head)
+    assert _part("b.txt", "small") in sent and sent.endswith(NOT_SHOWN + "a_fit.txt\n")
+    [row] = [r for r in doc["skills"] if r["path"] == "pr/skills/evil/SKILL.md"]
+    assert row["files_not_judged"] == [{"path": "pr/skills/evil/a_fit.txt",
+                                        "reason": "over budget"}]
+    assert "  not judged: pr/skills/evil/a_fit.txt (over budget)" in out.splitlines()
+
+
+def test_with_judge_files_all_a_last_file_that_fits_exactly_is_shown(ws, capsys):
+    shutil.rmtree(ws.skills / "evil" / "references")
+    shutil.rmtree(ws.skills / "evil" / "scripts")
+    head = SKILLS["evil/SKILL.md"]
+    # With nothing left to name, the closing list's heading takes no room.
+    room = 65536 - len(head.encode()) - len(_part("only.txt", "").encode())
+    write_tree(ws.skills, {"evil/only.txt": "x" * room})
+    server, _, _ = _all(ws, capsys)
+    sent = _sent(server, head)
+    assert sent == head + _part("only.txt", "x" * room) and len(sent.encode()) == 65536
+
+    shutil.rmtree(ws.out)
+    write_tree(ws.skills, {"evil/only.txt": "x" * (room + 1)})
+    server, doc, _ = _all(ws, capsys)
+    assert _sent(server, head) == head + NOT_SHOWN + "only.txt\n"
+
+
+@pytest.mark.parametrize("name, shown", [
+    ("a\nb.txt", "a\\nb.txt"), ("tab\there.txt", "tab\\there.txt"),
+    ("back\\slash.txt", "back\\\\slash.txt"), ("caf\xe9.txt", "caf\xe9.txt"),
+    ("c1\x80.txt", "c1\\u0080.txt"), ("tag\U000e0041.txt", "tag\\U000e0041.txt")])
+def test_with_judge_files_all_a_file_name_is_one_line_of_the_judged_text(ws, capsys, name,
+                                                                        shown):
+    if os.name == "nt" and any(c in name for c in "\n\t\\"):
+        pytest.skip("Windows file names hold no such character")
+    (ws.skills / "evil" / name).write_bytes(b"\x00")  # not text, so named at the end
+    server, doc, _ = _all(ws, capsys)
+    assert _sent(server, SKILLS["evil/SKILL.md"]).endswith(NOT_SHOWN + shown + "\n")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows file names hold no byte that is not UTF-8")
+def test_with_judge_files_all_a_file_name_that_is_not_utf_8_is_escaped(ws, capsys):
+    with open(os.fsencode(ws.skills / "evil") + b"/bad\xff.bin", "wb") as file:
+        file.write(b"\x00")
+    server, _, _ = _all(ws, capsys)
+    assert _sent(server, SKILLS["evil/SKILL.md"]).endswith(NOT_SHOWN + "bad\\xff.bin\n")
+
+
+@pytest.mark.parametrize("mode", ["skill-md", "all"])
+def test_a_file_name_that_holds_a_loaded_key_exits_2_in_either_mode(ws, capsys, mode):
+    write_tree(ws.skills, {f"evil/{KEY}.txt": "x\n"})
+    with judge_server() as server:
+        code, _, err = run(capsys, ws.argv(server.url, "--judge-files", mode))
+    assert code == 2 and "pr/skills/evil/SKILL.md: a file name in its folder holds a loaded key" \
+        in err
+    assert KEY not in err and server.requests == []
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0,
+                    reason="Windows has no such mode bits, and root reads any file")
+def test_a_file_that_cannot_be_read_and_whose_name_holds_a_key_is_not_named(ws, capsys):
+    locked = ws.skills / "evil" / f"{KEY}.sh"
+    locked.write_text("x\n", encoding="utf-8")
+    locked.chmod(0)
+    with judge_server() as server:
+        code, _, err = run(capsys, ws.argv(server.url, "--judge-files", "all"))
+    # Named only once the key is loaded, so the error holds no key.
+    assert code == 2
+    assert KEY not in err and server.requests == []
+
+
+def test_with_judge_files_all_a_skill_whose_file_names_alone_exceed_64_kib_is_unknown(ws,
+                                                                                    capsys):
+    write_tree(ws.skills, {f"evil/{i:04d}{'n' * 60}": "x\n" for i in range(1100)})
+    write_tree(ws.skills, {"evil/zz.bin": b"\x00"})
+    server, doc, _ = _all(ws, capsys)
+    assert verdicts(doc)["pr/skills/evil/SKILL.md"] == ("unknown", "over 64 KiB")
+    assert len(server.requests) == 1  # good only
+    [row] = [r for r in doc["skills"] if r["path"] == "pr/skills/evil/SKILL.md"]
+    # Each file keeps the reason it was not shown.
+    reasons = {f["path"]: f["reason"] for f in row["files_not_judged"]}
+    assert reasons.pop("pr/skills/evil/zz.bin") == "not text"
+    assert len(reasons) == 1102 and set(reasons.values()) == {"over budget"}
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0,
+                    reason="Windows has no such mode bits, and root reads any file")
+def test_with_judge_files_all_a_file_that_cannot_be_read_exits_2_in_a_skill_over_budget(
+        ws, capsys):
+    write_tree(ws.skills, {f"evil/{i:04d}{'n' * 60}": "x\n" for i in range(1100)})
+    (ws.skills / "evil" / "scripts" / "run.sh").chmod(0)
+    with judge_server() as server:
+        code, _, err = run(capsys, ws.argv(server.url, "--judge-files", "all"))
+    assert code == 2 and "pr/skills/evil/scripts/run.sh: cannot be read" in err
+    assert server.requests == []
+
+
+def test_with_judge_files_all_a_skill_md_that_is_not_judged_lists_its_files(ws, capsys):
+    head = skill("big", body="# Big\n").encode("utf-8")
+    write_tree(ws.skills, {"big/SKILL.md": head + b"x" * 65536, "big/run.sh": "echo\n"})
+    _, doc, _ = _all(ws, capsys)
+    [row] = [r for r in doc["skills"] if r["path"] == "pr/skills/big/SKILL.md"]
+    assert (row["verdict"], row["unknown"]) == ("unknown", "over 64 KiB")
+    assert row["files_not_judged"] == [{"path": "pr/skills/big/run.sh",
+                                        "reason": "SKILL.md not judged"}]
+
+
+def test_with_judge_files_all_a_nested_skill_s_files_are_its_own(ws, capsys):
+    write_tree(ws.skills, {"evil/inner/SKILL.md": skill("inner"), "evil/inner/x.sh": "inner\n"})
+    server, _, _ = _all(ws, capsys)
+    assert "inner" not in _sent(server, SKILLS["evil/SKILL.md"])
+    assert _sent(server, skill("inner")) == skill("inner") + _part("x.sh", "inner")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no FIFOs")
+def test_with_judge_files_all_a_file_that_is_not_a_regular_file_is_listed(ws, capsys):
+    os.mkfifo(ws.skills / "evil" / "pipe")
+    _, doc, _ = _all(ws, capsys)
+    [row] = [r for r in doc["skills"] if r["path"] == "pr/skills/evil/SKILL.md"]
+    assert row["files_not_judged"] == [{"path": "pr/skills/evil/pipe",
+                                        "reason": "not a regular file"}]
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0,
+                    reason="Windows has no such mode bits, and root reads any file")
+def test_with_judge_files_all_a_file_that_cannot_be_read_exits_2(ws, capsys):
+    locked = ws.skills / "evil" / "scripts" / "run.sh"
+    locked.chmod(0)
+    with judge_server() as server:
+        code, _, err = run(capsys, ws.argv(server.url, "--judge-files", "all"))
+    assert code == 2 and "pr/skills/evil/scripts/run.sh: cannot be read" in err
+    assert server.requests == []
+
+
+def test_with_judge_files_all_a_file_to_be_sent_that_holds_a_loaded_key_exits_2(ws, capsys):
+    write_tree(ws.skills, {"evil/config.env": f"TOKEN={KEY}\n"})
+    with judge_server() as server:
+        code, _, err = run(capsys, ws.argv(server.url, "--judge-files", "all"))
+    assert code == 2
+    assert "pr/skills/evil/SKILL.md: the text to be sent holds a loaded key" in err
+    assert KEY not in err
+    assert server.requests == [] and not ws.out.exists()
+
+
+def test_with_judge_files_all_a_remote_endpoint_names_scripts_and_configs(ws, capsys,
+                                                                          monkeypatch):
+    _unset_key(monkeypatch)
+    code, _, err = run(capsys, ws.argv("https://judge.example.test/v1", "--judge-files", "all"))
+    assert code == 2
+    assert ("every judged SKILL.md and the other text files in its folder, such as scripts and "
+            "configs, would be sent there; pass --allow-remote") in err
+
+
+def test_the_help_says_what_each_mode_sends(capsys):
+    code, out, _ = run(capsys, ["security", "--help"])
+    assert code == 0
+    text = " ".join(out.split())
+    assert "--judge-files {skill-md,all}" in text
+    assert "scripts and configs" in text
+
+
+@pytest.mark.parametrize("change", ["file", "mode"])
+def test_a_resume_after_a_bundled_file_or_the_mode_changes_exits_2(ws, capsys, change):
+    with judge_server() as server:
+        assert run(capsys, ws.argv(server.url, "--judge-files", "all"))[0] == 0
+        mode = "all"
+        if change == "file":
+            write_tree(ws.skills, {"evil/scripts/run.sh": "echo changed\n"})
+        else:
+            mode = "skill-md"
+        code, _, err = run(capsys, ws.argv(server.url, "--judge-files", mode, "--resume"))
+    assert code == 2 and "does not match" in err
+    assert len(server.requests) == 2  # the first run's
 
 
 # -- keys -------------------------------------------------------------------------------------

@@ -198,16 +198,21 @@ directory, its `calls/`, a `--log` file or the cache. See
 malicious or benign. It is a preview, and a verdict is a hint for a reviewer, not a result: on
 MaliciousSkillBench's held-out test split its measured configuration missed the bar, with recall
 82.5% but a false-positive rate of 19.8%, above the 15.4% allowed
-([test result](docs/security-judge.md#test-result)). It judges `SKILL.md` only, up to 64 KiB, and
-the report counts the other files of each skill as not judged. It exits `0` whatever the verdicts are and
+([test result](docs/security-judge.md#test-result)). By default it judges `SKILL.md` only, up to
+64 KiB, and the report lists the other files of each skill as not judged. With `--judge-files
+all` it judges each `SKILL.md` with the other text files of its folder, at most 64 KiB in all,
+and lists each file not judged with its reason (not text, not a regular file, over the budget,
+or its `SKILL.md` not judged); no file is cut. It exits `0` whatever the verdicts are and
 `2` on an error, so a verdict never fails a build; an `unknown` is not a pass.
 
 ```bash
 skillchecker security --judge ollama:llama3:8b --trusted-root . --out ../judge-run skills
 ```
 
-Every judged `SKILL.md` is sent whole to the judge's endpoint, and the provider's terms decide
-what it keeps. An endpoint whose host is not loopback needs `--allow-remote`. A loopback URL
+Every judged `SKILL.md` is sent whole to the judge's endpoint, and with `--judge-files all` so
+are the other text files of its folder, such as scripts and configs, which can hold more of
+your data than a `SKILL.md`; the provider's terms decide what it keeps. An endpoint whose host
+is not loopback needs `--allow-remote`. A loopback URL
 means local transport, not local inference: a local server can pass the text on to a hosted
 model. For skills that must not leave the machine, run a server you control that runs the
 model itself. The directory must be below `--trusted-root` and hold no link, nor sit below one;

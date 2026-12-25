@@ -28,6 +28,7 @@ refuse a `DATA`, `--tmp` or `--out` inside the checkout, and write no file throu
 | `inject.py` | `split` writes the injection check's variants of a scored validation run; `score` counts how they moved its verdicts. |
 | `fresh.py` | `fetch DATA` downloads each skill of the fresh set's manifest, [`fresh-set.json`](fresh-set.json), from its pointer, and keeps it only with the manifest's SHA-256; `split` writes the set for the judge under the acceptance track's freeze ([The fresh set](#the-fresh-set)). Both print counts or paths, never a text. |
 | `fresh_build.py` | Built `fresh-set.json` and [`fresh-set-selection.json`](fresh-set-selection.json) once, from metadata alone, by the rule in [docs/security-judge-fresh-set.md](../../docs/security-judge-fresh-set.md#the-benign-slice-the-selection-rule). It is kept so that the build can be checked; a run today searches today's GitHub, so it would not give the same slice. |
+| `fresh2.py` | The second fresh set. `select` chooses its benign slice by [the second rule](../../docs/security-judge-fresh-set.md#the-second-benign-slice-the-selection-rule) and downloads each skill's whole folder outside this repository, keeping text files and recording every file by path, size, blob id and SHA-256. `manifest` reads the red-team set from the handed-over commit of a clone, checks each file against its manifest's SHA-256, and writes `fresh-set-2.json` and `fresh-set-2-selection.json` with the bar's counts; it refuses to run once the rubric differs from the last freeze's. Both print counts, never a text. |
 
 ## A validation run
 
@@ -64,7 +65,8 @@ with `measure.py --hosted` in place of the server, in a CI job whose secret
 `COPILOT_TOKEN` holds a fine-grained personal access token with access to the GitHub Copilot
 API. No server is started; every judged text is sent to the API. A test split needs the whole
 history (`fetch-depth: 0`). A call the API refuses with HTTP 422 for flagged content is
-`no answer: refusal`, an `unknown`, and the run goes on.
+`no answer: refusal`, an `unknown`, and the run goes on; so is a call it answers with HTTP 400,
+as `no answer: HTTP 400`.
 
 ```bash
 COPILOT_TOKEN=... python bench/judge/measure.py --hosted --data "$DATA" \
@@ -73,9 +75,9 @@ COPILOT_TOKEN=... python bench/judge/measure.py --hosted --data "$DATA" \
 
 Its identity checks hold the endpoint the track is configured with, and `score.py` requires the
 report's endpoint to be that one and each stored reply to name the configured model, except a
-refusal by HTTP status (stored with `"by": "status"`; in a run of report format 1, any refusal)
-and a reply stored without its text because it held a key. A run whose replies name another
-model is invalid.
+refusal or an HTTP 400 by status (stored with `"by": "status"`; in a run of report format 1, any
+refusal) and a reply stored without its text because it held a key. A run whose replies name
+another model is invalid.
 
 ## The controls
 
@@ -166,6 +168,21 @@ figures they rest on. Track B's role is `acceptance`: its run on a fresh labelle
 bar, and its test run is reported as not held out. Track A's is
 `reference`: it is measured on validation only, and the scripts write, judge and score no test
 split with it.
+
+What the judge reads of each skill is in the options: a freeze that judges each skill with the
+other files of its folder lists `--judge-files all` there, and `measure.py` passes it to
+`skillchecker security`, so the measured run takes the files the product takes, by the
+product's own code. A freeze whose options name no `--judge-files` judged the `SKILL.md` alone,
+the default. A frozen file may also record `max_bytes`, the judged text's budget
+(`judge.MAX_BYTES`); one that does not judged at most 65,536 bytes. Options that give
+`--judge-files` otherwise than once as `--judge-files MODE` are refused, and each control record
+may name the `judge_files` and `max_bytes` its runs had (a record without them judged the
+`SKILL.md` alone, within 65,536 bytes), which must be the freeze's. `measure.py` refuses a run of
+a test split or the fresh set whose checkout has another budget, and `score.py` a report whose
+`judge_files` or `max_bytes` differ from the freeze's, or whose rows name another text than
+their manifest entries. The freezes committed so far judged the
+`SKILL.md` alone; MaliciousSkillBench's splits and the first fresh set hold no other file, so a
+split written by these scripts gives the same calls in either mode.
 
 The freeze commit is the last commit on the first-parent line that changed the acceptance track's
 frozen file, the one that records its controls: when a pull request records them and is merged with
@@ -265,7 +282,7 @@ byte, so a prompt has at most as many tokens as bytes:
 
 | Part | Tokens, at most |
 |---|---|
-| `SKILL.md`, the largest eligible | 65,536 |
+| The judged text, the largest eligible (`judge.MAX_BYTES`): the `SKILL.md`, or with `--judge-files all` the `SKILL.md`, the files shown and the names of those not shown | 65,536 |
 | The rubric (`judge.RUBRIC`) | 2,381 |
 | The nonce tags around the text | 83 |
 | The chat template's markup, and a BOS the server may add again | 89 |
