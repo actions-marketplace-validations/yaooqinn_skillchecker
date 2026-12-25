@@ -475,6 +475,7 @@ def test_the_test_split_records_its_freeze(data, tmp_path, checkout):
     # Spelled otherwise, the CLI would read the mode these scripts compare differently.
     (lambda d: d.update(options=[*d["options"], "--judge-files=all"]), "--judge-files MODE"),
     (lambda d: d.update(options=[*d["options"], "--judge-f", "all"]), "--judge-files MODE"),
+    (lambda d: d.update(options=[*d["options"], "--judge-", "all"]), "--judge-files MODE"),
     (lambda d: d.update(options=[*d["options"], "--judge-files"]), "--judge-files MODE"),
     (lambda d: d.update(options=[*d["options"], "--judge-files", "every"]), "--judge-files MODE"),
     (lambda d: d.update(options=[*d["options"], *["--judge-files", "all"] * 2]),
@@ -1694,6 +1695,21 @@ def test_a_row_must_name_the_text_its_manifest_entry_names(tmp_path, monkeypatch
                                                           rows[0]["text_sha256"])
     edit_report(run, swap)
     with pytest.raises(score.ScoreError, match="text_sha256"):
+        score.score(data, manifest, run)
+
+
+@pytest.mark.parametrize("change", [
+    # A row with no manifest entry, and a row sent that its manifest entry says was not.
+    lambda d: d["manifest"]["skills"].pop(),
+    lambda d: next(s for s in d["manifest"]["skills"] if "/M1/" in s["path"]).update(
+        text_sha256=None),
+])
+def test_a_row_needs_its_one_manifest_entry_with_a_digest_iff_it_was_sent(tmp_path, monkeypatch,
+                                                                          change):
+    data, manifest, run = scored_run(tmp_path, monkeypatch)
+    as_format_3(run, "all")
+    edit_report(run, change)
+    with pytest.raises(score.ScoreError, match="text_sha256|manifest entr"):
         score.score(data, manifest, run)
 
 

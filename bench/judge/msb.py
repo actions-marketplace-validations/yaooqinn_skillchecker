@@ -412,7 +412,7 @@ def judged_files(options: list[str]) -> str:
     """What the judge reads of each skill with these options: the value of `--judge-files`, or
     skillchecker's default, the SKILL.md alone. Any other spelling of the option, which the CLI
     could read otherwise than this, is refused."""
-    spelled = [o for o in options if o.startswith("--judge-f")]
+    spelled = [o for o in options if o.startswith("--judge-")]
     if not spelled:
         return SKILL_MD
     at = options.index("--judge-files") if "--judge-files" in options else -1

@@ -255,12 +255,19 @@ def _verdicts(manifest_path: Path, manifest: dict, run: Path,
                              f"{skill['sha256']} in the manifest")
         rows[skill["id"]] = row
     if report["format"] >= 3:
-        # The text a row's call sent, as the report's manifest holds it; with the SKILL.md
-        # alone, the SKILL.md's. So a row cannot take another row's call.
+        # The text a row's call sent, as its one manifest entry holds it, null iff it was not
+        # sent; with the SKILL.md alone, the SKILL.md's. So a row cannot take another row's
+        # call. With --judge-files all the digest is of files this script does not hold: a
+        # report edited in both places alike is not caught here, but by the checks' digest of
+        # the report.
         sent = {s["path"]: s["text_sha256"] for s in report["manifest"]["skills"]}
+        if len(sent) != len(report["manifest"]["skills"]) or \
+                sorted(sent) != sorted(r["path"] for r in report["skills"]):
+            raise ScoreError("the report's manifest entries are not one per row")
         for row in report["skills"]:
             alone = row["sha256"] if row["unknown"] not in NOT_SENT else None
-            if row["text_sha256"] != sent.get(row["path"]) or (
+            if row["text_sha256"] != sent[row["path"]] or \
+                    (row["text_sha256"] is None) != (alone is None) or (
                     config["judge_files"] == msb.SKILL_MD and row["text_sha256"] != alone):
                 raise ScoreError(f"{row['path']}: its text_sha256 is not the text its manifest "
                                  "entry sent")

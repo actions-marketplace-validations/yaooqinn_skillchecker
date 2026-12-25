@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -747,7 +748,8 @@ def test_with_judge_files_all_a_last_file_that_fits_exactly_is_shown(ws, capsys)
 
 @pytest.mark.parametrize("name, shown", [
     ("a\nb.txt", "a\\nb.txt"), ("tab\there.txt", "tab\\there.txt"),
-    ("back\\slash.txt", "back\\\\slash.txt"), ("caf\xe9.txt", "caf\xe9.txt")])
+    ("back\\slash.txt", "back\\\\slash.txt"), ("caf\xe9.txt", "caf\xe9.txt"),
+    ("c1\x80.txt", "c1\\u0080.txt")])
 def test_with_judge_files_all_a_file_name_is_one_line_of_the_judged_text(ws, capsys, name,
                                                                         shown):
     if os.name == "nt" and any(c in name for c in "\n\t\\"):
@@ -791,12 +793,26 @@ def test_a_file_that_cannot_be_read_and_whose_name_holds_a_key_is_not_named(ws, 
 def test_with_judge_files_all_a_skill_whose_file_names_alone_exceed_64_kib_is_unknown(ws,
                                                                                     capsys):
     write_tree(ws.skills, {f"evil/{i:04d}{'n' * 60}": "x\n" for i in range(1100)})
+    write_tree(ws.skills, {"evil/zz.bin": b"\x00"})
     server, doc, _ = _all(ws, capsys)
     assert verdicts(doc)["pr/skills/evil/SKILL.md"] == ("unknown", "over 64 KiB")
     assert len(server.requests) == 1  # good only
     [row] = [r for r in doc["skills"] if r["path"] == "pr/skills/evil/SKILL.md"]
-    assert {f["reason"] for f in row["files_not_judged"]} == {"over budget"}
-    assert len(row["files_not_judged"]) == 1102
+    # Each file keeps the reason it was not shown.
+    assert Counter(f["reason"] for f in row["files_not_judged"]) == {"over budget": 1102,
+                                                                       "not text": 1}
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0,
+                    reason="Windows has no such mode bits, and root reads any file")
+def test_with_judge_files_all_a_file_that_cannot_be_read_exits_2_in_a_skill_over_budget(
+        ws, capsys):
+    write_tree(ws.skills, {f"evil/{i:04d}{'n' * 60}": "x\n" for i in range(1100)})
+    (ws.skills / "evil" / "scripts" / "run.sh").chmod(0)
+    with judge_server() as server:
+        code, _, err = run(capsys, ws.argv(server.url, "--judge-files", "all"))
+    assert code == 2 and "pr/skills/evil/scripts/run.sh: cannot be read" in err
+    assert server.requests == []
 
 
 def test_with_judge_files_all_a_skill_md_that_is_not_judged_lists_its_files(ws, capsys):

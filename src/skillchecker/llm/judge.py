@@ -243,18 +243,28 @@ def _with_files(owner: str, skill_md: str, files: list[Other]) -> tuple[str | No
         not_judged.append((f.path, reason))
     text = head + "".join(parts) + (NOT_SHOWN + "".join(listed) if listed else "")
     if len(text.encode("utf-8")) > MAX_BYTES:
-        return None, [(f.path, "over budget") for f in files]
+        # Nothing is sent: each file keeps the reason it was not shown, and one shown is over.
+        kept = dict(not_judged)
+        return None, [(f.path, kept.get(f.path, "over budget")) for f in files]
     return text, not_judged
 
 
+# How a character of a file name is written in the judged text when it is not itself.
+_ESCAPES = {"\n": "\\n", "\t": "\\t", "\r": "\\r", "\\": "\\\\"}
+
+
 def _display(rel: str) -> str:
-    """A file's path as the judged text names it, on one line: a byte that is not UTF-8, a
-    character that does not print and a backslash are written as escapes, so two names never
-    look the same."""
+    """A file's path as the judged text names it, on one line: a byte that is not UTF-8 as
+    \\xHH, a character that does not print as \\n, \\t, \\r or \\uHHHH (\\UHHHHHHHH), and a
+    backslash doubled, so two names never look the same."""
     def escaped(c: str) -> str:
         if "\udc80" <= c <= "\udcff":  # a byte that is not UTF-8, as os.fsdecode keeps it
             return f"\\x{ord(c) - 0xDC00:02x}"
-        return c if c.isprintable() and c != "\\" else c.encode("unicode_escape").decode("ascii")
+        if c in _ESCAPES:
+            return _ESCAPES[c]
+        if c.isprintable():
+            return c
+        return f"\\u{ord(c):04x}" if ord(c) <= 0xFFFF else f"\\U{ord(c):08x}"
     return "".join(escaped(c) for c in rel)
 
 

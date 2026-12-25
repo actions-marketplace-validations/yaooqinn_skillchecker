@@ -39,17 +39,17 @@ All notable changes to this project are listed here. The format follows
   whose path appears in the `SKILL.md` first, then by path), then the names of the files not
   shown, at most 64 KiB in all. No file is cut: a file that is not UTF-8 text, not a regular
   file or does not fit is named at the end and listed in the report with its reason
-  (`not text`, `not a regular file`, `over budget`); a skill whose text is over 64 KiB even so,
-  as when its `SKILL.md` and file names are, is `unknown` as `over 64 KiB`. A skill with no
-  other file is judged as before. The
+  (`not text`, `not a regular file`, `over budget`, or `SKILL.md not judged`; by default every
+  other file, as `skill-md only`); a skill whose text is over 64 KiB even so, as when its
+  `SKILL.md` and file names are, is `unknown` as `over 64 KiB`. A skill with no other file is
+  judged as before. The
   default stays `skill-md`, the `SKILL.md` alone, until a freeze accepts the files on a fresh
   set, since `all` sends more of the user's files to the provider; `--allow-remote`'s help and
   its error without it name the scripts and configs that are sent. With `all`, the whole judged
-  text is checked for a loaded key, and a file that cannot be read exits `2`. The judge
-  measurement's frozen file and its control records may record `max_bytes` and
-  `judge_files`; `measure.py`, `msb.py` and `score.py` check them and the `--judge-files` the
-  frozen options pass against a run of a test split or the fresh set.
-
+  text is checked for a loaded key, and a file of a judged skill that cannot be read exits `2`.
+  The judge measurement's frozen file may record `max_bytes` and gives the mode in its options;
+  its control records may record `judge_files` and `max_bytes`, and `msb.py`, `measure.py` and
+  `score.py` check them against the freeze and a run of a test split or the fresh set.
 - The fresh labelled set that decides the judge's acceptance (#457): `bench/judge/fresh-set.json`
   names 297 malicious and 318 benign skills from SkillsGoat, SCOPE-R and 300 post-cutoff
   `SKILL.md` files of verified organizations, each by its pointer, label and SHA-256, chosen by
