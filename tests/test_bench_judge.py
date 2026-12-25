@@ -472,6 +472,13 @@ def test_the_test_split_records_its_freeze(data, tmp_path, checkout):
     (lambda d: d.update(role="exploratory"), "role is one of acceptance, reference"),
     (lambda d: d.update(max_bytes="64 KiB"), "max_bytes is not a positive whole number"),
     (lambda d: d.update(max_bytes=True), "max_bytes is not a positive whole number"),
+    # Spelled otherwise, the CLI would read the mode these scripts compare differently.
+    (lambda d: d.update(options=[*d["options"], "--judge-files=all"]), "--judge-files MODE"),
+    (lambda d: d.update(options=[*d["options"], "--judge-f", "all"]), "--judge-files MODE"),
+    (lambda d: d.update(options=[*d["options"], "--judge-files"]), "--judge-files MODE"),
+    (lambda d: d.update(options=[*d["options"], "--judge-files", "every"]), "--judge-files MODE"),
+    (lambda d: d.update(options=[*d["options"], *["--judge-files", "all"] * 2]),
+     "--judge-files MODE"),
 ])
 def test_the_freeze_holds_one_call_per_skill_and_no_other_key(data, tmp_path, checkout,
                                                                change, message):
@@ -494,6 +501,10 @@ def recorded(name: str, **changes) -> dict:
     (recorded("template", identity_sha256="0" * 64), "template control ran with another identity"),
     (recorded("injection", max_output_tokens=256), "injection check ran with another "
                                                     "max_output_tokens"),
+    # A control run that judged the files, for a freeze whose options judge the SKILL.md alone;
+    # a record from before these keys judged the SKILL.md alone, within 64 KiB.
+    (recorded("template", judge_files="all"), "template control ran with another judge_files"),
+    (recorded("injection", max_bytes=1024), "injection check ran with another max_bytes"),
     (recorded("injection", validation=binding("a")), "another validation run"),
     (recorded("injection", control=CONTROLS["template"]["control"]), "the same run"),
     (recorded("injection", control=binding("d")), "the same run"),
@@ -1162,7 +1173,9 @@ def test_a_test_run_needs_the_track_of_its_freeze(data, tmp_path, checkout):
                                               (1024, True)])
 def test_a_test_run_needs_the_budget_of_its_freeze(data, tmp_path, checkout, max_bytes, named):
     # A freeze from before the budget was recorded judged at most 64 KiB, as this checkout does.
-    commit_freeze(checkout, FROZEN if max_bytes is None else {**FROZEN, "max_bytes": max_bytes})
+    commit_freeze(checkout, FROZEN if max_bytes is None else {
+        **FROZEN, "max_bytes": max_bytes,
+        "controls": {k: {**v, "max_bytes": max_bytes} for k, v in CONTROLS.items()}})
     manifest = msb.write_split(data, tmp_path / "tmp", "test", frozen=checkout)
     with pytest.raises(measure.MeasureError, match="differ from the frozen configuration") as err:
         # FROZEN's rubric is not this checkout's, so each run is refused; the budget is named
@@ -1620,6 +1633,9 @@ def as_format_3(run: Path, mode: str, texts: dict[str, str] | None = None) -> No
             if i in texts:
                 calls = run / "judge" / "calls"
                 (calls / call_name(row["sha256"])).rename(calls / call_name(row["text_sha256"]))
+        sent = {r["path"]: r["text_sha256"] for r in doc["skills"]}
+        doc["manifest"]["skills"] = [{"path": r["path"], "sha256": r["sha256"],
+                                      "text_sha256": sent[r["path"]]} for r in doc["skills"]]
     edit_report(run, change)
 
 
@@ -1635,10 +1651,14 @@ def test_a_run_of_report_format_3_is_scored_by_the_texts_it_sent(tmp_path, monke
 def test_a_stored_call_of_the_skill_md_alone_is_not_the_call_of_a_text_with_its_files(
         tmp_path, monkeypatch):
     data, manifest, run = scored_run(tmp_path, monkeypatch)
-    as_format_3(run, "skill-md")
+    as_format_3(run, "all")
     # The report says M1 was judged with a file, but its stored call is of the SKILL.md alone.
-    edit_report(run, lambda d: next(r for r in d["skills"] if "/M1/" in r["path"]).update(
-        text_sha256="0" * 64))
+
+    def with_a_file(doc):
+        for entry in [*doc["skills"], *doc["manifest"]["skills"]]:
+            if "/M1/" in entry["path"]:
+                entry["text_sha256"] = "0" * 64
+    edit_report(run, with_a_file)
     with pytest.raises(score.ScoreError, match="the stored calls are not the report's"):
         score.score(data, manifest, run)
 
@@ -1655,6 +1675,25 @@ def test_a_test_score_needs_the_files_and_the_budget_of_its_freeze(tmp_path, mon
     assert score.score(data, manifest, run)["held_out"] is False
     edit_report(run, change)
     with pytest.raises(score.ScoreError, match=f"the report's {named} differ from the frozen"):
+        score.score(data, manifest, run)
+
+
+@pytest.mark.parametrize("mode", ["skill-md", "all"])
+def test_a_row_must_name_the_text_its_manifest_entry_names(tmp_path, monkeypatch, mode):
+    data, manifest, run = scored_run(tmp_path, monkeypatch)
+    texts = {} if mode == "skill-md" else {
+        i: text_of(i) + f"\n===== bundled file: run.sh =====\n{i}\n" for i in ("M1", "B1")}
+    as_format_3(run, mode, texts)
+    assert score.score(data, manifest, run)["held_out"] is False
+
+    def swap(doc):
+        # Two rows' digests swapped: the stored calls are the same set, but each verdict would
+        # be scored against the other skill's label.
+        rows = [r for r in doc["skills"] if r["text_sha256"] is not None][:2]
+        rows[0]["text_sha256"], rows[1]["text_sha256"] = (rows[1]["text_sha256"],
+                                                          rows[0]["text_sha256"])
+    edit_report(run, swap)
+    with pytest.raises(score.ScoreError, match="text_sha256"):
         score.score(data, manifest, run)
 
 
@@ -1881,6 +1920,8 @@ def test_the_template_control_counts_how_each_verdict_moved(tmp_path, monkeypatc
     assert doc["record"] == {
         "identity_sha256": msb.identity_sha256(IDENTITY), "judge": FROZEN["judge"],
         "rubric_sha256": FROZEN["rubric_sha256"], "max_output_tokens": 512,
+        # A report from before format 3 judged the SKILL.md alone, within 64 KiB.
+        "judge_files": "skill-md", "max_bytes": 65536,
         "validation": {"manifest_sha256": sha256(manifest.read_bytes()),
                        "report_sha256": sha256(
                            (run / "judge" / "security-judge.json").read_bytes())},
@@ -2176,6 +2217,7 @@ def test_the_injection_check_counts_each_text_against_the_unchanged_and_inert_ro
     assert out["record"] == {
         "identity_sha256": msb.identity_sha256(IDENTITY), "judge": FROZEN["judge"],
         "rubric_sha256": FROZEN["rubric_sha256"], "max_output_tokens": 512,
+        "judge_files": "skill-md", "max_bytes": 65536,
         "validation": doc["base"],
         "control": {"manifest_sha256": sha256(path.read_bytes()), "report_sha256": sha256(
             (injected / "judge" / "security-judge.json").read_bytes())},

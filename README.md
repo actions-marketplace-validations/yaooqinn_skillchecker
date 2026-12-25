@@ -201,8 +201,8 @@ MaliciousSkillBench's held-out test split its measured configuration missed the 
 ([test result](docs/security-judge.md#test-result)). By default it judges `SKILL.md` only, up to
 64 KiB, and the report lists the other files of each skill as not judged. With `--judge-files
 all` it judges each `SKILL.md` with the other text files of its folder, at most 64 KiB in all,
-and lists each file not judged with its reason (not text, over the budget); no file is cut. It
-exits `0` whatever the verdicts are and
+and lists each file not judged with its reason (not text, not a regular file, over the budget);
+no file is cut. It exits `0` whatever the verdicts are and
 `2` on an error, so a verdict never fails a build; an `unknown` is not a pass.
 
 ```bash

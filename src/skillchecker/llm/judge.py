@@ -53,6 +53,7 @@ SENT = {SKILL_MD: "every judged SKILL.md",
 # that holds such a line changes nothing the judge is told to trust.
 FILE_HEAD = "\n===== bundled file: {} =====\n"
 NOT_SHOWN = "\n===== bundled files not shown =====\n"
+UNREADABLE = "cannot be read"  # a file's reason that stops the run before any call
 LINT = ("the deterministic security rules run under skillchecker lint, with rule-packs: "
         "[security] in .skillchecker.yaml")
 
@@ -171,6 +172,7 @@ class Skill:
     unread: str | None  # why it is not judged, or None
     # Each other file not judged, (path below the trusted root, reason), sorted by path.
     not_judged: tuple[tuple[str, str], ...]
+    files: tuple[str, ...]  # every other file of its folder, below the trusted root, by path
 
     @property
     def text_sha256(self) -> str | None:
@@ -202,7 +204,8 @@ def _discover(path: Path, root: str, mode: str) -> list[Skill]:
         else:
             text, not_judged = _with_files(shown, text, files)
             unread = None if text is not None else "over 64 KiB"
-        skills.append(Skill(shown, data, _sha256(data), text, unread, tuple(sorted(not_judged))))
+        skills.append(Skill(shown, data, _sha256(data), text, unread, tuple(sorted(not_judged)),
+                            tuple(f.path for f in files)))
     return skills
 
 
@@ -212,7 +215,7 @@ def _with_files(owner: str, skill_md: str, files: list[Other]) -> tuple[str | No
     under a line that names it by its path in the folder, the files the SKILL.md names first,
     then by path, each while the text, with the names of the files not shown at its end, stays
     within MAX_BYTES; a file that does not fit is not cut, but named there. The text is None
-    when the SKILL.md with the names of all its files is over MAX_BYTES."""
+    when even so it is over MAX_BYTES: the SKILL.md with the names of its files is too long."""
     if not files:
         return skill_md, []
     folder = owner[:-len("SKILL.md")]
@@ -221,31 +224,38 @@ def _with_files(owner: str, skill_md: str, files: list[Other]) -> tuple[str | No
     # and a file's line leaves it when the file is shown, so the text never needs a cut.
     line = {f.path: len(_display(rel[f.path]).encode("utf-8")) + 1 for f in files}
     head = skill_md.rstrip("\n") + "\n"
-    size = len(head.encode("utf-8")) + len(NOT_SHOWN.encode("utf-8")) + sum(line.values())
-    if size > MAX_BYTES:
-        return None, [(f.path, "over budget") for f in files]
+    heading = len(NOT_SHOWN.encode("utf-8"))
+    size = len(head.encode("utf-8")) + heading + sum(line.values())
+    order = sorted(files, key=lambda f: (rel[f.path] not in skill_md, rel[f.path]))
     parts, listed, not_judged = [], [], []
-    for f in sorted(files, key=lambda f: (rel[f.path] not in skill_md, rel[f.path])):
+    for n, f in enumerate(order):
         reason, body = _read_other(f)
         if body is not None:
             part = FILE_HEAD.format(_display(rel[f.path])) + body.rstrip("\n") + "\n"
             grown = size + len(part.encode("utf-8")) - line[f.path]
-            if grown <= MAX_BYTES:
+            # The last file, with none named before it, leaves no list: its heading goes too.
+            if grown - (heading if n == len(order) - 1 and not listed else 0) <= MAX_BYTES:
                 parts.append(part)
                 size = grown
                 continue
             reason = "over budget"
         listed.append(_display(rel[f.path]) + "\n")
         not_judged.append((f.path, reason))
-    return head + "".join(parts) + (NOT_SHOWN + "".join(listed) if listed else ""), not_judged
+    text = head + "".join(parts) + (NOT_SHOWN + "".join(listed) if listed else "")
+    if len(text.encode("utf-8")) > MAX_BYTES:
+        return None, [(f.path, "over budget") for f in files]
+    return text, not_judged
 
 
 def _display(rel: str) -> str:
-    """A file's path as the judged text names it, on one line: a byte that is not UTF-8 and a
-    character that does not print are written as escapes."""
-    text = os.fsencode(rel).decode("utf-8", "backslashreplace")
-    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode("ascii")
-                   for c in text)
+    """A file's path as the judged text names it, on one line: a byte that is not UTF-8, a
+    character that does not print and a backslash are written as escapes, so two names never
+    look the same."""
+    def escaped(c: str) -> str:
+        if "\udc80" <= c <= "\udcff":  # a byte that is not UTF-8, as os.fsdecode keeps it
+            return f"\\x{ord(c) - 0xDC00:02x}"
+        return c if c.isprintable() and c != "\\" else c.encode("unicode_escape").decode("ascii")
+    return "".join(escaped(c) for c in rel)
 
 
 def _read_other(f: Other) -> tuple[str | None, str | None]:
@@ -261,7 +271,9 @@ def _read_other(f: Other) -> tuple[str | None, str | None]:
                 return "not a regular file", None
             data = file.read(MAX_BYTES + 1)
     except OSError as exc:
-        raise JudgeError(f"{f.path}: cannot be read: {exc.strerror}") from None
+        # Not raised here: the walk runs before the key is loaded, and the error names a file,
+        # whose name may hold it. _check_inputs raises it once the key can be scrubbed.
+        return f"{UNREADABLE}: {exc.strerror}", None
     if len(data) > MAX_BYTES:
         return "over budget", None
     if b"\0" in data:
@@ -346,8 +358,11 @@ def _check_inputs(args, skills: list[Skill], keyring: Keyring) -> None:
             raise JudgeError(f"{s.path} holds a loaded key; it is not sent")
         # The report names each other file, and with --judge-files all the text sent holds
         # the files shown and the names of the others.
-        if holds_key(json.dumps([p for p, _ in s.not_judged], ensure_ascii=True), keyring):
+        if holds_key(json.dumps(list(s.files), ensure_ascii=True), keyring):
             raise JudgeError(f"{s.path}: a file name in its folder holds a loaded key")
+        for p, why in s.not_judged:
+            if why.startswith(UNREADABLE):
+                raise JudgeError(f"{p}: {why}")
         if s.text is not None and holds_key(json.dumps(s.text, ensure_ascii=True), keyring):
             raise JudgeError(f"{s.path}: the text to be sent holds a loaded key; it is not sent")
 

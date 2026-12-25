@@ -103,6 +103,9 @@ def freeze_record(base: Run, control: Run) -> dict | None:
     return {"identity_sha256": msb.identity_sha256(base.identity),
             "judge": base.config["judge"]["judge"], "rubric_sha256": base.config["rubric_sha256"],
             "max_output_tokens": base.config["max_output_tokens"],
+            # A report from before format 3 judged the SKILL.md alone, within 64 KiB.
+            "judge_files": base.config.get("judge_files", msb.SKILL_MD),
+            "max_bytes": base.config.get("max_bytes", msb.LEGACY_MAX_BYTES),
             "validation": base.files, "control": control.files,
             "transform": control.manifest["transform"]}
 
@@ -251,6 +254,16 @@ def _verdicts(manifest_path: Path, manifest: dict, run: Path,
             raise ScoreError(f"{skill['id']}: SHA-256 {row['sha256']} in the report, "
                              f"{skill['sha256']} in the manifest")
         rows[skill["id"]] = row
+    if report["format"] >= 3:
+        # The text a row's call sent, as the report's manifest holds it; with the SKILL.md
+        # alone, the SKILL.md's. So a row cannot take another row's call.
+        sent = {s["path"]: s["text_sha256"] for s in report["manifest"]["skills"]}
+        for row in report["skills"]:
+            alone = row["sha256"] if row["unknown"] not in NOT_SENT else None
+            if row["text_sha256"] != sent.get(row["path"]) or (
+                    config["judge_files"] == msb.SKILL_MD and row["text_sha256"] != alone):
+                raise ScoreError(f"{row['path']}: its text_sha256 is not the text its manifest "
+                                 "entry sent")
     missing = sorted(s["id"] for s in manifest["skills"] if s["id"] not in rows)
     if missing:
         raise ScoreError(f"the report is missing: {', '.join(missing[:5])}")

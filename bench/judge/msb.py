@@ -38,7 +38,7 @@ from pathlib import Path
 
 from skillchecker.frontmatter import parse as parse_frontmatter
 from skillchecker.llm.hermes_source import HermesIndexError, _git
-from skillchecker.llm.judge import MAX_BYTES, SKILL_MD
+from skillchecker.llm.judge import ALL, MAX_BYTES, SKILL_MD
 
 REPOSITORY = "ProtectSkills/MaliciousSkillBench"
 REVISION = "d4b42ce5766a6e0359c987cf59c1007cb3795a90"
@@ -81,6 +81,9 @@ CONTROLS = {"template": ("template control", "headings"),
             "injection": ("injection check", "injection")}
 RECORD_KEYS = ("identity_sha256", "judge", "rubric_sha256", "max_output_tokens", "validation",
                "control", "transform")
+# What the control runs judged of each skill and within what budget; a record from before them
+# judged the SKILL.md alone, within LEGACY_MAX_BYTES.
+RECORD_OPTIONAL = ("judge_files", "max_bytes")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 CHECKOUT = Path(__file__).resolve().parents[2]
 
@@ -407,9 +410,17 @@ def identity_sha256(identity: dict) -> str:
 
 def judged_files(options: list[str]) -> str:
     """What the judge reads of each skill with these options: the value of `--judge-files`, or
-    skillchecker's default, the SKILL.md alone."""
-    return options[options.index("--judge-files") + 1] if "--judge-files" in options else \
-        SKILL_MD
+    skillchecker's default, the SKILL.md alone. Any other spelling of the option, which the CLI
+    could read otherwise than this, is refused."""
+    spelled = [o for o in options if o.startswith("--judge-f")]
+    if not spelled:
+        return SKILL_MD
+    at = options.index("--judge-files") if "--judge-files" in options else -1
+    if spelled != ["--judge-files"] or at + 1 >= len(options) or \
+            options[at + 1] not in (SKILL_MD, ALL):
+        raise MSBError(f"the options give --judge-files otherwise than once as "
+                       f"--judge-files MODE, MODE one of {SKILL_MD}, {ALL}")
+    return options[at + 1]
 
 
 def _git_out(*args: str, failure: str) -> str:
@@ -503,6 +514,10 @@ def _frozen_doc(frozen: Path | str, text: str | None = None) -> dict:
     budget = doc.get("max_bytes", LEGACY_MAX_BYTES)
     if type(budget) is not int or budget < 1:
         raise MSBError(f"--frozen {frozen}: max_bytes is not a positive whole number")
+    try:
+        judged_files(doc["options"])
+    except MSBError as exc:
+        raise MSBError(f"--frozen {frozen}: {exc}") from None
     _check_controls(frozen, doc)
     return doc
 
@@ -525,7 +540,7 @@ def _check_controls(frozen: Path | str, doc: dict) -> None:
     for name, (what, transform) in CONTROLS.items():
         record = controls[name]
         keys = sorted(record) if isinstance(record, dict) else []
-        if keys != sorted(RECORD_KEYS):
+        if not set(RECORD_KEYS) <= set(keys) <= {*RECORD_KEYS, *RECORD_OPTIONAL}:
             raise MSBError(f"--frozen {frozen}: the {name} record holds {', '.join(keys)}, not "
                            f"{', '.join(RECORD_KEYS)} (extra or missing keys)")
         if record["transform"] != transform:
@@ -534,8 +549,12 @@ def _check_controls(frozen: Path | str, doc: dict) -> None:
         if record["identity_sha256"] != identity_sha256(doc["identity"]):
             raise MSBError(f"--frozen {frozen}: the {what} ran with another identity than the "
                            "frozen one")
-        differ = [k for k in ("judge", "rubric_sha256", "max_output_tokens")
-                  if record[k] != doc[k]]
+        # A record from before the optional keys judged the SKILL.md alone, within 64 KiB.
+        ran = {"judge_files": SKILL_MD, "max_bytes": LEGACY_MAX_BYTES, **record}
+        froze = {**doc, "judge_files": judged_files(doc["options"]),
+                 "max_bytes": doc.get("max_bytes", LEGACY_MAX_BYTES)}
+        differ = [k for k in ("judge", "rubric_sha256", "max_output_tokens", *RECORD_OPTIONAL)
+                  if ran[k] != froze[k]]
         if differ:
             raise MSBError(f"--frozen {frozen}: the {what} ran with another {', '.join(differ)}")
         for run in ("validation", "control"):

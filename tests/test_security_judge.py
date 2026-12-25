@@ -698,6 +698,66 @@ def test_with_judge_files_all_the_judged_text_holds_at_most_64_kib(ws, capsys):
     assert "  not judged: pr/skills/evil/a_fit.txt (over budget)" in out.splitlines()
 
 
+def test_with_judge_files_all_a_last_file_that_fits_exactly_is_shown(ws, capsys):
+    shutil.rmtree(ws.skills / "evil" / "references")
+    shutil.rmtree(ws.skills / "evil" / "scripts")
+    head = SKILLS["evil/SKILL.md"]
+    # With nothing left to name, the closing list's heading takes no room.
+    room = 65536 - len(head.encode()) - len(_part("only.txt", "").encode())
+    write_tree(ws.skills, {"evil/only.txt": "x" * room})
+    server, _, _ = _all(ws, capsys)
+    sent = _sent(server, head)
+    assert sent == head + _part("only.txt", "x" * room) and len(sent.encode()) == 65536
+
+    shutil.rmtree(ws.out)
+    write_tree(ws.skills, {"evil/only.txt": "x" * (room + 1)})
+    server, doc, _ = _all(ws, capsys)
+    assert _sent(server, head) == head + NOT_SHOWN + "only.txt\n"
+
+
+@pytest.mark.parametrize("name, shown", [
+    ("a\nb.txt", "a\\nb.txt"), ("tab\there.txt", "tab\\there.txt"),
+    ("back\\slash.txt", "back\\\\slash.txt"), ("caf\xe9.txt", "caf\xe9.txt")])
+def test_with_judge_files_all_a_file_name_is_one_line_of_the_judged_text(ws, capsys, name,
+                                                                        shown):
+    if os.name == "nt" and any(c in name for c in "\n\t\\"):
+        pytest.skip("Windows file names hold no such character")
+    (ws.skills / "evil" / name).write_bytes(b"\x00")  # not text, so named at the end
+    server, doc, _ = _all(ws, capsys)
+    assert _sent(server, SKILLS["evil/SKILL.md"]).endswith(NOT_SHOWN + shown + "\n")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows file names hold no byte that is not UTF-8")
+def test_with_judge_files_all_a_file_name_that_is_not_utf_8_is_escaped(ws, capsys):
+    with open(os.fsencode(ws.skills / "evil") + b"/bad\xff.bin", "wb") as file:
+        file.write(b"\x00")
+    server, _, _ = _all(ws, capsys)
+    assert _sent(server, SKILLS["evil/SKILL.md"]).endswith(NOT_SHOWN + "bad\\xff.bin\n")
+
+
+@pytest.mark.parametrize("mode", ["skill-md", "all"])
+def test_a_file_name_that_holds_a_loaded_key_exits_2_in_either_mode(ws, capsys, mode):
+    write_tree(ws.skills, {f"evil/{KEY}.txt": "x\n"})
+    with judge_server() as server:
+        code, _, err = run(capsys, ws.argv(server.url, "--judge-files", mode))
+    assert code == 2 and "pr/skills/evil/SKILL.md: a file name in its folder holds a loaded key" \
+        in err
+    assert KEY not in err and server.requests == []
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0,
+                    reason="Windows has no such mode bits, and root reads any file")
+def test_a_file_that_cannot_be_read_and_whose_name_holds_a_key_is_not_named(ws, capsys):
+    locked = ws.skills / "evil" / f"{KEY}.sh"
+    locked.write_text("x\n", encoding="utf-8")
+    locked.chmod(0)
+    with judge_server() as server:
+        code, _, err = run(capsys, ws.argv(server.url, "--judge-files", "all"))
+    # Named only once the key is loaded, so the error holds no key.
+    assert code == 2
+    assert KEY not in err and server.requests == []
+
+
 def test_with_judge_files_all_a_skill_whose_file_names_alone_exceed_64_kib_is_unknown(ws,
                                                                                     capsys):
     write_tree(ws.skills, {f"evil/{i:04d}{'n' * 60}": "x\n" for i in range(1100)})

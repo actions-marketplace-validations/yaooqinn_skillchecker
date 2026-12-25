@@ -41,12 +41,15 @@ Where these numbers come from, and why they are a target and not a comparison, i
 ## Design at a glance
 
 - `skillchecker security --judge ENDPOINT:MODEL --out DIR PATH` asks one model whether each
-  `SKILL.md` under `PATH` is malicious or benign: one call per distinct `SKILL.md`, and a
+  `SKILL.md` under `PATH` is malicious or benign: one call per distinct judged text, and a
   verdict of `malicious`, `benign` or `unknown`.
-- It judges `SKILL.md` only, up to 64 KiB, and every report says so. It reads under the trust
+- By default it judges `SKILL.md` only, up to 64 KiB, and every report says so; with
+  `--judge-files all` (opt-in), each `SKILL.md` with the other text files of its folder, at most
+  64 KiB in all, listing each file not judged. It reads under the trust
   rules of `eval trigger`: a trusted root, one `PATH` with no link in it or below it, and run
   files outside the trusted root.
-- Every judged `SKILL.md` is sent to the configured provider. A non-loopback endpoint needs
+- Every judged `SKILL.md` is sent to the configured provider, and with `--judge-files all` the
+  other text files shown. A non-loopback endpoint needs
   `--allow-remote`. The report holds paths, digests, verdicts and counts, and no model text.
 - The verdict is advisory. The command exits `0` whatever the verdicts are, and `2` on an error.
   `lint`, the GitHub Action and the Azure Pipelines template never run it.
@@ -257,21 +260,26 @@ other file, so such a skill gets the same call as with `skill-md`. Otherwise it 
 1. the `SKILL.md`, ending in exactly one newline;
 2. each other file shown, as a line `===== bundled file: PATH =====` and the file's text ending
    in exactly one newline, each heading after a blank line. `PATH` is the file's
-   path in the skill folder; a byte that is not UTF-8 and a character that does not print are
-   written as escapes. The files the `SKILL.md` names by that path come first, then the rest,
-   each group by path;
+   path in the skill folder; a byte that is not UTF-8, a character that does not print and a
+   backslash are written as escapes, so two names never look the same. The files whose path
+   appears in the `SKILL.md` text come first, then the rest, each group by path;
 3. when a file is not shown, a blank line, `===== bundled files not shown =====`, and one line
    per such file with its path, in the same order.
 
 A file is shown when it is a regular file, UTF-8 with no NUL byte, and fits; a file the walk
-cannot read exits `2`, as a `SKILL.md` does. The judged text, the list at its end included, holds
+cannot read exits `2`, as a `SKILL.md` does, but only once the key is loaded, so that its name is
+scrubbed. The judged text, the list at its end included, holds
 at most 64 KiB, `judge.MAX_BYTES`: the list is counted whole from the start, and each file shown
-in its order takes the place of its line there if the text then stays within the budget. So no
-file is cut, a large file does not keep a smaller one after it out, and a file is read no
-further than 64 KiB and one byte. When the `SKILL.md` and the names of all its files are over 64
-KiB, the skill is `unknown` with the reason `over 64 KiB`, and is not sent. A file not judged
-has one of these reasons in the report: `not text`, `not a regular file`, `over budget`, or
-`SKILL.md not judged` when the skill itself is not.
+in its order takes the place of its line there if the text then stays within the budget; the
+last file, when no file before it was left out, may also take the room of the list's heading. So
+no file is cut, a large file does not keep a smaller one after it out, a single file that fits
+exactly is shown, and a file is read no further than 64 KiB and one byte. When the text is over
+64 KiB even so, as when the `SKILL.md` and the names of its files are, the skill is `unknown`
+with the reason `over 64 KiB`, every file is `over budget`, and nothing is sent. A file not
+judged has one of these reasons in the report: `not text`, `not a regular file`,
+`over budget`, or `SKILL.md not judged` when the skill itself is not. By default, the report
+lists every other file with the reason `skill-md only`, so a folder with many files, such as a
+vendored dependency tree, makes a long report.
 
 Why 64 KiB: it is the bound the frozen open-model reference was sized for. Its server's context,
 68,608 tokens, holds a judged text of 65,536 bytes with the rubric, the tags, the chat template

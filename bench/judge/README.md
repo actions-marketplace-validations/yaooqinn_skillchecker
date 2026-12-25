@@ -173,9 +173,13 @@ other files of its folder lists `--judge-files all` there, and `measure.py` pass
 `skillchecker security`, so the measured run takes the files the product takes, by the
 product's own code. A freeze whose options name no `--judge-files` judged the `SKILL.md` alone,
 the default. A frozen file may also record `max_bytes`, the judged text's budget
-(`judge.MAX_BYTES`); one that does not judged at most 65,536 bytes. `measure.py` refuses a run of
+(`judge.MAX_BYTES`); one that does not judged at most 65,536 bytes. Options that give
+`--judge-files` otherwise than once as `--judge-files MODE` are refused, and each control record
+may name the `judge_files` and `max_bytes` its runs had (a record without them judged the
+`SKILL.md` alone, within 65,536 bytes), which must be the freeze's. `measure.py` refuses a run of
 a test split or the fresh set whose checkout has another budget, and `score.py` a report whose
-`judge_files` or `max_bytes` differ from the freeze's. The freezes committed so far judged the
+`judge_files` or `max_bytes` differ from the freeze's, or whose rows name another text than
+their manifest entries. The freezes committed so far judged the
 `SKILL.md` alone; MaliciousSkillBench's splits and the first fresh set hold no other file, so a
 split written by these scripts gives the same calls in either mode.
 
