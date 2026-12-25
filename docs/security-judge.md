@@ -1010,8 +1010,9 @@ Per source, as the score reported it (Wilson 95% intervals; not part of the bar)
   inform a change of the rubric, the configuration or the judge's input, and every figure on it
   from then on is a development figure. The result above stays as recorded, the one held-out
   run of the freeze at `066014b`. The next freeze is accepted only on **another fresh set**,
-  chosen and committed unread under the same rules, with sources and generators that exclude
-  this set's: SkillsGoat, SCOPE-R and the benign slice's repositories.
+  chosen and committed unread under the same rules, whose sources and generators exclude this
+  set's: SkillsGoat and its authors' entries, SCOPE-R and its attack loop, and the benign slice's
+  repositories.
 - The freeze's test run on MaliciousSkillBench's test split, which decides nothing and is
   reported as not held out ([Freeze](#freeze), step 4), is not recorded in this document; the
   [Test result](#test-result) below is the freeze at `da3288d`'s.

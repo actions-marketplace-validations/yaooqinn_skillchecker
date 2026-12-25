@@ -109,10 +109,10 @@ manifest commit. It gives a reviewed label, and needs such a person.
 
 Chosen by @yaooqinn on 2026-12-24
 ([#457](https://github.com/yaooqinn/skillchecker/issues/457)): the three parts recommended
-above, with part 3 presumed benign by the publisher rule, not reviewed. Its one run did not meet
-the bar, and since 2026-12-25 the set is development data, so the next freeze needs another
-fresh set ([security-judge.md](security-judge.md#what-the-fresh-set-result-means)). Each part is
-pinned:
+above, with part 3 presumed benign by the publisher rule, not reviewed. The freeze at `066014b`
+made its one run on the whole set, which did not meet the bar, and since 2026-12-25 the set is
+development data, so the next freeze needs another fresh set
+([security-judge.md](security-judge.md#what-the-fresh-set-result-means)). Each part is pinned:
 
 | Part | Pinned at | Items | Label |
 |---|---|---|---|
