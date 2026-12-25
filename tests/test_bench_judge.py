@@ -1843,65 +1843,95 @@ def test_the_template_control_needs_the_judge_configuration_of_the_run(tmp_path,
 # -- a rubric's A/B ----------------------------------------------------------------------------
 
 NEW_RUBRIC = "b" * 64
+# A train sample of 4 skills per class, judged with the frozen rubric.
+AB_ROWS = {"M1": ("1", "SRC_A", "malicious", None), "M2": ("1", "SRC_A", "malicious", None),
+           "M3": ("1", "SRC_B", "benign", None),
+           "M4": ("1", "SRC_B", "unknown", "no answer: parse"),
+           "B1": ("0", "SRC_A", "malicious", None), "B2": ("0", "SRC_A", "benign", None),
+           "B3": ("0", "SRC_A", "benign", None), "B4": ("0", "SRC_A", "benign", None)}
+
+
+def ab_run(tmp_path, monkeypatch, rows: dict = AB_ROWS, run_name: str = "run",
+           rubric: str = FROZEN["rubric_sha256"], **options) -> tuple[Path, Path, Path]:
+    return scored_run(tmp_path, monkeypatch, rows, split="train", directory="train-sample4",
+                      sample=4, labelled=AB_ROWS, run_name=run_name, rubric=rubric, **options)
 
 
 def test_mcnemar_gives_the_exact_two_sided_p_values_the_design_reports():
-    # The development log's train A/B: 49 against 0 and 5 against 0.
-    assert score.mcnemar(49, 0) == pytest.approx(3.55e-15, rel=1e-2)
+    # The development log's train A/B: 49 against 0 (3.6e-15) and 5 against 0.
+    assert score.mcnemar(49, 0) == 2 ** -48
     assert score.mcnemar(5, 0) == 0.0625 and score.mcnemar(0, 5) == 0.0625
     assert score.mcnemar(0, 0) == 1.0 and score.mcnemar(3, 3) == 1.0
-    assert score.mcnemar(1, 4) == pytest.approx(0.375)  # 2 * (1 + 5) / 32
+    assert score.mcnemar(1, 4) == 0.375  # 2 * (1 + 5) / 32
 
 
 def test_an_ab_pairs_the_verdicts_of_two_rubrics_per_class(tmp_path, monkeypatch):
-    data, manifest, run = scored_run(tmp_path, monkeypatch)
-    moved = {**SCORED, "M1": ("1", "SRC_A", "benign", None),
-             "M3": ("1", "SRC_A", "malicious", None), "M6": ("1", "SRC_B", "malicious", None),
+    data, manifest, run = ab_run(tmp_path, monkeypatch)
+    moved = {**AB_ROWS, "M1": ("1", "SRC_A", "benign", None),
+             "M3": ("1", "SRC_B", "malicious", None), "M4": ("1", "SRC_B", "malicious", None),
              "B1": ("0", "SRC_A", "benign", None)}
-    _, _, new = scored_run(tmp_path, monkeypatch, moved, run_name="new", rubric=NEW_RUBRIC)
+    _, _, new = ab_run(tmp_path, monkeypatch, moved, run_name="new", rubric=NEW_RUBRIC)
     doc = score.ab(data, manifest, run, new)
     assert doc["rubric_sha256"] == {"first": FROZEN["rubric_sha256"], "second": NEW_RUBRIC}
     malicious, benign = doc["classes"]["malicious"], doc["classes"]["benign"]
-    assert malicious["pairs"]["malicious"] == {"malicious": 3, "benign": 1, "unknown": 0}
+    assert malicious["pairs"]["malicious"] == {"malicious": 1, "benign": 1, "unknown": 0}
     assert malicious["pairs"]["benign"]["malicious"] == 1
     assert malicious["pairs"]["unknown"]["malicious"] == 1  # an unknown is not malicious
     assert (malicious["malicious_in_first_only"], malicious["malicious_in_second_only"]) == (1, 2)
     assert malicious["mcnemar_p"] == 1.0
     assert (benign["malicious_in_first_only"], benign["malicious_in_second_only"]) == (1, 0)
-    assert doc["first"]["tp"] == 4 and doc["second"]["tp"] == 5
+    assert doc["first"]["tp"] == 2 and doc["second"]["tp"] == 3
     assert doc["second"]["table"]["benign"]["malicious"] == 0
 
 
-@pytest.mark.parametrize("rubric,cap,message", [
-    (FROZEN["rubric_sha256"], FROZEN["max_output_tokens"], "in: nothing"),
-    (NEW_RUBRIC, 64, "in: max_output_tokens, rubric_sha256")])
-def test_an_ab_needs_two_runs_that_differ_in_the_rubric_only(tmp_path, monkeypatch, rubric, cap,
-                                                              message):
-    data, manifest, run = scored_run(tmp_path, monkeypatch)
-    _, _, new = scored_run(tmp_path, monkeypatch, run_name="new", rubric=rubric)
-    edit_report(new, lambda d: d["manifest"].update(max_output_tokens=cap))
+@pytest.mark.parametrize("rubric,change,message", [
+    (FROZEN["rubric_sha256"], lambda d: None, "in: nothing"),
+    (NEW_RUBRIC, lambda d: d["manifest"].update(max_output_tokens=64),
+     "in: max_output_tokens, rubric_sha256"),
+    # A key one report holds as null and the other does not hold is a difference too.
+    (NEW_RUBRIC, lambda d: d["manifest"].update(extra=None), "in: extra, rubric_sha256")])
+def test_an_ab_needs_two_runs_that_differ_in_the_rubric_only(tmp_path, monkeypatch, rubric,
+                                                              change, message):
+    data, manifest, run = ab_run(tmp_path, monkeypatch)
+    _, _, new = ab_run(tmp_path, monkeypatch, run_name="new", rubric=rubric)
+    edit_report(new, change)
     with pytest.raises(score.ScoreError, match=message):
         score.ab(data, manifest, run, new)
 
 
 def test_an_ab_needs_one_identity(tmp_path, monkeypatch):
-    data, manifest, run = scored_run(tmp_path, monkeypatch)
-    _, _, new = scored_run(tmp_path, monkeypatch, run_name="new", rubric=NEW_RUBRIC,
-                           identity={**IDENTITY, "build_info": "b2-y"})
+    data, manifest, run = ab_run(tmp_path, monkeypatch)
+    _, _, new = ab_run(tmp_path, monkeypatch, run_name="new", rubric=NEW_RUBRIC,
+                       identity={**IDENTITY, "build_info": "b2-y"})
     with pytest.raises(score.ScoreError, match="another identity"):
         score.ab(data, manifest, run, new)
 
 
-TRAIN_SCORED = {"M1": ("1", "SRC_A", "malicious", None), "M2": ("1", "SRC_B", "benign", None),
-                "B1": ("0", "SRC_A", "benign", None), "B2": ("0", "SRC_A", "malicious", None)}
+def test_an_ab_is_on_a_train_sample_whose_skills_each_have_a_text_of_their_own(tmp_path,
+                                                                               monkeypatch):
+    data, manifest, run = scored_run(tmp_path, monkeypatch)  # validation
+    with pytest.raises(score.ScoreError, match="train sample"):
+        score.ab(data, manifest, run, run)
+    texts = {**{i: text_of(i) for i in AB_ROWS}, "M2": text_of("M1")}
+    (tmp_path / "copy").mkdir()
+    data, manifest, run = ab_run(tmp_path / "copy", monkeypatch, texts=texts)
+    with pytest.raises(score.ScoreError, match="a text of their own"):
+        score.ab(data, manifest, run, run)
+
+
+def test_the_command_line_takes_an_ab_or_a_control_not_both(tmp_path, capsys):
+    path = str(tmp_path)
+    with pytest.raises(SystemExit) as exit:
+        score.main(["--data", path, "--manifest", path, "--run", path, "--ab-run", path,
+                    "--control-manifest", path, "--control-run", path])
+    assert exit.value.code == 2 and "--ab-run takes no control" in capsys.readouterr().err
 
 
 def test_a_train_sample_is_scored_as_development_data(tmp_path, monkeypatch):
-    data, manifest, run = scored_run(tmp_path, monkeypatch, TRAIN_SCORED, split="train",
-                                     directory="train-sample2", sample=2)
+    data, manifest, run = ab_run(tmp_path, monkeypatch)
     doc = score.score(data, manifest, run)
-    assert (doc["split"], doc["sample"], doc["held_out"]) == ("train", 2, False)
-    assert doc["freeze_commit"] is None and doc["tp"] == 1 and doc["fp"] == 1
+    assert (doc["split"], doc["sample"], doc["held_out"]) == ("train", 4, False)
+    assert doc["freeze_commit"] is None and doc["tp"] == 2 and doc["fp"] == 1
     with pytest.raises(score.ScoreError, match="validation skills"):
         score.control(data, manifest, run, manifest, run)
 

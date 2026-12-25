@@ -402,21 +402,31 @@ def control(data: Path, manifest_path: Path, run: Path, control_manifest: Path,
 
 def mcnemar(b: int, c: int) -> float:
     """The exact two-sided McNemar p-value of b and c discordant pairs: twice the smaller
-    binomial tail at p = 1/2, at most 1."""
+    binomial tail at p = 1/2, at most 1; 0.0 where it is below the smallest float."""
     n = b + c
     return min(1.0, 2 * sum(math.comb(n, k) for k in range(min(b, c) + 1)) / 2 ** n)
 
 
+_ABSENT = object()
+
+
 def ab(data: Path, manifest_path: Path, run: Path, other_run: Path) -> dict:
-    """A rubric's A/B: two runs of one manifest whose judging differs in the rubric only, the
-    run with the rubric it replaces first. Per class: the paired verdicts, and the exact
-    two-sided McNemar test over the skills only one run judged malicious; with each run's
-    score."""
+    """A rubric's A/B on a train sample: two runs of one manifest whose judging differs in the
+    rubric only, `first` the run of --run and `second` that of --ab-run. Each skill must have a
+    text of its own, so that each pair is one call per rubric. Per class: the paired verdicts,
+    and the exact two-sided McNemar test over the skills only one run judged malicious; with
+    each run's score."""
     first, second = load(data, manifest_path, run), load(data, manifest_path, other_run)
+    if first.manifest["split"] != "train":
+        raise ScoreError("an A/B is judged on a train sample (msb.py split --split train)")
+    digests = [s["sha256"] for s in first.manifest["skills"]]
+    if len(set(digests)) != len(digests):
+        raise ScoreError("an A/B's skills each need a text of their own: one text is judged "
+                         "once per rubric, so a repeated text is one pair, not several")
     if second.identity != first.identity:
         raise ScoreError("the A/B's second run ran with another identity than its first")
     differ = sorted(k for k in set(first.config) | set(second.config)
-                    if first.config.get(k) != second.config.get(k))
+                    if first.config.get(k, _ABSENT) != second.config.get(k, _ABSENT))
     if differ != ["rubric_sha256"]:
         raise ScoreError("an A/B's two runs differ in the rubric only; they differ in: "
                          + (", ".join(differ) or "nothing"))

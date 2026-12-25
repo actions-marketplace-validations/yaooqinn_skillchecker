@@ -147,10 +147,12 @@ python bench/judge/score.py --data "$DATA" --manifest "$TMP/train-sample150.mani
 	--run "$RUNS/train-old" --ab-run "$RUNS/train-new"
 ```
 
-`--ab-run` binds both runs as `score.py` binds one, and requires the same identity and judge
-configuration but for the rubric. Per class it gives the paired verdicts, and the exact
-two-sided McNemar test over the skills only one run judged `malicious` (an `unknown` is not
-`malicious`), with each run's score. A train score is a development figure, which no freeze
+`--ab-run` binds both runs as `score.py` binds one, and requires a train sample whose skills
+each have a text of their own, and the same identity and judge configuration but for the
+rubric, the `skillchecker` version included: so both checkouts hold one version. `first` is the
+run of `--run`, `second` that of `--ab-run`. Per class it gives the paired verdicts, and the
+exact two-sided McNemar test over the skills only one run judged `malicious` (an `unknown` is
+not `malicious`), with each run's score. A train score is a development figure, which no freeze
 records.
 
 ## The test run
