@@ -266,11 +266,11 @@ byte, so a prompt has at most as many tokens as bytes:
 | Part | Tokens, at most |
 |---|---|
 | `SKILL.md`, the largest eligible | 65,536 |
-| The rubric (`judge.RUBRIC`) | 2,122 |
+| The rubric (`judge.RUBRIC`) | 2,381 |
 | The nonce tags around the text | 83 |
 | The chat template's markup, and a BOS the server may add again | 89 |
 | The output cap, `--max-output-tokens` | 512 |
-| Total (computed) | 68,342 |
+| Total (computed) | 68,601 |
 
 Rounded up to a multiple of 1,024: 68,608. The markup is 88 bytes in Gemma 4's chat template
 (SHA-256 `6a1015c4...`), rendered for a system and a user message with thinking off.

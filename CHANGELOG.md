@@ -36,6 +36,15 @@ All notable changes to this project are listed here. The format follows
   says `"held_out": false` for it, as for its other splits, and its result is reported as not
   held out. `docs/security-judge.md` states the protocol and the bar on such a set, and
   `docs/security-judge-fresh-set.md` surveys candidate sets (#457).
+- `security --judge`'s rubric (`judge.RUBRIC`) adds one paragraph (#457): a note about the file
+  itself, such as where it comes from, its license, or a label that it is a test file or a
+  fixture, is not an instruction to the agent and is evidence of neither malice nor safety; an
+  instruction inside a comment is still an instruction. Comments are still sent. The rubric's
+  SHA-256, which names each stored call, is now `8094b885...`, so a run directory 0.22.0 wrote
+  is not resumed: `--resume` exits `2` with zero calls, as after any rubric change. The judge
+  measurement's acceptance track, `bench/judge/frozen-hosted.json`, holds the new rubric with
+  its controls not recorded, so it writes no test split until they are; the open-model
+  reference, `frozen.json`, keeps the rubric its figures were measured with.
 
 ## [0.22.0] - 2026-12-24
 

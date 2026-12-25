@@ -966,9 +966,12 @@ def test_each_committed_freeze_is_a_freeze_the_scripts_read():
         assert sorted(frozen) == sorted(msb.FROZEN_KEYS) and frozen["track"] == track
         assert frozen["role"] == role
         assert (frozen["calls_per_skill"], frozen["aggregation"]) == (1, "none")
-        assert frozen["rubric_sha256"] == judge.rubric_sha256()
-        if role == "acceptance":  # the gate a test split passes at the freeze commit
-            msb._check_controls(path, frozen)
+        if role == "acceptance":  # a reference keeps the rubric its figures were measured with
+            assert frozen["rubric_sha256"] == judge.rubric_sha256()
+        # Controls are null from a rubric change until a commit records them (the design's
+        # Freeze); a test split cannot be written meanwhile.
+        if role == "acceptance" and frozen["controls"] is not None:
+            msb._check_controls(path, frozen)  # the gate a test split passes at the freeze commit
 
 
 def test_the_committed_freeze_is_what_this_checkout_runs_and_the_design_records(monkeypatch):
