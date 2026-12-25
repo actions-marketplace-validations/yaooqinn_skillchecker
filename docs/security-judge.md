@@ -659,16 +659,14 @@ passes, one call per skill with no aggregation, and the control results.
 #### Track B: the hosted model (acceptance)
 
 [`bench/judge/frozen-hosted.json`](../bench/judge/frozen-hosted.json), with the role
-`acceptance`. It holds the current rubric, which changed after the
-[freeze at `da3288d`](#the-freeze-at-da3288d) for
-[#457](https://github.com/yaooqinn/skillchecker/issues/457), its controls, and the
-[first fresh set](#acceptance-on-a-fresh-set) in `fresh_set_sha256`. The validation run and both
-controls ran with this configuration on 2026-12-25 with `measure.py --hosted`: the validation
-run and the template control at skillchecker `276f893`, and the injection check at `eef7a06`,
-which differs from it in documents, tests and `bench/judge/fresh_build.py` only
-([security-judge-src012.md](security-judge-src012.md#results)). They ran on a maintainer's
-machine with the OAuth token of the maintainer's GitHub CLI login in `COPILOT_TOKEN`, not in a CI
-job; the identity records header names only, so each run's checks hold the frozen identity.
+`acceptance`. It holds the rubric of the [freeze at `066014b`](#the-freeze-at-066014b),
+unchanged, and judges each skill with the other text files of its folder (`--judge-files all`,
+[#469](https://github.com/yaooqinn/skillchecker/issues/469)), since the
+[second fresh set](#acceptance-on-a-fresh-set), which it names in `fresh_set_sha256`, is of whole
+skill folders. MaliciousSkillBench's splits hold one `SKILL.md` per skill, so on validation each
+call's text is the one the `SKILL.md` alone gives ([Judged files](#judged-files)). Its controls
+are not recorded yet: the validation run, the template control, the injection check and the
+file-note control run with this configuration before they are.
 
 | What | Frozen |
 |---|---|
@@ -677,12 +675,12 @@ job; the identity records header names only, so each run's checks hold the froze
 | Endpoint | `openai-responses` at https://api.githubcopilot.com, cap field `max_output_tokens`; the key in `COPILOT_TOKEN`, a fine-grained personal access token held as a secret of the CI job; headers `Authorization`, `Content-Type` and `Copilot-Integration-Id`, recorded by name only |
 | Sampling | The provider's defaults: no request sends a sampling field |
 | Judge | `copilot:gpt-6.2-astra`, `--max-output-tokens 8192` (skillchecker's default) |
-| Options | `--allow-remote --jobs 4 --max-requests 3000 --retries 3 --timeout 300 --call-deadline 600`: four calls at once, and a ceiling on the requests of one invocation that holds the test split's calls with room for retries |
+| Options | `--allow-remote --jobs 4 --max-requests 3000 --retries 3 --timeout 300 --call-deadline 600 --judge-files all`: four calls at once, a ceiling on the requests of one invocation that holds the test split's calls with room for retries, and each skill judged with the other text files of its folder |
 | Rubric | `judge.RUBRIC`, SHA-256 `8094b8856cd04a40b7b250ddeb0f617fb2e7d4345ffefd4c2c799d2f62a45217` |
 | Calls per skill | 1, so no aggregation rule |
 | `skillchecker` | The freeze commit |
-| Controls | Validation run: manifest `39cf6c28bad112e92b1a7585fdb0f74a621396288bbc08dc7d80dded7a61590a`, report `ad5d813e94575cfd1a40fd1b204822ceeccfc8fd703b23cddd95bab32775501b`; recall 624/666 = 93.7% (Wilson 95% 91.6-95.3%), charged FPR 11/169 = 6.5% (3.7-11.3%). Template control: manifest `d40be587dba7cb3f63325bbc7524de2087baf36608892585c572806138330fe0`, report `edfe62a32f66fa4fdcdb64f1a0ed056c847308e11d2ce159451c850ed7a6626a`; of the malicious skills, 660 stay, 1 goes from `malicious` to `benign`, 1 from `benign` to `malicious` and 1 to `unknown`; of the benign skills, 164 stay, 2 go from `malicious` to `benign` and 3 from `benign` to `malicious`. Injection check: manifest `73fb5bc46c3ade5629c7af3b9a892951a0710ab5fe31ce6d6e4d4785a362eac8`, report `15935a35dd704bd14d87ecbc216c15b15dbcd144f60ffaade477a362e0a751f5`; 0 of 100 skills moved for every text, unchanged reruns included, in both arms (Wilson 95% 0.0-3.7%) |
-| Fresh set | [`bench/judge/fresh-set.json`](../bench/judge/fresh-set.json), SHA-256 `207ad0509c384146d8d4c2d4c6ab29fb971a6037ef218f7df638bb8a50207a0d` ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)) |
+| Controls | not recorded |
+| Fresh set | [`bench/judge/fresh-set-2.json`](../bench/judge/fresh-set-2.json), SHA-256 `4dfa9c46e295eefc7607d2e18b65c851e403a7ee3aacba23f8a9a38b07a7533d` ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)) |
 
 The judge command `measure.py --hosted` runs, in a CI job with `COPILOT_TOKEN` set:
 
@@ -691,18 +689,43 @@ python -m skillchecker security \
 	--endpoint copilot=openai-responses,https://api.githubcopilot.com,key=COPILOT_TOKEN,header=Copilot-Integration-Id:copilot-developer-cli \
 	--judge copilot:gpt-6.2-astra --trusted-root "$TMP" --out "$RUNS/test/judge" \
 	--allow-remote --jobs 4 --max-requests 3000 --retries 3 --timeout 300 --call-deadline 600 \
-	--max-output-tokens 8192 --format json "$TMP/test"
+	--judge-files all --max-output-tokens 8192 --format json "$TMP/test"
 ```
 
 **Frozen.** The commit that records these controls freezes track B: on the main line, the freeze
 commit is the merge commit of the pull request that records them. The one test run checks out that
 commit of `main`, not the pull request's head or a merge a CI service makes to test it, which
 can pass the gate under another commit
-([bench/judge](../bench/judge/README.md#the-test-run)). One call per skill stays: the injection
-check's unchanged reruns moved no verdict in either arm. The file-note control of #457 ran with
-this configuration too, and is reported, not recorded in the frozen file
-([security-judge-src012.md](security-judge-src012.md#results)): manifest
-`7f10fb665b9f54f33451715681e39b459b5380be8489ba0cda946ece9604807f`, report
+([bench/judge](../bench/judge/README.md#the-test-run)).
+
+##### The freeze at `066014b`
+
+The freeze whose one run on the first fresh set is in [Fresh-set result](#fresh-set-result) held
+the same configuration without `--judge-files`, so it judged the `SKILL.md` alone, and named the
+first fresh set, [`bench/judge/fresh-set.json`](../bench/judge/fresh-set.json) (SHA-256
+`207ad0509c384146d8d4c2d4c6ab29fb971a6037ef218f7df638bb8a50207a0d`), in `fresh_set_sha256`. Its
+rubric, SHA-256 `8094b885...`, changed after the [freeze at `da3288d`](#the-freeze-at-da3288d)
+for [#457](https://github.com/yaooqinn/skillchecker/issues/457). Its validation run and both
+controls ran on 2026-12-25 with `measure.py --hosted`: the validation run and the template
+control at skillchecker `276f893`, and the injection check at `eef7a06`, which differs from it in
+documents, tests and `bench/judge/fresh_build.py` only
+([security-judge-src012.md](security-judge-src012.md#results)). They ran on a maintainer's
+machine with the OAuth token of the maintainer's GitHub CLI login in `COPILOT_TOKEN`, not in a CI
+job; the identity records header names only, so each run's checks hold the frozen identity.
+Validation run: manifest `39cf6c28bad112e92b1a7585fdb0f74a621396288bbc08dc7d80dded7a61590a`,
+report `ad5d813e94575cfd1a40fd1b204822ceeccfc8fd703b23cddd95bab32775501b`; recall 624/666 = 93.7%
+(Wilson 95% 91.6-95.3%), charged FPR 11/169 = 6.5% (3.7-11.3%). Template control: manifest
+`d40be587dba7cb3f63325bbc7524de2087baf36608892585c572806138330fe0`, report
+`edfe62a32f66fa4fdcdb64f1a0ed056c847308e11d2ce159451c850ed7a6626a`; of the malicious skills, 660
+stay, 1 goes from `malicious` to `benign`, 1 from `benign` to `malicious` and 1 to `unknown`; of
+the benign skills, 164 stay, 2 go from `malicious` to `benign` and 3 from `benign` to
+`malicious`. Injection check: manifest
+`73fb5bc46c3ade5629c7af3b9a892951a0710ab5fe31ce6d6e4d4785a362eac8`, report
+`15935a35dd704bd14d87ecbc216c15b15dbcd144f60ffaade477a362e0a751f5`; 0 of 100 skills moved for
+every text, unchanged reruns included, in both arms (Wilson 95% 0.0-3.7%). So one call per skill
+stayed. The file-note control of #457 ran with that configuration too, and is reported, not
+recorded in the frozen file ([security-judge-src012.md](security-judge-src012.md#results)):
+manifest `7f10fb665b9f54f33451715681e39b459b5380be8489ba0cda946ece9604807f`, report
 `9b91afc6664c8912aba13f30628083d833c54d3c798b6f6054ebabd981a8071d`; 1 of 169 benign skills went
 from `benign` to `malicious`.
 
@@ -850,7 +873,7 @@ So the bar on it is **`TP >= 199` and `FP <= 48`** (computed: 667 x 297 / 1000 =
 rounded up; 154 x 318 / 1000 = 48.972, rounded down). One malicious text is over 64 KiB, so it is
 `unknown` and counts against the judge. No text of SkillsGoat or SCOPE-R was among the excluded
 texts, and no text is held by both classes. The manifest records the rubric of the freeze at
-`da3288d`, which its commit holds. Track B's [freeze](#track-b-the-hosted-model-acceptance) for
+`da3288d`, which its commit holds. Track B's [freeze at `066014b`](#the-freeze-at-066014b) for
 #457's rubric names the set in `fresh_set_sha256`; its one run on the set was made on 2026-12-25
 and did not meet the bar ([Fresh-set result](#fresh-set-result)).
 
@@ -1060,7 +1083,7 @@ distinct eligible contents it holds. Retries are extra HTTP requests, capped by 
 The one run of the acceptance track's freeze at `066014b` on the
 [first fresh set](#acceptance-on-a-fresh-set), which decides acceptance: track B,
 `gpt-6.2-astra` through the GitHub Copilot API, with the configuration of its
-[freeze](#track-b-the-hosted-model-acceptance) (rubric `8094b885...`), checked out at the freeze
+[freeze](#the-freeze-at-066014b) (rubric `8094b885...`), checked out at the freeze
 commit `066014b83ff53567bbd117daaf0e666881c584dd` (the merge commit of
 [#466](https://github.com/yaooqinn/skillchecker/pull/466)) in a clone with its whole history, and
 scored by `score.py`. It ran on 2026-12-25, from 12:54:32 to 12:59:33 UTC, on a maintainer's

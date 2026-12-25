@@ -982,8 +982,8 @@ def test_each_committed_freeze_is_a_freeze_the_scripts_read():
         frozen = json.loads(path.read_text(encoding="utf-8"))
         assert sorted(set(frozen) - set(msb.OPTIONAL_KEYS)) == sorted(msb.FROZEN_KEYS)
         assert frozen["track"] == track and frozen["role"] == role
-        if "fresh_set_sha256" in frozen:  # a freeze names the set this checkout commits
-            assert frozen["fresh_set_sha256"] == sha256((BENCH / "fresh-set.json").read_bytes())
+        if "fresh_set_sha256" in frozen:  # the first set is development data: the second
+            assert frozen["fresh_set_sha256"] == sha256((BENCH / "fresh-set-2.json").read_bytes())
         assert (frozen["calls_per_skill"], frozen["aggregation"]) == (1, "none")
         if role == "acceptance":  # a reference keeps the rubric its figures were measured with
             assert frozen["rubric_sha256"] == judge.rubric_sha256()
@@ -1054,6 +1054,8 @@ def test_the_hosted_freeze_is_what_this_checkout_runs_and_the_design_records():
         "rubric_sha256": judge.rubric_sha256(),
         "max_output_tokens": measure.HOSTED_MAX_OUTPUT_TOKENS,
         "options": measure.HOSTED_OPTIONS, "calls_per_skill": 1, "aggregation": "none"}
+    # The second set's skills are whole folders: the freeze judges each with its other files.
+    assert msb.judged_files(frozen["options"]) == msb.ALL
     endpoint = frozen["identity"]["judge"]
     record = design_section("#### Track B: the hosted model (acceptance)",
                             "#### Track A: the local model (reference)")
