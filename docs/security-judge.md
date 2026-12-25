@@ -302,8 +302,11 @@ it stays a transport error that stops the run, and a proxy's 400 to `CONNECT` do
 model name or a missing header gets HTTP 400 on every call from some providers (llm-layer.md:
 [a missing header](llm-layer.md#github-copilot-api-with-a-personal-access-token),
 [a model on the wrong wire](llm-layer.md#openai-and-servers-that-speak-its-formats)), so a run in
-which every stored call is `no answer: HTTP 400` exits `2` instead, its report marked incomplete:
-no skill was judged. A run with any other outcome counts its 400s by kind in the totals.
+which every stored call, two or more, is `no answer: HTTP 400` exits `2` instead, its report
+marked incomplete: no skill was judged. A `--resume` of it sends nothing and exits `2` again, so
+after a fix, start a new run in an empty `--out`. One call cannot tell a setup mistake from a
+text the provider rejects, so a run of one skill, as a pull request that adds one, keeps its 400
+as `unknown`, and a run with any other outcome counts its 400s by kind in the totals.
 
 Each distinct `SKILL.md` gets one call. An answer is the verdict; a no answer is `unknown`, with
 its kind. Repeats and an aggregation rule are not in the first version: they are added only if
@@ -348,7 +351,7 @@ its kind. Repeats and an aggregation rule are not in the first version: they are
 | Code | Meaning |
 |---|---|
 | `0` | The run finished. Any mix of `malicious`, `benign` and `unknown`. |
-| `2` | Error: no `--judge`, a non-loopback endpoint without `--allow-remote`, a `PATH`, link, `--out` or `--log` that breaks [Inputs and trust](#inputs-and-trust), a `SKILL.md` that holds a loaded key, an unknown endpoint, a URL or proxy that breaks the transport rules, a missing or empty key variable, a manifest mismatch on resume, a run another invocation holds, the request ceiling or the run deadline, or a call left unanswered. |
+| `2` | Error: no `--judge`, a non-loopback endpoint without `--allow-remote`, a `PATH`, link, `--out` or `--log` that breaks [Inputs and trust](#inputs-and-trust), a `SKILL.md` that holds a loaded key, an unknown endpoint, a URL or proxy that breaks the transport rules, a missing or empty key variable, a manifest mismatch on resume, a run another invocation holds, the request ceiling or the run deadline, a call left unanswered, or HTTP 400 on every stored call of two or more. |
 
 Exit `1` is not used, so a judge verdict cannot fail a build. An `unknown` is not a pass.
 
@@ -448,7 +451,8 @@ read, so its identity is what a run can see:
 - the endpoint as the report's manifest records it: the wire, the base URL, the cap field and
   the header names, never a value;
 - the model each reply names. Every stored call must name the configured model, except the
-  provider's refusal by HTTP status, which has no reply and is stored with `"by": "status"`,
+  provider's refusal or HTTP 400 by status (`no answer: refusal` or `no answer: HTTP 400`),
+  which has no reply and is stored with `"by": "status"`,
   and a reply stored without its text because it held a key; both are `unknown`, counted against
   the judge. A refusal in a reply names its model like any reply. A run with any other model
   string, or none, is invalid. Report format 1 did not mark a refusal by HTTP status, so for a
@@ -854,7 +858,7 @@ request body unchanged to https://api.githubcopilot.com; report SHA-256
 - The run is invalid when any identity check of step 4 in [Data and its
   binding](#data-and-its-binding) is missing or differs from the frozen identity, a resume included;
   also when the report's endpoint differs from it, or a stored call names another model or none,
-  other than a refusal by HTTP status or a reply that held a key. The scorer checks this before it
+  other than a refusal or an HTTP 400 by status or a reply that held a key. The scorer checks this before it
   computes a score, and refuses an invalid run. A new run may replace it. If the frozen model can no
   longer be served, the freeze cannot be accepted.
 
@@ -1290,7 +1294,8 @@ The CI tests use the layer's local server and fake adapter, and never reach a pr
   split, such as test texts under a manifest that names validation, or, for the injection
   check, a skill outside its arm's label, one held twice, or a changed digest.
 - The scorer refuses a run whose stored calls are not the report's, or are scored otherwise
-  than stored, or name another model, or none other than a refusal by HTTP status or a reply
+  than stored, or name another model, or none other than a refusal or an HTTP 400 by status or
+  a reply
   that held a key, and a hosted run whose report has another endpoint than its identity. In a
   run of report format 1, which did not mark a refusal by HTTP status, any refusal may name no
   model.

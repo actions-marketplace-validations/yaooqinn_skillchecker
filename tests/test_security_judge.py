@@ -514,11 +514,26 @@ def test_a_run_whose_every_call_got_http_400_exits_2(ws, capsys):
     # judged, so the run does not pass as one that judged them all unknown.
     with judge_server(lambda user: _bad_request()) as server:
         code, _, err = run(capsys, ws.argv(server.url))
-    assert code == 2
-    assert ("judge 1: every call got HTTP 400, so no skill was judged; check --judge and "
-            "--endpoint") in err
+        assert code == 2
+        assert ("judge 1: every one of 2 calls got HTTP 400: a wrong model name or a missing "
+                "header can cause this, or the provider rejects each of these texts; check "
+                "--judge and --endpoint, then start a new run in an empty --out") in err
+        assert len(server.requests) == 2
+        assert report(ws)["complete"] is False and "skills" not in report(ws)
+        # Each call is stored, so a resume sends nothing and stops again.
+        code, _, err = run(capsys, ws.argv(server.url, "--resume"))
+    assert code == 2 and "every one of 2 calls got HTTP 400" in err
     assert len(server.requests) == 2
-    assert report(ws)["complete"] is False and "skills" not in report(ws)
+
+
+def test_a_run_of_one_call_keeps_its_http_400_as_unknown(ws, capsys):
+    # One rejected text cannot tell a setup mistake from a text the provider rejects, so a run
+    # of one skill, as a pull request that adds one, finishes with it unknown.
+    shutil.rmtree(ws.skills / "good")
+    with judge_server(lambda user: _bad_request()) as server:
+        code, out, err = run(capsys, ws.argv(server.url))
+    assert code == 0, err
+    assert "unknown pr/skills/evil/SKILL.md: no answer: HTTP 400" in out
 
 
 def test_a_resume_after_an_http_400_sends_nothing(ws, capsys):

@@ -13,14 +13,14 @@ All notable changes to this project are listed here. The format follows
   it is and start a new one in an empty `--out`. A verdict can change either way; a changed
   verdict alone does not change the command's exit code.
 - **`security --judge` keeps an HTTP 400 as the skill's `unknown`:** a run that 0.22.0 stopped
-  with exit `2` on an endpoint's HTTP 400 now finishes with exit `0` if no other error stops it
-  and some call got another outcome, that skill `unknown` with the new kind
-  `no answer: HTTP 400`, a new value of a report row's `unknown` and of a stored call's
-  `outcome`. A run in which every stored call got HTTP 400 still exits `2`. When a run has an
-  `unknown`, the totals line of `--format text` now counts each kind in parentheses after the
-  `unknown` count, such as `2 unknown (1 no answer: HTTP 400, 1 no answer: parse)`; with none,
-  the line is as before. The JSON totals hold the counts as `unknown_by_kind`. A parser of that
-  line or of those values can need a change.
+  with exit `2` on an endpoint's HTTP 400 now finishes with exit `0` if no other error stops it,
+  that skill `unknown` with the new kind `no answer: HTTP 400`, a new value of a report row's
+  `unknown` and of a stored call's `outcome`; only a run in which every stored call, two or
+  more, got HTTP 400 still exits `2`. When a run has an `unknown`, the totals line of
+  `--format text` now counts each kind in parentheses after the `unknown` count, such as
+  `2 unknown (1 no answer: HTTP 400, 1 no answer: parse)`; with none, the line is as before. The
+  JSON totals hold the counts as `unknown_by_kind`. A parser of that line or of those values can
+  need a change.
 
 ### Added
 
@@ -77,11 +77,12 @@ All notable changes to this project are listed here. The format follows
   hosted provider did for a benign skill that quotes attack patterns: that skill is `unknown`
   with the kind `no answer: HTTP 400`, the call is not retried and is stored with no reply, like
   a refusal by status (`"by": "status"`), so a `--resume` does not send it again, and the run
-  goes on. The response body is not read. A run in which every stored call got HTTP 400, as a
-  wrong model name or a missing header can cause, exits `2`: no skill was judged. The totals
-  count each kind of `unknown` (`unknown_by_kind`). `eval trigger` still stops on an HTTP 400,
-  and a proxy's 400 to the tunnel stays a transport error. The judge measurement's `score.py`
-  takes such a stored call with no model, as a refusal by status.
+  goes on. The response body is not read. A run in which every stored call, two or more, got
+  HTTP 400, as a wrong model name or a missing header can cause, exits `2`: no skill was judged;
+  a run of one skill keeps its 400 as `unknown`. The totals count each kind of `unknown`
+  (`unknown_by_kind`). `eval trigger` still stops on an HTTP 400, and a proxy's 400 to the
+  tunnel stays a transport error. The judge measurement's `score.py` takes such a stored call
+  with no model, as a refusal by status.
 
 ## [0.22.0] - 2026-12-24
 
