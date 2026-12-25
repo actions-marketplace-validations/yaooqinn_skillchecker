@@ -11,12 +11,13 @@ accepted only on a fresh labelled set
 ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)). The freeze at `066014b` made its one
 run on the first fresh set on 2026-12-25, and **did not meet the acceptance bar: recall 189/297 =
 63.6% < 66.7%** (`TP` 189, the bar 199), with a charged FPR of 4/318 = 1.3%
-([Fresh-set result](#fresh-set-result); step 6). No configuration has been accepted, so the
-command stays a preview. External pages were fetched, and
+([Fresh-set result](#fresh-set-result); [Delivery](#delivery), step 6). No configuration has been
+accepted, so the command stays a preview. External pages were fetched, and
 numbers marked "measured" were counted from the named files, on 2026-12-07, unless a date is
 given with them; the second validation run's figures were counted from its run directory on
 2026-12-08. The hosted models'
-figures are those their scorers reported for their runs in a CI job, cited with each run.
+figures are those their scorers reported for their runs in a CI job, cited with each run, except
+track B's runs of 2026-12-25, made on a maintainer's machine, as each says.
 "Computed" marks arithmetic on stated counts. Quotes are verbatim, except for cuts marked `...`.
 
 ## Problem
@@ -933,17 +934,18 @@ The one run of the acceptance track's freeze at `066014b` on the
 commit `066014b83ff53567bbd117daaf0e666881c584dd` (the merge commit of
 [#466](https://github.com/yaooqinn/skillchecker/pull/466)) in a clone with its whole history, and
 scored by `score.py`. It ran on 2026-12-25, from 12:54:32 to 12:59:33 UTC, on a maintainer's
-machine with the OAuth token of the maintainer's GitHub CLI login in `COPILOT_TOKEN`, not in a CI
-job, as the freeze's controls did. The score names that freeze commit and the run directory
-`runs/fresh` under the maintainer's data directory, outside the repository, with
-`"held_out": true` and `"report_bound": true`. The figures are as the score, the report's
-accounting and a count of the stored calls gave them; the run directory holds skill text and
-replies, and is not published.
+machine with the OAuth token of the maintainer's GitHub CLI login in `COPILOT_TOKEN`: like the
+freeze's controls, it ran outside a CI job, and the identity records header names only, so both
+of its checks hold the frozen identity. The score names that freeze commit and the run directory
+`runs/fresh` under the maintainer's data directory, outside the repository, whose host path is
+not published; it says `"held_out": true` and `"report_bound": true`. The figures are as the
+score, the report's accounting and a count of the stored calls gave them; the run directory
+holds skill text and replies, and is not published.
 
 **Unread.** Nobody on the project opened a text of the set before or during the run, up to its
 score: `fresh.py` fetched and wrote the texts and `measure.py` sent them, printing counts, ids,
-paths and digests only, and the score and this section were made from counts, ids and digests,
-never from a text or a reply.
+paths and digests only; `score.py` counted the verdicts by label, and this section was made from
+its counts, ids and digests. Nobody looked at a skill text or a reply.
 
 - Measurement manifest SHA-256 `3ad07f45a107f16f084e82f99da4cb542d46dcf3cba6e298a241bb06c83b97fd`,
   written by `fresh.py split` from `bench/judge/fresh-set.json` (SHA-256 `207ad050...`); report
@@ -970,8 +972,10 @@ Table of label by verdict:
 - Recall 189/297 = 63.6% (Wilson 95% 58.0-68.9%): `TP` = 189 misses `TP >= 199`.
 - Charged FPR 4/318 = 1.3% (Wilson 95% 0.5-3.2%), which is also the flag rate, since no benign
   skill is `unknown`: `FP` = 4 clears `FP <= 48`.
-- Coverage: 296/297 malicious (the text over 64 KiB is the one not answered) and 318/318 benign.
-  Recall on answered skills is 189/296 = 63.9% (58.2-69.1%).
+- Coverage: 296/297 = 99.7% (Wilson 95% 98.1-99.9%) of the malicious skills answered, the text
+  over 64 KiB being the one not, and 318/318 = 100.0% (98.8-100.0%) of the benign ones. On
+  answered skills, recall is 189/296 = 63.9% (58.2-69.1%) and the FPR 4/318 = 1.3% (0.5-3.2%),
+  the charged FPR, since every benign skill was answered.
 
 **Track B's freeze at `066014b` does not meet the acceptance bar: recall 63.6% < 66.7%.** The
 charged FPR clears its half.
@@ -996,8 +1000,11 @@ Per source, as the score reported it (Wilson 95% intervals; not part of the bar)
   controls ([Freeze](#freeze), step 4). Once this result informs any change, of the rubric, the
   configuration or the choice of a set, the set is development data, its figures are development
   figures, and the next freeze needs another fresh set
-  ([Acceptance on a fresh set](#acceptance-on-a-fresh-set), step 7). Whether to make one is the
-  maintainer's decision; this document sets no further step.
+  ([Acceptance on a fresh set](#acceptance-on-a-fresh-set), step 7). The protocol sets no step
+  after a failed run on a set; whether to make a new freeze is the maintainer's decision.
+- The freeze's test run on MaliciousSkillBench's test split, which decides nothing and is
+  reported as not held out ([Freeze](#freeze), step 4), is not recorded in this document; the
+  [Test result](#test-result) below is the freeze at `da3288d`'s.
 
 ## Test result
 
@@ -1323,8 +1330,9 @@ Each step works and is tested on its own:
    ([security-judge-fresh-set.md](security-judge-fresh-set.md)); commit its manifest and the
    script that writes and gates it; then a new freeze with its controls, its test run reported
    as not held out, and its one run on the set
-   ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)). Recorded for the freeze at
-   `066014b` in [Fresh-set result](#fresh-set-result): the bar is not met.
+   ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)). The freeze at `066014b`'s run on the
+   set is recorded in [Fresh-set result](#fresh-set-result): the bar is not met. Its test run is
+   not recorded here.
 
 ## Later
 
