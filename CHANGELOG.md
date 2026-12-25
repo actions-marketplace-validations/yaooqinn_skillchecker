@@ -12,6 +12,15 @@ All notable changes to this project are listed here. The format follows
   exits `2` with zero calls, since the rubric's SHA-256 names each stored call; keep that run as
   it is and start a new one in an empty `--out`. A verdict can change either way; a changed
   verdict alone does not change the command's exit code.
+- **`security --judge`'s report format is 3 (#469):** each report row's `files_not_judged` is now
+  a list of the other files of the skill folder not judged, each `{"path", "reason"}` (by
+  default every one, with the reason `skill-md only`), where it was a count; the totals keep the
+  count. Each row and each manifest skill also holds `text_sha256`, the SHA-256 of the text
+  sent, and the manifest `judge_files`. A reader of `files_not_judged` as a number needs a
+  change. With the default the text sent and the stored calls' names are as before; a
+  `--resume` of a run directory 0.22.0 wrote exits `2` with zero calls, as its manifest differs.
+  A file name in a skill folder that holds a loaded key now exits `2` before any call, as the
+  report names it.
 - **`security --judge` keeps an HTTP 400 as the skill's `unknown`:** a run that 0.22.0 stopped
   with exit `2` on an endpoint's HTTP 400 now finishes with exit `0`, that skill `unknown` as
   `no answer: HTTP 400`. The totals line of `--format text` now counts each kind of `unknown` in
@@ -20,6 +29,21 @@ All notable changes to this project are listed here. The format follows
   change.
 
 ### Added
+
+- `security --judge --judge-files all` judges each skill's `SKILL.md` with the other text files
+  of its folder, such as scripts, configs and references (#469): one judged text, the
+  `SKILL.md` first, then each file under a line that names its path in the folder (the files
+  the `SKILL.md` names first, then by path), then the names of the files not shown, at most
+  64 KiB in all. No file is cut: a file that is not UTF-8 text, not a regular file or does not
+  fit is named at the end and listed in the report with its reason (`not text`,
+  `not a regular file`, `over budget`); a skill whose `SKILL.md` and file names alone are over
+  64 KiB is `unknown` as `over 64 KiB`. A skill with no other file is judged as before. The
+  default stays `skill-md`, the `SKILL.md` alone, until a freeze accepts the files on a fresh
+  set, since `all` sends more of the user's files to the provider; `--allow-remote`'s help and
+  its error without it name the scripts and configs that are sent. With `all`, the whole judged
+  text is checked for a loaded key, and a file that cannot be read exits `2`. The judge
+  measurement's frozen file may record `max_bytes`, and `measure.py` and `score.py` check it and
+  the `--judge-files` its options pass against a run of a test split or the fresh set.
 
 - The fresh labelled set that decides the judge's acceptance (#457): `bench/judge/fresh-set.json`
   names 297 malicious and 318 benign skills from SkillsGoat, SCOPE-R and 300 post-cutoff

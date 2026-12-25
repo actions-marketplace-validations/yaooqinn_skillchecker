@@ -168,6 +168,17 @@ bar, and its test run is reported as not held out. Track A's is
 `reference`: it is measured on validation only, and the scripts write, judge and score no test
 split with it.
 
+What the judge reads of each skill is in the options: a freeze that judges each skill with the
+other files of its folder lists `--judge-files all` there, and `measure.py` passes it to
+`skillchecker security`, so the measured run takes the files the product takes, by the
+product's own code. A freeze whose options name no `--judge-files` judged the `SKILL.md` alone,
+the default. A frozen file may also record `max_bytes`, the judged text's budget
+(`judge.MAX_BYTES`); one that does not judged at most 65,536 bytes. `measure.py` refuses a run of
+a test split or the fresh set whose checkout has another budget, and `score.py` a report whose
+`judge_files` or `max_bytes` differ from the freeze's. The freezes committed so far judged the
+`SKILL.md` alone; MaliciousSkillBench's splits and the first fresh set hold no other file, so a
+split written by these scripts gives the same calls in either mode.
+
 The freeze commit is the last commit on the first-parent line that changed the acceptance track's
 frozen file, the one that records its controls: when a pull request records them and is merged with
 a merge commit or squashed, that commit. `msb.py split --split test` takes only the two track files,
@@ -266,7 +277,7 @@ byte, so a prompt has at most as many tokens as bytes:
 
 | Part | Tokens, at most |
 |---|---|
-| `SKILL.md`, the largest eligible | 65,536 |
+| The judged text, the largest eligible (`judge.MAX_BYTES`): the `SKILL.md`, or with `--judge-files all` the `SKILL.md`, the files shown and the names of those not shown | 65,536 |
 | The rubric (`judge.RUBRIC`) | 2,381 |
 | The nonce tags around the text | 83 |
 | The chat template's markup, and a BOS the server may add again | 89 |

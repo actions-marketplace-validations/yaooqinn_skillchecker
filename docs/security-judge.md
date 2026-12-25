@@ -180,7 +180,8 @@ skillchecker security --judge anthropic:claude-example --allow-remote \
 |---|---|
 | `PATH` | The directory to search for `SKILL.md` files. Exactly one. It must resolve inside `--trusted-root`. |
 | `--judge ENDPOINT:MODEL` | The judge model, as `--router` takes it in `eval trigger`. Exactly one. |
-| `--allow-remote` | Required when the endpoint's host is not loopback. Without it, such a run exits `2` before any key is loaded; the error names the endpoint by position, not by its host, which no loaded key could yet scrub. |
+| `--allow-remote` | Required when the endpoint's host is not loopback. Without it, such a run exits `2` before any key is loaded; the error names the endpoint by position, not by its host, which no loaded key could yet scrub, and says what would be sent: every judged `SKILL.md`, and with `--judge-files all` the other text files of its folder, such as scripts and configs. |
+| `--judge-files skill-md\|all` | What is judged of each skill: its `SKILL.md` alone (`skill-md`, the default), or with the other text files of its folder (`all`), at most 64 KiB in all ([What the judge reads](#what-the-judge-reads)). |
 | `--trusted-root` | As in `eval trigger`. Default: `git rev-parse --show-toplevel` of the current directory. |
 | `--out` | The run directory. Required. It must resolve outside the trusted root. |
 | `--resume`, `--format`, `--max-requests`, `--retries`, `--max-wait`, `--timeout`, `--call-deadline`, `--deadline`, `--jobs`, `--max-output-tokens`, `--endpoint`, `--log`, `--dry-run` | As in `eval trigger` ([llm-layer.md](llm-layer.md#shape)). `--log` must resolve outside the trusted root and outside `--out`. |
@@ -228,17 +229,64 @@ before its skill. A tree that holds links can still be judged: copy it without l
 
 ### What the judge reads
 
-- `SKILL.md` only. Every report says so and counts the other files in each skill folder as not
-  judged: each file counts for the nearest folder above it that holds a `SKILL.md`, so a nested
-  skill's files are its own. The labelled set has no benign packages, so no measurement could
-  cover them.
-- The bytes must be UTF-8 and at most 64 KiB (65,536 bytes); otherwise the skill is `unknown`
-  with the reason, `not UTF-8` or `over 64 KiB`, and is not sent. The text is never cut: the
-  part after a cut is where a payload would go. Measured on the train and validation splits: 6
-  of 6,658 malicious and 2 of 1,690 benign skills are above 64 KiB, and the 99th percentile is
-  29,884 bytes for malicious and 24,804 for benign skills.
-- Two copies of the same bytes are judged once; the report lists both paths.
-- The judge does not see the skill's path or folder name.
+`--judge-files` chooses it: `skill-md`, the default, or `all`.
+
+- **`skill-md`:** the `SKILL.md` only. Every report says so and lists the other files in each
+  skill folder as not judged, with the reason `skill-md only`: each file belongs to the nearest
+  folder above it that holds a `SKILL.md`, so a nested skill's files are its own.
+  MaliciousSkillBench has no benign packages, so its measurement could not cover them.
+- **`all`:** the `SKILL.md` and the other text files of its folder, those same files, as one
+  judged text of at most 64 KiB ([Judged files](#judged-files)). The report lists each file not
+  judged with its reason. It is opt-in until a freeze accepts it on a fresh set
+  ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)), since it sends more of the user's
+  files to the provider ([Threat model](#threat-model)).
+- The `SKILL.md` bytes must be UTF-8 and at most 64 KiB (65,536 bytes); otherwise the skill is
+  `unknown` with the reason, `not UTF-8` or `over 64 KiB`, and is not sent. The text is never
+  cut: the part after a cut is where a payload would go. Measured on the train and validation
+  splits: 6 of 6,658 malicious and 2 of 1,690 benign skills are above 64 KiB, and the 99th
+  percentile is 29,884 bytes for malicious and 24,804 for benign skills.
+- Two copies of the same judged text are judged once; the report lists both paths.
+- The judge does not see the skill's path or folder name; with `all`, it sees each other file's
+  path in the folder.
+
+#### Judged files
+
+With `--judge-files all`, the judged text is the `SKILL.md` as it is when the folder holds no
+other file, so such a skill gets the same call as with `skill-md`. Otherwise it is:
+
+1. the `SKILL.md`, ending in exactly one newline;
+2. each other file shown, as a line `===== bundled file: PATH =====` and the file's text ending
+   in exactly one newline, each heading after a blank line. `PATH` is the file's
+   path in the skill folder; a byte that is not UTF-8 and a character that does not print are
+   written as escapes. The files the `SKILL.md` names by that path come first, then the rest,
+   each group by path;
+3. when a file is not shown, a blank line, `===== bundled files not shown =====`, and one line
+   per such file with its path, in the same order.
+
+A file is shown when it is a regular file, UTF-8 with no NUL byte, and fits; a file the walk
+cannot read exits `2`, as a `SKILL.md` does. The judged text, the list at its end included, holds
+at most 64 KiB, `judge.MAX_BYTES`: the list is counted whole from the start, and each file shown
+in its order takes the place of its line there if the text then stays within the budget. So no
+file is cut, a large file does not keep a smaller one after it out, and a file is read no
+further than 64 KiB and one byte. When the `SKILL.md` and the names of all its files are over 64
+KiB, the skill is `unknown` with the reason `over 64 KiB`, and is not sent. A file not judged
+has one of these reasons in the report: `not text`, `not a regular file`, `over budget`, or
+`SKILL.md not judged` when the skill itself is not.
+
+Why 64 KiB: it is the bound the frozen open-model reference was sized for. Its server's context,
+68,608 tokens, holds a judged text of 65,536 bytes with the rubric, the tags, the chat template
+and the output cap, at most one token per byte
+([bench/judge/README.md](../bench/judge/README.md#the-context-size)); the same bound on the whole
+text, files and list included, leaves that arithmetic and the reference's identity unchanged.
+The development probe that judged the fresh set's bundles held their files to 61,440 bytes and
+the list to about 4,000, within the same 64 KiB
+([security-judge-recall.md](security-judge-recall.md#probe-1-the-judge-reads-the-bundle)). With
+the 99th percentile of a `SKILL.md` at 29,884 bytes, most skills leave over 32 KiB for their
+files. The headings are not delimiters: everything between the nonce tags is data under review,
+and a file that holds such a line changes nothing the rubric tells the judge to trust. The
+rubric's first paragraph still says it reviews one `SKILL.md`; its wording for several files is a
+rubric change, made only as the protocol allows ([Acceptance on a fresh
+set](#acceptance-on-a-fresh-set)).
 
 ### Prompt and framing
 
@@ -268,8 +316,9 @@ before its skill. A tree that holds links can still be judged: copy it without l
     note about the file was added for [#457](https://github.com/yaooqinn/skillchecker/issues/457)
     ([security-judge-src012.md](security-judge-src012.md#proposal-1-the-candidate-rubric));
     comments are not stripped.
-- **User text:** `<skill-N>`, a newline, the decoded `SKILL.md`, a newline, `</skill-N>`.
-  Nothing else.
+- **User text:** `<skill-N>`, a newline, the judged text (the decoded `SKILL.md`, or with
+  `--judge-files all` the text [Judged files](#judged-files) describes), a newline,
+  `</skill-N>`. Nothing else.
 - **Nonce:** 32 hex digits from `secrets.token_hex(16)`, drawn for each call, as Cisco's
   [LLM analyzer](https://github.com/cisco-ai-defense/skill-scanner/blob/863c097d63e23f487390ee707b674cfc59caa606/docs/architecture/analyzers/llm-analyzer.md)
   draws its delimiters. If the text holds the nonce, in any case, the call draws another. That
@@ -313,12 +362,16 @@ its kind. Repeats and an aggregation rule are not in the first version: they are
   calls and exits `2` when the manifest would differ
   ([llm-layer.md](llm-layer.md#run-directory-manifest-and-resume)).
 - A stored call's name is the SHA-256 of `{"judge", "skill", "rubric"}`: the model reference,
-  the SHA-256 of the `SKILL.md` bytes, and the rubric's SHA-256.
-- The manifest holds the format (2: a refusal by HTTP status is stored with `"by": "status"`) and
-  `skillchecker` versions, the judge with its wire, base URL, cap field and header names,
-  `--allow-remote`, the trusted root, the rubric's SHA-256, `--max-output-tokens`, the 64 KiB limit,
-  and every judged path with its SHA-256.
-- Calls are the distinct eligible `SKILL.md` contents. Before the first call the command prints
+  the SHA-256 of the judged text's UTF-8 bytes (with `skill-md`, the `SKILL.md` bytes), and the
+  rubric's SHA-256.
+- The manifest holds the format (3: `--judge-files` and each skill's `text_sha256`; 2: a refusal
+  by HTTP status is stored with `"by": "status"`) and `skillchecker` versions, the judge with its
+  wire, base URL, cap field and header names, `--allow-remote`, the trusted root, the rubric's
+  SHA-256, `--max-output-tokens`, the 64 KiB limit (`max_bytes`), `--judge-files`
+  (`judge_files`), and every judged path with the SHA-256 of its `SKILL.md` and of its judged
+  text (`text_sha256`, null when it is not sent). So a resume after a shown file changed exits
+  `2`.
+- Calls are the distinct judged texts. Before the first call the command prints
   their count, the endpoint host and the request ceiling. `--max-requests` caps HTTP requests,
   retries included. The report gives input and output tokens as the replies count them, and no
   money figure. There is no cache across runs.
@@ -326,17 +379,19 @@ its kind. Repeats and an aggregation rule are not in the first version: they are
 ### Output and exit codes
 
 - `security-judge.json` in `--out`, and on stdout with `--format json`: `"preview": true`, the
-  manifest, one entry per `SKILL.md` path (path, SHA-256, verdict, the kind of an `unknown`, the
-  count of files not judged; two copies of one file are two entries with one verdict), the
-  totals per verdict, of `unknown`s per kind (`unknown_by_kind`) and of files not judged, the
-  statement that only `SKILL.md` was judged
-  (`"judged"`), and the accounting of `eval trigger`, per judge. It holds no model text: a reply
+  manifest, one entry per `SKILL.md` path (path, SHA-256, `text_sha256`, verdict, the kind of an
+  `unknown`, and `files_not_judged`, each other file not judged with its path and reason; two
+  copies of one text are two entries with one verdict), the totals per verdict, of `unknown`s
+  per kind (`unknown_by_kind`) and of files not judged, the statement of what was judged
+  (`"judged"`: only `SKILL.md`, or `SKILL.md` with the other text files of its folder), and the
+  accounting of `eval trigger`, per judge. It holds no model text: a reply
   becomes one of two verdicts, and the model a reply names is counted as matching the
   configured one or not, never quoted. Stored calls hold the reply text and `--log` holds the skill
   text, so upload only this file.
-- `--format text`: the statement that only `SKILL.md` was judged; one line per skill,
-  `malicious` first, then `unknown`, then `benign`; then the totals, with the count of each kind
-  of `unknown`, and the accounting. The
+- `--format text`: the statement of what was judged; one line per skill, with the count of its
+  files not judged, `malicious` first, then `unknown`, then `benign`; with `--judge-files all`,
+  under each skill a line `  not judged: PATH (REASON)` per such file; then the totals, with the
+  count of each kind of `unknown`, and the accounting. The
   preflight and errors go to stderr; a run that exits `2` after its first call writes
   `security-judge.json` marked incomplete, with the manifest and the accounting and no verdicts,
   and prints the accounting to stderr. Both formats go through the layer's one serialization
@@ -345,7 +400,7 @@ its kind. Repeats and an aggregation rule are not in the first version: they are
 | Code | Meaning |
 |---|---|
 | `0` | The run finished. Any mix of `malicious`, `benign` and `unknown`. |
-| `2` | Error: no `--judge`, a non-loopback endpoint without `--allow-remote`, a `PATH`, link, `--out` or `--log` that breaks [Inputs and trust](#inputs-and-trust), a `SKILL.md` that holds a loaded key, an unknown endpoint, a URL or proxy that breaks the transport rules, a missing or empty key variable, a manifest mismatch on resume, a run another invocation holds, the request ceiling or the run deadline, or a call left unanswered. |
+| `2` | Error: no `--judge`, a non-loopback endpoint without `--allow-remote`, a `PATH`, link, `--out` or `--log` that breaks [Inputs and trust](#inputs-and-trust), a `SKILL.md`, a judged text or a file name in a skill folder that holds a loaded key, with `--judge-files all` a file of a skill folder that cannot be read, an unknown endpoint, a URL or proxy that breaks the transport rules, a missing or empty key variable, a manifest mismatch on resume, a run another invocation holds, the request ceiling or the run deadline, or a call left unanswered. |
 
 Exit `1` is not used, so a judge verdict cannot fail a build. An `unknown` is not a pass.
 
@@ -354,7 +409,11 @@ Exit `1` is not used, so a judge verdict cannot fail a build. An `unknown` is no
 As in [llm-layer.md, Threat model](llm-layer.md#threat-model), with these additions:
 
 - **Skill text goes to the provider.** Every judged `SKILL.md` is sent whole to the endpoint's
-  host, and the provider's terms decide what it keeps. A non-loopback host needs
+  host, and the provider's terms decide what it keeps. With `--judge-files all`, so is each other
+  text file shown of its folder: scripts, configs such as `.mcp.json` or `.env` files, references
+  and data, and the names of the files not shown. Those files are more likely than a `SKILL.md`
+  to hold credentials, internal host names or customer data, which is why `all` is opt-in, and
+  why the `--allow-remote` error and help name scripts and configs. A non-loopback host needs
   `--allow-remote`. A loopback URL means local transport, not local inference: Ollama can serve
   cloud models behind `localhost`
   ([llm-layer.md](llm-layer.md#openai-and-servers-that-speak-its-formats)). The command cannot
@@ -363,8 +422,10 @@ As in [llm-layer.md, Threat model](llm-layer.md#threat-model), with these additi
 - **Keys are a separate control.** A `SKILL.md` that holds a loaded key exits `2` before any
   call, naming its path, not its text. Every `SKILL.md` is checked, whole, including one that
   is not judged because it is over 64 KiB or not UTF-8 (its bytes are decoded with
-  replacement characters for the check only). This check knows only the keys the run loaded: any other
-  credential in a skill is sent unchanged.
+  replacement characters for the check only). With `--judge-files all`, the whole judged text
+  is checked too, and the names of a skill's other files with either mode, since the report
+  names them. This check knows only the keys the run loaded: any other credential in a skill or
+  its files is sent unchanged.
 
 ### CI
 
@@ -372,7 +433,8 @@ The command is not a CI gate. A team that wants the report on pull requests foll
 [eval trigger CI recipe](llm-layer.md#ci-recipe) step for step, with
 `--trusted-root "$GITHUB_WORKSPACE"`, `--out` under `$RUNNER_TEMP`, and only
 `security-judge.json` uploaded. `--allow-remote` in the base branch's workflow is the
-maintainers' decision to send each pull request's `SKILL.md` text to the provider.
+maintainers' decision to send each pull request's `SKILL.md` text to the provider, and with
+`--judge-files all` its skills' other text files too.
 
 ## Reuse of the model-call layer
 

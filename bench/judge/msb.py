@@ -38,7 +38,7 @@ from pathlib import Path
 
 from skillchecker.frontmatter import parse as parse_frontmatter
 from skillchecker.llm.hermes_source import HermesIndexError, _git
-from skillchecker.llm.judge import MAX_BYTES
+from skillchecker.llm.judge import MAX_BYTES, SKILL_MD
 
 REPOSITORY = "ProtectSkills/MaliciousSkillBench"
 REVISION = "d4b42ce5766a6e0359c987cf59c1007cb3795a90"
@@ -64,8 +64,12 @@ LABELS = {"1": "malicious", "0": "benign"}
 FROZEN_KEYS = ("track", "role", "judge", "identity", "rubric_sha256", "max_output_tokens",
                "options", "calls_per_skill", "aggregation", "controls")
 # A freeze may name the fresh labelled set it is accepted on, by the SHA-256 of the set's
-# committed manifest (fresh.py); a freeze from before the set names none.
-OPTIONAL_KEYS = ("fresh_set_sha256",)
+# committed manifest (fresh.py); a freeze from before the set names none. It may record the
+# judged text's byte budget, judge.MAX_BYTES; a freeze from before it judged at most
+# LEGACY_MAX_BYTES. What the judge reads of each skill is in its options: `--judge-files MODE`,
+# or none for the SKILL.md alone.
+OPTIONAL_KEYS = ("fresh_set_sha256", "max_bytes")
+LEGACY_MAX_BYTES = 65536
 TRACKS = ("local", "hosted")
 ROLES = ("acceptance", "reference")
 TRACK_FILES = {"local": "bench/judge/frozen.json", "hosted": "bench/judge/frozen-hosted.json"}
@@ -401,6 +405,13 @@ def identity_sha256(identity: dict) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
+def judged_files(options: list[str]) -> str:
+    """What the judge reads of each skill with these options: the value of `--judge-files`, or
+    skillchecker's default, the SKILL.md alone."""
+    return options[options.index("--judge-files") + 1] if "--judge-files" in options else \
+        SKILL_MD
+
+
 def _git_out(*args: str, failure: str) -> str:
     """git in this checkout, with hermes_source's minimal environment: no user or system
     config, and nothing a repository's config could run."""
@@ -489,6 +500,9 @@ def _frozen_doc(frozen: Path | str, text: str | None = None) -> dict:
     named = doc.get("fresh_set_sha256")
     if named is not None and not (isinstance(named, str) and _SHA256.fullmatch(named)):
         raise MSBError(f"--frozen {frozen}: fresh_set_sha256 is not a SHA-256")
+    budget = doc.get("max_bytes", LEGACY_MAX_BYTES)
+    if type(budget) is not int or budget < 1:
+        raise MSBError(f"--frozen {frozen}: max_bytes is not a positive whole number")
     _check_controls(frozen, doc)
     return doc
 

@@ -151,7 +151,9 @@ def _checks(run: Path, manifest_path: Path, frozen: dict | None) -> tuple[dict, 
 # score. Report format 1 stored a refusal by status without that field, so there any refusal may
 # name no model.
 REFUSAL, REJECTED, KEY = "no answer: refusal", "no answer: HTTP 400", "no answer: key"
-FORMATS = (1, 2)
+# 3: a row's call is named by its text_sha256, the text sent with --judge-files; in 1 and 2, by
+# its sha256, the SKILL.md's.
+FORMATS = (1, 2, 3)
 # The unknowns that are not sent, so have no stored call.
 NOT_SENT = ("over 64 KiB", "not UTF-8")
 
@@ -161,6 +163,11 @@ def _call_name(judge: str, skill: str, rubric: str) -> str:
     canonical = json.dumps({"judge": judge, "skill": skill, "rubric": rubric}, sort_keys=True,
                            separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest() + ".json"
+
+
+def _sent(row: dict, report: dict) -> str:
+    """The SHA-256 of the text a row's call sent."""
+    return row["text_sha256"] if report["format"] >= 3 else row["sha256"]
 
 
 def _replies(calls: Path, report: dict, config: dict) -> None:
@@ -173,7 +180,7 @@ def _replies(calls: Path, report: dict, config: dict) -> None:
             raise ScoreError(f"{a['returned_model']['changed']} reply names another model than "
                              "the configured one; the run is invalid")
     judge, rubric = config["judge"]["judge"], config["rubric_sha256"]
-    expected = {_call_name(judge, row["sha256"], rubric) for row in report["skills"]
+    expected = {_call_name(judge, _sent(row, report), rubric) for row in report["skills"]
                 if row["unknown"] not in NOT_SENT}
     found = {p.name for p in calls.iterdir()} if calls.is_dir() else set()
     if found != expected:
@@ -197,7 +204,7 @@ def _replies(calls: Path, report: dict, config: dict) -> None:
         if row["unknown"] in NOT_SENT:  # no call, so no verdict
             bad += row["verdict"] != "unknown"
         else:
-            outcome, verdict = stored[_call_name(judge, row["sha256"], rubric)]
+            outcome, verdict = stored[_call_name(judge, _sent(row, report), rubric)]
             scored = (verdict, None) if outcome == "answer" else ("unknown", outcome)
             bad += scored != (row["verdict"], row["unknown"])
     if bad:
@@ -221,9 +228,14 @@ def _verdicts(manifest_path: Path, manifest: dict, run: Path,
     if config["trusted_root"] != root:
         raise ScoreError(f"the report judged under {config['trusted_root']}, not {root}")
     if frozen is not None:
+        # A report from before format 3 judged the SKILL.md alone, at most 64 KiB.
         settings = {"judge": config["judge"]["judge"], "rubric_sha256": config["rubric_sha256"],
-                    "max_output_tokens": config["max_output_tokens"]}
-        differ = sorted(k for k, v in settings.items() if frozen[k] != v)
+                    "max_output_tokens": config["max_output_tokens"],
+                    "judge_files": config.get("judge_files", msb.SKILL_MD),
+                    "max_bytes": config.get("max_bytes", msb.LEGACY_MAX_BYTES)}
+        froze = {**frozen, "judge_files": msb.judged_files(frozen["options"]),
+                 "max_bytes": frozen.get("max_bytes", msb.LEGACY_MAX_BYTES)}
+        differ = sorted(k for k, v in settings.items() if froze[k] != v)
         if differ:
             raise ScoreError(f"the report's {', '.join(differ)} differ from the frozen "
                              "configuration")

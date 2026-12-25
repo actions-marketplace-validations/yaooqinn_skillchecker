@@ -470,6 +470,8 @@ def test_the_test_split_records_its_freeze(data, tmp_path, checkout):
     (lambda d: d.update(commit="0" * 40), "commit"),
     (lambda d: d.pop("role"), "no role"),
     (lambda d: d.update(role="exploratory"), "role is one of acceptance, reference"),
+    (lambda d: d.update(max_bytes="64 KiB"), "max_bytes is not a positive whole number"),
+    (lambda d: d.update(max_bytes=True), "max_bytes is not a positive whole number"),
 ])
 def test_the_freeze_holds_one_call_per_skill_and_no_other_key(data, tmp_path, checkout,
                                                                change, message):
@@ -1155,6 +1157,38 @@ def test_a_test_run_needs_the_track_of_its_freeze(data, tmp_path, checkout):
     assert not (tmp_path / "runs").exists()
 
 
+@needs_pyarrow
+@pytest.mark.parametrize("max_bytes, named", [(None, False), (judge.MAX_BYTES, False),
+                                              (1024, True)])
+def test_a_test_run_needs_the_budget_of_its_freeze(data, tmp_path, checkout, max_bytes, named):
+    # A freeze from before the budget was recorded judged at most 64 KiB, as this checkout does.
+    commit_freeze(checkout, FROZEN if max_bytes is None else {**FROZEN, "max_bytes": max_bytes})
+    manifest = msb.write_split(data, tmp_path / "tmp", "test", frozen=checkout)
+    with pytest.raises(measure.MeasureError, match="differ from the frozen configuration") as err:
+        # FROZEN's rubric is not this checkout's, so each run is refused; the budget is named
+        # only where it differs.
+        measure.run(measure.Local(tmp_path / "server.json"), data, manifest,
+                    tmp_path / "runs" / "test")
+    assert ("max_bytes" in str(err.value)) == named
+
+
+def test_the_call_an_invocation_stopped_at_is_named_by_the_text_its_mode_sends(tmp_path):
+    tmp = tmp_path / "tmp"
+    (tmp / "split" / "a").mkdir(parents=True)
+    (tmp / "split" / "a" / "SKILL.md").write_text("# a\n", encoding="utf-8")
+    (tmp / "split" / "a" / "run.sh").write_text("echo\n", encoding="utf-8")
+    run = tmp_path / "run"
+    (run / "calls").mkdir(parents=True)
+    model = measure._model(measure.JUDGE, measure._endpoint("http://127.0.0.1:1"))
+    every = ["--judge-files", "all"]
+    assert measure._next_call(tmp / "split", tmp, run, model, every) == "split/a/SKILL.md"
+    [call] = judge._plan(model, judge._discover(tmp / "split", os.path.realpath(tmp), "all"))
+    (run / "calls" / call.name).write_text("{}", encoding="utf-8")
+    assert measure._next_call(tmp / "split", tmp, run, model, every) is None
+    # By default the SKILL.md alone is judged: another call, not stored.
+    assert measure._next_call(tmp / "split", tmp, run, model, []) == "split/a/SKILL.md"
+
+
 def test_the_score_of_a_hosted_run_needs_the_endpoint_its_identity_names(tmp_path,
                                                                          monkeypatch):
     identity = {"track": "hosted", "judge": {"judge": FROZEN["judge"]}}
@@ -1568,6 +1602,62 @@ def test_the_score_refuses_a_refusal_in_a_reply_that_names_no_model(tmp_path, mo
         score.score(data, manifest, run)
 
 
+def as_format_3(run: Path, mode: str, texts: dict[str, str] | None = None) -> None:
+    """The report rewritten as format 3 writes it, judged in `mode`; `texts` (id -> the text
+    judged in place of its SKILL.md, as with its other files) moves each stored call to the name
+    of that text."""
+    texts = texts or {}
+
+    def change(doc):
+        doc["format"] = doc["manifest"]["format"] = 3
+        doc["manifest"].update(judge_files=mode, max_bytes=65536)
+        for row in doc["skills"]:
+            i = row["path"].split("/")[-2]
+            sent = row["unknown"] not in score.NOT_SENT
+            row["text_sha256"] = (sha256(texts[i].encode()) if i in texts else row["sha256"]
+                                  ) if sent else None
+            row["files_not_judged"] = []
+            if i in texts:
+                calls = run / "judge" / "calls"
+                (calls / call_name(row["sha256"])).rename(calls / call_name(row["text_sha256"]))
+    edit_report(run, change)
+
+
+def test_a_run_of_report_format_3_is_scored_by_the_texts_it_sent(tmp_path, monkeypatch):
+    data, manifest, run = scored_run(tmp_path, monkeypatch)
+    before = score.score(data, manifest, run)
+    as_format_3(run, "all", {"M1": text_of("M1") + "\n===== bundled file: run.sh =====\nx\n"})
+    after = score.score(data, manifest, run)
+    assert {k: after[k] for k in ("table", "recall", "charged_fpr")} == {
+        k: before[k] for k in ("table", "recall", "charged_fpr")}
+
+
+def test_a_stored_call_of_the_skill_md_alone_is_not_the_call_of_a_text_with_its_files(
+        tmp_path, monkeypatch):
+    data, manifest, run = scored_run(tmp_path, monkeypatch)
+    as_format_3(run, "skill-md")
+    # The report says M1 was judged with a file, but its stored call is of the SKILL.md alone.
+    edit_report(run, lambda d: next(r for r in d["skills"] if "/M1/" in r["path"]).update(
+        text_sha256="0" * 64))
+    with pytest.raises(score.ScoreError, match="the stored calls are not the report's"):
+        score.score(data, manifest, run)
+
+
+@pytest.mark.parametrize("change, named", [
+    (lambda d: d["manifest"].update(judge_files="all"), "judge_files"),
+    (lambda d: d["manifest"].update(max_bytes=1024), "max_bytes"),
+])
+def test_a_test_score_needs_the_files_and_the_budget_of_its_freeze(tmp_path, monkeypatch,
+                                                                   checkout, change, named):
+    data, manifest, run = scored_run(tmp_path, monkeypatch, TEST_ROWS, split="test",
+                                     frozen=frozen_in(checkout))
+    as_format_3(run, "skill-md")  # FROZEN's options judge the SKILL.md alone
+    assert score.score(data, manifest, run)["held_out"] is False
+    edit_report(run, change)
+    with pytest.raises(score.ScoreError, match=f"the report's {named} differ from the frozen"):
+        score.score(data, manifest, run)
+
+
 def test_a_run_from_before_stored_calls_named_a_refusal_by_status_keeps_the_old_rule(
         tmp_path, monkeypatch):
     # Report format 1 stored a refusal by HTTP status with no field that says so, so any
@@ -1579,7 +1669,7 @@ def test_a_run_from_before_stored_calls_named_a_refusal_by_status_keeps_the_old_
     assert score.score(data, manifest, run)["unknown_by_kind"]["no answer: refusal"] == 1
 
 
-@pytest.mark.parametrize("outer, inner", [(3, 3), (1, 2), (True, True), (2, None)])
+@pytest.mark.parametrize("outer, inner", [(4, 4), (1, 2), (True, True), (2, None)])
 def test_the_score_refuses_a_report_format_it_does_not_know(tmp_path, monkeypatch, outer, inner):
     # A report and its manifest name one format; format 1 must not be picked by mistake.
     data, manifest, run = scored_run(tmp_path, monkeypatch)
