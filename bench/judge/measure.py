@@ -265,9 +265,10 @@ def main(argv: list[str]) -> int:
     where.add_argument("--hosted", action="store_true",
                        help="track B: the hosted model, with its key in COPILOT_TOKEN")
     parser.add_argument("--data", type=Path, required=True,
-                        help="the pinned files msb.py fetch wrote, to check the manifest against")
+                        help="the pinned files msb.py fetch (or fresh.py fetch) wrote, to check "
+                             "the manifest against")
     parser.add_argument("--manifest", type=Path, required=True,
-                        help="the measurement manifest msb.py wrote")
+                        help="the measurement manifest msb.py split (or fresh.py split) wrote")
     parser.add_argument("--out", type=Path, required=True,
                         help="the measurement run directory, outside this repository")
     parser.add_argument("--max-output-tokens", type=int,

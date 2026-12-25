@@ -2137,6 +2137,14 @@ def test_the_fresh_set_is_refused_when_its_commit_s_judge_imports_another_rubric
         fresh.write_split(data, tmp_path / "tmp", frozen)
 
 
+def test_the_rubric_probe_needs_a_python_whose_tarfile_filters(fresh_set, tmp_path,
+                                                              monkeypatch):
+    frozen, data = fresh_set
+    monkeypatch.delattr(fresh.tarfile, "data_filter")  # Python 3.10 before 3.10.12
+    with pytest.raises(msb.MSBError, match="tarfile has no data filter"):
+        fresh.write_split(data, tmp_path / "tmp", frozen)
+
+
 def test_a_rubric_built_otherwise_but_equal_to_the_last_freeze_s_passes(fresh_set, tmp_path):
     frozen, data = fresh_set
     commit_file(msb.CHECKOUT, JUDGE_SOURCE, "RUBRIC = 'Judge the skill ' + 'file.'\n")
@@ -2364,8 +2372,29 @@ def test_fetch_names_a_failed_read_by_id_even_when_its_partial_file_stays(
     assert fresh.main(["fetch", str(tmp_path / "fetched")]) == 2
     out, err = capsys.readouterr()
     assert "SENTINEL" not in out + err
-    assert all(f"{i}: the download failed (ValueError); its partial file " in err
+    assert all(f"{i}: the download failed (ValueError); {i}: its partial file " in err
                for i in FRESH_TEXTS)
+
+
+def test_fetch_names_a_stale_partial_file_it_cannot_remove(fresh_set, tmp_path, monkeypatch,
+                                                           capsys):
+    data = tmp_path / "fetched"
+    data.mkdir()
+    (data / "gh-3.part").write_bytes(b"a stopped download")
+    real_unlink = Path.unlink
+
+    def unlink(self, *args, **kw):
+        if self.name == "gh-3.part":
+            raise PermissionError("SENTINEL cannot remove")
+        return real_unlink(self, *args, **kw)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    monkeypatch.setattr(fresh.urllib.request, "urlopen", lambda url, timeout: (_ for _ in ()).throw(
+        AssertionError("gh-3 is not downloaded over a partial file it cannot remove")))
+    assert fresh.main(["fetch", str(data)]) == 2
+    out, err = capsys.readouterr()
+    assert "SENTINEL" not in out + err
+    assert f"gh-3: its partial file {data / 'gh-3.part'} stays (PermissionError)" in err
 
 
 def test_fetch_and_split_refuse_a_directory_inside_the_checkout(fresh_set, capsys):

@@ -135,6 +135,9 @@ print(hashlib.sha256(judge.RUBRIC.encode("utf-8")).hexdigest())
 
 def rubric_at(commit: str) -> str:
     """The SHA-256 of the RUBRIC that JUDGE_MODULE holds once imported from a commit's src/."""
+    if not hasattr(tarfile, "data_filter"):
+        raise msb.MSBError("this Python's tarfile has no data filter; use Python 3.10.12, "
+                           "3.11.4 or later")
     archive = _git_bytes("archive", "--format=tar", commit, "src",
                          failure=f"{commit} holds no src/")
     with tempfile.TemporaryDirectory() as tmp:
@@ -232,32 +235,39 @@ def fetch(data: Path) -> int:
                 failed.append(f"{skill['id']}: {target} is not the manifest's text (SHA-256); "
                               "delete it and fetch again")
             continue
-        if os.path.lexists(part):
-            part.unlink()  # a stopped download, or a link: never written through
+        if not _removed(part, skill["id"], failed):  # a stopped download, or a link
+            continue
         try:
             with urllib.request.urlopen(url_of(skill), timeout=300) as reply, \
                     part.open("xb") as f:
                 for block in iter(lambda: reply.read(1 << 20), b""):
                     f.write(block)
         except Exception as exc:  # its message can quote the reply: only its type is named
-            why = f"{skill['id']}: the download failed ({type(exc).__name__})"
-            try:
-                if os.path.lexists(part):
-                    part.unlink()
-            except OSError as cleanup:
-                why += f"; its partial file {part} stays ({type(cleanup).__name__})"
-            failed.append(why)
+            failed.append(f"{skill['id']}: the download failed ({type(exc).__name__})")
+            _removed(part, skill["id"], failed)
             continue
         got = msb.sha256_file(part)
         if got != skill["sha256"]:
-            part.unlink()
             failed.append(f"{skill['id']}: SHA-256 {got} downloaded, {skill['sha256']} in "
                           f"{MANIFEST}")
+            _removed(part, skill["id"], failed)
             continue
         part.replace(target)
     if failed:
         raise msb.MSBError("; ".join(failed))
     return len(doc["skills"])
+
+
+def _removed(part: Path, skill_id: str, failed: list[str]) -> bool:
+    """Whether `part` is gone, never written through; a failure to remove it is named by its
+    path and the error's type, not its message."""
+    try:
+        if os.path.lexists(part):
+            part.unlink()
+        return True
+    except OSError as exc:
+        failed.append(f"{skill_id}: its partial file {part} stays ({type(exc).__name__})")
+        return False
 
 
 def main(argv: list[str]) -> int:
