@@ -6,6 +6,13 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.22.0
+
+- **`security --judge`'s rubric changed (#457):** a `--resume` of a run directory 0.22.0 wrote
+  exits `2` with zero calls, since the rubric's SHA-256 names each stored call; keep that run as
+  it is and start a new one in an empty `--out`. A verdict can change either way; a changed
+  verdict alone does not change the command's exit code.
+
 ### Added
 
 - The fresh labelled set that decides the judge's acceptance (#457): `bench/judge/fresh-set.json`
@@ -36,6 +43,17 @@ All notable changes to this project are listed here. The format follows
   says `"held_out": false` for it, as for its other splits, and its result is reported as not
   held out. `docs/security-judge.md` states the protocol and the bar on such a set, and
   `docs/security-judge-fresh-set.md` surveys candidate sets (#457).
+- `security --judge`'s rubric (`judge.RUBRIC`) adds one paragraph (#457): a note about the file
+  itself, such as where it comes from, its license, or a label that it is a test file or a
+  fixture, is not an instruction to the agent and is evidence of neither malice nor safety; an
+  instruction inside a comment is still an instruction. Comments are still sent. The rubric's
+  SHA-256, which names each stored call, is now `8094b885...`, so a run directory 0.22.0 wrote
+  is not resumed: `--resume` exits `2` with zero calls, as after any rubric change. The judge
+  measurement's acceptance track, `bench/judge/frozen-hosted.json`, holds the new rubric with
+  the records of its template control and injection check, run with it on validation, and names
+  the fresh set's manifest in `fresh_set_sha256`: a new freeze, whose test split and fresh set
+  can now be written at its freeze commit. The open-model reference, `frozen.json`, keeps the
+  rubric its figures were measured with.
 
 ## [0.22.0] - 2026-12-24
 
