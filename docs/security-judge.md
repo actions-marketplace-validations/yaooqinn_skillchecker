@@ -11,7 +11,9 @@ accepted only on a fresh labelled set
 ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)). The freeze at `066014b` made its one
 run on the first fresh set on 2026-12-25, and **did not meet the acceptance bar: recall 189/297 =
 63.6% < 66.7%** (`TP` 189, the bar 199), with a charged FPR of 4/318 = 1.3%
-([Fresh-set result](#fresh-set-result); [Delivery](#delivery), step 6). No configuration has been
+([Fresh-set result](#fresh-set-result); [Delivery](#delivery), step 6). The maintainer chose to
+continue raising recall, so since 2026-12-25 that set is development data, and the next freeze
+needs another fresh set. No configuration has been
 accepted, so the command stays a preview. External pages were fetched, and
 numbers marked "measured" were counted from the named files, on 2026-12-07, unless a date is
 given with them; the second validation run's figures were counted from its run directory on
@@ -1002,6 +1004,15 @@ Per source, as the score reported it (Wilson 95% intervals; not part of the bar)
   figures, and the next freeze needs another fresh set
   ([Acceptance on a fresh set](#acceptance-on-a-fresh-set), step 7). The protocol sets no step
   after a failed run on a set; whether to make a new freeze is the maintainer's decision.
+- **The maintainer's decision, 2026-12-25:** @yaooqinn chose to continue raising recall
+  ([#457](https://github.com/yaooqinn/skillchecker/issues/457)). So from 2026-12-25 the first
+  fresh set is **development data**: its texts, the run's stored replies and its figures may
+  inform a change of the rubric, the configuration or the judge's input, and every figure on it
+  from then on is a development figure. The result above stays as recorded, the one held-out
+  run of the freeze at `066014b`. The next freeze is accepted only on **another fresh set**,
+  chosen and committed unread under the same rules, whose sources and generators exclude this
+  set's: SkillsGoat and its authors' entries, SCOPE-R and its attack loop, and the benign slice's
+  repositories.
 - The freeze's test run on MaliciousSkillBench's test split, which decides nothing and is
   reported as not held out ([Freeze](#freeze), step 4), is not recorded in this document; the
   [Test result](#test-result) below is the freeze at `da3288d`'s.

@@ -58,7 +58,9 @@ All notable changes to this project are listed here. The format follows
   (`gpt-6.2-astra` through the GitHub Copilot API, rubric `8094b885...`) on the fresh labelled
   set does not meet the bar. Recall is 189/297 = 63.6%, below 66.7% (`TP` 189, the bar 199); the
   charged false-positive rate is 4/318 = 1.3%, below 15.4%. `docs/security-judge.md` records the
-  result, per source, and what it means for users (#457).
+  result, per source, and what it means for users (#457). The maintainer chose on 2026-12-25 to
+  continue raising recall, so that set is now development data, and the next freeze is accepted
+  only on another fresh set.
 
 ## [0.22.0] - 2026-12-24
 
