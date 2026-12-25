@@ -304,7 +304,9 @@ model name or a missing header gets HTTP 400 on every call from some providers (
 [a model on the wrong wire](llm-layer.md#openai-and-servers-that-speak-its-formats)), so a run in
 which every stored call, two or more, is `no answer: HTTP 400` exits `2` instead, its report
 marked incomplete: no skill was judged. A `--resume` of it sends nothing and exits `2` again, so
-after a fix, start a new run in an empty `--out`. One call cannot tell a setup mistake from a
+after a fix, start a new run in an empty `--out`. If the provider rejects every one of two or
+more texts, the run exits `2` on every attempt, a resume or a new `--out` included; judge a
+smaller `PATH`, or with another model, to get a report. One call cannot tell a setup mistake from a
 text the provider rejects, so a run of one skill, as a pull request that adds one, keeps its 400
 as `unknown`, and a run with any other outcome counts its 400s by kind in the totals.
 
@@ -595,7 +597,7 @@ job; the identity records header names only, so each run's checks hold the froze
 | What | Frozen |
 |---|---|
 | Identity | SHA-256 `e1cb42d5a60d5d09cf3228b4be4bb9463099d666f32e7221aa332eab07850f9d` of `identity` as JSON, as for track A: the endpoint below, as the report records it |
-| Model | `gpt-6.2-astra`, the name the provider serves it under; every stored reply must name it, except a refusal by HTTP status or a reply stored without its text because it held a key ([The acceptance track and references](#the-acceptance-track-and-references)). The weights are the provider's and are not pinned |
+| Model | `gpt-6.2-astra`, the name the provider serves it under; every stored reply must name it, except a refusal or an HTTP 400 by status or a reply stored without its text because it held a key ([The acceptance track and references](#the-acceptance-track-and-references)). The weights are the provider's and are not pinned |
 | Endpoint | `openai-responses` at https://api.githubcopilot.com, cap field `max_output_tokens`; the key in `COPILOT_TOKEN`, a fine-grained personal access token held as a secret of the CI job; headers `Authorization`, `Content-Type` and `Copilot-Integration-Id`, recorded by name only |
 | Sampling | The provider's defaults: no request sends a sampling field |
 | Judge | `copilot:gpt-6.2-astra`, `--max-output-tokens 8192` (skillchecker's default) |
@@ -858,9 +860,9 @@ request body unchanged to https://api.githubcopilot.com; report SHA-256
 - The run is invalid when any identity check of step 4 in [Data and its
   binding](#data-and-its-binding) is missing or differs from the frozen identity, a resume included;
   also when the report's endpoint differs from it, or a stored call names another model or none,
-  other than a refusal or an HTTP 400 by status or a reply that held a key. The scorer checks this before it
-  computes a score, and refuses an invalid run. A new run may replace it. If the frozen model can no
-  longer be served, the freeze cannot be accepted.
+  other than a refusal or an HTTP 400 by status or a reply that held a key. The scorer checks
+  this before it computes a score, and refuses an invalid run. A new run may replace it. If the
+  frozen model can no longer be served, the freeze cannot be accepted.
 
 - A run that breaks these rules is reported, labelled "not held out", and cannot establish
   acceptance. A test split run decides no acceptance in any case
@@ -1295,8 +1297,8 @@ The CI tests use the layer's local server and fake adapter, and never reach a pr
   check, a skill outside its arm's label, one held twice, or a changed digest.
 - The scorer refuses a run whose stored calls are not the report's, or are scored otherwise
   than stored, or name another model, or none other than a refusal or an HTTP 400 by status or
-  a reply
-  that held a key, and a hosted run whose report has another endpoint than its identity. In a
+  a reply that held a key, and a hosted run whose report has another endpoint than its
+  identity. In a
   run of report format 1, which did not mark a refusal by HTTP status, any refusal may name no
   model.
 - The template transform keeps heading-like lines inside fenced code.

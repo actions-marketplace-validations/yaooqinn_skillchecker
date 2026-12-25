@@ -79,7 +79,8 @@ All notable changes to this project are listed here. The format follows
   a refusal by status (`"by": "status"`), so a `--resume` does not send it again, and the run
   goes on. The response body is not read. A run in which every stored call, two or more, got
   HTTP 400, as a wrong model name or a missing header can cause, exits `2`: no skill was judged;
-  a run of one skill keeps its 400 as `unknown`. The totals count each kind of `unknown`
+  a run of one skill keeps its 400 as `unknown`, and a run whose two or more texts the provider
+  all rejects exits `2` on every attempt. The totals count each kind of `unknown`
   (`unknown_by_kind`). `eval trigger` still stops on an HTTP 400, and a proxy's 400 to the
   tunnel stays a transport error. The judge measurement's `score.py` takes such a stored call
   with no model, as a refusal by status.
