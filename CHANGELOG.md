@@ -42,10 +42,10 @@ All notable changes to this project are listed here. The format follows
   (`not text`, `not a regular file`, `over budget`, or `SKILL.md not judged`; by default every
   other file, as `skill-md only`); a skill whose text is over 64 KiB even so, as when its
   `SKILL.md` and file names are, is `unknown` as `over 64 KiB`. A skill with no other file is
-  judged as before. The
-  default stays `skill-md`, the `SKILL.md` alone, until a freeze accepts the files on a fresh
-  set, since `all` sends more of the user's files to the provider; `--allow-remote`'s help and
-  its error without it name the scripts and configs that are sent. With `all`, the whole judged
+  judged as before. The default stays `skill-md`, the `SKILL.md` alone, until a freeze accepts
+  the files on a fresh set, since `all` sends more of the user's files to the provider;
+  `--allow-remote`'s help and its error without it name the scripts and configs that are sent.
+  With `all`, the whole judged
   text is checked for a loaded key, and a file of a judged skill that cannot be read exits `2`.
   The judge measurement's frozen file may record `max_bytes` and gives the mode in its options;
   its control records may record `judge_files` and `max_bytes`, and `msb.py`, `measure.py` and

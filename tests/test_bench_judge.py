@@ -1699,10 +1699,13 @@ def test_a_row_must_name_the_text_its_manifest_entry_names(tmp_path, monkeypatch
 
 
 @pytest.mark.parametrize("change", [
-    # A row with no manifest entry, and a row sent that its manifest entry says was not.
+    # A row with no manifest entry, a row sent that its manifest entry says was not, and a row
+    # not sent whose entry and row both name a digest.
     lambda d: d["manifest"]["skills"].pop(),
     lambda d: next(s for s in d["manifest"]["skills"] if "/M1/" in s["path"]).update(
         text_sha256=None),
+    lambda d: [e.update(text_sha256="0" * 64) for e in [*d["skills"], *d["manifest"]["skills"]]
+               if "/B4/" in e["path"]],
 ])
 def test_a_row_needs_its_one_manifest_entry_with_a_digest_iff_it_was_sent(tmp_path, monkeypatch,
                                                                           change):

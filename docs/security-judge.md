@@ -261,7 +261,8 @@ other file, so such a skill gets the same call as with `skill-md`. Otherwise it 
 2. each other file shown, as a line `===== bundled file: PATH =====` and the file's text ending
    in exactly one newline, each heading after a blank line. `PATH` is the file's
    path in the skill folder; a byte that is not UTF-8 is written `\xHH`, a newline, tab or
-   carriage return `\n`, `\t` or `\r`, another character that does not print `\uHHHH`, and a
+   carriage return `\n`, `\t` or `\r`, another character that does not print `\uHHHH` (above
+   U+FFFF, `\UHHHHHHHH`), and a
    backslash `\\`, so two names never look the same. The files whose path
    appears in the `SKILL.md` text come first, then the rest, each group by path;
 3. when a file is not shown, a blank line, `===== bundled files not shown =====`, and one line

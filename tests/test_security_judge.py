@@ -5,7 +5,6 @@ import json
 import os
 import re
 import shutil
-from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -749,7 +748,7 @@ def test_with_judge_files_all_a_last_file_that_fits_exactly_is_shown(ws, capsys)
 @pytest.mark.parametrize("name, shown", [
     ("a\nb.txt", "a\\nb.txt"), ("tab\there.txt", "tab\\there.txt"),
     ("back\\slash.txt", "back\\\\slash.txt"), ("caf\xe9.txt", "caf\xe9.txt"),
-    ("c1\x80.txt", "c1\\u0080.txt")])
+    ("c1\x80.txt", "c1\\u0080.txt"), ("tag\U000e0041.txt", "tag\\U000e0041.txt")])
 def test_with_judge_files_all_a_file_name_is_one_line_of_the_judged_text(ws, capsys, name,
                                                                         shown):
     if os.name == "nt" and any(c in name for c in "\n\t\\"):
@@ -799,8 +798,9 @@ def test_with_judge_files_all_a_skill_whose_file_names_alone_exceed_64_kib_is_un
     assert len(server.requests) == 1  # good only
     [row] = [r for r in doc["skills"] if r["path"] == "pr/skills/evil/SKILL.md"]
     # Each file keeps the reason it was not shown.
-    assert Counter(f["reason"] for f in row["files_not_judged"]) == {"over budget": 1102,
-                                                                       "not text": 1}
+    reasons = {f["path"]: f["reason"] for f in row["files_not_judged"]}
+    assert reasons.pop("pr/skills/evil/zz.bin") == "not text"
+    assert len(reasons) == 1102 and set(reasons.values()) == {"over budget"}
 
 
 @pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0,
