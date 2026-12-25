@@ -26,6 +26,8 @@ refuse a `DATA`, `--tmp` or `--out` inside the checkout, and write no file throu
 | `measure.py` | Runs `skillchecker security --judge` on one split, on track A (`--server`, the local model) or track B (`--hosted`), with an identity check before the run, before each resume and after the calls. Run the same command again to resume. Before any call, it derives the split's ids and digests from the pinned files in `--data`, as `score.py` does, and refuses a manifest that does not hold exactly those (for the injection check's split, the variants of validation skills of each arm's label). It refuses a server whose context cannot hold the largest eligible prompt, and a `judge` directory it did not start. |
 | `score.py` | Derives the split's ids and digests from the pinned files, checks the manifest, the identity checks, the report and the model each stored reply names against them, then gives the table of label by verdict and the rates, with the run directory and, on test, the freeze commit. With `--control-manifest` and `--control-run`, the template control. |
 | `inject.py` | `split` writes the injection check's variants of a scored validation run; `score` counts how they moved its verdicts. |
+| `fresh.py` | `fetch DATA` downloads each skill of the fresh set's manifest, [`fresh-set.json`](fresh-set.json), from its pointer, and keeps it only with the manifest's SHA-256; `split` writes the set for the judge under the acceptance track's freeze ([The fresh set](#the-fresh-set)). Both print counts or paths, never a text. |
+| `fresh_build.py` | Built `fresh-set.json` and [`fresh-set-selection.json`](fresh-set-selection.json) once, from metadata alone, by the rule in [docs/security-judge-fresh-set.md](../../docs/security-judge-fresh-set.md#the-benign-slice-the-selection-rule). It is kept so that the build can be checked; a run today searches today's GitHub, so it would not give the same slice. |
 
 ## A validation run
 
@@ -155,6 +157,39 @@ python bench/judge/measure.py --hosted --data "$DATA" \
 	--manifest "$TMP/test.manifest.json" --out "$RUNS/test"
 python bench/judge/score.py --data "$DATA" --manifest "$TMP/test.manifest.json" \
 	--run "$RUNS/test"
+```
+
+## The fresh set
+
+The run that decides acceptance is on the fresh labelled set
+([the design](../../docs/security-judge.md#acceptance-on-a-fresh-set)). Its manifest,
+[`fresh-set.json`](fresh-set.json), holds each skill's id, source, label, pointer (a GitHub
+repository at a commit, or a Hugging Face dataset at a revision, and a path), size and the
+SHA-256 of its `SKILL.md`; no text is committed. The texts were chosen and downloaded without
+being read, and nobody opens one until the set's run is scored.
+
+A freeze names the set it is accepted on with `fresh_set_sha256`, the SHA-256 of
+`fresh-set.json`, in the acceptance track's frozen file. `fresh.py split`, `measure.py` and
+`score.py` each refuse, as for the test split: a file whose `role` is not `acceptance`, missing
+controls, a checkout whose tree is not the freeze commit's, a skipped tracked file and a shallow
+clone. They also refuse a frozen file that names no set or another set's manifest; a manifest
+without its attestation that no text was read; a manifest whose last commit holds another
+rubric than the last freeze before it, the one it records (so the set was committed before any
+rubric draft); and a text in `DATA` or a measurement manifest whose ids or digests are not the
+committed manifest's. `measure.py` checks again on each resume. The score says
+`"held_out": true`, and gives recall and charged FPR per source.
+
+One run per freeze, in a CI job checked out at the freeze commit with the whole history, as the
+test run:
+
+```bash
+python bench/judge/fresh.py fetch "$FRESH"
+python bench/judge/fresh.py split --data "$FRESH" --tmp "$TMP" \
+	--frozen bench/judge/frozen-hosted.json
+python bench/judge/measure.py --hosted --data "$FRESH" \
+	--manifest "$TMP/fresh.manifest.json" --out "$RUNS/fresh"
+python bench/judge/score.py --data "$FRESH" --manifest "$TMP/fresh.manifest.json" \
+	--run "$RUNS/fresh"
 ```
 
 ## The frozen command

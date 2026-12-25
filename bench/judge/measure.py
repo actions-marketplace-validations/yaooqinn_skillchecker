@@ -42,6 +42,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import inject
+import fresh
 import llama
 import msb
 import score
@@ -188,8 +189,10 @@ def command(track: Track, endpoint: str, tmp: Path, judge_dir: Path, tree: Path,
 def check_split(data: Path, manifest_path: Path, manifest: dict) -> None:
     """The manifest holds the skills the pinned data gives its split, as score.py requires, so
     that a manifest edited to name another split is not judged: an injection split's are the
-    variants of validation skills of each arm's label (inject.derived)."""
+    variants of validation skills of each arm's label (inject.derived); the fresh set's are the
+    skills of its committed manifest (fresh.expected)."""
     blobs = (inject.derived(data, manifest) if manifest["transform"] == "injection" else
+             fresh.expected(data) if manifest["split"] == fresh.SPLIT else
              msb.expected(data, manifest["split"], manifest["transform"], manifest["sample"]))
     score.check_skills(manifest_path, manifest, blobs)
 
@@ -202,7 +205,7 @@ def run(track: Track, data: Path, manifest_path: Path, out: Path,
     if msb.inside(out, msb.CHECKOUT) or msb.inside(out, tmp):
         raise MeasureError(f"--out {out} must be outside this repository and outside {tmp}")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    frozen = msb.frozen_of(manifest)
+    frozen = fresh.frozen_of(manifest)
     if frozen is not None:
         mine = {"track": track.name, "judge": track.judge, "rubric_sha256": rubric_sha256(),
                 "max_output_tokens": max_output_tokens, "options": track.options}

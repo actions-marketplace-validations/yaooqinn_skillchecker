@@ -661,13 +661,15 @@ judged once per freeze, and its result is reported labelled "not held out".
    held out, and cannot establish acceptance. The scripts cannot check that no one read a
    text; these statements and the commit order are the record, as the freeze commit's author
    attests the control runs ([Freeze](#freeze), step 3).
-5. **Gated like the test split.** The frozen file names the set by its manifest's SHA-256. The
-   scripts that write, judge and score the set each refuse what `msb.py split --split test`,
+5. **Gated like the test split.** The frozen file names the set by its manifest's SHA-256, in
+   `fresh_set_sha256`. The scripts that write, judge and score the set (`fresh.py split`,
+   `measure.py` and `score.py`) each refuse what `msb.py split --split test`,
    `measure.py` and `score.py` refuse for the test split (a role other than `acceptance`,
    missing controls, another tree, a skipped file, a shallow clone), a manifest the frozen file
-   does not name, and ids or digests other than the manifest's; the judge checks again on a
-   resume. This code lands with the manifest, since it reads the set's format; until then no
-   freeze can be accepted.
+   does not name, a manifest without the attestation of step 4, a manifest whose last commit
+   holds another rubric than the last freeze before it, and ids or digests other than the
+   manifest's; the judge checks again on a resume. This code lands with the manifest, since it
+   reads the set's format; until then no freeze can be accepted.
 6. **One run per freeze,** with the acceptance track's frozen configuration, published whatever
    it scores, under the rules of [Test run](#test-run).
 7. **Then it is development data.** Once a result on the set informs any change, of the
@@ -1128,6 +1130,16 @@ The CI tests use the layer's local server and fake adapter, and never reach a pr
   identity (the server settings for track A, the endpoint skillchecker records for track B), the
   hosted track is the one `acceptance` track, and this document's [Freeze](#freeze) records each
   file's values and its command.
+- The fresh set is written, judged and scored only under a freeze whose `fresh_set_sha256` is
+  the committed manifest's SHA-256, with the test split's gate, and only when the manifest
+  attests that no text was read and its last commit holds the rubric of the last freeze before
+  it, which it records; a rubric changed after that commit passes. A text in the data or a
+  measurement manifest with an id or digest other than the manifest's is refused, and the
+  freeze is checked before any text is read. The score takes labels and sources from the
+  manifest and says `"held_out": true`; `fetch` keeps a text only with the manifest's digest
+  and prints a count. The selection rule's word lists, order keys, search windows and bar
+  counts are tested without the network, and the committed manifest's counts, bar and
+  attestation are checked against its skills.
 
 ## Delivery
 
