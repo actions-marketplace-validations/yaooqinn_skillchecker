@@ -14,13 +14,14 @@ a text.
 The second set's manifest, bench/judge/fresh-set-2.json, names each skill's whole folder, each
 file by its path in the folder and SHA-256, and whether it is binary; fresh2.py wrote it and
 the text files of each folder into DATA/<id>/<path>. Its red-team part is not published, so
-there is no `fetch` for it: `split --set 2` takes DATA as fresh2.py left it, and checks every
-file against the manifest.
+there is no `fetch` for it: `split --set 2` takes DATA as fresh2.py left it, checks every file
+against the manifest, and writes a placeholder for each binary file, whose bytes are not kept.
 """
 import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -47,8 +48,8 @@ FIRST = FreshSet("bench/judge/fresh-set.json", "fresh", 1)
 SECOND = FreshSet("bench/judge/fresh-set-2.json", "fresh-2", 2)
 SETS = {"1": FIRST, "2": SECOND}
 BY_SPLIT = {s.split: s for s in SETS.values()}
-# The first set's, as fresh_build.py wrote it.
-MANIFEST, SPLIT = FIRST.manifest, FIRST.split
+# The first set's manifest, which fresh_build.py wrote.
+MANIFEST = FIRST.manifest
 # The module whose RUBRIC, as imported, the manifest's commit must hold as the last freeze's.
 JUDGE_MODULE = "skillchecker.llm.judge"
 # What the author of the manifest's commit attests, in the manifest and its pull request; the
@@ -111,11 +112,11 @@ def binding(fs: FreshSet = FIRST) -> dict:
 def expected(data: Path, fs: FreshSet = FIRST) -> Mapping[str, msb.Skill]:
     """id -> what the judge reads of it, for each skill of the set's committed manifest, each
     file in DATA checked against the manifest's SHA-256: for the first set, the bytes of its
-    SKILL.md; for the second, its folder's text files by path."""
+    SKILL.md; for the second, its folder's files by path."""
     msb._outside_checkout(data, "DATA")
     doc, _ = committed(fs)
     if fs.format == 2:
-        return {s["id"]: _folder(data, s) for s in sorted(doc["skills"], key=lambda s: s["id"])}
+        return {s["id"]: _folder(data, s) for s in _records(doc)}
     blobs: dict[str, bytes] = {}
     for s in sorted(doc["skills"], key=lambda s: s["id"]):
         path = data / s["id"]
@@ -129,28 +130,70 @@ def expected(data: Path, fs: FreshSet = FIRST) -> Mapping[str, msb.Skill]:
     return blobs
 
 
+# The ids fresh2.py gives the second set's skills: a source's prefix and 16 hex digits.
+_FOLDER_ID = re.compile(r"(?:rt|gh)-[0-9a-f]{16}")
+# What the split writes in place of a binary file, whose bytes are not kept: the judge names
+# a file that is not text in the judged text and shows none of it, so the text it sends for
+# the folder is the one the published folder gives.
+PLACEHOLDER = b"\0"
+
+
+def _records(doc: dict) -> list[dict]:
+    """The second set's skills, sorted by id, each checked before any folder is read: an id of
+    fresh2.py's form, once; each file once, by a plain path that stays in its folder; one
+    SKILL.md, the folder's own, a text file with the skill's SHA-256. Errors name a skill by its
+    id, or its place in the list, never a file of it, whose name is the set's."""
+    seen = set()
+    for n, s in enumerate(doc["skills"], 1):
+        if not isinstance(s.get("id"), str) or not _FOLDER_ID.fullmatch(s["id"]):
+            raise msb.MSBError(f"skill {n} of the manifest has an id that is not fresh2.py's")
+        i = s["id"]
+        if i in seen:
+            raise msb.MSBError(f"{i}: in the manifest more than once")
+        seen.add(i)
+        paths = []
+        for f in s["files"]:
+            rel = f.get("path") if isinstance(f, dict) else None
+            # The judge skips a .git directory, so a file below one would not be judged.
+            if not isinstance(rel, str) or "\\" in rel or "\0" in rel or any(
+                    p in ("", ".", "..", ".git") for p in rel.split("/")):
+                raise msb.MSBError(f"{i}: a file of its folder has not a plain path")
+            if not isinstance(f.get("binary"), bool) or not isinstance(f.get("sha256"), str):
+                raise msb.MSBError(f"{i}: a file of its folder has no SHA-256 or binary flag")
+            if "SKILL.md" in rel.split("/") and rel != "SKILL.md":
+                raise msb.MSBError(f"{i}: its folder holds another SKILL.md, which the judge "
+                                   "would take for a skill of its own")
+            paths.append(rel)
+        if len(set(paths)) != len(paths):
+            raise msb.MSBError(f"{i}: the manifest lists a path twice in its folder")
+        skill_md = next(f for f in s["files"] if f["path"] == "SKILL.md") \
+            if "SKILL.md" in paths else None
+        if skill_md is None or skill_md["binary"] is not False or \
+                skill_md["sha256"] != s["sha256"]:
+            raise msb.MSBError(f"{i}: its SHA-256 is not its SKILL.md's, a text file of its "
+                               "folder")
+    return sorted(doc["skills"], key=lambda s: s["id"])
+
+
 def _folder(data: Path, skill: dict) -> dict[str, bytes]:
-    """The text files of a skill's folder in DATA/<id>/, by their paths in the folder: exactly
-    the manifest's text files, each with its SHA-256. Errors name the skill by its id, never a
-    file of it, whose name is the set's."""
+    """The files of a checked skill's folder by their paths in it: its text files from
+    DATA/<id>/, exactly the manifest's, each with its SHA-256, and PLACEHOLDER for each binary
+    file. Errors name the skill by its id, never a file of it."""
     i, root = skill["id"], data / skill["id"]
     texts = {f["path"]: f["sha256"] for f in skill["files"] if not f["binary"]}
-    if any(rel != "SKILL.md" and rel.rsplit("/", 1)[-1] == "SKILL.md" for rel in texts):
-        raise msb.MSBError(f"{i}: its folder holds another SKILL.md, which the judge would take "
-                           "for a skill of its own")
-    if texts.get("SKILL.md") != skill["sha256"]:
-        raise msb.MSBError(f"{i}: its SHA-256 is not its SKILL.md's, a text file of its folder")
     if root.is_symlink() or not root.is_dir():
         raise msb.MSBError(f"{i}: missing from {data}; DATA is what fresh2.py left")
-    # The inventory holds the paths of files below the folder only, so a manifest path that
-    # leaves the folder ("..", absolute) never equals one, and nothing outside it is read.
-    if sorted(msb._written(root)) != sorted(texts):
-        raise msb.MSBError(f"{i}: {data} holds other files than the manifest's text files of "
-                           "its folder")
-    files = {rel: (root / rel).read_bytes() for rel in sorted(texts)}
+    try:
+        if sorted(msb._written(root)) != sorted(texts):
+            raise msb.MSBError(f"{i}: {data} holds other files than the manifest's text files "
+                               "of its folder")
+        files = {rel: (root / rel).read_bytes() for rel in sorted(texts)}
+    except OSError as exc:  # its message names the file
+        raise msb.MSBError(f"{i}: a file in {data} cannot be read ({type(exc).__name__})") \
+            from None
     if any(hashlib.sha256(b).hexdigest() != texts[rel] for rel, b in files.items()):
         raise msb.MSBError(f"{i}: a file in {data} has another SHA-256 than the manifest's")
-    return files
+    return {**files, **{f["path"]: PLACEHOLDER for f in skill["files"] if f["binary"]}}
 
 
 def freeze(frozen: Path, fs: FreshSet = FIRST) -> dict:
@@ -276,6 +319,8 @@ def frozen_of(manifest: dict) -> dict | None:
     for option in ("sample", "transform"):
         if manifest[option] is not None:
             raise msb.MSBError(f"the fresh set's manifest holds no {option}")
+    if manifest["directory"] != fs.split:  # the tree measure.py checks and judges
+        raise msb.MSBError(f"the fresh set's manifest's directory is not {fs.split}")
     frozen = freeze(msb.CHECKOUT / manifest["frozen"]["path"], fs)
     if frozen != manifest["frozen"]:
         raise msb.MSBError(f"the fresh set's manifest was written under another freeze than "

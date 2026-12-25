@@ -260,15 +260,21 @@ python bench/judge/score.py --data "$FRESH" --manifest "$TMP/fresh.manifest.json
 The second set ([the design](../../docs/security-judge-fresh-set.md#the-second-set)) is of whole
 skill folders. Its manifest, `fresh-set-2.json`, which `fresh2.py manifest` writes, lists each
 skill's files by path in its folder, SHA-256 and whether it is binary. `fresh2.py` leaves each
-folder's text files in `DATA/<id>/<path>`; a binary file is recorded and not kept, so the judge
-reads what `--judge-files all` reads of the folder. Its red-team part is not published, so there
-is no `fetch`: `fresh.py split --set 2` takes `DATA` as `fresh2.py` left it, and refuses a folder
-in `DATA` whose files are not exactly the manifest's text files with their digests, and one that
-holds another `SKILL.md`, which the judge would take for a skill of its own. It writes the folders
-under `$TMP/fresh-2` with a measurement manifest that records each file's digest, and
-`measure.py` and `score.py` check them again. A freeze names the set the same way, by the
-SHA-256 of `fresh-set-2.json` in `fresh_set_sha256`, and every refusal above holds for it, with
-the manifest's format, 2. One run per freeze, as for the first set:
+folder's text files in `DATA/<id>/<path>` and keeps no binary file's bytes. Its red-team part is
+not published, so there is no `fetch`: `fresh.py split --set 2` takes `DATA` as `fresh2.py` left
+it. It checks the manifest's records first (an id of `fresh2.py`'s form, once; each path once,
+plain, below no `.git`; one `SKILL.md`, the folder's own, a text file with the skill's digest),
+since the judge would take another `SKILL.md` for a skill of its own. It refuses a folder in
+`DATA` whose files are not exactly the manifest's text files with their digests, and an error
+names a skill by its id, never a file of it. It writes each folder under `$TMP/fresh-2`, with a
+one-byte placeholder (a NUL byte) for each binary file: the judge names a file that is not text
+in the judged text and shows none of it, so the text sent for a folder is the one the published
+folder gives. The measurement manifest records each file's digest, and `measure.py` and
+`score.py` check them again, with no link in place of the tree or of a folder. What the judge
+reads of each folder is the freeze's: with `--judge-files all` in its options, the whole folder.
+A freeze names the set the same way, by the SHA-256 of `fresh-set-2.json` in
+`fresh_set_sha256`, and every refusal above holds for it, with the manifest's format, 2. One run
+per freeze, as for the first set:
 
 ```bash
 python bench/judge/fresh.py split --set 2 --data "$FRESH2" --tmp "$TMP" \

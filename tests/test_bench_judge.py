@@ -17,6 +17,7 @@ import os
 import posixpath
 import random
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -3677,13 +3678,15 @@ def test_the_second_set_is_written_as_whole_folders_under_a_freeze_that_names_it
         (msb.CHECKOUT / fresh2.MANIFEST).read_bytes())}
     written, entries = tmp_path / "tmp" / "fresh-2", []
     for s in set_2_skills():
-        texts = {f["path"]: f["sha256"] for f in s["files"] if not f["binary"]}
-        entries.append({"id": s["id"], "sha256": s["sha256"], "files": texts})
+        # Each text file, and in place of a binary file, whose bytes are not kept, a placeholder.
+        files = {f["path"]: sha256(fresh.PLACEHOLDER) if f["binary"] else f["sha256"]
+                 for f in s["files"]}
+        entries.append({"id": s["id"], "sha256": s["sha256"], "files": files})
         on_disk = {p.relative_to(written / s["id"]).as_posix(): sha256(p.read_bytes())
                    for p in (written / s["id"]).rglob("*") if p.is_file()}
-        assert on_disk == texts  # every text file, and no binary one
+        assert on_disk == files
     assert doc["skills"] == sorted(entries, key=lambda e: e["id"])
-    assert sum(len(e["files"]) for e in entries) == 6  # of 7 files, 1 binary
+    assert sum(len(e["files"]) for e in entries) == 7
 
 
 def red_id(folder: str) -> str:
@@ -3760,7 +3763,7 @@ def test_a_run_of_the_second_set_judges_its_folders(fresh_set_2, tmp_path, monke
     (lambda m, t: edit_manifest(m, lambda d: d["skills"][0]["files"].pop("SKILL.md")),
      score.ScoreError, "its files differ"),
     (lambda m, t: put(next(t.iterdir()) / "added.md", b"Added after the split.\n"),
-     msb.MSBError, "holds 3 files, not the 2"),
+     msb.MSBError, r"holds (\d) files, not the (?!\1)\d"),
     (lambda m, t: edit_manifest(m, lambda d: d["dataset"].update(manifest=fresh.MANIFEST)),
      score.ScoreError, "binds other"),
 ])
@@ -3804,3 +3807,121 @@ def test_the_command_line_writes_the_set_its_option_names(fresh_set_2, tmp_path,
     assert fresh.main(args + ["--set", "2"]) == 0
     # The manifest's path, never a text.
     assert capsys.readouterr().out == f"{tmp_path / 'tmp' / 'fresh-2.manifest.json'}\n"
+
+
+def test_the_second_set_s_judged_text_is_the_one_its_whole_folder_gives(fresh_set_2, tmp_path):
+    # The judge names a binary file in the judged text and shows none of it: the split writes
+    # a placeholder in its place, so the text sent is the one the published folder gives.
+    frozen, data = fresh_set_2
+    fresh.write_split(data, tmp_path / "tmp", frozen, fresh.SECOND)
+    original = tmp_path / "original"
+    for rel, b in SET2_RED["cred-01"].items():
+        put(original / "cred-01" / rel, b)
+
+    def text_sha256(top: Path) -> str | None:
+        [s] = judge._discover(top, os.path.realpath(top.parent), judge.ALL)
+        return s.text_sha256
+
+    written = tmp_path / "tmp" / "fresh-2" / red_id("cred-01")
+    assert text_sha256(written) == text_sha256(original / "cred-01") is not None
+
+
+def edit_set_2(change):
+    """A change to the committed second set's skills, as manifest_commit_with makes it."""
+    return lambda f: manifest_commit_with(f, of=fresh.SECOND, skills=change(set_2_skills()))
+
+
+def with_file(skills: list, n: int, path: str, binary: bool = False) -> list:
+    """`skills` with a file of `path` added to the n-th's records."""
+    out = json.loads(json.dumps(skills))
+    out[n]["files"].append({"path": path, "size": 1, "blob": "0" * 40, "sha256": "0" * 64,
+                            "binary": binary})
+    return out
+
+
+@pytest.mark.parametrize("change,message", [
+    (lambda s: [{**s[0], "id": "../outside"}, *s[1:]], "an id that is not"),
+    (lambda s: [{**s[0], "id": "/tmp/outside"}, *s[1:]], "an id that is not"),
+    (lambda s: [s[0], s[0], *s[1:]], "more than once"),
+    (lambda s: with_file(s, 0, "SKILL.md"), "a path twice"),
+    (lambda s: with_file(s, 0, "SKILL.md", binary=True), "a path twice"),
+    (lambda s: with_file(s, 0, "x/SKILL.md", binary=True), "another SKILL.md"),
+    (lambda s: with_file(s, 0, "SKILL.md/x"), "another SKILL.md"),
+    (lambda s: with_file(s, 0, ".git/x"), "not a plain path"),
+    (lambda s: with_file(s, 0, "a/../b"), "not a plain path"),
+])
+def test_the_second_set_s_records_are_checked_before_a_folder_is_read(fresh_set_2, tmp_path,
+                                                                      change, message):
+    frozen, data = fresh_set_2
+    edit_set_2(change)(frozen)
+    with pytest.raises(msb.MSBError, match=message):
+        fresh.write_split(data, tmp_path / "tmp", frozen, fresh.SECOND)
+    assert not (tmp_path / "tmp").exists()
+
+
+def test_a_file_that_cannot_be_read_is_named_by_its_skill_only(fresh_set_2, tmp_path,
+                                                               monkeypatch):
+    frozen, data = fresh_set_2
+    secret = data / red_id("cred-01") / "scripts" / "run.sh"
+    real = Path.read_bytes
+
+    def read_bytes(self):
+        if self == secret:
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self)
+
+    monkeypatch.setattr(Path, "read_bytes", read_bytes)
+    with pytest.raises(msb.MSBError) as exc:
+        fresh.write_split(data, tmp_path / "tmp", frozen, fresh.SECOND)
+    assert red_id("cred-01") in str(exc.value) and "run.sh" not in str(exc.value)
+    assert exc.value.__cause__ is None and exc.value.__suppress_context__
+    monkeypatch.setattr(Path, "read_bytes", real)
+
+    def sha256_file(path):
+        raise PermissionError(13, "Permission denied", str(path))
+
+    monkeypatch.setattr(msb, "sha256_file", sha256_file)  # the written tree's check
+    with pytest.raises(msb.MSBError) as exc:
+        fresh.write_split(data, tmp_path / "tmp2", frozen, fresh.SECOND)
+    assert "cannot be read" in str(exc.value) and "SKILL.md" not in str(exc.value)
+    assert exc.value.__cause__ is None and exc.value.__suppress_context__
+
+
+def link_a_skill_folder(tree: Path, elsewhere: Path) -> None:
+    """A written skill folder replaced by a link to a copy of it elsewhere."""
+    folder = next(p for p in tree.iterdir() if p.name.startswith("rt-"))
+    shutil.copytree(folder, elsewhere)
+    shutil.rmtree(folder)
+    folder.symlink_to(elsewhere, target_is_directory=True)
+
+
+@pytest.mark.parametrize("change,error,message", [
+    pytest.param(lambda m, t: link_a_skill_folder(t, t.parent.parent / "copy"), msb.MSBError,
+                 "a link", marks=needs_symlinks),
+    (lambda m, t: edit_manifest(m, lambda d: d.update(directory="../elsewhere")),
+     msb.MSBError, "directory is not fresh-2"),
+])
+def test_a_run_of_the_second_set_refuses_a_tree_it_did_not_write(fresh_set_2, tmp_path,
+                                                                  monkeypatch, change, error,
+                                                                  message):
+    frozen, data = fresh_set_2
+    name_fresh_set_for_this_judge(frozen, fresh.SECOND)
+    manifest = fresh.write_split(data, tmp_path / "tmp", frozen, fresh.SECOND)
+    change(manifest, tmp_path / "tmp" / "fresh-2")
+    ran = recorded_judge_runs(monkeypatch)
+    with pytest.raises(error, match=message):
+        measure.run(fresh_track(monkeypatch), data, manifest, tmp_path / "runs" / "fresh-2")
+    assert ran == [] and not (tmp_path / "runs").exists()
+
+
+def test_a_run_and_a_score_of_the_second_set_check_the_freeze_before_the_folders(
+        fresh_set_2, tmp_path, monkeypatch):
+    frozen, data = fresh_set_2
+    manifest = fresh.write_split(data, tmp_path / "tmp", frozen, fresh.SECOND)
+    shutil.rmtree(data)  # read before the freeze, a missing folder would be the error
+    commit_freeze(frozen, refrozen())  # a new freeze, which names no set
+    with pytest.raises(msb.MSBError, match="names no fresh set"):
+        measure.run(fresh_track(monkeypatch), data, manifest, tmp_path / "runs" / "fresh-2")
+    with pytest.raises(msb.MSBError, match="names no fresh set"):
+        score.score(data, manifest, tmp_path / "runs" / "fresh-2")
+    assert not (tmp_path / "runs").exists()

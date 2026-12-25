@@ -397,9 +397,12 @@ def write_tree(tmp: Path, manifest: dict, blobs: Mapping[str, Skill]) -> Path:
         (tree / i).mkdir()
         for rel, data in _files(blob).items():
             # A new tree, made here: no part of the path can be a link.
-            (tree / i / rel).parent.mkdir(parents=True, exist_ok=True)
-            with (tree / i / rel).open("xb") as f:
-                f.write(data)
+            try:
+                (tree / i / rel).parent.mkdir(parents=True, exist_ok=True)
+                with (tree / i / rel).open("xb") as f:
+                    f.write(data)
+            except OSError as exc:  # its message names the file
+                raise MSBError(f"{i}: a file cannot be written ({type(exc).__name__})") from None
     verify_tree(tree, manifest)
     with path.open("x", encoding="utf-8") as f:
         f.write(json.dumps(manifest, indent=1) + "\n")
@@ -409,7 +412,9 @@ def write_tree(tmp: Path, manifest: dict, blobs: Mapping[str, Skill]) -> Path:
 def verify_tree(tree: Path, manifest: dict) -> None:
     """`tree` holds exactly the files of each id of the manifest, each with its digest: its
     SKILL.md, or with `files`, each file of its folder. A file deleted, added or changed after
-    it was written is found here."""
+    it was written, or a link put in place of the tree or of a folder, is found here."""
+    if tree.is_symlink():
+        raise MSBError(f"{tree} is a link; a split is judged only where it was written")
     expected = {s["id"]: s.get("files", {"SKILL.md": s["sha256"]}) for s in manifest["skills"]}
     found = sorted(p.name for p in tree.iterdir()) if tree.is_dir() else []
     extra = sorted(set(found) - set(expected))
@@ -417,15 +422,20 @@ def verify_tree(tree: Path, manifest: dict) -> None:
         raise MSBError(f"{tree}: not in the manifest: {', '.join(extra[:5])}")
     for i, digests in expected.items():
         folder = tree / i
-        names = sorted(_written(folder)) if folder.is_dir() else []
-        # Counts, not names: a folder's file names are the set's, and are not shown.
-        if names != sorted(digests):
-            raise MSBError(f"{folder}: holds {len(names)} files, not the {len(digests)} of the "
-                           "manifest")
+        if folder.is_symlink():
+            raise MSBError(f"{folder} is a link; a split is judged only where it was written")
+        try:
+            names = sorted(_written(folder)) if folder.is_dir() else []
+            # Counts, not names: a folder's file names are the set's, and are not shown.
+            if names != sorted(digests):
+                raise MSBError(f"{folder}: holds {len(names)} files, not the {len(digests)} of "
+                               "the manifest")
+            got = {rel: sha256_file(folder / rel) for rel in digests}
+        except OSError as exc:  # its message names the file
+            raise MSBError(f"{i}: a written file cannot be read ({type(exc).__name__})") from None
         for rel, digest in digests.items():
-            got = sha256_file(folder / rel)
-            if got != digest:
-                raise MSBError(f"{i}: SHA-256 {got} of a written file, expected {digest}")
+            if got[rel] != digest:
+                raise MSBError(f"{i}: SHA-256 {got[rel]} of a written file, expected {digest}")
 
 
 def _written(folder: Path) -> list[str]:
