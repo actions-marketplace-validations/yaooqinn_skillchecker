@@ -417,7 +417,7 @@ def search(client: Client, start: datetime, end: datetime) -> dict:
     return doc
 
 
-def pool(client: Client) -> tuple[list[dict], dict]:
+def pool(client: Client, start: datetime = START, end: datetime = END) -> tuple[list[dict], dict]:
     pages = {}
 
     def count(start, end):
@@ -425,7 +425,7 @@ def pool(client: Client) -> tuple[list[dict], dict]:
         pages[(start, end)] = doc
         return doc["total_count"]
 
-    leaves, repos, incomplete, short = windows(count), {}, 0, []
+    leaves, repos, incomplete, short = windows(count, start, end), {}, 0, []
     for start, end, n in leaves:
         doc = pages[(start, end)]
         incomplete += doc["incomplete_results"]
