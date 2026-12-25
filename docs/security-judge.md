@@ -757,6 +757,11 @@ texts, and no text is held by both classes. The manifest records the rubric of t
 #457's rubric names the set in `fresh_set_sha256`; its one run on the set was made on 2026-12-25
 and did not meet the bar ([Fresh-set result](#fresh-set-result)).
 
+**The second set**, for the next freeze, pairs an independent red-team set held privately with a
+second benign slice, chosen by a rule committed before its search
+([security-judge-fresh-set.md](security-judge-fresh-set.md#the-second-set)). Its manifest is not
+committed yet, so no freeze can be accepted.
+
 ### Cross-model references
 
 On validation only, one call per skill with the revised rubric; a reference never judges the test
