@@ -141,7 +141,9 @@ search records, repository and organization records, git trees, blob ids, paths 
    `topic:agent-skills fork:false archived:false is:public`, created from
    2026-05-19T00:00:00Z to 2026-12-24T23:59:59Z: from the day after the acceptance model's
    knowledge cutoff to the day before the search. The span is searched in windows of creation
-   time, each halved until its count is at most 1,000, the most one search returns. Why
+   time, each halved until its count is at most 100, one page of results, so no repository is
+   lost or repeated between pages whose order changes (a search returns at most 1,000); a
+   search that reports incomplete results is repeated, up to 5 times. Why
    repository search: GitHub's code search cannot filter by a repository's creation date or
    owner, and it counted 9,240,576 hits for `filename:SKILL.md extension:md`, of which one query
    returns at most 1,000 (measured 2026-12-25). Why this topic: of the skill topics counted for
@@ -185,8 +187,9 @@ search records, repository and organization records, git trees, blob ids, paths 
    value of [SkillMD-138K](https://huggingface.co/datasets/FayeZC/SkillMD-138K) at revision
    `0d73048abf2fb6ee91f6f9f5ac598d5be8d6bdd7`; each `SKILL.md` in the git trees of the benign
    corpora of [security-rules.md](security-rules.md#benign-corpora-precision) and of Cisco's
-   `evals/skills`, at their pinned commits, and of each repository of `scripts/corpus.yaml`, at
-   its commit; and the items of parts 1 and 2.
+   skill-scanner (its evaluation skills), at their pinned commits (for Cisco, `88da640` and
+   `863c097`), and of each repository of `scripts/corpus.yaml`, at its commit; and the items of
+   parts 1 and 2. A tree the API truncates gives the files it lists, and the record says so.
 6. **Stop** at 300 files. If the pool gives fewer, all are taken, and the manifest says so.
 
 Parts 1 and 2 get the same text check: an item whose git blob id is one of step 5's texts
