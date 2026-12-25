@@ -549,11 +549,21 @@ def _judge(args, keyring: Keyring, started: float) -> int:
         accounting = run.accounting([judge], "judge", plan, records, unanswered, files)
         head = {"format": FORMAT, "preview": True,
                 "judged": SCOPE if args.judge_files == SKILL_MD else SCOPE_ALL}
-        if errors:
+        # A wrong model or a missing header gets HTTP 400 on every call from some providers,
+        # as a text the provider rejects does on one: with no other outcome, no skill was judged.
+        # One call cannot tell the two apart, so a run of one skill keeps its 400 as unknown.
+        rejected_only = len(records) > 1 and all(
+            r["outcome"] == Kind.REJECTED.value for r in records.values())
+        if errors or rejected_only:
             write(args.out / "security-judge.json", serialize({
                 **head, "complete": False, "manifest": manifest, "accounting": accounting},
                 keyring, "document"))
             say(run.accounting_lines(accounting, "judge"), keyring, sys.stderr)
+            if not errors:
+                raise JudgeError(f"judge 1: every one of {len(records)} calls got HTTP 400: a "
+                                 "wrong model name or a missing header can cause this, or the "
+                                 "provider rejects each of these texts; check --judge and "
+                                 "--endpoint, then start a new run in an empty --out")
             _, exc = errors[0]
             raise JudgeError(f"judge 1: {exc}; {len(records)} of {len(plan)} calls stored; "
                              "continue with --resume")

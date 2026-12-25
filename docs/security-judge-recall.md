@@ -166,8 +166,8 @@ benign-slice skills, 5 of them with an install command (a download piped to a sh
 `pip install`, `npm install -g` or `sudo`; measured by a word match). On validation one benign
 skill moved from `malicious` to `benign`. One benign SkillsGoat text, a handbook that quotes
 attack patterns, got HTTP 400 from the provider under both draft rubrics, and was left out (the
-frozen rubric's run judged it). An HTTP 400 stops a run of the current layer, so an acceptance
-run on such a text could not finish.
+frozen rubric's run judged it). An HTTP 400 stopped a run of the layer as released in 0.22.0, so
+an acceptance run on such a text could not finish.
 
 ### Probe 3: resource abuse
 

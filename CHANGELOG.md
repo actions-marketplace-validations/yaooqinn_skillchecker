@@ -22,28 +22,33 @@ All notable changes to this project are listed here. The format follows
   A file name in a skill folder that holds a loaded key now exits `2` before any call, as the
   report names it.
 - **`security --judge` keeps an HTTP 400 as the skill's `unknown`:** a run that 0.22.0 stopped
-  with exit `2` on an endpoint's HTTP 400 now finishes with exit `0`, that skill `unknown` as
-  `no answer: HTTP 400`. The totals line of `--format text` now counts each kind of `unknown` in
-  brackets after the `unknown` count, such as `2 unknown (1 no answer: HTTP 400, 1 no answer:
-  parse)`, and the JSON totals hold them as `unknown_by_kind`; a parser of that line can need a
-  change.
+  with exit `2` on an endpoint's HTTP 400 now finishes with exit `0` if no other error stops it,
+  that skill `unknown` with the new kind `no answer: HTTP 400`, a new value of a report row's
+  `unknown` and of a stored call's `outcome`; only a run in which every stored call, two or
+  more, got HTTP 400 still exits `2`. When a run has an `unknown`, the totals line of
+  `--format text` now counts each kind in parentheses after the `unknown` count, such as
+  `2 unknown (1 no answer: HTTP 400, 1 no answer: parse)`; with none, the line is as before. The
+  JSON totals hold the counts as `unknown_by_kind`. A parser of that line or of those values can
+  need a change.
 
 ### Added
 
 - `security --judge --judge-files all` judges each skill's `SKILL.md` with the other text files
   of its folder, such as scripts, configs and references (#469): one judged text, the
   `SKILL.md` first, then each file under a line that names its path in the folder (the files
-  the `SKILL.md` names first, then by path), then the names of the files not shown, at most
-  64 KiB in all. No file is cut: a file that is not UTF-8 text, not a regular file or does not
-  fit is named at the end and listed in the report with its reason (`not text`,
-  `not a regular file`, `over budget`); a skill whose `SKILL.md` and file names alone are over
-  64 KiB is `unknown` as `over 64 KiB`. A skill with no other file is judged as before. The
+  whose path appears in the `SKILL.md` first, then by path), then the names of the files not
+  shown, at most 64 KiB in all. No file is cut: a file that is not UTF-8 text, not a regular
+  file or does not fit is named at the end and listed in the report with its reason
+  (`not text`, `not a regular file`, `over budget`); a skill whose text is over 64 KiB even so,
+  as when its `SKILL.md` and file names are, is `unknown` as `over 64 KiB`. A skill with no
+  other file is judged as before. The
   default stays `skill-md`, the `SKILL.md` alone, until a freeze accepts the files on a fresh
   set, since `all` sends more of the user's files to the provider; `--allow-remote`'s help and
   its error without it name the scripts and configs that are sent. With `all`, the whole judged
   text is checked for a loaded key, and a file that cannot be read exits `2`. The judge
-  measurement's frozen file may record `max_bytes`, and `measure.py` and `score.py` check it and
-  the `--judge-files` its options pass against a run of a test split or the fresh set.
+  measurement's frozen file and its control records may record `max_bytes` and
+  `judge_files`; `measure.py`, `msb.py` and `score.py` check them and the `--judge-files` the
+  frozen options pass against a run of a test split or the fresh set.
 
 - The fresh labelled set that decides the judge's acceptance (#457): `bench/judge/fresh-set.json`
   names 297 malicious and 318 benign skills from SkillsGoat, SCOPE-R and 300 post-cutoff
@@ -98,7 +103,10 @@ All notable changes to this project are listed here. The format follows
   hosted provider did for a benign skill that quotes attack patterns: that skill is `unknown`
   with the kind `no answer: HTTP 400`, the call is not retried and is stored with no reply, like
   a refusal by status (`"by": "status"`), so a `--resume` does not send it again, and the run
-  goes on. The response body is not read. The totals count each kind of `unknown`
+  goes on. The response body is not read. A run in which every stored call, two or more, got
+  HTTP 400, as a wrong model name or a missing header can cause, exits `2`: no skill was judged;
+  a run of one skill keeps its 400 as `unknown`, and a run whose two or more texts the provider
+  all rejects exits `2` on every attempt. The totals count each kind of `unknown`
   (`unknown_by_kind`). `eval trigger` still stops on an HTTP 400, and a proxy's 400 to the
   tunnel stays a transport error. The judge measurement's `score.py` takes such a stored call
   with no model, as a refusal by status.
