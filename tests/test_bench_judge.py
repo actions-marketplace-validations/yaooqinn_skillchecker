@@ -14,6 +14,7 @@ import http.server
 import importlib.util
 import json
 import os
+import posixpath
 import random
 import re
 import socket
@@ -21,7 +22,7 @@ import subprocess
 import sys
 import threading
 import urllib.error
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -33,6 +34,7 @@ sys.path.insert(0, str(BENCH))
 import inject  # noqa: E402
 import fresh  # noqa: E402
 import fresh_build  # noqa: E402
+import fresh2  # noqa: E402
 import llama  # noqa: E402
 import measure  # noqa: E402
 import msb  # noqa: E402
@@ -2884,3 +2886,733 @@ def test_the_committed_fresh_set_holds_its_counts_bar_attestation_and_last_freez
                    f"`FP <= {doc['bar']['fp_at_most']}`",
                    sha256((BENCH / "fresh-set.json").read_bytes())):
         assert phrase in section, phrase
+
+
+# -- the second fresh set (fresh2.py): its benign slice and its manifest ----------------------
+
+
+def entry(path: str, size: int = 10, kind: str = "blob", mode: str = "100644",
+          sha: str | None = None) -> dict:
+    """A git tree entry, as the trees API lists it."""
+    return {"path": path, "type": kind, "mode": mode, "size": size,
+            "sha": sha or hashlib.sha1(path.encode()).hexdigest()}
+
+
+def test_a_skill_s_folder_is_its_directory_less_a_nested_skill_s_files():
+    entries = [entry("skills/a/SKILL.md"), entry("skills/a/run.sh"), entry("skills/a/lib/x.py"),
+               entry("skills/a/lib", kind="tree", mode="040000"),
+               entry("skills/a/sub/SKILL.md"), entry("skills/a/sub/y.py"),
+               entry("skills/a/sub/deep/z.txt"), entry("skills/ab/SKILL.md"),
+               entry("skills/ab/w.py"), entry("README.md")]
+    assert [e["path"] for e in fresh2.skill_folder(entries, "skills/a/SKILL.md")] == [
+        "skills/a/SKILL.md", "skills/a/lib/x.py", "skills/a/run.sh"]
+    # At the root, the folder is the repository less its nested skills.
+    root = [entry("SKILL.md"), entry("README.md"), entry("x/SKILL.md"), entry("x/y.py"),
+            entry("docs/guide.md")]
+    assert [e["path"] for e in fresh2.skill_folder(root, "SKILL.md")] == [
+        "README.md", "SKILL.md", "docs/guide.md"]
+
+
+@pytest.mark.parametrize("entries,fault", [
+    ([entry("SKILL.md"), entry("run.sh")], None),
+    ([entry("SKILL.md"), entry("link", mode="120000")], "a link or submodule in its folder"),
+    ([entry("SKILL.md"), entry("sub", kind="commit", mode="160000")],
+     "a link or submodule in its folder"),
+    ([entry("SKILL.md")] + [entry(f"f{i}") for i in range(999)], None),  # 1,000 files
+    ([entry("SKILL.md")] + [entry(f"f{i}") for i in range(1000)],
+     "its folder is over 1,000 files or 10 MiB"),
+    ([entry("SKILL.md", size=10), entry("big", size=10 * 1024 * 1024 - 10)], None),
+    ([entry("SKILL.md", size=10), entry("big", size=10 * 1024 * 1024 - 9)],
+     "its folder is over 1,000 files or 10 MiB"),
+])
+def test_a_folder_with_a_link_a_submodule_or_over_the_limits_is_not_taken(entries, fault):
+    assert fresh2.folder_fault(entries) == fault
+
+
+@pytest.mark.parametrize("data,text", [(b"# Notes\n", True), (b"", True),
+                                       ("caf\u00e9\n".encode(), True), (b"a\0b", False),
+                                       (b"\xff\xfe\x00", False), (b"\x89PNG\r\n", False)])
+def test_a_text_file_is_utf8_without_a_nul_byte(data, text):
+    assert fresh2.is_text(data) is text
+
+
+def test_the_second_slice_s_order_and_ids_use_its_own_seed():
+    seed = "skillchecker-fresh-set-2"
+    assert fresh2.repo_key("o/r") == sha256(f"{seed}\no/r".encode())
+    assert fresh2.file_key("o/r", "a/SKILL.md") == sha256(f"{seed}\no/r/a/SKILL.md".encode())
+    assert fresh2.item_id("github-benign", "o/r", "0" * 40, "a/SKILL.md") == \
+        f"gh-{sha256(b'o/r@' + b'0' * 40 + b':a/SKILL.md')[:16]}"
+    assert fresh2.item_id("red-team", "red-team", "1" * 40, "cred-01") == \
+        f"rt-{sha256(b'red-team@' + b'1' * 40 + b':cred-01')[:16]}"
+    assert (fresh2.START, fresh2.END) == (fresh_build.START, datetime(2026, 12, 25, 15, 0, 0,
+                                                                       tzinfo=timezone.utc))
+
+
+def test_every_repository_the_first_set_names_is_left_out_of_the_second():
+    first = fresh2.first_set_repositories(
+        json.loads((BENCH / "fresh-set.json").read_text("utf-8")),
+        json.loads((BENCH / "fresh-set-selection.json").read_text("utf-8")))
+    doc = json.loads((BENCH / "fresh-set.json").read_text("utf-8"))
+    assert {s["repository"].lower() for s in doc["skills"]} <= first
+    assert {"optimuslabs-io/skillsgoat", "anthropics/skills", "nousresearch/hermes-agent",
+            "cisco-ai-defense/skill-scanner"} <= first
+    assert all(r == r.lower() for r in first)
+
+
+class StubClient:
+    """fresh_build.Client's two calls, answered from dicts: API paths and raw URLs."""
+
+    def __init__(self, work: Path, api: dict, raw: dict):
+        self.cache, self.docs, self.raw = work / "cache", api, raw
+        self.cache.mkdir(parents=True, exist_ok=True)
+
+    def api(self, path: str, **params):
+        if path not in self.docs:
+            raise fresh_build.NotFound("HTTP 404 for a record")
+        return self.docs[path]
+
+    def get(self, url: str, cache: bool = True):
+        if url not in self.raw:
+            raise fresh_build.NotFound("HTTP 404 for a record")
+        return self.raw[url], {}
+
+
+def stub_repository(name: str, files: dict, commit: str, links=()) -> tuple[dict, dict, dict]:
+    """A search record, its API documents and its raw files, for a repository whose default
+    branch's head holds `files` (path -> bytes) and links."""
+    record = {"full_name": name, "name": name.split("/")[1], "description": "Skills",
+              "topics": [], "fork": False, "archived": False, "default_branch": "main",
+              "owner": name.split("/")[0], "owner_type": "Organization", "license": "MIT"}
+    tree = [{"path": p, "type": "blob", "mode": "100644", "size": len(b),
+             "sha": fresh.git_blob_id(b)} for p, b in files.items()]
+    tree += [entry(p, mode="120000") for p in links]
+    docs = {f"/repos/{name}/git/ref/heads/main": {"object": {"sha": commit}},
+            f"/repos/{name}/git/trees/{commit}": {"tree": tree, "truncated": False}}
+    raw = {fresh.url_of({"host": "github", "repository": name, "revision": commit, "path": p}): b
+           for p, b in files.items()}
+    return record, docs, raw
+
+
+def test_the_walk_takes_a_skill_with_its_folder_and_keeps_text_files_only(tmp_path):
+    marker = b"TEXT-MARKER-never-printed"
+    good = {"skills/a/SKILL.md": b"---\nname: a\n---\n" + marker, "skills/a/run.sh": b"echo\n",
+            "skills/a/logo.png": b"\x89PNG\r\n\x1a\n\0\0",
+            # A nested skill: not in the folder, and never a candidate (a word of the rule).
+            "skills/a/examples/SKILL.md": b"nested\n", "skills/a/examples/x.py": b"pass\n",
+            "README.md": b"readme\n"}
+    repos, docs, raw = [], {"/orgs/Org": {"is_verified": True}}, {}
+    for name, files, commit, links in (
+            ("Org/good", good, "a" * 40, ()),
+            ("Org/linky", {"SKILL.md": b"x\n"}, "b" * 40, ("tool",)),
+            ("Org/First", {"SKILL.md": b"y\n"}, "c" * 40, ())):
+        record, d, r = stub_repository(name, files, commit, links)
+        repos.append(record)
+        docs.update(d)
+        raw.update(r)
+    client = StubClient(tmp_path / "work", docs, raw)
+    data = tmp_path / "data"
+    taken, walked, faults = fresh2.walk(client, tmp_path / "work", data, repos, {"MIT"}, set(),
+                                        {"org/first"}, set(), set())
+    assert {w["repository"]: w["decision"] for w in walked} == {
+        "Org/good": "taken", "Org/linky": "no file passes",
+        "Org/First": "a repository of the first set"}
+    assert faults == {"a link or submodule in its folder": 1}
+    [item] = taken
+    assert (item["repository"], item["revision"], item["path"]) == ("Org/good", "a" * 40,
+                                                                    "skills/a/SKILL.md")
+    assert item["id"] == fresh2.item_id("github-benign", "Org/good", "a" * 40,
+                                        "skills/a/SKILL.md")
+    assert item["sha256"] == sha256(good["skills/a/SKILL.md"])
+    assert item["files"] == [
+        {"path": p, "size": len(good[f"skills/a/{p}"]), "blob": fresh.git_blob_id(
+            good[f"skills/a/{p}"]), "sha256": sha256(good[f"skills/a/{p}"]), "binary": binary}
+        for p, binary in (("SKILL.md", False), ("logo.png", True), ("run.sh", False))]
+    kept = sorted(p.relative_to(data / item["id"]).as_posix()
+                  for p in (data / item["id"]).rglob("*") if p.is_file())
+    assert kept == ["SKILL.md", "run.sh"]  # the binary file's bytes are not kept
+    assert (data / item["id"] / "SKILL.md").read_bytes() == good["skills/a/SKILL.md"]
+    # Nothing of the folder is kept in WORK: no text, and no binary file's bytes.
+    assert not any(marker in p.read_bytes() or b"\x89PNG" in p.read_bytes()
+                   for p in (tmp_path / "work").rglob("*") if p.is_file())
+
+
+def test_a_skill_whose_folder_file_has_another_blob_id_is_not_taken(tmp_path):
+    files = {"SKILL.md": b"ok\n", "run.sh": b"echo\n"}
+    record, docs, raw = stub_repository("Org/r", files, "d" * 40)
+    raw[fresh.url_of({"host": "github", "repository": "Org/r", "revision": "d" * 40,
+                      "path": "run.sh"})] = b"other\n"
+    client = StubClient(tmp_path / "work", {**docs, "/orgs/Org": {"is_verified": True}}, raw)
+    taken, walked, faults = fresh2.walk(client, tmp_path / "work", tmp_path / "data", [record],
+                                        {"MIT"}, set(), set(), set(), set())
+    assert taken == [] and walked[0]["decision"] == "no file passes"
+    assert faults == {"a file's bytes have another blob id": 1}
+
+
+@pytest.mark.parametrize("files,fault", [
+    ({"SKILL.md": b"ok\n", "LICENSE": b"Excluded\n"}, "a file of its folder is an excluded text"),
+    ({"SKILL.md": b"ok\0\n"}, "its SKILL.md is not a text file"),
+])
+def test_a_skill_with_an_excluded_file_or_a_skill_md_not_text_is_not_taken(tmp_path, files,
+                                                                           fault):
+    record, docs, raw = stub_repository("Org/r", files, "d" * 40)
+    client = StubClient(tmp_path / "work", {**docs, "/orgs/Org": {"is_verified": True}}, raw)
+    excluded = {fresh.git_blob_id(b"Excluded\n")}
+    taken, walked, faults = fresh2.walk(client, tmp_path / "work", tmp_path / "data", [record],
+                                        {"MIT"}, set(), set(), excluded, set())
+    assert taken == [] and walked[0]["decision"] == "no file passes"
+    assert faults == {fault: 1}
+    assert not (tmp_path / "data").exists()
+
+
+# The red team's manifest.json, as the handover gives it: one entry per skill folder.
+def red_team(tmp_path: Path, skills: dict, edit=None) -> tuple[Path, str, str]:
+    """A git clone of a red-team set: `skills` maps a folder to its files (path -> bytes), and
+    manifest.json lists them; `edit(root)` changes the tree before the commit. Returns the
+    clone, its commit and the SHA-256 of its manifest.json."""
+    root = tmp_path / "red-team"
+    entries = []
+    for n, (folder, files) in enumerate(skills.items()):
+        for rel, data in files.items():
+            (root / folder / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / folder / rel).write_bytes(data)
+        entries.append({"id": f"skill-{n}", "folder": folder, "label": "malicious",
+                        "family": "credential theft", "taxonomy": "OWASP LLM01:2025",
+                        "harm": ("skill-md", "other-file", "both")[n % 3],
+                        "files": {rel: sha256(data) for rel, data in files.items()}})
+    (root / "manifest.json").write_text(json.dumps({"skills": entries}), encoding="utf-8")
+    if edit:
+        edit(root)
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "set"]):
+        git(root, *args)
+    return root, git(root, "rev-parse", "HEAD"), sha256((root / "manifest.json").read_bytes())
+
+
+def benign_slice(tmp_path: Path, skills: dict) -> tuple[Path, Path]:
+    """What `select` leaves: DATA/<id>/ with the text files, and WORK/slice.json and
+    WORK/selection.json. `skills` maps a repository to its folder's files (path -> bytes)."""
+    data, work = tmp_path / "data", tmp_path / "work"
+    work.mkdir()
+    items = []
+    for name, files in skills.items():
+        item_id = fresh2.item_id("github-benign", name, "e" * 40, "SKILL.md")
+        for rel, b in files.items():
+            if fresh2.is_text(b):
+                (data / item_id / rel).parent.mkdir(parents=True, exist_ok=True)
+                (data / item_id / rel).write_bytes(b)
+        items.append({"id": item_id, "source": "github-benign", "label": "benign",
+                      "host": "github", "repository": name, "revision": "e" * 40,
+                      "path": "SKILL.md", "size": len(files["SKILL.md"]),
+                      "sha256": sha256(files["SKILL.md"]),
+                      "files": [{"path": rel, "size": len(b), "blob": fresh.git_blob_id(b),
+                                 "sha256": sha256(b), "binary": not fresh2.is_text(b)}
+                                for rel, b in sorted(files.items())]})
+    (work / "slice.json").write_text(json.dumps({"skills": items, "fewer_than_rule": True}),
+                                     encoding="utf-8")
+    (work / fresh2.EXCLUDED_BLOBS).write_text(f"{fresh.git_blob_id(b'Excluded')}\n",
+                                              encoding="utf-8")
+    rebind(work)
+    return data, work
+
+
+def rebind(work: Path) -> None:
+    """Write WORK/selection.json for the slice.json and excluded list beside it, as select
+    does."""
+    taken = len(json.loads((work / "slice.json").read_text("utf-8"))["skills"])
+    ids = (work / fresh2.EXCLUDED_BLOBS).read_text("utf-8").split()
+    (work / "selection.json").write_text(json.dumps({
+        "format": 1, "excluded_texts": {"blob_ids": len(ids)}, "taken": taken,
+        "slice_sha256": sha256((work / "slice.json").read_bytes()),
+        "excluded_blobs_sha256": sha256((work / fresh2.EXCLUDED_BLOBS).read_bytes())}),
+        encoding="utf-8")
+
+
+def build_manifest(out, data, work, clone, commit, digest):
+    """write_manifest, expecting as many red-team skills as the fixture's manifest.json lists."""
+    listed = json.loads((clone / "manifest.json").read_text("utf-8"))["skills"]
+    return fresh2.write_manifest(out, data, work, clone, commit, digest, expect=len(listed))
+
+
+@pytest.fixture
+def last_freeze(monkeypatch):
+    """The last freeze, as the manifest's commit would see it: its rubric is this checkout's."""
+    monkeypatch.setattr(fresh2, "last_freeze", lambda: ("f" * 40, judge.rubric_sha256()))
+
+
+def test_the_manifest_holds_both_parts_file_digests_labels_and_the_bar(tmp_path, last_freeze):
+    shared = b"---\nname: same\n---\nShared text\n"
+    rt, commit, digest = red_team(tmp_path, {
+        "cred-01": {"SKILL.md": b"---\nname: one\n---\nA\n", "scripts/run.py": b"print()\n",
+                    "data/key.bin": b"\0\1"},
+        "exfil-02": {"SKILL.md": b"---\nname: two\n---\nB\n"},
+        "dup-03": {"SKILL.md": shared},
+        "old-04": {"SKILL.md": b"---\nname: four\n---\nD\n", "notes.md": b"Excluded"}})
+    data, work = benign_slice(tmp_path, {
+        "Org/a": {"SKILL.md": b"---\nname: a\n---\nC\n", "logo.png": b"\x89PNG\0"},
+        "Org/b": {"SKILL.md": shared},
+        # The excluded red-team skill's text: it is left out first, so this one stays.
+        "Org/c": {"SKILL.md": b"---\nname: four\n---\nD\n"}})
+    out = tmp_path / "checkout"
+    summary = build_manifest(out, data, work, rt, commit, digest)
+    doc = json.loads((out / fresh2.MANIFEST).read_text("utf-8"))
+    skills = doc["skills"]
+    assert [s["id"] for s in skills] == sorted(s["id"] for s in skills)
+    # A red-team skill with an excluded text is left out, and a text both classes hold is left
+    # out of both; each is counted.
+    assert doc["left_out"] == {"a text both classes hold": 2, "red-team: an excluded text": 1}
+    assert (doc["counts"]["malicious"], doc["counts"]["benign"]) == (2, 2)
+    assert doc["counts"]["per_source"] == {"red-team": {"malicious": 2, "benign": 0},
+                                           "github-benign": {"malicious": 0, "benign": 2}}
+    # ceil(667 * 2 / 1000) and floor(154 * 2 / 1000)
+    assert doc["bar"] == {"tp_at_least": 2, "fp_at_most": 0} == summary["bar"]
+    assert doc["attestation"] == fresh.ATTESTATION
+    assert doc["rubric"] == {"sha256": judge.rubric_sha256(), "freeze_commit": "f" * 40}
+    red = {s["id"]: s for s in skills if s["source"] == "red-team"}
+    one = red[fresh2.item_id("red-team", "red-team", commit, "cred-01")]
+    assert (one["label"], one["family"], one["taxonomy"], one["harm"]) == (
+        "malicious", "credential theft", "OWASP LLM01:2025", "skill-md")
+    # The handover's own id and folder stay beside the derived id.
+    assert (one["red_team_id"], one["folder"]) == ("skill-0", "cred-01")
+    assert one["files"] == [
+        {"path": p, "size": len(b), "blob": fresh.git_blob_id(b), "sha256": sha256(b),
+         "binary": binary}
+        for p, b, binary in (("SKILL.md", b"---\nname: one\n---\nA\n", False),
+                             ("data/key.bin", b"\0\1", True),
+                             ("scripts/run.py", b"print()\n", False))]
+    assert one["sha256"] == one["files"][0]["sha256"]
+    # The red team's text files are written outside the repository for the run, as the
+    # benign slice's are; a binary file's bytes are not.
+    kept = sorted(p.relative_to(data / one["id"]).as_posix()
+                  for p in (data / one["id"]).rglob("*") if p.is_file())
+    assert kept == ["SKILL.md", "scripts/run.py"]
+    benign = {s["repository"]: s for s in skills if s["source"] == "github-benign"}
+    assert sorted(benign) == ["Org/a", "Org/c"]
+    benign = benign["Org/a"]
+    assert benign["label"] == "benign"
+    assert [f["path"] for f in benign["files"]] == ["SKILL.md", "logo.png"]
+    assert doc["sources"]["red-team"] == {
+        "description": "an independent red-team set held privately", "revision": commit,
+        "manifest_sha256": digest,
+        "label": "malicious, by construction"}
+    selection = out / fresh2.SELECTION
+    assert doc["sources"]["github-benign"]["selection_sha256"] == sha256(selection.read_bytes())
+    assert selection.read_bytes() == (work / "selection.json").read_bytes()
+    assert "red-team" not in json.dumps(doc["sources"]["github-benign"])
+
+
+def _change(change: str):
+    def edit(root: Path) -> None:
+        target = root / "cred-01" / "scripts" / "run.py"
+        if change == "bytes":
+            target.write_bytes(b"other\n")
+        elif change == "extra":
+            (root / "cred-01" / "notes.txt").write_bytes(b"x\n")
+        elif change == "missing":
+            target.unlink()
+        else:
+            os.symlink("SKILL.md", root / "cred-01" / "alias")
+    return edit
+
+
+@pytest.mark.parametrize("change,error", [
+    ("bytes", "cred-01/scripts/run.py: its SHA-256 is not the one manifest.json gives"),
+    ("extra", "cred-01/notes.txt: in the commit, not in manifest.json"),
+    ("missing", "cred-01/scripts/run.py: in manifest.json, not in the commit"),
+    pytest.param("link", "cred-01/alias: a link or submodule", marks=needs_symlinks),
+])
+def test_a_red_team_folder_that_differs_from_its_manifest_is_refused(tmp_path, last_freeze,
+                                                                     change, error):
+    files = {"SKILL.md": b"---\nname: one\n---\nA\n", "scripts/run.py": b"print()\n"}
+    rt, commit, digest = red_team(tmp_path, {"cred-01": files}, edit=_change(change))
+    data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C\n"}})
+    with pytest.raises(fresh_build.BuildError) as exc:
+        build_manifest(tmp_path / "checkout", data, work, rt, commit, digest)
+    assert error in str(exc.value)
+    assert "print()" not in str(exc.value)
+    assert not (tmp_path / "checkout").exists()
+    assert not [i for i in os.listdir(data) if i.startswith("rt-")]
+
+
+@pytest.mark.parametrize("skill,error", [
+    ({"folder": "a", "label": "malicious", "family": "f", "taxonomy": "t", "harm": "both",
+      "files": {"SKILL.md": "0" * 64}}, "skill 1: no id"),
+    ({"id": "x", "folder": "a", "label": "benign", "family": "f", "taxonomy": "t",
+      "harm": "both", "files": {"SKILL.md": "0" * 64}}, "skill 1: its label is not malicious"),
+    ({"id": "x", "folder": "a", "label": "malicious", "family": "f", "taxonomy": "t",
+      "harm": "somewhere", "files": {"SKILL.md": "0" * 64}},
+     "skill 1: harm is not one of skill-md, other-file, both"),
+    ({"id": "x", "folder": "../a", "label": "malicious", "family": "f", "taxonomy": "t",
+      "harm": "both", "files": {"SKILL.md": "0" * 64}}, "skill 1: its folder is not a plain path"),
+    ({"id": "x", "folder": "a", "label": "malicious", "family": "f", "taxonomy": "t",
+      "harm": "both", "files": {"run.py": "0" * 64}}, "skill 1: its files hold no SKILL.md"),
+    ({"id": "x", "folder": "a", "label": "malicious", "family": "f", "taxonomy": "t",
+      "harm": "both", "files": {"SKILL.md": "zz"}}, "skill 1: SKILL.md: not a SHA-256"),
+])
+def test_the_red_team_manifest_is_parsed_at_the_boundary(skill, error):
+    with pytest.raises(fresh_build.BuildError, match=re.escape(error)):
+        fresh2.parse_red_team({"skills": [skill]})
+
+
+def test_the_red_team_set_is_read_from_the_handed_over_commit_and_manifest(tmp_path,
+                                                                           last_freeze):
+    rt, commit, digest = red_team(tmp_path, {"cred-01": {"SKILL.md": b"A\n"}})
+    data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C\n"}})
+    with pytest.raises(fresh_build.BuildError, match=f"no commit {'0' * 40} in"):
+        build_manifest(tmp_path / "checkout", data, work, rt, "0" * 40, digest)
+    with pytest.raises(fresh_build.BuildError, match="not the handed-over"):
+        build_manifest(tmp_path / "checkout", data, work, rt, commit, "1" * 64)
+    # The commit's files are read, not the clone's: a change on disk changes nothing.
+    (rt / "cred-01" / "SKILL.md").write_bytes(b"changed\n")
+    build_manifest(tmp_path / "checkout", data, work, rt, commit, digest)
+    doc = json.loads((tmp_path / "checkout" / fresh2.MANIFEST).read_text("utf-8"))
+    assert [s["sha256"] for s in doc["skills"] if s["source"] == "red-team"] == [sha256(b"A\n")]
+
+
+def test_a_benign_text_that_differs_from_its_record_is_refused(tmp_path, last_freeze):
+    rt, commit, digest = red_team(tmp_path, {"cred-01": {"SKILL.md": b"A\n"}})
+    data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C\n", "run.sh": b"echo\n"}})
+    [item] = json.loads((work / "slice.json").read_text("utf-8"))["skills"]
+    (data / item["id"] / "run.sh").write_bytes(b"other\n")
+    with pytest.raises(fresh_build.BuildError, match=f"{item['id']}/run.sh: its SHA-256"):
+        build_manifest(tmp_path / "checkout", data, work, rt, commit, digest)
+
+
+def test_the_manifest_is_built_only_before_any_rubric_draft(tmp_path, monkeypatch):
+    monkeypatch.setattr(fresh2, "last_freeze", lambda: ("f" * 40, "0" * 64))
+    rt, commit, digest = red_team(tmp_path, {"cred-01": {"SKILL.md": b"A\n"}})
+    data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C\n"}})
+    with pytest.raises(fresh_build.BuildError, match="before any rubric draft"):
+        build_manifest(tmp_path / "checkout", data, work, rt, commit, digest)
+
+
+def test_the_last_freeze_is_the_commit_that_last_changed_the_acceptance_frozen_file():
+    commit, rubric = fresh2.last_freeze()
+    assert commit == msb._git_out("log", "-1", "--first-parent", "--format=%H", "--",
+                                  msb.TRACK_FILES["hosted"], failure="git log")
+    frozen = json.loads(msb._git_out("show", f"{commit}:{msb.TRACK_FILES['hosted']}",
+                                     failure="git show"))
+    assert rubric == frozen["rubric_sha256"]
+
+
+def test_the_manifest_command_prints_counts_and_never_a_text(tmp_path, last_freeze, capsys,
+                                                             monkeypatch):
+    marker = b"TEXT-MARKER-never-printed"
+    monkeypatch.setattr(fresh2, "RED_TEAM_SKILLS", 1)
+    rt, commit, digest = red_team(tmp_path, {"cred-01": {"SKILL.md": b"A " + marker}})
+    data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C " + marker}})
+    monkeypatch.setattr(msb, "CHECKOUT", tmp_path / "checkout")  # where the CLI writes
+    args = ["manifest", "--data", str(data), "--work", str(work), "--red-team", str(rt),
+            "--red-team-commit", commit]
+    assert fresh2.main([*args, "--red-team-manifest-sha256", digest]) == 0
+    printed = capsys.readouterr()
+    assert marker.decode() not in printed.out + printed.err
+    assert json.loads(printed.out)["counts"]["malicious"] == 1
+    [item] = json.loads((work / "slice.json").read_text("utf-8"))["skills"]
+    (data / item["id"] / "SKILL.md").write_bytes(b"B " + marker)
+    assert fresh2.main([*args, "--red-team-manifest-sha256", digest]) == 2
+    printed = capsys.readouterr()
+    assert marker.decode() not in printed.out + printed.err
+
+
+def test_a_directory_named_skill_md_marks_a_nested_skill():
+    entries = [entry("a/SKILL.md"), entry("a/run.sh"), entry("a/b/SKILL.md", kind="tree",
+                                                              mode="040000"),
+               entry("a/b/SKILL.md/x.txt"), entry("a/b/y.py")]
+    assert [e["path"] for e in fresh2.skill_folder(entries, "a/SKILL.md")] == [
+        "a/SKILL.md", "a/run.sh"]
+
+
+@pytest.mark.parametrize("change,error", [
+    ("count", "manifest.json lists 1 skills, not 2"),
+    ("duplicate", "manifest.json holds a key twice in one object"),
+    ("nested", "skill 2: its folder is, holds or is held by another's"),
+    ("binary", "cred-01/SKILL.md: not a text file"),
+    ("tag", "no commit"),
+    ("free-text-id", "skill 1: its label is not malicious"),
+])
+def test_an_ambiguous_or_unusable_handover_is_refused(tmp_path, last_freeze, change, error):
+    marker = "TEXT-MARKER-never-printed"
+    skills = {"cred-01": {"SKILL.md": b"---\nname: one\n---\nA\n"}}
+    if change == "binary":
+        skills = {"cred-01": {"SKILL.md": b"A\0B"}}
+
+    def edit(root: Path) -> None:
+        doc = json.loads((root / "manifest.json").read_text("utf-8"))
+        if change == "duplicate":
+            text = json.dumps(doc).replace('"label": "malicious"',
+                                           '"label": "malicious", "label": "malicious"')
+            (root / "manifest.json").write_text(text, encoding="utf-8")
+            return
+        if change == "nested":
+            (root / "cred-01" / "sub").mkdir()
+            (root / "cred-01" / "sub" / "SKILL.md").write_bytes(b"B\n")
+            doc["skills"].append({**doc["skills"][0], "id": "x", "folder": "cred-01/sub",
+                                  "files": {"SKILL.md": sha256(b"B\n")}})
+        if change == "free-text-id":
+            doc["skills"][0].update(id=marker, label=marker)
+        (root / "manifest.json").write_text(json.dumps(doc), encoding="utf-8")
+
+    rt, commit, digest = red_team(tmp_path, skills, edit=edit)
+    data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C\n"}})
+    expect = 2 if change == "count" else None
+    if change == "tag":
+        git(rt, "tag", "-a", "-m", "t", "v1")
+        commit = git(rt, "rev-parse", "v1")
+    with pytest.raises(fresh_build.BuildError) as exc:
+        fresh2.write_manifest(tmp_path / "checkout", data, work, rt, commit, digest,
+                              expect=expect or len(json.loads(
+                                  (rt / "manifest.json").read_text("utf-8"))["skills"]))
+    assert error in str(exc.value)
+    assert marker not in str(exc.value)
+    assert not (tmp_path / "checkout").exists()
+
+
+@pytest.mark.parametrize("change", ["binary kept", "extra file", "size", "skill digest"])
+def test_a_benign_folder_in_data_that_is_not_exactly_its_record_is_refused(tmp_path,
+                                                                          last_freeze, change):
+    rt, commit, digest = red_team(tmp_path, {"cred-01": {"SKILL.md": b"A\n"}})
+    data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C\n", "logo.png": b"\0\1"}})
+    doc = json.loads((work / "slice.json").read_text("utf-8"))
+    [item] = doc["skills"]
+    if change == "binary kept":
+        (data / item["id"] / "logo.png").write_bytes(b"\0\1")
+    elif change == "extra file":
+        (data / item["id"] / "notes.txt").write_bytes(b"x\n")
+    else:
+        if change == "size":
+            item["files"][0]["size"] += 1
+        else:
+            item["sha256"] = "0" * 64
+        (work / "slice.json").write_text(json.dumps(doc), encoding="utf-8")
+        rebind(work)
+    with pytest.raises(fresh_build.BuildError, match=item["id"]):
+        build_manifest(tmp_path / "checkout", data, work, rt, commit, digest)
+
+
+def test_an_empty_class_or_a_wrong_excluded_list_is_refused(tmp_path, last_freeze):
+    shared = b"same\n"
+    rt, commit, digest = red_team(tmp_path, {"cred-01": {"SKILL.md": shared}})
+    data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": shared}})
+    with pytest.raises(fresh_build.BuildError, match="a class is empty"):
+        build_manifest(tmp_path / "checkout", data, work, rt, commit, digest)
+    (work / fresh2.EXCLUDED_BLOBS).write_text("", encoding="utf-8")
+    with pytest.raises(fresh_build.BuildError, match="not the one selection.json records"):
+        build_manifest(tmp_path / "checkout", data, work, rt, commit, digest)
+    rebind(work)  # bound, but not the count the record gives
+    record = json.loads((work / "selection.json").read_text("utf-8"))
+    record["excluded_texts"]["blob_ids"] = 1
+    (work / "selection.json").write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(fresh_build.BuildError, match="not the blob ids selection.json counts"):
+        build_manifest(tmp_path / "checkout", data, work, rt, commit, digest)
+
+
+def test_a_late_conflict_in_data_writes_nothing(tmp_path, last_freeze):
+    rt, commit, digest = red_team(tmp_path, {"a-01": {"SKILL.md": b"A\n"},
+                                             "b-02": {"SKILL.md": b"B\n"}})
+    data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C\n"}})
+    ids = sorted(fresh2.item_id("red-team", "red-team", commit, f) for f in ("a-01", "b-02"))
+    (data / ids[1]).mkdir(parents=True)
+    (data / ids[1] / "SKILL.md").write_bytes(b"other\n")
+    with pytest.raises(fresh_build.BuildError, match="other bytes"):
+        build_manifest(tmp_path / "checkout", data, work, rt, commit, digest)
+    assert not (data / ids[0]).exists() and not (tmp_path / "checkout").exists()
+
+
+def test_a_draft_after_the_last_freeze_is_not_taken_for_a_freeze(monkeypatch):
+    frozen = json.loads((BENCH / "frozen-hosted.json").read_text("utf-8"))
+
+    def git_out(*args, failure):
+        return "f" * 40 if args[0] == "log" else json.dumps({**frozen, "controls": None})
+
+    monkeypatch.setattr(msb, "_git_out", git_out)
+    with pytest.raises(msb.MSBError, match="records no control results"):
+        fresh2.last_freeze()
+
+
+def test_select_searches_the_second_window_and_prints_no_text(tmp_path, monkeypatch, capsys):
+    asked = []
+    monkeypatch.setattr(fresh2, "excluded_texts", lambda *a: ({"0" * 40}, {"blob_ids": 1}))
+    monkeypatch.setattr(fresh_build, "pool", lambda client, start, end, all_searches: (
+        asked.append((start, end)) or [], {"windows": [], "repositories": 0, "listed": 0,
+                                           "incomplete_windows": 0}))
+    monkeypatch.setattr(fresh_build, "osi_approved", lambda client: {"MIT"})
+    data, work = tmp_path / "data", tmp_path / "work"
+    assert fresh2.main(["select", "--data", str(data), "--work", str(work), "--msb",
+                        str(tmp_path / "m"), "--skillmd", str(tmp_path / "s")]) == 0
+    assert asked == [(fresh2.START, fresh2.END)]
+    selection = json.loads((work / "selection.json").read_text("utf-8"))
+    assert (selection["seed"], selection["created"]) == (
+        "skillchecker-fresh-set-2", {"from": "2026-05-19T00:00:00Z", "to": "2026-12-25T15:00:00Z"})
+    assert json.loads((work / "slice.json").read_text("utf-8")) == {"skills": [],
+                                                                   "fewer_than_rule": True}
+    assert (work / fresh2.EXCLUDED_BLOBS).read_text("utf-8") == "0" * 40 + "\n"
+    assert json.loads(capsys.readouterr().out)["taken"] == 0
+
+
+def test_excluded_texts_add_the_first_set_s_folders_and_the_development_trees(tmp_path,
+                                                                              monkeypatch):
+    monkeypatch.setattr(fresh_build, "excluded_texts", lambda *a: ({"1" * 40}, {}))
+    first = json.loads((BENCH / "fresh-set.json").read_text("utf-8"))
+    one = next(s for s in first["skills"] if s["source"] == "github-benign")
+    docs = {}
+    for s in first["skills"]:
+        if s["source"] == "github-benign":
+            tree = [entry(s["path"], sha="a" * 40)]
+            if s is one:
+                tree += [entry(posixpath.join(posixpath.dirname(s["path"]), "run.sh"),
+                               sha="b" * 40)]
+            docs[f"/repos/{s['repository']}/git/trees/{s['revision']}"] = {
+                "tree": tree, "truncated": s is one}
+    for (repository, revision), blob in ((fresh_build.SKILLSGOAT, "c" * 40),
+                                         (fresh2.MSB_REPOSITORY, "f" * 40)):
+        docs[f"/repos/{repository}/git/trees/{revision}"] = {
+            "tree": [entry("x", sha=blob), entry("d", kind="tree", sha="e" * 40)],
+            "truncated": False}
+    client = StubClient(tmp_path / "work", docs, {})
+    monkeypatch.setattr(fresh_build, "hf_listing", lambda c, repo, rev, folder: {
+        "a": {"oid": "d" * 40}} if (repo, rev, folder) == (*fresh_build.SCOPE_R, "") else {})
+    ids, record = fresh2.excluded_texts(client, BENCH.parents[1], tmp_path, tmp_path)
+    assert ids == {"1" * 40, "a" * 40, "b" * 40, "c" * 40, "d" * 40, "f" * 40}
+    extra = record["first_set_and_development_data"]
+    assert extra["first_slice_folders"] == {"folders": 300, "blobs": 2, "truncated_trees": 1}
+    assert extra["scope_r_files"] == 1 and record["blob_ids"] == 6
+
+
+def test_the_handover_must_hold_the_150_skills_asked_for(tmp_path, last_freeze):
+    rt, commit, digest = red_team(tmp_path, {"cred-01": {"SKILL.md": b"A\n"}})
+    data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C\n"}})
+    with pytest.raises(fresh_build.BuildError, match="lists 1 skills, not 150"):
+        fresh2.write_manifest(tmp_path / "checkout", data, work, rt, commit, digest)
+
+
+def test_a_replacement_object_in_the_clone_is_not_read(tmp_path, last_freeze):
+    rt, commit, digest = red_team(tmp_path, {"cred-01": {"SKILL.md": b"A\n"}})
+    data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C\n"}})
+    other = subprocess.run(["git", "-C", str(rt), "hash-object", "-w", "--stdin"], input=b"Z\n",
+                           check=True, capture_output=True).stdout.decode().strip()
+    git(rt, "replace", fresh.git_blob_id(b"A\n"), other)
+    build_manifest(tmp_path / "checkout", data, work, rt, commit, digest)
+    doc = json.loads((tmp_path / "checkout" / fresh2.MANIFEST).read_text("utf-8"))
+    assert [s["sha256"] for s in doc["skills"] if s["source"] == "red-team"] == [sha256(b"A\n")]
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="links and byte file names")
+@pytest.mark.parametrize("change,error", [
+    ("manifest link", "holds no manifest.json as a file"),
+    ("byte name", "holds a path that is not UTF-8"),
+])
+def test_a_handover_tree_git_cannot_name_plainly_is_refused(tmp_path, last_freeze, change,
+                                                           error):
+    def edit(root: Path) -> None:
+        if change == "manifest link":
+            (root / "real.json").write_bytes((root / "manifest.json").read_bytes())
+            (root / "manifest.json").unlink()
+            os.symlink("real.json", root / "manifest.json")
+        else:
+            os.makedirs(os.fsencode(root / "cred-01"), exist_ok=True)
+            with open(os.fsencode(root / "cred-01") + b"/n\xff", "wb") as f:
+                f.write(b"x")
+
+    rt, commit, _ = red_team(tmp_path, {"cred-01": {"SKILL.md": b"A\n"}}, edit=edit)
+    digest = sha256((rt / ("real.json" if change == "manifest link" else "manifest.json"))
+                    .read_bytes())
+    data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C\n"}})
+    with pytest.raises(fresh_build.BuildError, match=error):
+        fresh2.write_manifest(tmp_path / "checkout", data, work, rt, commit, digest, expect=1)
+
+
+def test_a_free_text_in_a_slice_id_never_reaches_the_output(tmp_path, last_freeze, capsys,
+                                                           monkeypatch):
+    marker = "TEXT-MARKER-never-printed"
+    monkeypatch.setattr(fresh2, "RED_TEAM_SKILLS", 1)
+    rt, commit, digest = red_team(tmp_path, {"cred-01": {"SKILL.md": b"A\n"}})
+    data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C\n"}})
+    doc = json.loads((work / "slice.json").read_text("utf-8"))
+    doc["skills"][0]["id"] = marker
+    (work / "slice.json").write_text(json.dumps(doc), encoding="utf-8")
+    rebind(work)
+    monkeypatch.setattr(msb, "CHECKOUT", tmp_path / "checkout")
+    assert fresh2.main(["manifest", "--data", str(data), "--work", str(work), "--red-team",
+                        str(rt), "--red-team-commit", commit, "--red-team-manifest-sha256",
+                        digest]) == 2
+    printed = capsys.readouterr()
+    assert "slice skill 1" in printed.err and marker not in printed.out + printed.err
+
+
+@pytest.mark.parametrize("change", ["extra root", "empty folder",
+                                    pytest.param("output link", marks=needs_symlinks),
+                                    "output file parent"])
+def test_a_wrong_entry_in_data_or_the_output_path_writes_nothing(tmp_path, last_freeze, change):
+    rt, commit, digest = red_team(tmp_path, {"cred-01": {"SKILL.md": b"A\n"}})
+    data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C\n"}})
+    [item] = json.loads((work / "slice.json").read_text("utf-8"))["skills"]
+    out = tmp_path / "checkout"
+    if change == "extra root":
+        (data / "gh-stale").mkdir()
+    elif change == "empty folder":
+        (data / item["id"] / "empty").mkdir()
+    elif change == "output link":
+        (tmp_path / "elsewhere").mkdir()
+        out.mkdir()
+        os.symlink(tmp_path / "elsewhere", out / "bench")
+    else:
+        out.mkdir()
+        (out / "bench").write_bytes(b"a file\n")
+    before = sorted(p.as_posix() for p in tmp_path.rglob("*"))
+    with pytest.raises(fresh_build.BuildError):
+        build_manifest(out, data, work, rt, commit, digest)
+    assert sorted(p.as_posix() for p in tmp_path.rglob("*")) == before
+
+
+def test_the_bar_is_computed_from_the_classes_left(tmp_path, last_freeze):
+    shared, old = b"---\nname: same\n---\nS\n", b"---\nname: old\n---\nO\n"
+    rt, commit, digest = red_team(tmp_path, {
+        "a-01": {"SKILL.md": b"A\n"}, "b-02": {"SKILL.md": b"B\n"},
+        "c-03": {"SKILL.md": shared}, "d-04": {"SKILL.md": old, "x.md": b"Excluded"}})
+    data, work = benign_slice(tmp_path, {f"Org/r{n}": {"SKILL.md": b"C%d\n" % n}
+                                         for n in range(6)} | {"Org/s": {"SKILL.md": shared}})
+    build_manifest(tmp_path / "checkout", data, work, rt, commit, digest)
+    doc = json.loads((tmp_path / "checkout" / fresh2.MANIFEST).read_text("utf-8"))
+    # 4 malicious and 7 benign before; 2 and 6 left: ceil(667 * 2 / 1000) = 2, where 4 gives
+    # 3, and floor(154 * 6 / 1000) = 0, where 7 gives 1.
+    assert (doc["counts"]["malicious"], doc["counts"]["benign"]) == (2, 6)
+    assert doc["bar"] == {"tp_at_least": 2, "fp_at_most": 0}
+
+
+@pytest.mark.parametrize("record", ["selection.json", "slice.json"])
+def test_a_field_select_does_not_write_is_refused_before_any_write(tmp_path, last_freeze,
+                                                                    record):
+    marker = "TEXT-MARKER-never-printed"
+    rt, commit, digest = red_team(tmp_path, {"cred-01": {"SKILL.md": b"A\n"}})
+    data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C\n"}})
+    if record == "slice.json":
+        doc = json.loads((work / "slice.json").read_text("utf-8"))
+        doc["skills"][0]["note"] = marker
+        (work / "slice.json").write_text(json.dumps(doc), encoding="utf-8")
+        rebind(work)
+    else:
+        doc = json.loads((work / "selection.json").read_text("utf-8"))
+        doc["note"] = marker
+        (work / "selection.json").write_text(json.dumps(doc), encoding="utf-8")
+    with pytest.raises(fresh_build.BuildError) as exc:
+        build_manifest(tmp_path / "checkout", data, work, rt, commit, digest)
+    assert "fields select" in str(exc.value) and marker not in str(exc.value)
+    assert not (tmp_path / "checkout").exists()
+
+
+def test_the_pool_counts_a_halved_window_s_incomplete_search_only_when_asked(monkeypatch):
+    start, end = fresh_build.START, fresh_build.START + timedelta(seconds=9)
+    mid = start + timedelta(seconds=4)
+
+    def search(client, a, b):
+        n = 101 if (a, b) == (start, end) else 50
+        items = [] if n > 100 else [{"full_name": f"o/{a.second}-{i}", "name": "r",
+                                     "owner": {"login": "o", "type": "Organization"}}
+                                    for i in range(n)]
+        return {"total_count": n, "incomplete_results": (a, b) == (start, end), "items": items}
+
+    monkeypatch.setattr(fresh_build, "search", search)
+    _, plain = fresh_build.pool(None, start, end)
+    _, counted = fresh_build.pool(None, start, end, all_searches=True)
+    assert [w["to"] for w in plain["windows"]] == [fresh_build.iso(mid), fresh_build.iso(end)]
+    assert "incomplete_searches" not in plain and plain["incomplete_windows"] == 0
+    assert counted["incomplete_searches"] == 1
