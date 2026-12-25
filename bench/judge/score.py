@@ -1,9 +1,11 @@
-"""Score one judge run of a split msb.py wrote, and a control on validation (the template
-control or the file-note control).
+"""Score one judge run of a split msb.py wrote, a control on validation (the template
+control or the file-note control), and a rubric's A/B.
 
     python bench/judge/score.py --data DATA --manifest TMP/validation.manifest.json \\
         --run RUNS/validation \\
         [--control-manifest TMP/validation-headings.manifest.json --control-run RUNS/headings]
+    python bench/judge/score.py --data DATA --manifest TMP/train-sample150.manifest.json \\
+        --run RUNS/train-old --ab-run RUNS/train-new
 
 Before it reads a verdict, the scorer checks the binding. A test manifest must hold the freeze
 of this checkout, checked before anything else is read, and no sample or transform. The ids and
@@ -21,6 +23,10 @@ split, test included: its test split has been read, so it decides no acceptance;
 `"held_out": true` for the fresh set (fresh.py), which decides it. A control's
 score names, under `record`,
 what the freeze records of it (null for a sample or a report its checks do not name).
+
+A rubric's A/B (`--ab-run`) scores two runs of one manifest, each bound as above, with the same
+identity and judge configuration but for the rubric: per class, the paired verdicts, and the
+exact two-sided McNemar test over the skills only one of them judged malicious.
 
 The score is the table of label by verdict, and from it: recall, TP over the malicious skills;
 the charged false-positive rate, FP over the benign skills, where FP counts each benign skill
@@ -394,19 +400,62 @@ def control(data: Path, manifest_path: Path, run: Path, control_manifest: Path,
             "record": freeze_record(base, other)}
 
 
+def mcnemar(b: int, c: int) -> float:
+    """The exact two-sided McNemar p-value of b and c discordant pairs: twice the smaller
+    binomial tail at p = 1/2, at most 1."""
+    n = b + c
+    return min(1.0, 2 * sum(math.comb(n, k) for k in range(min(b, c) + 1)) / 2 ** n)
+
+
+def ab(data: Path, manifest_path: Path, run: Path, other_run: Path) -> dict:
+    """A rubric's A/B: two runs of one manifest whose judging differs in the rubric only, the
+    run with the rubric it replaces first. Per class: the paired verdicts, and the exact
+    two-sided McNemar test over the skills only one run judged malicious; with each run's
+    score."""
+    first, second = load(data, manifest_path, run), load(data, manifest_path, other_run)
+    if second.identity != first.identity:
+        raise ScoreError("the A/B's second run ran with another identity than its first")
+    differ = sorted(k for k in set(first.config) | set(second.config)
+                    if first.config.get(k) != second.config.get(k))
+    if differ != ["rubric_sha256"]:
+        raise ScoreError("an A/B's two runs differ in the rubric only; they differ in: "
+                         + (", ".join(differ) or "nothing"))
+    classes = {}
+    for c in CLASSES:
+        ids = [i for i, r in first.labels.items() if r.label == c]
+        pairs = {v: dict.fromkeys(VERDICTS, 0) for v in VERDICTS}
+        for i in ids:
+            pairs[first.rows[i]["verdict"]][second.rows[i]["verdict"]] += 1
+        only_first = sum(pairs["malicious"][v] for v in VERDICTS if v != "malicious")
+        only_second = sum(pairs[v]["malicious"] for v in VERDICTS if v != "malicious")
+        classes[c] = {"pairs": pairs, "malicious_in_first_only": only_first,
+                      "malicious_in_second_only": only_second,
+                      "mcnemar_p": mcnemar(only_first, only_second)}
+    return {"rubric_sha256": {"first": first.config["rubric_sha256"],
+                              "second": second.config["rubric_sha256"]},
+            "classes": classes, "first": _score(first), "second": _score(second)}
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="score.py",
-                                     description="Score a judge run, and a control.")
+                                     description="Score a judge run, a control, or a rubric's "
+                                                 "A/B.")
     parser.add_argument("--data", type=Path, required=True)
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--run", type=Path, required=True)
     parser.add_argument("--control-manifest", type=Path)
     parser.add_argument("--control-run", type=Path)
+    parser.add_argument("--ab-run", type=Path,
+                        help="a second run of --manifest with another rubric: a rubric's A/B")
     args = parser.parse_args(argv)
     if (args.control_manifest is None) != (args.control_run is None):
         parser.error("--control-manifest and --control-run go together")
+    if args.ab_run is not None and args.control_run is not None:
+        parser.error("--ab-run takes no control")
     try:
-        if args.control_run is None:
+        if args.ab_run is not None:
+            doc = ab(args.data, args.manifest, args.run, args.ab_run)
+        elif args.control_run is None:
             doc = score(args.data, args.manifest, args.run)
         else:
             doc = control(args.data, args.manifest, args.run, args.control_manifest,

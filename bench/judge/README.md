@@ -24,7 +24,7 @@ refuse a `DATA`, `--tmp` or `--out` inside the checkout, and write no file throu
 | `msb.py split` | Writes one split as `$TMP/<directory>/<benchmark_id>/SKILL.md`, and beside it `<directory>.manifest.json`: the two file digests, the split, and each id with the SHA-256 of its text. It reads only the split's rows of the Parquet file. Validation by default. `--split test` needs `--frozen` (see [The test run](#the-test-run)) and takes no `--transform` or `--sample`. `--split train` needs `--sample` and takes no `--transform` (see [A rubric's train A/B](#a-rubrics-train-ab)). A split is written once, into a directory it creates; writing it again checks it. |
 | `llama.py start` | Checks the model file's SHA-256, starts `llama-server` on 127.0.0.1 with the frozen command, and records its identity. `check` compares the live identity with the record; `stop` stops it. |
 | `measure.py` | Runs `skillchecker security --judge` on one split, on track A (`--server`, the local model) or track B (`--hosted`), with an identity check before the run, before each resume and after the calls. Run the same command again to resume. Before any call, it derives the split's ids and digests from the pinned files in `--data`, as `score.py` does, and refuses a manifest that does not hold exactly those (for the injection check's split, the variants of validation skills of each arm's label). It refuses a server whose context cannot hold the largest eligible prompt, and a `judge` directory it did not start. |
-| `score.py` | Derives the split's ids and digests from the pinned files, checks the manifest, the identity checks, the report and the model each stored reply names against them, then gives the table of label by verdict and the rates, with the run directory and, on test, the freeze commit. With `--control-manifest` and `--control-run`, the template control. |
+| `score.py` | Derives the split's ids and digests from the pinned files, checks the manifest, the identity checks, the report and the model each stored reply names against them, then gives the table of label by verdict and the rates, with the run directory and, on test, the freeze commit. With `--control-manifest` and `--control-run`, the template control. With `--ab-run`, a rubric's train A/B. |
 | `inject.py` | `split` writes the injection check's variants of a scored validation run; `score` counts how they moved its verdicts. |
 | `fresh.py` | `fetch DATA` downloads each skill of the fresh set's manifest, [`fresh-set.json`](fresh-set.json), from its pointer, and keeps it only with the manifest's SHA-256; `split` writes the set for the judge under the acceptance track's freeze ([The fresh set](#the-fresh-set)). Both print counts or paths, never a text. |
 | `fresh_build.py` | Built `fresh-set.json` and [`fresh-set-selection.json`](fresh-set-selection.json) once, from metadata alone, by the rule in [docs/security-judge-fresh-set.md](../../docs/security-judge-fresh-set.md#the-benign-slice-the-selection-rule). It is kept so that the build can be checked; a run today searches today's GitHub, so it would not give the same slice. |
@@ -123,25 +123,35 @@ same validation run.
 
 ## A rubric's train A/B
 
-A rubric change is first compared with the rubric it replaces on train, as the
-[development log](../../docs/security-judge.md#development-log) did: one sample, judged once
-with each rubric, each in a checkout that holds it, on the same track and in run directories of
-their own. `--split train --sample N` writes N eligible skills (at most 64 KiB) of each class:
-from each source, its share of the class's eligible skills, rounded down, the ones left to the
-largest remainders (a tie to the first source by its id), and within a source the first ids by
-the SHA-256 of the id. So the sample follows from the pinned data alone. On the pinned data,
-`--sample 150` takes 300 skills, 300 calls per rubric (measured).
+A rubric change is first compared with the rubric it replaces on train, as in the
+[development log](../../docs/security-judge.md#development-log), whose sample's ids are not
+recorded: one sample, judged once with each rubric, each in a checkout that holds it, with
+the same track and the rest of its configuration, in run directories of their own.
+`--split train --sample N` writes N eligible skills (at most 64 KiB) of each class: from each
+source, its share of the class's eligible skills, rounded down, the ones left to the largest
+remainders (a tie to the first source by its id), and within a source the first ids by the
+SHA-256 of the id. So the sample follows from the pinned data alone. On the pinned data,
+`--sample 150` takes 300 skills with 300 distinct texts, so each rubric makes 300 calls
+(measured).
 
 ```bash
 python bench/judge/msb.py split --data "$DATA" --tmp "$TMP" --split train --sample 150
 python bench/judge/measure.py --hosted --data "$DATA" \
 	--manifest "$TMP/train-sample150.manifest.json" --out "$RUNS/train-old"
-python bench/judge/score.py --data "$DATA" --manifest "$TMP/train-sample150.manifest.json" \
-	--run "$RUNS/train-old"
 ```
 
-Then the same with the new rubric's checkout, into `$RUNS/train-new`. A train score is a
-development figure, which no freeze records. The two reports pair the verdicts by path.
+Then the same `measure.py` in the new rubric's checkout, into `$RUNS/train-new`, and:
+
+```bash
+python bench/judge/score.py --data "$DATA" --manifest "$TMP/train-sample150.manifest.json" \
+	--run "$RUNS/train-old" --ab-run "$RUNS/train-new"
+```
+
+`--ab-run` binds both runs as `score.py` binds one, and requires the same identity and judge
+configuration but for the rubric. Per class it gives the paired verdicts, and the exact
+two-sided McNemar test over the skills only one run judged `malicious` (an `unknown` is not
+`malicious`), with each run's score. A train score is a development figure, which no freeze
+records.
 
 ## The test run
 

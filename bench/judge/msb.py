@@ -310,7 +310,7 @@ def expected(data: Path, split: str, transform: str | None = None,
     if sample is not None and split != "train":
         ids = sorted(_by_digest(ids)[:sample])
     texts = read_texts(data / PARQUET, {i: labelled[i] for i in ids})
-    if split == "train" and sample is not None:  # required on train, as checked above
+    if sample is not None and split == "train":
         texts = {i: texts[i] for i in stratified(labelled, texts, sample)}
     if transform is not None:
         changed = {i: TRANSFORMS[transform](t) for i, t in texts.items()
