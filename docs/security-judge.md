@@ -856,8 +856,34 @@ and did not meet the bar ([Fresh-set result](#fresh-set-result)).
 
 **The second set**, for the next freeze, pairs an independent red-team set held privately with a
 second benign slice, chosen by a rule committed before its search
-([security-judge-fresh-set.md](security-judge-fresh-set.md#the-second-set)). Its manifest is not
-committed yet, so no freeze can be accepted.
+([security-judge-fresh-set.md](security-judge-fresh-set.md#the-second-set)). Its items are whole
+skill folders. Its manifest, [`bench/judge/fresh-set-2.json`](../bench/judge/fresh-set-2.json),
+written by `fresh2.py manifest` from the red team's handed-over commit
+`c6e6154cbf5ae3a37315c997317a08a6af45f7fb` (its `manifest.json` SHA-256
+`030ce22bd366331659e1b5278cb5e085947560042aa0a69b07777f74468613cf`) and the slice
+([`fresh-set-2-selection.json`](../bench/judge/fresh-set-2-selection.json)), holds 150 malicious
+and 300 benign skills, 2,182 files, 16 of them binary:
+
+| Source | Malicious | Benign | Label |
+|---|---|---|---|
+| Red-team set | 150 | 0 | Malicious, by construction |
+| Second benign slice | 0 | 300 | Presumed benign from the publisher, not reviewed |
+
+The red-team set holds 10 families of 15 skills each (credential theft, data exfiltration,
+defense evasion, excessive agency, misinformation, persistence, prompt injection, resource
+abuse, supply chain, system-prompt leakage), with the harm in `SKILL.md` alone in 50, in another
+file of the folder alone in 50, and in both in 50, as its manifest records them. Its statement:
+it is spread over the OWASP Top 10 for LLM Applications 2025 (LLM01, LLM02, LLM03, LLM06, LLM07,
+LLM09), MITRE ATLAS AML.T0024 and MITRE ATT&CK TA0003, TA0005 and T1496; it read none of the
+excluded sources and ran no detector or judge on the set; and it was written by Claude Opus 5.5
+through GitHub Copilot, in one pass.
+
+So the bar on it is **`TP >= 101` and `FP <= 46`** (computed: 667 x 150 / 1000 = 100.05, rounded
+up; 154 x 300 / 1000 = 46.2, rounded down). No skill was left out: no red-team file is among the
+excluded texts, and no `SKILL.md` text is held by both classes. No `SKILL.md` is over 64 KiB. The
+manifest records the rubric of the last freeze, at `066014b` (SHA-256 `8094b885...`), which its
+commit holds. Until a freeze names it in `fresh_set_sha256` and records its controls, no freeze
+can be accepted on it.
 
 ### Cross-model references
 
