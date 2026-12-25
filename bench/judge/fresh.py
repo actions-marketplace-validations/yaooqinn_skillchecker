@@ -12,12 +12,10 @@ keeps a file only when its SHA-256 is the manifest's. It prints counts, never a 
 """
 import argparse
 import hashlib
-import io
 import json
 import os
 import subprocess
 import sys
-import tarfile
 import tempfile
 import urllib.parse
 import urllib.request
@@ -67,10 +65,10 @@ def committed() -> tuple[dict, str]:
     return json.loads(blob.decode("utf-8")), hashlib.sha256(blob).hexdigest()
 
 
-def _git_bytes(*args: str, failure: str) -> bytes:
+def _git_bytes(*args: str, failure: str, stdin: bytes | None = None) -> bytes:
     """git's raw output in this checkout, in msb's minimal environment."""
     try:
-        return msb._git(msb.CHECKOUT, *args, failure=failure)
+        return msb._git(msb.CHECKOUT, *args, failure=failure, stdin=stdin)
     except msb.HermesIndexError as exc:
         raise msb.MSBError(str(exc)) from None
 
@@ -133,16 +131,41 @@ print(hashlib.sha256(judge.RUBRIC.encode("utf-8")).hexdigest())
 """
 
 
+def _write_tree(commit: str, top: str, into: str) -> None:
+    """The regular files under `top` in a commit's tree, written below `into` from git's
+    objects (links and submodules are left out; the judge's package holds neither)."""
+    listing = _git_bytes("ls-tree", "-r", "-z", commit, "--", top,
+                         failure=f"git ls-tree failed for {commit}")
+    files = []
+    for entry in filter(None, listing.split(b"\0")):
+        meta, path = entry.split(b"\t", 1)
+        mode, kind, oid = meta.split()
+        if kind == b"blob" and mode in (b"100644", b"100755"):
+            files.append((oid, path.decode("utf-8")))
+    if not files:
+        raise msb.MSBError(f"{commit} holds no {top}/")
+    out = _git_bytes("cat-file", "--batch", stdin=b"".join(oid + b"\n" for oid, _ in files),
+                     failure=f"git cat-file failed for {commit}")
+    root, at = os.path.realpath(into), 0
+    for oid, path in files:
+        header_end = out.index(b"\n", at)
+        got, _, size = out[at:header_end].split()
+        if got != oid:
+            raise msb.MSBError(f"git cat-file gave {got.decode()} for {oid.decode()}")
+        start = header_end + 1
+        target = os.path.realpath(os.path.join(root, path))
+        if not target.startswith(root + os.sep):
+            raise msb.MSBError(f"{commit} names a path outside its tree: {path!r}")
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        with open(target, "wb") as f:
+            f.write(out[start:start + int(size)])
+        at = start + int(size) + 1
+
+
 def rubric_at(commit: str) -> str:
     """The SHA-256 of the RUBRIC that JUDGE_MODULE holds once imported from a commit's src/."""
-    if not hasattr(tarfile, "data_filter"):
-        raise msb.MSBError("this Python's tarfile has no data filter; use Python 3.10.12, "
-                           "3.11.4 or later")
-    archive = _git_bytes("archive", "--format=tar", commit, "src",
-                         failure=f"{commit} holds no src/")
     with tempfile.TemporaryDirectory() as tmp:
-        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
-            tar.extractall(tmp, filter="data")
+        _write_tree(commit, "src", tmp)
         run = subprocess.run([sys.executable, "-I", "-c", _RUBRIC_PROBE,
                               os.path.join(tmp, "src"), JUDGE_MODULE],
                              capture_output=True, text=True, cwd=tmp, check=False)

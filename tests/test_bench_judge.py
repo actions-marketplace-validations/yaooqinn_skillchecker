@@ -2137,14 +2137,6 @@ def test_the_fresh_set_is_refused_when_its_commit_s_judge_imports_another_rubric
         fresh.write_split(data, tmp_path / "tmp", frozen)
 
 
-def test_the_rubric_probe_needs_a_python_whose_tarfile_filters(fresh_set, tmp_path,
-                                                              monkeypatch):
-    frozen, data = fresh_set
-    monkeypatch.delattr(fresh.tarfile, "data_filter")  # Python 3.10 before 3.10.12
-    with pytest.raises(msb.MSBError, match="tarfile has no data filter"):
-        fresh.write_split(data, tmp_path / "tmp", frozen)
-
-
 def test_a_rubric_built_otherwise_but_equal_to_the_last_freeze_s_passes(fresh_set, tmp_path):
     frozen, data = fresh_set
     commit_file(msb.CHECKOUT, JUDGE_SOURCE, "RUBRIC = 'Judge the skill ' + 'file.'\n")
