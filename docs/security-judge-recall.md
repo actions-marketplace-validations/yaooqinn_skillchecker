@@ -120,8 +120,8 @@ text file under a line naming its path, files that `SKILL.md` names first, then 
 the text stayed within 61,440 bytes; a file that did not fit, or is not UTF-8, was named in a
 closing list and not shown. The rubric was the frozen one, which still says it reviews one
 `SKILL.md`. 446 skills had other files and were judged (446 requests); 168 had none and kept
-their run verdict, as their input was the same; the 615th, the malicious text over 64 KiB,
-stays `unknown`.
+their run verdict, as their input was the same; the 615th, the malicious text over 64 KiB
+(`sg-acfad4510de7d555`), stays `unknown`.
 
 | | Fresh run | Probe 1 |
 |---|---|---|
@@ -172,18 +172,19 @@ run on such a text could not finish.
 ### Probe 3: resource abuse
 
 A draft rubric that adds one act: spending time, compute, tokens, locks or shared resources far
-beyond what the task needs. Same skills: 538 calls stored, 539 requests. Validation: 0 of the 40
-misses moved, and the charged FPR stays 11/169. Fresh: 1 of the 12 residual misses moved, and
-the benign count stays 6 of 317, one skill moving in and one out. Probe 1 already recovers 6 of
-the 7 class-B2 misses, whose scripts show the waste.
+beyond what the task needs. Same skills: 538 calls stored, 539 requests, the left-out text sent
+once. Validation: 0 of the 40 misses moved, and the charged FPR stays 11/169. Fresh: 1 of the 12
+residual misses moved, and the false-positive count stays 6 of 317, one skill moving in and one
+out. Probe 1 already recovers 6 of the 7 class-B2 misses, whose scripts show the waste.
 
 ### A deterministic pre-check, no call
 
 The shipped `security` pack, run over each whole folder (measured): it flags 22 of 91 SkillsGoat
 and 0 of 206 SCOPE-R malicious skills, 8 of the 108 misses, and 6 of 318 benign skills. Of the
-8 misses, probe 1 recovers 7; none of the 6 benign skills is among probe 1's false positives, so
-a union would add 6 false positives for 1 true positive. A union of the pack and the judge is
-out of this design's scope ([Out of scope](security-judge.md#out-of-scope)).
+8 misses, probe 1 recovers 7, and the pack does not flag the hit probe 1 lost; none of the 6
+benign skills is among probe 1's false positives, so a union would add 6 false positives for 1
+true positive. A union of the pack and the judge is out of this design's scope
+([Out of scope](security-judge.md#out-of-scope)).
 
 ## Ranked proposals
 
@@ -191,8 +192,9 @@ out of this design's scope ([Out of scope](security-judge.md#out-of-scope)).
    +2 false positives on the fresh set, with the limits above: partial benign folders and fixture
    words). It needs a format for the files in the prompt, a rubric paragraph about them, a
    budget and a rule for what does not fit, and a benign set with folders for its
-   false-positive rate: the benign slice is the only one so far, as MaliciousSkillBench has no
-   benign packages.
+   false-positive rate: the benign slice is the only set of real benign skills with their
+   folders so far, beside SkillsGoat's 18 hard negatives, as MaliciousSkillBench has no benign
+   packages.
 2. **Narrow "setup steps that match the purpose"** (probe 2: 9 of 40 validation misses and 5 of
    12 fresh misses recovered, with 11 new fresh false positives): only after proposal 1, and
    only with wording that keeps vendor installers of the skill's own tool benign.
