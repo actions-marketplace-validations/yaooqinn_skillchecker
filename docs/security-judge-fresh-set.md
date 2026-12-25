@@ -247,20 +247,20 @@ block:
 
 | Report | Publisher, date | Terms | What it lists | Texts fetchable | Verdict |
 |---|---|---|---|---|---|
-| [LeaderboardCoup](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/), with two lists in [`jfrog/research`](https://github.com/jfrog/research/tree/main/static) | JFrog, 2026-12-21 (updated 2026-12-23) | The repository has no license file | 6,247 skills in 488 GitHub repositories, 4,603 marked "helper confirmed" with a helper's SHA-256 prefix; and 3,778 rows of 33 `surge.sh` hosts, 3,777 with a zip's URL and SHA-256 and one with neither (counted from the two CSV files) | No source found: 0 of the 488 repositories answer GitHub's API; of one zip URL per host, 32 gave HTTP 451; none of 20 zip URLs and 20 repositories drawn at random has a Wayback capture or a Software Heritage origin (checked 2026-12-25) | Not usable: no text found to fetch, and one campaign with one payload |
+| [LeaderboardCoup](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/), with two lists in [`jfrog/research`](https://github.com/jfrog/research/tree/main/static) | JFrog, 2026-12-21 (updated through 2026-12-24) | The repository has no license file | 6,247 skills in 488 GitHub repositories, 4,603 marked "helper confirmed" with a helper's SHA-256 prefix; and 3,778 rows of 33 `surge.sh` hosts, 3,777 with a zip's URL and SHA-256 and one with neither (counted from the two CSV files) | No source found: 0 of the 488 repositories answer GitHub's API; of one zip URL per host, 32 gave HTTP 451; none of 20 zip URLs and 20 repositories drawn at random has a Wayback capture or a Software Heritage origin (checked 2026-12-25) | Not usable: no text found to fetch, and one campaign |
 | [ClawHavoc](https://koi.ai/blog/clawhavoc-341-malicious-clawedbot-skills-found-by-the-bot-they-were-targeting) | Koi Security, 2026-02 (updated on 2026-02-16 to 824) | Blog | No list file found on the page | Not checked | Not usable: before the cutoff, and ClawHub's early-2026 campaign is what registered sources (`SRC002`, `SRC007`) collected |
 | [ToxicSkills](https://snyk.io/blog/toxicskills-malicious-ai-agent-skills-clawhub/) | Snyk, 2026-02-05 | Blog; report PDF | 76 confirmed malicious ClawHub skills | Not checked | Not usable: before the cutoff, ClawHub as above |
 | [AMOS on OpenClaw IoCs](https://www.trendmicro.com/content/dam/trendmicro/global/en/research/26/b/amos-stealer-openclaw/ioc-malicious-openclaw-skills-used-to-distribute-atomic-macos-stealer.txt) | Trend Micro, 2026-02 | IoC file | Payload hashes and collector repositories | Not checked | Not usable: before the cutoff, ClawHub as above |
 | [Poisoned skills](https://www.cyera.com/research/poisoned-skills-target-developer-credentials) | Cyera, 2026-11-03 | Blog | Network indicators, 17 actors or publishers (18 listed, counted), 22 payload SHA-256; no skill list | No list to fetch by | Not usable: no labelled skill list; the ClawHavoc campaign |
-| [IoC database](https://github.com/adibirzu/openclaw-security-monitor/tree/main/ioc) of `openclaw-security-monitor` | Aggregated from several vendors, headers last updated 2026-06-28 | MIT | 32 publishers, 92 name patterns, 20 payload hashes (counted) | No list to fetch by | Not usable: no per-skill list |
+| [IoC database](https://github.com/adibirzu/openclaw-security-monitor/tree/main/ioc) of `openclaw-security-monitor` | Aggregated from several vendors, headers last updated 2026-06-28 | MIT | 32 publisher rows (30 distinct names in lower case), 92 name patterns, 20 payload hashes (counted) | No list to fetch by | Not usable: no per-skill list |
 | [Part III](https://blog.virustotal.com/2026/10/from-automation-to-infection-part-iii.html) | VirusTotal, 2026-10-08 | Blog | 6,637 of 35,878 skills labelled malicious by its own pipeline | No list released found | Not usable |
 | [Skill supply chain](https://labs.zenity.io/post/attackers-target-agents-via-the-skill-supply-chain) | Zenity Labs, 2026-08 | Blog | One typosquatting campaign's indicators | Not checked | Not usable: no labelled list |
 | [`ossf/malicious-packages`](https://github.com/ossf/malicious-packages) | OpenSSF, ongoing | Apache-2.0 | OSV reports; 85 PyPI and at least 54 npm package names hold `mcp` (counted from the tree, the npm one truncated) | Registries remove such packages | Not usable: packages, not skills |
 
-Compared with the first set's benign slice by name: no repository or owner of the slice is in
-JFrog's GitHub list, and no owner is among the aggregated database's publishers or Cyera's
-(computed). The other rows give no names to compare. So the malicious class comes from a red
-team.
+Compared with the first set's benign slice by name, in lower case: no repository or owner of
+the slice is in JFrog's GitHub list or among Trend Micro's collector repositories, and no owner
+is among the aggregated database's publishers or Cyera's actors (computed). The other rows were
+not compared. So the malicious class comes from a red team.
 
 ### The parts
 
@@ -274,15 +274,17 @@ team.
    request of the manifest's commit.
 2. **Benign: a second slice,** by the rule below.
 
-The set's manifest is committed in one commit once the red-team part is handed over. For each
+The set's manifest is committed in one commit once the red-team part is handed over, before any
+rubric draft: its tree holds the rubric of the last freeze, which the manifest records
+([security-judge.md](security-judge.md#acceptance-on-a-fresh-set), step 3). For each
 skill it gives the id, the source, the label, the pointer (for the slice: repository, commit and
 the path of `SKILL.md`), and each file of its folder by its path in the folder, size, git blob
 id, SHA-256 and whether it is binary; and the counts and the bar's counts
 ([security-judge.md](security-judge.md#acceptance-on-a-fresh-set)). At that commit, as for the
-first set's parts 1 and 2: a red-team skill one of whose files has a git blob id among step 5's
-excluded texts below is left out and counted, and a `SKILL.md` text (by SHA-256) that skills of
-both classes hold is left out of both and counted. Neither class is refilled, so the bar is
-computed from the counts that remain.
+first set's parts 1 and 2, in this order: first, a red-team skill one of whose files has a git
+blob id among step 5's excluded texts below is left out and counted; then, of the skills left, a
+`SKILL.md` text (by SHA-256) that skills of both classes hold is left out of both and counted.
+Neither class is refilled, so the bar is computed from the counts that remain.
 
 ### The second benign slice: the selection rule
 
@@ -293,10 +295,12 @@ that rule does.
 
 1. **Pool.** Step 1's search, with the qualifier `created:FROM..TO`, both bounds included, over
    repositories created from 2026-05-19T00:00:00Z to 2026-12-25T15:00:00Z: from the day after
-   the knowledge cutoff to a time before this rule was committed. A window is halved at its
-   middle second `mid`, into `FROM..mid` and `mid+1s..TO`. A search still incomplete after 5
-   requests gives the results of its fifth, and the record counts it; repositories a window
-   counts but does not return are not in the pool, and the record lists the window.
+   the knowledge cutoff to a time before this rule was committed. A window that counts more than
+   100 repositories is halved at `mid = FROM + floor((TO - FROM) / 2)`, in whole seconds, into
+   `FROM..mid` and `mid+1s..TO`; a window of one second that counts more than 100 stops the
+   search with an error. A search still incomplete after 5 requests gives the results of its
+   fifth, and the record counts it. Repositories a window counts but does not return are not in
+   the pool, and the record lists the window.
 2. **Order.** Step 2 with the seed `skillchecker-fresh-set-2`: repositories, and then the files
    of a repository, in ascending order of the SHA-256 (in hex) of the seed, a line feed, and
    `owner/repository` or `owner/repository/path`, in the case GitHub gives them, as UTF-8.
@@ -325,7 +329,8 @@ that rule does.
    5. **no excluded text:** no file of the folder has a git blob id among the excluded texts of
       step 5;
    6. **its bytes:** each file, downloaded at the pinned commit, has its listed blob id; the
-      `SKILL.md` is a text file (below), and its SHA-256 is not one already taken.
+      `SKILL.md` is a text file (below), and its SHA-256 is not that of a `SKILL.md` already
+      taken.
 5. **Excluded texts:** step 5's, at the same pins, and also each blob of the first set's skill
    folders, which are development data: every file of SkillsGoat's tree at its pinned commit,
    every file of SCOPE-R's listing at its revision (by the git blob id the listing gives), and
