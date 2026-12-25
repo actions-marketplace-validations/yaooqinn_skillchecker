@@ -598,7 +598,8 @@ def build(data_dir: Path, work: Path, msb_data: Path, skillmd: Path) -> dict:
     for path, option in ((data_dir, "--data"), (work, "--work")):
         msb._outside_checkout(path, option)
     frozen = json.loads((msb.CHECKOUT / msb.TRACK_FILES["hosted"]).read_text(encoding="utf-8"))
-    if rubric_sha256() != frozen["rubric_sha256"]:
+    # Null controls: the file holds a rubric drafted since the last freeze, not a freeze.
+    if frozen["controls"] is None or rubric_sha256() != frozen["rubric_sha256"]:
         raise BuildError("the rubric differs from the last freeze's; the manifest is committed "
                          "before any rubric draft")
     work.mkdir(parents=True, exist_ok=True)

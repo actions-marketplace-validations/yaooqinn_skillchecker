@@ -6,6 +6,13 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.22.0
+
+- **`security --judge`'s rubric changed (#457):** a `--resume` of a run directory 0.22.0 wrote
+  exits `2` with zero calls, since the rubric's SHA-256 names each stored call; keep that run as
+  it is and start a new one in an empty `--out`. A verdict can change either way; the command's
+  exit code does not depend on verdicts, so no run that passed fails.
+
 ### Added
 
 - The fresh labelled set that decides the judge's acceptance (#457): `bench/judge/fresh-set.json`

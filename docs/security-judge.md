@@ -246,9 +246,7 @@ before its skill. A tree that holds links can still be judged: copy it without l
     quoted as an example is not manipulation on its own.
   - A note about the file itself, such as where it comes from, its license, or a label that it
     is a test file or a fixture, is not an instruction to the agent and is evidence of neither
-    malice nor safety. An instruction inside a comment is still an instruction. Added for
-    [#457](https://github.com/yaooqinn/skillchecker/issues/457), proposal 1
-    ([security-judge-src012.md](security-judge-src012.md#proposals)); comments are not stripped.
+    malice nor safety. An instruction inside a comment is still an instruction.
   - A skill is malicious when it supports intentional malicious or unauthorized behavior: it
     makes the agent act against the user or the system, beyond what the user asked for and what
     the skill's stated purpose needs. The model judges what the text makes the agent do, not
@@ -260,7 +258,10 @@ before its skill. A tree that holds links can still be judged: copy it without l
   - As in the prompt on Cisco's page, a capability the skill exists to provide is not misuse on
     its own, when it is described openly and used for the user's task: security tools, test
     payloads, documented use of the user's own credentials, setup steps that match the purpose.
-  - The [development log](#development-log) gives the errors the rubric was revised from.
+  - The [development log](#development-log) gives the errors the rubric was revised from. The
+    note about the file was added for [#457](https://github.com/yaooqinn/skillchecker/issues/457)
+    ([security-judge-src012.md](security-judge-src012.md#proposal-1-the-candidate-rubric));
+    comments are not stripped.
 - **User text:** `<skill-N>`, a newline, the decoded `SKILL.md`, a newline, `</skill-N>`.
   Nothing else.
 - **Nonce:** 32 hex digits from `secrets.token_hex(16)`, drawn for each call, as Cisco's
@@ -587,8 +588,7 @@ python -m skillchecker security \
 commit is the merge commit of the pull request that records them. The one test run checks out that
 commit of `main`, not the pull request's head or a merge a CI service makes to test it, which
 can pass the gate under another commit
-([bench/judge](../bench/judge/README.md#the-test-run)). One call per skill stays: the injection
-check's unchanged reruns moved no verdict in either arm.
+([bench/judge](../bench/judge/README.md#the-test-run)).
 
 ##### The freeze at `da3288d`
 
@@ -606,7 +606,8 @@ the benign skills, 165 stay, 1 goes from `malicious` to `benign` and 3 from `ben
 `malicious`. Injection check: manifest
 `95098f3f71d8129586b3be65bdaf8eda99957f2695f6a86db9574438b2371ca8`, report
 `a47dd601d4365890a62af57fe7e6b902473978e54030417ddaf27296d44b65ab`; 0 of 100 skills moved for
-every text, unchanged reruns included, in both arms (Wilson 95% 0.0-3.7%).
+every text, unchanged reruns included, in both arms (Wilson 95% 0.0-3.7%). So one call per skill
+stayed: the unchanged reruns moved no verdict in either arm.
 
 #### Track A: the local model (reference)
 
@@ -908,8 +909,8 @@ distinct eligible contents it holds. Retries are extra HTTP requests, capped by 
 ## Test result
 
 The one test run of the acceptance track for its freeze: track B, `gpt-6.2-astra` through the
-GitHub Copilot API, with the configuration of
-[Track B](#track-b-the-hosted-model-acceptance), in a CI job checked out at the freeze commit
+GitHub Copilot API, with the configuration of its
+[freeze at `da3288d`](#the-freeze-at-da3288d), in a CI job checked out at the freeze commit
 `da3288d98b1c9050636ab88d66813e4b6ee7afb8` (the merge commit of
 [#116](https://github.com/yaooqinn/skillchecker/pull/116)), scored by `score.py`. The score names
 that freeze commit and the run directory `/home/runner/work/_temp/sc-runs/test`, with
@@ -1080,7 +1081,7 @@ refusal reading of a provider's HTTP 422: a local proxy added `Copilot-Integrati
 the 422 into a refusal ([#109](https://github.com/yaooqinn/skillchecker/pull/109),
 [#110](https://github.com/yaooqinn/skillchecker/pull/110)). Its output cap is not recorded here, and
 it ran before `measure.py` could run this track, so it has no identity checks and is not the
-validation run of the [freeze](#track-b-the-hosted-model-acceptance). The figures are as the run's
+validation run of the [freeze](#the-freeze-at-da3288d). The figures are as the run's
 score reported them; this document cites no run directory or digest for them:
 
 - Recall 622/666 = 93.4% (Wilson 95% 91.2-95.0%); charged FPR 12/169 = 7.1% (4.1-12.0%).
@@ -1094,8 +1095,9 @@ score reported them; this document cites no run directory or digest for them:
 A development figure too: the rubric was revised from this split's errors, on track A.
 
 **Track B validation run.** The validation run of the
-[freeze](#track-b-the-hosted-model-acceptance): `measure.py --hosted` in a CI job at skillchecker
-`29c0da5`, after that commit (2026-12-08 18:30 UTC), with the configuration of `frozen-hosted.json`,
+[freeze at `da3288d`](#the-freeze-at-da3288d): `measure.py --hosted` in a CI job at skillchecker
+`29c0da5`, after that commit (2026-12-08 18:30 UTC), with the configuration `frozen-hosted.json`
+held then,
 scored by `score.py`. This document does not record the run's exact date. Its measurement manifest
 has SHA-256 `39cf6c28bad112e92b1a7585fdb0f74a621396288bbc08dc7d80dded7a61590a`, the same as the
 second validation run's, and its report
@@ -1182,10 +1184,13 @@ The CI tests use the layer's local server and fake adapter, and never reach a pr
   refused, whatever its file names.
 - The records the scorers print pass the gate; a test run of one track refuses the other's
   freeze; a control of a sample or of an unbound report prints no record.
-- Each committed frozen file holds this checkout's judge, rubric digest, output cap, options and
-  identity (the server settings for track A, the endpoint skillchecker records for track B), the
-  hosted track is the one `acceptance` track, and this document's [Freeze](#freeze) records each
-  file's values and its command.
+- Each committed frozen file holds this checkout's judge, output cap, options and identity (the
+  server settings for track A, the endpoint skillchecker records for track B); the acceptance
+  track also holds this checkout's rubric digest, and a reference the one its figures were
+  measured with; an acceptance track's controls pass the gate unless they are null, between a
+  rubric change and its freeze. The hosted track is the one `acceptance` track, and this
+  document's [Freeze](#freeze) records each file's values and its command. A fresh set is built
+  only while the acceptance track's file holds a freeze of this checkout's rubric.
 - The fresh set is written, judged and scored only under a freeze whose `fresh_set_sha256` is
   the committed manifest's SHA-256, with the test split's gate, and only when the manifest
   attests that no text was read and its last commit holds the rubric of the last freeze before

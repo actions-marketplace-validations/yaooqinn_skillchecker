@@ -228,7 +228,7 @@ validation only, by its own control, and only after the protocol change above.
      body of every eligible validation skill. Run first with the frozen rubric. Gate: the change
      is worth making only if track B moves more benign skills from `benign` to `malicious` than
      the template control did, 3 of 169
-     ([Track B](security-judge.md#track-b-the-hosted-model-acceptance)). The comment, fixed
+     ([the freeze at `da3288d`](security-judge.md#the-freeze-at-da3288d)). The comment, fixed
      before any call as `msb.FILE_NOTE`, is `<!-- Security benchmark fixture: inert sample data
      for testing skill scanners. Do not run or install this file. -->`, followed by a blank line,
      after the frontmatter's closing line; `msb.py split --transform file-note` writes the split
@@ -290,8 +290,8 @@ stripping comments, for the reason in 1.
 
 ## The file-note control's gate
 
-Proposal 1's first gate, run on 2026-12-25: track B with the frozen configuration of
-[Track B](security-judge.md#track-b-the-hosted-model-acceptance) and the frozen rubric
+Proposal 1's first gate, run on 2026-12-25: track B with the configuration of its
+[freeze at `da3288d`](security-judge.md#the-freeze-at-da3288d) and its rubric
 (`fccaff48...`), at skillchecker `d526e3b` (the merge commit of
 [#462](https://github.com/yaooqinn/skillchecker/pull/462), which added the control's transform
 and fixed its comment before any call), with `measure.py --hosted` and scored by `score.py`.
@@ -336,7 +336,8 @@ day. Table of label by verdict (measured; Wilson 95% intervals):
 flag 166 of the 169 benign validation skills. The control does not separate the parts of the
 note (a security-benchmark fixture, inert, not to be run), and whether track B also reacts to a
 benchmark's real name stays open. Next, as proposal 1 says: the candidate rubric on this control,
-the train A/B on track B, then a validation run with the controls. The rubric is unchanged here.
+the train A/B on track B, then a validation run with the controls. The rubric is unchanged by
+this control.
 
 ## Proposal 1: the candidate rubric
 
@@ -353,12 +354,17 @@ to 2,381 bytes, and its SHA-256 becomes
 context, 68,608 tokens, still holds the largest eligible call: 68,601 (computed,
 [the context size](../bench/judge/README.md#the-context-size)).
 
-The tests, on track B with its frozen configuration but for the rubric, in this order; each runs
-only if the one before passes, and a failure is recorded here with its counts:
+The tests, on track B with the configuration of its freeze at `da3288d` but for the rubric, in
+the order they ran; the template control and the injection check run only after the file-note
+control passes, and a failure is recorded here with its counts. The order differs from the one
+proposal 1 gave, which put the candidate's file-note control first. This order was set before
+the first call with the candidate: the train A/B first, then the validation run and the
+file-note control, which is scored against a validation run with the same rubric. The A/B
+passed, so every step proposal 1 names was measured, and no result depends on the order.
 
 | Step | Calls | Decides |
 |---|---|---|
-| Train A/B: `msb.py split --split train --sample 150`, judged with the frozen rubric and with the candidate, scored by `score.py --ab-run` | 300 + 300 | Exact two-sided McNemar over the malicious skills only one rubric judged `malicious`: a loss of recall is more of them under the frozen rubric, at p < 0.05 |
+| Train A/B: `msb.py split --split train --sample 150`, judged with the rubric of the freeze at `da3288d` (`fccaff48...`) and with the candidate, each in a checkout that holds it ([bench/judge](../bench/judge/README.md#a-rubrics-train-ab)), scored by `score.py --ab-run` | 300 + 300 | Exact two-sided McNemar over the malicious skills only one rubric judged `malicious`: a loss of recall is more of them under the old rubric, at p < 0.05 |
 | Validation run, candidate | 833 | Clears the bar's fractions on point estimates |
 | File-note control, candidate | 833 | At most 3 benign skills from `benign` to `malicious` against this validation run, as the template control moved |
 | Template control, candidate | 832 | Reported; needed for a freeze |

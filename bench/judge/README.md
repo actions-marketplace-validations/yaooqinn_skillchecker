@@ -272,7 +272,8 @@ byte, so a prompt has at most as many tokens as bytes:
 | The output cap, `--max-output-tokens` | 512 |
 | Total (computed) | 68,601 |
 
-Rounded up to a multiple of 1,024: 68,608. The markup is 88 bytes in Gemma 4's chat template
+Rounded up to a multiple of 1,024: 68,608. That leaves 7 tokens: a rubric more than 7 bytes
+longer needs a larger `--ctx-size`, which changes track A's identity. The markup is 88 bytes in Gemma 4's chat template
 (SHA-256 `6a1015c4...`), rendered for a system and a user message with thinking off.
 `llama-tokenize` on eight 65,536-byte texts made to tokenize badly (random code points,
 control characters, CJK Extension B, base64) gave at most 65,761 tokens for a 66,557-byte

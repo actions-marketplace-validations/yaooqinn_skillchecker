@@ -2625,6 +2625,20 @@ def test_the_bar_s_counts_are_the_ceiling_and_floor_of_the_rates(m, b, tp, fp):
     assert fresh_build.bar(m, b) == {"tp_at_least": tp, "fp_at_most": fp}
 
 
+@pytest.mark.parametrize("changes", [{"controls": None}, {"rubric_sha256": "0" * 64}])
+def test_a_fresh_set_is_built_only_under_a_freeze_of_this_rubric(tmp_path, monkeypatch,
+                                                                   changes):
+    # A rubric drafted since the last freeze sits in the frozen file with null controls.
+    checkout = tmp_path / "checkout"
+    (checkout / "bench" / "judge").mkdir(parents=True)
+    (checkout / msb.TRACK_FILES["hosted"]).write_text(json.dumps(
+        {"rubric_sha256": judge.rubric_sha256(), "controls": CONTROLS, **changes}), "utf-8")
+    monkeypatch.setattr(msb, "CHECKOUT", checkout)
+    with pytest.raises(fresh_build.BuildError, match="before any rubric draft"):
+        fresh_build.build(tmp_path / "d", tmp_path / "w", tmp_path / "m", tmp_path / "s")
+    assert not (tmp_path / "w").exists()  # nothing fetched
+
+
 def test_the_search_windows_are_halved_until_each_is_one_page():
     rng = random.Random(1)
     span = int((fresh_build.END - fresh_build.START).total_seconds())
