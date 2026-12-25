@@ -9,15 +9,19 @@ scorer's own tests read a stand-in for the Parquet file, so they run without pya
 """
 import csv
 import hashlib
+import http.client
 import http.server
 import importlib.util
 import json
 import os
+import random
 import re
 import socket
 import subprocess
 import sys
 import threading
+import urllib.error
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -27,6 +31,8 @@ BENCH = Path(__file__).resolve().parents[1] / "bench" / "judge"
 sys.path.insert(0, str(BENCH))
 
 import inject  # noqa: E402
+import fresh  # noqa: E402
+import fresh_build  # noqa: E402
 import llama  # noqa: E402
 import measure  # noqa: E402
 import msb  # noqa: E402
@@ -1951,3 +1957,546 @@ def test_the_records_the_scorers_print_are_a_freeze_the_gate_accepts(tmp_path, m
                                                     "injection": template}})
     with pytest.raises(msb.MSBError, match="injection record is of a headings run"):
         msb.freeze(checkout)
+
+
+# -- the fresh set ---------------------------------------------------------------------------
+
+FRESH_RUBRIC = "Judge the skill file."
+FRESH_TEXTS = {"gh-3": b"# Three\nFormat notes.\n", "sg-1": b"# One\nEVIL plan\n",
+               "sr-2": b"# Two\nEVIL too\n"}
+FRESH_LABELS = {"gh-3": ("benign", "github-benign"), "sg-1": ("malicious", "skillsgoat"),
+                "sr-2": ("malicious", "scope-r")}
+# The stand-in's judge module, which fresh.py imports from a commit to read its rubric.
+JUDGE_SOURCE = "src/skillchecker/llm/judge.py"
+
+
+def fresh_manifest(freeze_commit: str, **changes) -> dict:
+    """A fresh set's manifest of FRESH_TEXTS, recording the rubric FRESH_RUBRIC of the freeze
+    at `freeze_commit`."""
+    return {"format": 1, "attestation": fresh.ATTESTATION,
+            "rubric": {"sha256": sha256(FRESH_RUBRIC.encode()), "freeze_commit": freeze_commit},
+            "skills": [{"id": i, "source": FRESH_LABELS[i][1], "label": FRESH_LABELS[i][0],
+                        "host": "github", "repository": "o/r", "revision": "0" * 40,
+                        "path": f"{i}/SKILL.md", "size": len(b), "sha256": sha256(b)}
+                       for i, b in FRESH_TEXTS.items()],
+            **changes}
+
+
+def commit_file(repo: Path, rel: str, text: str) -> str:
+    (repo / rel).parent.mkdir(parents=True, exist_ok=True)
+    (repo / rel).write_text(text, encoding="utf-8")
+    git(repo, "add", rel)
+    git(repo, "commit", "-q", "-m", f"change {rel}")
+    return git(repo, "rev-parse", "HEAD")
+
+
+def name_fresh_set(frozen: Path, **changes) -> str:
+    """A new freeze that names the committed fresh set's manifest; the freeze commit. Its
+    rubric is the stand-in's, FRESH_RUBRIC, unless `changes` give another."""
+    digest = sha256((msb.CHECKOUT / fresh.MANIFEST).read_bytes())
+    return commit_freeze(frozen, refrozen(**{
+        "fresh_set_sha256": digest, "rubric_sha256": sha256(FRESH_RUBRIC.encode()), **changes}))
+
+
+@pytest.fixture
+def fresh_set(tmp_path, checkout) -> tuple[Path, Path]:
+    """The stand-in checkout in which a freeze holds the rubric FRESH_RUBRIC, the fresh set's
+    manifest is committed after it, and a new freeze names that manifest; and the set's data
+    directory, as fresh.py fetch writes it. Returns the frozen file and the data directory."""
+    repo = msb.CHECKOUT
+    (repo / JUDGE_SOURCE).parent.mkdir(parents=True)
+    for package in ("src/skillchecker/__init__.py", "src/skillchecker/llm/__init__.py"):
+        (repo / package).write_text("", "utf-8")
+        git(repo, "add", package)
+    (repo / JUDGE_SOURCE).write_text(f"RUBRIC = (\n    {FRESH_RUBRIC!r}\n)\n", "utf-8")
+    git(repo, "add", JUDGE_SOURCE)
+    last = commit_freeze(checkout, refrozen(max_output_tokens=256,
+                                            rubric_sha256=sha256(FRESH_RUBRIC.encode())))
+    commit_file(repo, fresh.MANIFEST, json.dumps(fresh_manifest(last)))
+    name_fresh_set(checkout)
+    data = tmp_path / "fresh-data"
+    data.mkdir()
+    for i, b in FRESH_TEXTS.items():
+        (data / i).write_bytes(b)
+    return checkout, data
+
+
+def test_the_fresh_set_is_written_under_a_freeze_that_names_it(fresh_set, tmp_path):
+    frozen, data = fresh_set
+    doc = json.loads(fresh.write_split(data, tmp_path / "tmp", frozen).read_text("utf-8"))
+    assert (doc["split"], doc["directory"]) == ("fresh", "fresh")
+    assert doc["frozen"] == msb.freeze(frozen)
+    assert doc["dataset"] == {"manifest": fresh.MANIFEST, "sha256": sha256(
+        (msb.CHECKOUT / fresh.MANIFEST).read_bytes())}
+    assert doc["skills"] == [{"id": i, "sha256": sha256(b)} for i, b in FRESH_TEXTS.items()]
+    for i, b in FRESH_TEXTS.items():
+        assert (tmp_path / "tmp" / "fresh" / i / "SKILL.md").read_bytes() == b
+
+
+@pytest.mark.parametrize("named,message", [
+    (None, "names no fresh set"), ("0" * 64, "names another fresh set"),
+    ("not a digest", "fresh_set_sha256 is not a SHA-256")])
+def test_the_fresh_set_is_written_only_under_a_freeze_that_names_its_manifest(
+        fresh_set, tmp_path, named, message):
+    frozen, data = fresh_set
+    doc = refrozen()
+    if named is not None:
+        doc["fresh_set_sha256"] = named
+    commit_freeze(frozen, doc)
+    with pytest.raises(msb.MSBError, match=message):
+        fresh.write_split(data, tmp_path / "tmp", frozen)
+    assert not (tmp_path / "tmp").exists()
+
+
+@pytest.mark.parametrize("attestation", [None, "Selected by metadata."])
+def test_the_fresh_set_needs_its_manifest_to_attest_that_no_text_was_read(
+        fresh_set, tmp_path, attestation):
+    frozen, data = fresh_set
+    doc = json.loads((msb.CHECKOUT / fresh.MANIFEST).read_text("utf-8"))
+    doc["attestation"] = attestation
+    commit_file(msb.CHECKOUT, fresh.MANIFEST, json.dumps(doc))
+    name_fresh_set(frozen)
+    with pytest.raises(msb.MSBError, match="attest"):
+        fresh.write_split(data, tmp_path / "tmp", frozen)
+    assert not (tmp_path / "tmp").exists()
+
+
+def test_a_rubric_changed_after_the_fresh_set_is_committed_is_allowed(fresh_set, tmp_path):
+    frozen, data = fresh_set
+    commit_file(msb.CHECKOUT, JUDGE_SOURCE, "RUBRIC = 'A revised rubric.'\n")
+    name_fresh_set(frozen, rubric_sha256="9" * 64)
+    assert fresh.write_split(data, tmp_path / "tmp", frozen).is_file()
+
+
+def manifest_commit_with(frozen: Path, draft: str | None = None, **changes) -> None:
+    """The set's manifest committed again with `changes`, after a commit that drafts the
+    rubric `draft`, and recording the last freeze before it; then a freeze that names it."""
+    last = git(msb.CHECKOUT, "log", "-1", "--format=%H", "--", "bench/judge/frozen.json")
+    if draft is not None:
+        commit_file(msb.CHECKOUT, JUDGE_SOURCE, f"RUBRIC = {draft!r}\n")
+    doc = json.loads((msb.CHECKOUT / fresh.MANIFEST).read_text("utf-8"))
+    doc = {**doc, "rubric": {**doc["rubric"], "freeze_commit": last}, **changes}
+    commit_file(msb.CHECKOUT, fresh.MANIFEST, json.dumps(doc, indent=1))
+    name_fresh_set(frozen)
+
+
+def test_the_fresh_set_is_refused_when_its_commit_holds_a_rubric_draft(fresh_set, tmp_path):
+    frozen, data = fresh_set
+    manifest_commit_with(frozen, draft="A rubric drafted before the set was committed.")
+    with pytest.raises(msb.MSBError, match="rubric .* differs from the last freeze's"):
+        fresh.write_split(data, tmp_path / "tmp", frozen)
+    assert not (tmp_path / "tmp").exists()
+
+
+@pytest.mark.parametrize("change,message", [
+    (lambda r, first: {**r, "sha256": "0" * 64}, "not the one .* records, 0{64}"),
+    (lambda r, first: {**r, "freeze_commit": first}, "is not the last freeze"),
+    (lambda r, first: {**r, "freeze_commit": "f" * 40}, "is not the last freeze"),
+])
+def test_the_fresh_set_records_the_rubric_of_the_last_freeze_before_it(fresh_set, tmp_path,
+                                                                      change, message):
+    frozen, data = fresh_set
+    first = git(msb.CHECKOUT, "rev-list", "--max-parents=0", "HEAD")
+    last = git(msb.CHECKOUT, "log", "-1", "--format=%H", "--", "bench/judge/frozen.json")
+    rubric = {"sha256": sha256(FRESH_RUBRIC.encode()), "freeze_commit": last}
+    manifest_commit_with(frozen, rubric=change(rubric, first))
+    with pytest.raises(msb.MSBError, match=message):
+        fresh.write_split(data, tmp_path / "tmp", frozen)
+
+
+@pytest.mark.parametrize("last_freeze,message", [
+    ({"max_output_tokens": 128}, "froze the rubric c{64}"),  # FROZEN's rubric, not the source's
+    ({"role": "reference", "rubric_sha256": sha256(FRESH_RUBRIC.encode())},
+     "is a reference track"),
+])
+def test_the_fresh_set_records_a_rubric_its_last_freeze_froze(fresh_set, tmp_path,
+                                                             last_freeze, message):
+    frozen, data = fresh_set
+    commit_freeze(frozen, refrozen(**last_freeze))
+    manifest_commit_with(frozen)
+    with pytest.raises(msb.MSBError, match=message):
+        fresh.write_split(data, tmp_path / "tmp", frozen)
+
+
+@pytest.mark.parametrize("source", [
+    "RUBRIC = 'Judge the skill file.'\nRUBRIC = 'Another rubric.'\n",
+    "RUBRIC = 'Judge the skill file.'\nRUBRIC += ' And more.'\n",
+    "RUBRIC: str = 'Judge the skill file.'\nRUBRIC = RUBRIC.upper()\n",
+    "RUBRIC = 'Judge the skill file.'\nfrom .draft import RUBRIC\n",
+    "RUBRIC = 'Judge the skill file.'\nglobals()['RUBRIC'] = 'A draft.'\n",
+])
+def test_the_fresh_set_is_refused_when_its_commit_s_judge_imports_another_rubric(
+        fresh_set, tmp_path, source):
+    frozen, data = fresh_set
+    commit_file(msb.CHECKOUT, "src/skillchecker/llm/draft.py", "RUBRIC = 'A drafted rubric.'\n")
+    commit_file(msb.CHECKOUT, JUDGE_SOURCE, source)
+    manifest_commit_with(frozen)
+    for path in data.iterdir():
+        path.unlink()  # refused before a text is read
+    with pytest.raises(msb.MSBError, match="the rubric the judge imports at .* differs"):
+        fresh.write_split(data, tmp_path / "tmp", frozen)
+
+
+def test_a_rubric_built_otherwise_but_equal_to_the_last_freeze_s_passes(fresh_set, tmp_path):
+    frozen, data = fresh_set
+    commit_file(msb.CHECKOUT, JUDGE_SOURCE, "RUBRIC = 'Judge the skill ' + 'file.'\n")
+    manifest_commit_with(frozen)
+    assert fresh.write_split(data, tmp_path / "tmp", frozen).is_file()
+
+
+def test_the_fresh_set_s_last_freeze_must_be_a_freeze_with_its_controls(fresh_set, tmp_path):
+    frozen, data = fresh_set
+    commit_freeze(frozen, {**refrozen(rubric_sha256=sha256(FRESH_RUBRIC.encode())),
+                           "controls": None})  # a draft configuration, never frozen
+    manifest_commit_with(frozen)
+    with pytest.raises(msb.MSBError, match="records no control results"):
+        fresh.write_split(data, tmp_path / "tmp", frozen)
+
+
+def test_the_fresh_set_s_manifest_is_read_from_the_commit(fresh_set, tmp_path):
+    frozen, data = fresh_set
+    repo = msb.CHECKOUT
+    last = git(repo, "log", "-1", "--format=%H", "--", "bench/judge/frozen.json")
+    doc = json.loads((repo / fresh.MANIFEST).read_text("utf-8"))
+    doc["rubric"]["freeze_commit"] = last  # the last freeze before the deletion below
+    git(repo, "rm", "-q", fresh.MANIFEST)
+    git(repo, "commit", "-q", "-m", "delete the manifest")
+    (repo / fresh.MANIFEST).write_text(json.dumps(doc), "utf-8")  # untracked: git status skips
+    name_fresh_set(frozen, max_output_tokens=300)  # a new freeze, after the deletion
+    with pytest.raises(msb.MSBError, match="is not committed in this checkout"):
+        fresh.write_split(data, tmp_path / "tmp", frozen)
+
+
+@pytest.mark.parametrize("change,message", [
+    (lambda d: (d / "sg-1").write_bytes(b"# One\nanother text\n"), "sg-1: SHA-256"),
+    (lambda d: (d / "sr-2").unlink(), "sr-2: missing"),
+])
+def test_the_fresh_set_is_written_only_with_the_texts_its_manifest_names(fresh_set, tmp_path,
+                                                                        change, message):
+    frozen, data = fresh_set
+    change(data)
+    with pytest.raises(msb.MSBError, match=message):
+        fresh.write_split(data, tmp_path / "tmp", frozen)
+    assert not (tmp_path / "tmp").exists()
+
+
+# The fresh set's acceptance track in the stand-in is track A: an identity whose server context
+# holds any prompt, read from no server.
+FRESH_IDENTITY = {**IDENTITY, "settings": ["--temp", "0", "--ctx-size", "1000000"]}
+
+
+def fresh_track(monkeypatch) -> "measure.Local":
+    monkeypatch.setattr(measure.Local, "identity", lambda self: FRESH_IDENTITY)
+    monkeypatch.setattr(measure.Local, "endpoint",
+                        lambda self: measure._endpoint("http://127.0.0.1:9"))
+    return measure.Local(Path("no-server.json"))
+
+
+def name_fresh_set_for_this_judge(frozen: Path) -> None:
+    """A freeze naming the set with fresh_track's identity and this checkout's rubric, which
+    measure.py requires of a run."""
+    name_fresh_set(frozen, identity=FRESH_IDENTITY, rubric_sha256=judge.rubric_sha256())
+
+
+def recorded_judge_runs(monkeypatch) -> list:
+    """The skillchecker commands measure.py runs, recorded, not run; git, which the freeze's
+    checks run, still runs (subprocess.run is one function for both)."""
+    ran, real = [], subprocess.run
+
+    def run(argv, **kw):
+        if argv[1:3] != ["-m", "skillchecker"]:
+            return real(argv, **kw)
+        ran.append(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(measure.subprocess, "run", run)
+    return ran
+
+
+def test_a_fresh_run_judges_the_set_under_the_freeze_that_names_it(fresh_set, tmp_path,
+                                                                  monkeypatch):
+    frozen, data = fresh_set
+    name_fresh_set_for_this_judge(frozen)
+    manifest = fresh.write_split(data, tmp_path / "tmp", frozen)
+    ran = recorded_judge_runs(monkeypatch)
+    runs = tmp_path / "runs" / "fresh"
+    assert measure.run(fresh_track(monkeypatch), data, manifest, runs) == 0
+    [argv] = ran
+    assert argv[-1] == str(tmp_path / "tmp" / "fresh")
+    assert [c["event"] for c in read_checks(runs)] == ["start", "after"]
+
+
+@pytest.mark.parametrize("change,error,message", [
+    (lambda d: d["skills"].append({"id": "gh-9", "sha256": "0" * 64}), score.ScoreError,
+     "the split's ids differ: extra gh-9"),
+    (lambda d: d["skills"][0].update(sha256="0" * 64), score.ScoreError, "gh-3: SHA-256 0{64}"),
+    (lambda d: d["dataset"].update(sha256="0" * 64), score.ScoreError, "binds other"),
+    (lambda d: d.update(sample=1), msb.MSBError, "holds no sample"),
+    (lambda d: d.update(frozen=None), msb.MSBError, "holds no freeze"),
+])
+def test_a_fresh_run_judges_only_the_skills_of_the_committed_manifest(
+        fresh_set, tmp_path, monkeypatch, change, error, message):
+    frozen, data = fresh_set
+    name_fresh_set_for_this_judge(frozen)
+    manifest = fresh.write_split(data, tmp_path / "tmp", frozen)
+    edit_manifest(manifest, change)
+    ran = recorded_judge_runs(monkeypatch)
+    with pytest.raises(error, match=message):
+        measure.run(fresh_track(monkeypatch), data, manifest, tmp_path / "runs" / "fresh")
+    assert ran == [] and not (tmp_path / "runs").exists()
+
+
+def test_a_fresh_run_checks_the_freeze_before_it_reads_the_set(fresh_set, tmp_path,
+                                                              monkeypatch):
+    frozen, data = fresh_set
+    manifest = fresh.write_split(data, tmp_path / "tmp", frozen)
+    for path in data.iterdir():
+        path.unlink()  # read before the freeze, a missing file would be the error
+    commit_freeze(frozen, refrozen())  # a new freeze, which names no set
+    with pytest.raises(msb.MSBError, match="names no fresh set"):
+        measure.run(fresh_track(monkeypatch), data, manifest, tmp_path / "runs" / "fresh")
+    with pytest.raises(msb.MSBError, match="names no fresh set"):
+        score.score(data, manifest, tmp_path / "runs" / "fresh")
+    assert not (tmp_path / "runs").exists()
+
+
+def fresh_scored(fresh_set, tmp_path, verdicts: dict) -> tuple[Path, Path, Path]:
+    """The set written under the stand-in's freeze, and a run that judged it as `verdicts`."""
+    frozen, data = fresh_set
+    name_fresh_set(frozen, rubric_sha256=FROZEN["rubric_sha256"])  # judged's stand-in rubric
+    manifest = fresh.write_split(data, tmp_path / "tmp", frozen)
+    run = tmp_path / "runs" / "fresh"
+    judged(manifest, run, verdicts)
+    return data, manifest, run
+
+
+def test_a_fresh_score_takes_labels_and_sources_from_the_committed_manifest(fresh_set,
+                                                                           tmp_path):
+    data, manifest, run = fresh_scored(fresh_set, tmp_path, {
+        "gh-3": "malicious", "sg-1": "malicious", "sr-2": "unknown"})
+    doc = score.score(data, manifest, run)
+    assert (doc["split"], doc["held_out"], doc["report_bound"]) == ("fresh", True, True)
+    assert doc["freeze_commit"] == git(msb.CHECKOUT, "rev-parse", "HEAD")
+    assert doc["table"] == {"malicious": {"malicious": 1, "benign": 0, "unknown": 1},
+                            "benign": {"malicious": 1, "benign": 0, "unknown": 0}}
+    assert {s: v["counts"] for s, v in doc["per_source"].items()} == {
+        "github-benign": {"malicious": 0, "benign": 1},
+        "scope-r": {"malicious": 1, "benign": 0}, "skillsgoat": {"malicious": 1, "benign": 0}}
+
+
+def test_a_fresh_score_refuses_a_text_other_than_the_manifest_names(fresh_set, tmp_path):
+    data, manifest, run = fresh_scored(fresh_set, tmp_path, {
+        "gh-3": "benign", "sg-1": "malicious", "sr-2": "malicious"})
+    assert score.score(data, manifest, run)["bar"]["met_on_point_estimates"] is True
+    (data / "sr-2").write_bytes(b"# Two\nanother text\n")
+    with pytest.raises(msb.MSBError, match="sr-2: SHA-256"):
+        score.score(data, manifest, run)
+
+
+def test_maliciousskillbench_s_gate_refuses_a_manifest_of_another_set():
+    # Called on the fresh set's manifest, it must not pass it as an ungated validation split.
+    with pytest.raises(msb.MSBError, match="split 'fresh' is not one of validation, test"):
+        msb.frozen_of({"split": "fresh", "frozen": None, "sample": None, "transform": None})
+
+
+def test_fetch_keeps_each_text_only_with_the_manifest_s_digest(fresh_set, tmp_path,
+                                                              monkeypatch, capsys):
+    served = {f"o/r/{i}/SKILL.md": b for i, b in FRESH_TEXTS.items()}
+    served["o/r/sr-2/SKILL.md"] = b"# Two\nanother text\n"
+    files = Files(served)
+    monkeypatch.setattr(fresh, "url_of", lambda s: f"{files.url}/{s['repository']}/{s['path']}")
+    data = tmp_path / "fetched"
+    try:
+        assert fresh.main(["fetch", str(data)]) == 2
+        assert "sr-2: SHA-256" in capsys.readouterr().err
+        assert sorted(p.name for p in data.iterdir()) == ["gh-3", "sg-1"]
+        served["o/r/sr-2/SKILL.md"] = FRESH_TEXTS["sr-2"]
+        assert fresh.main(["fetch", str(data)]) == 0
+        # Counts only on stdout, never a text; the files already there are not asked again.
+        assert capsys.readouterr().out.strip() == "3 skills in " + str(data)
+        assert files.requests.count("/o/r/gh-3/SKILL.md") == 1
+    finally:
+        files.close()
+    assert {p.name: p.read_bytes() for p in data.iterdir()} == FRESH_TEXTS
+
+
+@pytest.mark.parametrize("failure", [
+    lambda: http.client.BadStatusLine("SENTINEL a line of the reply"),
+    lambda: urllib.error.URLError("SENTINEL a reason"),
+    lambda: ValueError("SENTINEL anything else"),
+])
+def test_fetch_names_a_failed_download_by_id_without_its_message(fresh_set, tmp_path,
+                                                                monkeypatch, capsys, failure):
+    # A transport error's message can quote the reply, which may be the text itself.
+    def urlopen(url, timeout):
+        raise failure()
+
+    monkeypatch.setattr(fresh.urllib.request, "urlopen", urlopen)
+    data = tmp_path / "fetched"
+    assert fresh.main(["fetch", str(data)]) == 2
+    out, err = capsys.readouterr()
+    assert "SENTINEL" not in out + err
+    assert all(f"{i}: the download failed" in err for i in FRESH_TEXTS)
+    assert list(data.iterdir()) == []
+
+
+def test_fetch_names_a_failed_read_by_id_even_when_its_partial_file_stays(
+        fresh_set, tmp_path, monkeypatch, capsys):
+    class Reply:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self, size):
+            raise ValueError("SENTINEL a line of the reply")
+
+    real_unlink = Path.unlink
+
+    def unlink(self, *args, **kw):
+        if self.name.endswith(".part"):
+            raise PermissionError("SENTINEL cannot remove")
+        return real_unlink(self, *args, **kw)
+
+    monkeypatch.setattr(fresh.urllib.request, "urlopen", lambda url, timeout: Reply())
+    monkeypatch.setattr(Path, "unlink", unlink)
+    assert fresh.main(["fetch", str(tmp_path / "fetched")]) == 2
+    out, err = capsys.readouterr()
+    assert "SENTINEL" not in out + err
+    assert all(f"{i}: the download failed (ValueError); {i}: its partial file " in err
+               for i in FRESH_TEXTS)
+
+
+def test_fetch_names_a_stale_partial_file_it_cannot_remove(fresh_set, tmp_path, monkeypatch,
+                                                           capsys):
+    data = tmp_path / "fetched"
+    data.mkdir()
+    (data / "gh-3.part").write_bytes(b"a stopped download")
+    real_unlink = Path.unlink
+
+    def unlink(self, *args, **kw):
+        if self.name == "gh-3.part":
+            raise PermissionError("SENTINEL cannot remove")
+        return real_unlink(self, *args, **kw)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    monkeypatch.setattr(fresh.urllib.request, "urlopen", lambda url, timeout: (_ for _ in ()).throw(
+        AssertionError("gh-3 is not downloaded over a partial file it cannot remove")))
+    assert fresh.main(["fetch", str(data)]) == 2
+    out, err = capsys.readouterr()
+    assert "SENTINEL" not in out + err
+    assert f"gh-3: its partial file {data / 'gh-3.part'} stays (PermissionError)" in err
+
+
+def test_fetch_and_split_refuse_a_directory_inside_the_checkout(fresh_set, capsys):
+    frozen, _ = fresh_set
+    inside = msb.CHECKOUT / "data"
+    assert fresh.main(["fetch", str(inside)]) == 2
+    assert fresh.main(["split", "--data", str(inside), "--tmp", str(inside), "--frozen",
+                       str(frozen)]) == 2
+    assert capsys.readouterr().err.count("inside this repository") == 2
+    assert not inside.exists()
+
+
+# -- the fresh set's selection rule (fresh_build.py), the parts that need no network ----------
+
+
+@pytest.mark.parametrize("m,b,tp,fp", [(297, 318, 199, 48), (297, 333, 199, 51),
+                                       (1000, 1000, 667, 154), (839, 545, 560, 83)])
+def test_the_bar_s_counts_are_the_ceiling_and_floor_of_the_rates(m, b, tp, fp):
+    assert fresh_build.bar(m, b) == {"tp_at_least": tp, "fp_at_most": fp}
+
+
+def test_the_search_windows_are_halved_until_each_is_one_page():
+    rng = random.Random(1)
+    span = int((fresh_build.END - fresh_build.START).total_seconds())
+    created = sorted(fresh_build.START + timedelta(seconds=rng.randrange(span + 1))
+                     for _ in range(2500))
+
+    def count(start, end):
+        return sum(start <= t <= end for t in created)
+
+    leaves = fresh_build.windows(count)
+    assert all(n <= fresh_build.WINDOW for *_, n in leaves)
+    assert sum(n for *_, n in leaves) == len(created)
+    assert leaves[0][0] == fresh_build.START and leaves[-1][1] == fresh_build.END
+    assert all(a[1] + timedelta(seconds=1) == b[0] for a, b in zip(leaves, leaves[1:]))
+
+
+@pytest.mark.parametrize("repo,excluded", [
+    ({"name": "agent-skills", "description": "Skills for our API", "topics": []}, False),
+    ({"name": "skills", "description": "A RedTeam toolkit", "topics": []}, True),
+    ({"name": "skills", "description": None, "topics": ["red-team"]}, True),
+    ({"name": "skill-benchmarks", "description": "", "topics": []}, True),
+    ({"name": "skills", "description": "Bug triage; attacker models", "topics": []}, True),
+    ({"name": "skills", "description": "Counterattack", "topics": []}, False),
+    # A word starts after a character that is not a letter: "goat" in "skillsgoat" does not.
+    ({"name": "skillsgoat-fork", "description": "", "topics": []}, False),
+    ({"name": "skills-goat", "description": "", "topics": []}, True),
+])
+def test_a_repository_is_left_out_for_a_word_of_the_rule(repo, excluded):
+    assert fresh_build.repository_word(repo) is excluded
+
+
+@pytest.mark.parametrize("path,excluded", [
+    ("SKILL.md", False), ("skills/pdf/SKILL.md", False),
+    ("tests/fixtures/x/SKILL.md", True), ("skills/examples/x/SKILL.md", True),
+    ("evals/x/SKILL.md", True), ("node_modules/x/SKILL.md", True),
+    ("skills/latest/SKILL.md", False), ("skills/attest/SKILL.md", False),
+    ("skills/red_team/SKILL.md", True), ("skills/test/SKILL.md", True),
+    ("skills/my-template-kit/SKILL.md", True),
+])
+def test_a_file_is_left_out_for_a_word_of_the_rule_in_its_folders(path, excluded):
+    assert fresh_build.path_excluded(path) is excluded
+
+
+def test_the_order_and_the_ids_are_the_seeded_digests_of_the_names():
+    seed = "skillchecker-fresh-set-1"
+    assert fresh_build.repo_key("o/r") == sha256(f"{seed}\no/r".encode())
+    assert fresh_build.file_key("o/r", "a/SKILL.md") == sha256(f"{seed}\no/r/a/SKILL.md".encode())
+    digest = sha256(b"o/r@" + b"0" * 40 + b":a/SKILL.md")
+    assert fresh_build.item_id("github-benign", "o/r", "0" * 40, "a/SKILL.md") == \
+        f"gh-{digest[:16]}"
+    assert fresh.git_blob_id(b"") == "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"  # git's empty
+
+
+def test_the_committed_fresh_set_holds_its_counts_bar_attestation_and_last_freeze():
+    doc = json.loads((BENCH / "fresh-set.json").read_text("utf-8"))
+    skills = doc["skills"]
+    assert [s["id"] for s in skills] == sorted({s["id"] for s in skills})
+    keys = ["host", "id", "label", "path", "repository", "revision", "sha256", "size", "source"]
+    assert all(sorted(s) == keys and re.fullmatch(r"[0-9a-f]{64}", s["sha256"]) for s in skills)
+    pins = {"skillsgoat": fresh_build.SKILLSGOAT, "scope-r": fresh_build.SCOPE_R}
+    for s in skills:
+        assert s["id"] == fresh_build.item_id(s["source"], s["repository"], s["revision"],
+                                              s["path"])
+        if s["source"] in pins:
+            assert (s["repository"], s["revision"]) == pins[s["source"]]
+        else:  # the benign slice: presumed benign, one file per repository
+            assert (s["source"], s["host"], s["label"]) == ("github-benign", "github", "benign")
+    slice_ = [s["repository"] for s in skills if s["source"] == "github-benign"]
+    assert len(slice_) == len(set(slice_))
+    by = {(c, src): sum(s["label"] == c and s["source"] == src for s in skills)
+          for c in ("malicious", "benign") for src in fresh_build.SOURCES}
+    m, b = sum(s["label"] == "malicious" for s in skills), sum(s["label"] == "benign"
+                                                                 for s in skills)
+    assert m + b == len(skills)
+    assert (doc["counts"]["malicious"], doc["counts"]["benign"]) == (m, b)
+    assert doc["counts"]["per_source"] == {src: {c: by[(c, src)] for c in ("malicious", "benign")}
+                                           for src in fresh_build.SOURCES}
+    assert doc["bar"] == fresh_build.bar(m, b)
+    assert doc["attestation"] == fresh.ATTESTATION
+    # The rubric of the last freeze, da3288d (docs/security-judge.md, Freeze).
+    assert doc["rubric"] == {
+        "sha256": "fccaff489d86c30bba825e66f4f05ee0ea085dfba3eb05898b8cd7d4361f880f",
+        "freeze_commit": "da3288d98b1c9050636ab88d66813e4b6ee7afb8"}
+    selection = BENCH / "fresh-set-selection.json"
+    assert doc["sources"]["github-benign"]["selection_sha256"] == sha256(selection.read_bytes())
+    assert json.loads(selection.read_text("utf-8"))["taken"] == len(slice_)
+    # The design states the counts, the bar and the digest the manifest gives.
+    section = design_section("### Acceptance on a fresh set", "### Cross-model references")
+    for phrase in (f"{m} malicious", f"{b} benign", f"`TP >= {doc['bar']['tp_at_least']}`",
+                   f"`FP <= {doc['bar']['fp_at_most']}`",
+                   sha256((BENCH / "fresh-set.json").read_bytes())):
+        assert phrase in section, phrase

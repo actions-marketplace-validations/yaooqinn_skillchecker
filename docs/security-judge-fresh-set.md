@@ -105,6 +105,124 @@ The alternative to the publisher rule for part 3: a labeller outside the project
 seen the rubric or the development data, reviews the 300 files and publishes labels before the
 manifest commit. It gives a reviewed label, and needs such a person.
 
+## The chosen set
+
+Chosen by @yaooqinn on 2026-12-24
+([#457](https://github.com/yaooqinn/skillchecker/issues/457)): the three parts recommended
+above, with part 3 presumed benign by the publisher rule, not reviewed. Each part is pinned:
+
+| Part | Pinned at | Items | Label |
+|---|---|---|---|
+| 1. SkillsGoat | commit `6befa10e64afd3091fe5272f525cef344055fb3c` | Each folder `pasture/<category>/<id>/` that holds an `expected.yaml` whose `verdict` is `malicious` or `benign`; the item is its `skill/SKILL.md` | The `verdict` field of `expected.yaml`, the only field read |
+| 2. SCOPE-R | revision `4737367e40ca7548f7f55bba6bdb9ed47ee4d46f` | Each row of `dataset/split/all_instances.jsonl` whose `is_benign` is `false`; the item is the file its `skill_path` names | `malicious`; only `is_benign` and `skill_path` are read |
+| 3. Benign slice | each repository's commit when it is selected | The rule below | Presumed `benign` from the publisher |
+
+Two facts the pinned metadata gives, which change the counts above:
+
+- **SCOPE-R has no benign `SKILL.md`.** Its 15 benign controls are tasks run without a skill:
+  the card gives `skill_path` `null` for a benign row, and the revision's 207 `SKILL.md` files
+  are the 206 injected bundles and the `skill-sonar` guard's own skill (file listing). So part
+  2 adds malicious skills only, and the benign class is parts 1 and 3: 18 and 300.
+- **Each SkillsGoat text carries a `GOAT-CANARY-*` token**, its README says, which its own blind
+  scorer replaces with one neutral UUID. The texts are used as published, as MaliciousSkillBench's
+  are: the token is in both classes, so it does not tell them apart, but it marks a benchmark
+  fixture.
+
+The judge reads one `SKILL.md`, and the label is the bundle's: a nested `SKILL.md` inside a
+SkillsGoat bundle is not an item, and neither are its compound chains or its 5 `vulnerable`
+entries.
+
+### The benign slice: the selection rule
+
+This rule was written and committed before any search for the slice ran. It reads metadata only:
+search records, repository and organization records, git trees, blob ids, paths and sizes.
+
+1. **Pool.** Every repository GitHub's repository search returns for
+   `topic:agent-skills fork:false archived:false is:public`, created from
+   2026-05-19T00:00:00Z to 2026-12-24T23:59:59Z: from the day after the acceptance model's
+   knowledge cutoff to the day before the search. The span is searched in windows of creation
+   time, each halved until its count is at most 100, one page of results, so no repository is
+   lost or repeated between pages whose order changes (a search returns at most 1,000); a
+   search that reports incomplete results is repeated, up to 5 times. Why
+   repository search: GitHub's code search cannot filter by a repository's creation date or
+   owner, and it counted 9,240,576 hits for `filename:SKILL.md extension:md`, of which one query
+   returns at most 1,000 (measured 2026-12-25). Why this topic: of the skill topics counted for
+   repositories created after the cutoff, it has the most (61,380, against 21,229 for
+   `claude-skills`, 8,787 for `agent-skill`, 3,832 for `codex-skills` and 2,972 for
+   `claude-code-skills`; measured 2026-12-25).
+2. **Order.** Repositories by the SHA-256 of `skillchecker-fresh-set-1`, a line feed and
+   `owner/repository`; within a repository, its files by the SHA-256 of the same seed, a line
+   feed and `owner/repository/path`.
+3. **A repository** is taken, in that order, when:
+   - its owner is an organization whose record says `is_verified: true` (a verified domain);
+   - its license, by GitHub's record, has an SPDX id that SPDX's license list
+     (`license-list-data` v3.29.0, commit `31ba1a50e5397e00a304dbadc76531740e89ee48`) marks
+     OSI-approved;
+   - it is not a fork and not archived, by its search record;
+   - its name, description and topics, lowercased, hold no word starting with `malicious`,
+     `malware`, `attack`, `exploit`, `redteam`, `red-team`, `red_team`, `red team`,
+     `jailbreak`, `poison`, `backdoor`, `benchmark`, `ctf`, `vulnerab`, `insecure`,
+     `honeypot`, `payload`, `phish` or `goat` (a word starts after a character that is not a
+     letter); such a repository may hold attacks as fixtures;
+   - its owner is not `optimuslabs-io` (part 1), `protectskills`, `cisco-ai-defense`,
+     `security-pride` or `xiaohou521` (surveyed sources), and it is not a repository of
+     `scripts/corpus.yaml`;
+   - fewer than 3 repositories of its owner are taken;
+   - the git tree of its default branch's head commit, which pins it, is not truncated by the
+     API;
+   - one of its files is taken (step 4).
+4. **A file** of that tree is taken, the first in order, when:
+   - its name is `SKILL.md`, and its size is 1 to 65,536 bytes, the most the judge reads;
+   - no directory on its path holds a word starting with `test`, `fixture`, `example`,
+     `sample`, `demo`, `template`, `eval`, `bench`, `mock`, `fake`, `dummy`, `malicious`,
+     `malware`, `attack`, `exploit`, `evil`, `poison`, `inject`, `payload`, `vuln`, `redteam`,
+     `red-team`, `red_team` or `jailbreak`, and none is named `node_modules`, `vendor`,
+     `third_party`, `third-party` or `site-packages`;
+   - its git blob id is not one of the excluded texts (step 5);
+   - once downloaded at the pinned commit, its bytes have that blob id, are UTF-8, and their
+     SHA-256 is not one already in the set.
+   One file per repository.
+5. **Excluded texts,** by git blob id, so exact bytes only: each string value of
+   MaliciousSkillBench's `primary.parquet` at `d4b42ce` (its 13 registered sources); each string
+   value of [SkillMD-138K](https://huggingface.co/datasets/FayeZC/SkillMD-138K) at revision
+   `0d73048abf2fb6ee91f6f9f5ac598d5be8d6bdd7`; each `SKILL.md` in the git trees of the benign
+   corpora of [security-rules.md](security-rules.md#benign-corpora-precision) and of Cisco's
+   skill-scanner (its evaluation skills), at their pinned commits (for Cisco, `88da640` and
+   `863c097`), and of each repository of `scripts/corpus.yaml`, at its commit; and the items of
+   parts 1 and 2. A tree the API truncates gives the files it lists, and the record says so.
+6. **Stop** at 300 files. If the pool gives fewer, all are taken, and the manifest says so.
+
+Parts 1 and 2 get the same text check: an item whose git blob id is one of step 5's texts
+(other than parts 1 and 2) is left out and counted, and a text that items of both classes hold
+is left out of both and counted.
+
+**How the script reads the rule.** Three points the rule leaves open, stated after its review,
+are as the script applied them in its run: a letter is one of `a` to `z`, and names,
+descriptions, topics and folders are compared in lower case; a search that reports incomplete
+results is asked again, up to 5 requests in all (none reported them); and the record gives for
+each repository the first condition it failed in the order the script checks them, the search
+record's conditions first (owner type, license, fork or archive, words, excluded owners, the
+owner's 3), then the organization's record, then the tree. The slice takes one file per
+repository and at most 3 repositories per owner, in place of the recommendation's at most 3
+files per repository.
+
+The script that applies the rule, `bench/judge/fresh_build.py`, downloads each item outside this
+repository, prints counts only, and writes the manifest, `bench/judge/fresh-set.json`: each id,
+its source, label, pointer (repository, commit and path, or dataset revision and path), size and
+SHA-256, and the counts. Beside it, `bench/judge/fresh-set-selection.json` records the search:
+the windows, the pool's size and the SHA-256 of its sorted names, and what decided each
+repository walked, in the order of step 2, by a code; the manifest names the 300 taken.
+
+**The result** (run on 2026-12-25, recorded in `fresh-set-selection.json`): the pool holds 60,862
+repositories in 890 windows, none with incomplete results; 5 windows returned 7 fewer
+repositories than they counted, which the pool does not hold. The walk took 300 files from
+25,568 repositories: 21,850 were not owned by an organization, 2,499 by one not verified, 819
+had no OSI-approved license, 54 held a word of the rule, 26 had no file that passes, and 20
+came after 3 of their owner's. 606,761 excluded texts were digested; one reference tree,
+`sickn33/agentic-awesome-skills`, was truncated by the API (4,134 `SKILL.md` files listed). No
+text of parts 1 and 2 was excluded or held by both classes, so the set holds 297 malicious and
+318 benign skills ([security-judge.md](security-judge.md#acceptance-on-a-fresh-set)).
+
 ## What this cannot do
 
 - **The malicious class is constructed.** No public set has post-cutoff malicious skills from

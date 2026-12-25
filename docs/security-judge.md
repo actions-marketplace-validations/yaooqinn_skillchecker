@@ -661,13 +661,16 @@ judged once per freeze, and its result is reported labelled "not held out".
    held out, and cannot establish acceptance. The scripts cannot check that no one read a
    text; these statements and the commit order are the record, as the freeze commit's author
    attests the control runs ([Freeze](#freeze), step 3).
-5. **Gated like the test split.** The frozen file names the set by its manifest's SHA-256. The
-   scripts that write, judge and score the set each refuse what `msb.py split --split test`,
+5. **Gated like the test split.** The frozen file names the set by its manifest's SHA-256, in
+   `fresh_set_sha256`. The scripts that write, judge and score the set (`fresh.py split`,
+   `measure.py` and `score.py`) each refuse what `msb.py split --split test`,
    `measure.py` and `score.py` refuse for the test split (a role other than `acceptance`,
    missing controls, another tree, a skipped file, a shallow clone), a manifest the frozen file
-   does not name, and ids or digests other than the manifest's; the judge checks again on a
-   resume. This code lands with the manifest, since it reads the set's format; until then no
-   freeze can be accepted.
+   does not name, a manifest without the attestation of step 4, a manifest whose last commit
+   holds another rubric than the last freeze before it (or whose last freeze froze another),
+   and ids or digests other than the manifest's; the judge checks again on a resume. This code
+   lands with the manifest, since it reads the set's format; until then no freeze can be
+   accepted.
 6. **One run per freeze,** with the acceptance track's frozen configuration, published whatever
    it scores, under the rules of [Test run](#test-run).
 7. **Then it is development data.** Once a result on the set informs any change, of the
@@ -686,6 +689,27 @@ MaliciousSkillBench's test split, with its sources' mix ([The bar](#the-bar-and-
 Which set: [security-judge-fresh-set.md](security-judge-fresh-set.md) surveys the public
 candidates by metadata, and recommends a set; the maintainer chooses. Until a set's manifest is
 committed, no freeze can be accepted.
+
+**The first set** was chosen by @yaooqinn on 2026-12-24: SkillsGoat at `6befa10`, SCOPE-R at
+`4737367`, and 300 benign `SKILL.md` files from repositories of verified organizations created
+after the acceptance model's knowledge cutoff, picked by a rule committed before its search ran
+([security-judge-fresh-set.md](security-judge-fresh-set.md#the-chosen-set)). Its manifest,
+[`bench/judge/fresh-set.json`](../bench/judge/fresh-set.json) (SHA-256
+`207ad0509c384146d8d4c2d4c6ab29fb971a6037ef218f7df638bb8a50207a0d`), holds 297 malicious and
+318 benign skills:
+
+| Source | Malicious | Benign | Label |
+|---|---|---|---|
+| SkillsGoat | 91 | 18 | `verdict` in each entry's `expected.yaml` |
+| SCOPE-R | 206 | 0 | `is_benign`; its 15 benign controls hold no skill |
+| Benign slice | 0 | 300 | Presumed benign from the publisher, not reviewed |
+
+So the bar on it is **`TP >= 199` and `FP <= 48`** (computed: 667 x 297 / 1000 = 198.099,
+rounded up; 154 x 318 / 1000 = 48.972, rounded down). One malicious text is over 64 KiB, so it is
+`unknown` and counts against the judge. No text of SkillsGoat or SCOPE-R was among the excluded
+texts, and no text is held by both classes. The manifest records the rubric of the freeze at
+`da3288d`, which its commit holds. No freeze names the set yet: the next freeze names it in
+`fresh_set_sha256`.
 
 ### Cross-model references
 
@@ -1128,6 +1152,21 @@ The CI tests use the layer's local server and fake adapter, and never reach a pr
   identity (the server settings for track A, the endpoint skillchecker records for track B), the
   hosted track is the one `acceptance` track, and this document's [Freeze](#freeze) records each
   file's values and its command.
+- The fresh set is written, judged and scored only under a freeze whose `fresh_set_sha256` is
+  the committed manifest's SHA-256, with the test split's gate, and only when the manifest
+  attests that no text was read and its last commit holds the rubric of the last freeze before
+  it, which it records and that freeze, a valid freeze of the track with its controls, froze.
+  The rubric is the one the judge module holds when imported from that commit, so a rubric
+  rebound, imported or set through the module's namespace is refused, one built otherwise
+  but equal passes, and a rubric changed after that commit passes. A manifest HEAD does not
+  commit is refused. A text in the data or a measurement manifest with an id or digest other
+  than the manifest's is refused, and the freeze is checked before any text is read. The score
+  takes labels and sources from the manifest and says `"held_out": true`; `fetch` keeps a text
+  only with the manifest's digest, prints a count, and names a failed download by its id and
+  the error's type, never its message, even when its partial file cannot be removed. The
+  selection rule's word lists, order keys, search windows and bar counts are tested without
+  the network, and the committed manifest's counts, bar and attestation are checked against
+  its skills.
 
 ## Delivery
 

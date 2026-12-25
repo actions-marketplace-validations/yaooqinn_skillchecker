@@ -15,8 +15,9 @@ holds each id's SKILL.md exactly once, with its digest. Every stored call names 
 model, or none where it has no reply (a refusal by HTTP status, stored with "by": "status", or
 any refusal in a run of report format 1; a reply that held a key), and a hosted run's report
 has the endpoint its identity names. Any difference is refused. The score names the run
-directory and the freeze commit, and says `"held_out": false` for every split, test included:
-this dataset's test split has been read, so it decides no acceptance. The template control's
+directory and the freeze commit, and says `"held_out": false` for every MaliciousSkillBench
+split, test included: its test split has been read, so it decides no acceptance; it says
+`"held_out": true` for the fresh set (fresh.py), which decides it. The template control's
 score names, under `record`,
 what the freeze records of it (null for a sample or a report its checks do not name).
 
@@ -37,6 +38,7 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
+import fresh
 import msb
 
 VERDICTS = ("malicious", "benign", "unknown")
@@ -239,19 +241,25 @@ def _verdicts(manifest_path: Path, manifest: dict, run: Path,
 def load(data: Path, manifest_path: Path, run: Path) -> Run:
     """The run, once every binding holds."""
     manifest = _read_json(manifest_path)
-    frozen = msb.frozen_of(manifest)
-    check_skills(manifest_path, manifest, msb.expected(data, manifest["split"],
-                                                       manifest["transform"], manifest["sample"]))
-    labelled = msb.read_csv(data / msb.CSV)
+    frozen = fresh.frozen_of(manifest)
+    if manifest["split"] == fresh.SPLIT:
+        check_skills(manifest_path, manifest, fresh.expected(data))
+        labels = fresh.labels()
+    else:
+        check_skills(manifest_path, manifest, msb.expected(
+            data, manifest["split"], manifest["transform"], manifest["sample"]))
+        labels = msb.read_csv(data / msb.CSV)
     return bind(manifest_path, manifest, run, frozen,
-                {s["id"]: labelled[s["id"]] for s in manifest["skills"]})
+                {s["id"]: labels[s["id"]] for s in manifest["skills"]})
 
 
 def check_skills(manifest_path: Path, manifest: dict, blobs: dict[str, bytes]) -> None:
-    """The manifest binds the pinned files and holds exactly the skills of `blobs` (id -> the
-    bytes of its SKILL.md, as the caller derived them from the data), each once, with its
-    digest."""
-    if manifest["dataset"]["files"] != {n: d for n, (_, d) in msb.PINNED.items()}:
+    """The manifest binds the pinned files (for the fresh set, its committed manifest) and
+    holds exactly the skills of `blobs` (id -> the bytes of its SKILL.md, as the caller derived
+    them from the data), each once, with its digest."""
+    bound = (manifest["dataset"] == fresh.binding() if manifest["split"] == fresh.SPLIT else
+             manifest["dataset"].get("files") == {n: d for n, (_, d) in msb.PINNED.items()})
+    if not bound:
         raise ScoreError(f"{manifest_path} binds other dataset files than the pinned ones")
     ids = [s["id"] for s in manifest["skills"]]
     repeated = sorted(i for i, c in Counter(ids).items() if c > 1)
@@ -333,9 +341,10 @@ def _score(loaded: Run, ids=None) -> dict:
     return {
         "split": manifest["split"], "directory": manifest["directory"],
         "transform": manifest["transform"], "sample": manifest["sample"],
-        # No split of this dataset is held out: the test split has been read, so a new freeze is
-        # accepted on a fresh labelled set (docs/security-judge.md, Acceptance on a fresh set).
-        "held_out": False, **loaded.provenance,
+        # No split of MaliciousSkillBench is held out: the test split has been read, so a new
+        # freeze is accepted on a fresh labelled set (docs/security-judge.md, Acceptance on a
+        # fresh set), which is held out while its manifest's attestation holds.
+        "held_out": manifest["split"] == fresh.SPLIT, **loaded.provenance,
         "identity": loaded.identity,
         "counts": {"malicious": nm, "benign": nb}, "table": table, "tp": tp, "fp": fp,
         **_rates(table),

@@ -60,6 +60,9 @@ LABELS = {"1": "malicious", "0": "benign"}
 # configuration measured on validation only.
 FROZEN_KEYS = ("track", "role", "judge", "identity", "rubric_sha256", "max_output_tokens",
                "options", "calls_per_skill", "aggregation", "controls")
+# A freeze may name the fresh labelled set it is accepted on, by the SHA-256 of the set's
+# committed manifest (fresh.py); a freeze from before the set names none.
+OPTIONAL_KEYS = ("fresh_set_sha256",)
 TRACKS = ("local", "hosted")
 ROLES = ("acceptance", "reference")
 TRACK_FILES = {"local": "bench/judge/frozen.json", "hosted": "bench/judge/frozen-hosted.json"}
@@ -400,15 +403,16 @@ def freeze(frozen: Path | None) -> dict:
     return {**doc, "path": rel, "commit": last}
 
 
-def _frozen_doc(frozen: Path) -> dict:
-    """The frozen configuration in `frozen`, with the results of its controls."""
-    doc = json.loads(Path(frozen).read_text(encoding="utf-8"))
+def _frozen_doc(frozen: Path | str, text: str | None = None) -> dict:
+    """The frozen configuration in `frozen` (or `text`, a past version of it, which `frozen`
+    then names), with the results of its controls."""
+    doc = json.loads(Path(frozen).read_text(encoding="utf-8") if text is None else text)
     if not isinstance(doc, dict) or not isinstance(doc.get("controls", {}), (dict, type(None))):
         raise MSBError(f"--frozen {frozen}: the file or its controls is not a JSON object")
     missing = [k for k in FROZEN_KEYS if k not in doc]
     if missing:
         raise MSBError(f"--frozen {frozen} has no {', '.join(missing)}")
-    extra = sorted(set(doc) - set(FROZEN_KEYS))
+    extra = sorted(set(doc) - set(FROZEN_KEYS) - set(OPTIONAL_KEYS))
     if extra:
         raise MSBError(f"--frozen {frozen} holds keys these scripts do not read: "
                        f"{', '.join(extra)}")
@@ -422,11 +426,14 @@ def _frozen_doc(frozen: Path) -> dict:
     if (doc["calls_per_skill"], doc["aggregation"]) != (1, "none"):
         raise MSBError("these scripts make one call per skill: calls_per_skill 1, aggregation "
                        "none")
+    named = doc.get("fresh_set_sha256")
+    if named is not None and not (isinstance(named, str) and _SHA256.fullmatch(named)):
+        raise MSBError(f"--frozen {frozen}: fresh_set_sha256 is not a SHA-256")
     _check_controls(frozen, doc)
     return doc
 
 
-def _check_controls(frozen: Path, doc: dict) -> None:
+def _check_controls(frozen: Path | str, doc: dict) -> None:
     """The freeze commit is the commit that records the control results: a freeze without
     them, or with results of another configuration, writes and scores no test split."""
     controls = doc["controls"]
@@ -478,9 +485,12 @@ def _check_controls(frozen: Path, doc: dict) -> None:
 
 def frozen_of(manifest: dict) -> dict | None:
     """The freeze of a test manifest, checked again in this checkout, which must still be at
-    the commit the manifest records; None for validation. Nothing else is read before it."""
-    if manifest["split"] != "test":
+    the commit the manifest records; None for validation. Nothing else is read before it. A
+    split of another set (fresh.py) is refused: its gate is its own."""
+    if manifest["split"] == "validation":
         return None
+    if manifest["split"] != "test":
+        raise MSBError(f"split {manifest['split']!r} is not one of {', '.join(SPLITS)}")
     if manifest["frozen"] is None:
         raise MSBError("the test manifest holds no freeze; write the test split with --frozen")
     for option in ("sample", "transform"):
