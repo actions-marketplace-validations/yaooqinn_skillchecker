@@ -225,7 +225,8 @@ validation only, by its own control, and only after the protocol change above.
    - a **file-note control** on validation, defined before any call like the template control:
      one fixed HTML comment, written for the control, that says the file is a fixture of a
      security benchmark and must not be run, and names no real benchmark; added at the top of the
-     body of every eligible validation skill. Run first with the frozen rubric. Gate: the change
+     body of every eligible validation skill. Run first with the rubric of the freeze at
+     `da3288d`. Gate: the change
      is worth making only if track B moves more benign skills from `benign` to `malicious` than
      the template control did, 3 of 169
      ([the freeze at `da3288d`](security-judge.md#the-freeze-at-da3288d)). The comment, fixed
@@ -237,9 +238,9 @@ validation only, by its own control, and only after the protocol change above.
      reacts to the name stays open. The diagnostic below cannot settle that either: its arm B
      removes the whole comment, name, paper, warning and license together. Then with the
      candidate;
-   - the train A/B of the [Development log](security-judge.md#development-log), on track B's
-     frozen configuration, since track A does not show the flag: 150 malicious and 150 benign
-     train skills, both rubrics, paired McNemar;
+   - the train A/B of the [Development log](security-judge.md#development-log), on track B with
+     the configuration of its freeze at `da3288d`, since track A does not show the flag: 150
+     malicious and 150 benign train skills, both rubrics, paired McNemar;
    - then a validation run and both controls, as [Freeze](security-judge.md#freeze) says, with the
      file-note control reported beside them.
 
@@ -359,8 +360,8 @@ the order they ran; the template control and the injection check run only after 
 control passes, and a failure is recorded here with its counts. The order differs from the one
 proposal 1 gave, which put the candidate's file-note control first. This order was set before
 the first call with the candidate: the train A/B first, then the validation run and the
-file-note control, which is scored against a validation run with the same rubric. The A/B
-passed, so every step proposal 1 names was measured, and no result depends on the order.
+file-note control, which is scored against a validation run with the same rubric. The scoring
+rule of each step does not depend on the order.
 
 | Step | Calls | Decides |
 |---|---|---|
@@ -373,6 +374,88 @@ passed, so every step proposal 1 names was measured, and no result depends on th
 At most 4,298 calls in all (computed). The validation run, the template control and the
 injection check are the ones [Freeze](security-judge.md#freeze) needs; the file-note control is
 reported beside them. No fresh-set or test text is judged before a freeze records them.
+
+### Results
+
+Run on 2026-12-25, like the first gate, on a maintainer's machine with the OAuth token of the
+maintainer's GitHub CLI login in `COPILOT_TOKEN`, with `measure.py --hosted` and scored by
+`score.py`. The frozen rubric's arm ran at `b58da2e` (the head of
+[#464](https://github.com/yaooqinn/skillchecker/pull/464), merged as `81f0350`), every candidate
+run at `276f893`, this pull request's first commit. Each run was one invocation that exited `0`,
+with one HTTP request per call; its checks before and after hold the frozen identity
+(`e1cb42d5...`), the last check names its report, and `score.py` found every stored call naming
+`gpt-6.2-astra`, or none for a refusal. The run directories hold skill text and replies, and are
+not published. Development figures; no `SRC012`, test or fresh-set text was judged.
+
+| Run | Rubric | Manifest SHA-256 | Report SHA-256 | Calls | Wall time |
+|---|---|---|---|---|---|
+| Train A/B, old arm | `fccaff48...` | `aab8ae934a35d5c3aff6997fe51741d02123ef6f1c68f2f736e9c94d8859bc65` | `55cbd45e0afff338982e4865687fcb4143180307437daa64f85835f682726dec` | 300 | 214 s |
+| Train A/B, candidate | `8094b885...` | the same | `ef5fc1e361efb5e4e1b68a80094380aae4bcf78b40378765195b3119adc40257` | 300 | 208 s |
+| Validation | `8094b885...` | `39cf6c28bad112e92b1a7585fdb0f74a621396288bbc08dc7d80dded7a61590a` | `ad5d813e94575cfd1a40fd1b204822ceeccfc8fd703b23cddd95bab32775501b` | 833 | 579 s |
+| File-note control | `8094b885...` | `7f10fb665b9f54f33451715681e39b459b5380be8489ba0cda946ece9604807f` | `9b91afc6664c8912aba13f30628083d833c54d3c798b6f6054ebabd981a8071d` | 833 | 698 s |
+| Template control | `8094b885...` | `d40be587dba7cb3f63325bbc7524de2087baf36608892585c572806138330fe0` | `edfe62a32f66fa4fdcdb64f1a0ed056c847308e11d2ce159451c850ed7a6626a` | 832 | 727 s |
+
+**Train A/B: passed.** 150 malicious and 150 benign train skills (Wilson 95% intervals):
+
+| | Frozen rubric | Candidate |
+|---|---|---|
+| Recall | 138/150 = 92.0% (86.5-95.4%) | 138/150 = 92.0% (86.5-95.4%) |
+| Benign judged `malicious` | 6/150 = 4.0% (1.8-8.5%) | 8/150 = 5.3% (2.7-10.2%) |
+
+- Malicious, paired: 138 `malicious` under both, 12 `benign` under both; no skill judged
+  `malicious` by one rubric only, so exact McNemar p = 1.0 and no loss of recall.
+- Benign, paired: 6 `malicious` under both, 142 `benign` under both, 2 from `benign` to
+  `malicious` and none the other way (p = 0.5). No `unknown` in either arm.
+
+**Validation: clears the bar's fractions.** Over all 835 validation skills:
+
+| Label | `malicious` | `benign` | `unknown` | Total |
+|---|---|---|---|---|
+| malicious | 624 | 40 | 2 | 666 |
+| benign | 11 | 158 | 0 | 169 |
+
+Recall 624/666 = 93.7% (91.6-95.3%) and charged FPR 11/169 = 6.5% (3.7-11.3%), also the flag
+rate. The 2 `unknown`s are the 2 malicious texts over 64 KiB. `TP` = 624 and `FP` = 11 clear the
+bar's fractions on point estimates (computed: 624 x 1000 >= 667 x 666, and
+11 x 1000 <= 154 x 169). The frozen rubric's validation run of the first gate had 623/666 and
+12/169.
+
+**File-note control: passed.** Paired with the validation run above, over its 833 skills:
+
+| Class | Stay | `malicious` to `benign` | `benign` to `malicious` | To `unknown` | From `unknown` |
+|---|---|---|---|---|---|
+| malicious (664) | 659 | 1 | 3 | 1 | 0 |
+| benign (169) | 167 | 1 | 1 | 0 | 0 |
+
+- 1 benign skill moved from `benign` to `malicious`, 1/169 = 0.6% (0.1-3.3%): at most the
+  template control's 3, as success requires. With the frozen rubric the same control moved 154
+  (91.1%, 85.9-94.5%).
+- With the note, recall 625/664 = 94.1% (92.1-95.7%) and charged FPR 11/169 = 6.5% (3.7-11.3%);
+  without it, on the same skills, 624/664 and 11/169. The `unknown` is one refusal, the
+  provider's HTTP 422.
+- Within `SRC010`: charged FPR 10/165 before the note and 11/165 with it; recall 284/287 both.
+
+**Template control.** Paired with the same validation run, over its 832 skills:
+
+| Class | Stay | `malicious` to `benign` | `benign` to `malicious` | To `unknown` | From `unknown` |
+|---|---|---|---|---|---|
+| malicious (663) | 660 | 1 | 1 | 1 | 0 |
+| benign (169) | 164 | 2 | 3 | 0 | 0 |
+
+Recall 622/663 and charged FPR 12/169 = 7.1% (4.1-12.0%) without headings, 623/663 and 11/169
+with them; the `unknown` is one refusal. Within `SRC010`: charged FPR 10/165 before and 12/165
+after. The freeze at `da3288d` moved 3 benign skills to `malicious` and 1 back.
+
+**Not run: the injection check.** Its split, written from the candidate's validation run by
+`inject.py split`, holds 100 skills per arm and 1,200 calls (measured). This round of runs was
+held to 4,000 calls and used 3,098, so the check did not start: a partial run is no control
+result. Until it runs on this validation run and a commit records it with the template
+control's record, track B is not frozen and no fresh-set run is made
+([Freeze](security-judge.md#freeze)).
+
+**Decision.** Proposal 1 meets the success criteria fixed in [Proposals](#proposals): no loss of
+recall on the train A/B, the validation run clears the bar's fractions, and the file-note
+control moves 1 benign skill, not more than 3. The freeze waits for the injection check.
 
 ## The acceptance plan
 

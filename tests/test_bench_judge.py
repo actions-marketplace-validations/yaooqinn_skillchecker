@@ -2625,17 +2625,14 @@ def test_the_bar_s_counts_are_the_ceiling_and_floor_of_the_rates(m, b, tp, fp):
     assert fresh_build.bar(m, b) == {"tp_at_least": tp, "fp_at_most": fp}
 
 
-@pytest.mark.parametrize("changes", [{"controls": None}, {"rubric_sha256": "0" * 64}])
-def test_a_fresh_set_is_built_only_under_a_freeze_of_this_rubric(tmp_path, monkeypatch,
-                                                                   changes):
-    # A rubric drafted since the last freeze sits in the frozen file with null controls.
-    checkout = tmp_path / "checkout"
-    (checkout / "bench" / "judge").mkdir(parents=True)
-    (checkout / msb.TRACK_FILES["hosted"]).write_text(json.dumps(
-        {"rubric_sha256": judge.rubric_sha256(), "controls": CONTROLS, **changes}), "utf-8")
-    monkeypatch.setattr(msb, "CHECKOUT", checkout)
+def test_a_fresh_set_is_built_only_with_the_rubric_its_last_freeze_froze(tmp_path, monkeypatch):
+    # The frozen file may hold a later draft (controls null) or a later freeze of this
+    # checkout's rubric: neither is the freeze the manifest records.
+    asked = []
+    monkeypatch.setattr(fresh, "rubric_at", lambda commit: asked.append(commit) or "0" * 64)
     with pytest.raises(fresh_build.BuildError, match="before any rubric draft"):
         fresh_build.build(tmp_path / "d", tmp_path / "w", tmp_path / "m", tmp_path / "s")
+    assert asked == [fresh_build.LAST_FREEZE]
     assert not (tmp_path / "w").exists()  # nothing fetched
 
 

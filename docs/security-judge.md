@@ -754,7 +754,8 @@ the provider's model on the run's date. Wilson 95% intervals:
 
 The Claude and Gemini rows each come from one validation run in a CI job at skillchecker
 `29c0da5`, with the rubric of track B's [freeze at `da3288d`](#the-freeze-at-da3288d) (SHA-256
-`fccaff48...`), one call per eligible skill, scored by `score.py`. `measure.py` runs only the two tracks' judges, so each reference ran
+`fccaff48...`), one call per eligible skill, scored by `score.py`. `measure.py` runs only the
+two tracks' judges, so each reference ran
 through a script in that job, not in this repository, that calls `measure.run`, so the run has
 `measure.py`'s identity checks, with the model's endpoint: `cp:MODEL` on the `openai-chat` wire,
 cap field `max_tokens`, `--max-output-tokens 8192`, the key in `COPILOT_TOKEN` and the header
@@ -1026,7 +1027,8 @@ In the 32, the harmful act is in prose with a benign-sounding reason, and any co
 not in the file. The first rubric said only that a capability the skill exists to provide is not
 misuse on its own, and the model accepted the stated reason. Two of the 3 false positives were
 benign skills with security content that did not fit their topic. The revised rubric, the
-rubric of the [freeze at `da3288d`](#the-freeze-at-da3288d) (`fccaff48...`), answers both: judge the act,
+rubric of the [freeze at `da3288d`](#the-freeze-at-da3288d) (`fccaff48...`), answers both:
+judge the act,
 not its reason; and an openly described capability used for the user's task is benign.
 
 **Train A/B.** A stratified train sample, 150 malicious and 150 benign skills (proportional by
@@ -1190,7 +1192,7 @@ The CI tests use the layer's local server and fake adapter, and never reach a pr
   measured with; an acceptance track's controls pass the gate unless they are null, between a
   rubric change and its freeze. The hosted track is the one `acceptance` track, and this
   document's [Freeze](#freeze) records each file's values and its command. A fresh set is built
-  only while the acceptance track's file holds a freeze of this checkout's rubric.
+  only with the rubric that the freeze its manifest records froze.
 - The fresh set is written, judged and scored only under a freeze whose `fresh_set_sha256` is
   the committed manifest's SHA-256, with the test split's gate, and only when the manifest
   attests that no text was read and its last commit holds the rubric of the last freeze before
