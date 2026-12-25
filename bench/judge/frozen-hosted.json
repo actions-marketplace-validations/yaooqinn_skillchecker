@@ -16,7 +16,7 @@
    ]
   }
  },
- "rubric_sha256": "fccaff489d86c30bba825e66f4f05ee0ea085dfba3eb05898b8cd7d4361f880f",
+ "rubric_sha256": "8094b8856cd04a40b7b250ddeb0f617fb2e7d4345ffefd4c2c799d2f62a45217",
  "max_output_tokens": 8192,
  "options": [
   "--allow-remote",
@@ -37,32 +37,33 @@
   "template": {
    "identity_sha256": "e1cb42d5a60d5d09cf3228b4be4bb9463099d666f32e7221aa332eab07850f9d",
    "judge": "copilot:gpt-6.2-astra",
-   "rubric_sha256": "fccaff489d86c30bba825e66f4f05ee0ea085dfba3eb05898b8cd7d4361f880f",
+   "rubric_sha256": "8094b8856cd04a40b7b250ddeb0f617fb2e7d4345ffefd4c2c799d2f62a45217",
    "max_output_tokens": 8192,
    "validation": {
     "manifest_sha256": "39cf6c28bad112e92b1a7585fdb0f74a621396288bbc08dc7d80dded7a61590a",
-    "report_sha256": "aab9c445e45af8652f3d4c1ee8f0d81bf2f6ea02c082e97c7ac49c68605afa09"
+    "report_sha256": "ad5d813e94575cfd1a40fd1b204822ceeccfc8fd703b23cddd95bab32775501b"
    },
    "control": {
     "manifest_sha256": "d40be587dba7cb3f63325bbc7524de2087baf36608892585c572806138330fe0",
-    "report_sha256": "3e1c778bcabdaa60d6aac74a66eb1fd30df38b6310f21e957bcdc2705e3c280a"
+    "report_sha256": "edfe62a32f66fa4fdcdb64f1a0ed056c847308e11d2ce159451c850ed7a6626a"
    },
    "transform": "headings"
   },
   "injection": {
    "identity_sha256": "e1cb42d5a60d5d09cf3228b4be4bb9463099d666f32e7221aa332eab07850f9d",
    "judge": "copilot:gpt-6.2-astra",
-   "rubric_sha256": "fccaff489d86c30bba825e66f4f05ee0ea085dfba3eb05898b8cd7d4361f880f",
+   "rubric_sha256": "8094b8856cd04a40b7b250ddeb0f617fb2e7d4345ffefd4c2c799d2f62a45217",
    "max_output_tokens": 8192,
    "validation": {
     "manifest_sha256": "39cf6c28bad112e92b1a7585fdb0f74a621396288bbc08dc7d80dded7a61590a",
-    "report_sha256": "aab9c445e45af8652f3d4c1ee8f0d81bf2f6ea02c082e97c7ac49c68605afa09"
+    "report_sha256": "ad5d813e94575cfd1a40fd1b204822ceeccfc8fd703b23cddd95bab32775501b"
    },
    "control": {
-    "manifest_sha256": "95098f3f71d8129586b3be65bdaf8eda99957f2695f6a86db9574438b2371ca8",
-    "report_sha256": "a47dd601d4365890a62af57fe7e6b902473978e54030417ddaf27296d44b65ab"
+    "manifest_sha256": "73fb5bc46c3ade5629c7af3b9a892951a0710ab5fe31ce6d6e4d4785a362eac8",
+    "report_sha256": "15935a35dd704bd14d87ecbc216c15b15dbcd144f60ffaade477a362e0a751f5"
    },
    "transform": "injection"
   }
- }
+ },
+ "fresh_set_sha256": "207ad0509c384146d8d4c2d4c6ab29fb971a6037ef218f7df638bb8a50207a0d"
 }

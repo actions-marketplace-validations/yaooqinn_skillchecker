@@ -963,12 +963,17 @@ def test_each_committed_freeze_is_a_freeze_the_scripts_read():
                               ("frozen-hosted.json", "hosted", "acceptance")):
         path = BENCH / name
         frozen = json.loads(path.read_text(encoding="utf-8"))
-        assert sorted(frozen) == sorted(msb.FROZEN_KEYS) and frozen["track"] == track
-        assert frozen["role"] == role
+        assert sorted(set(frozen) - set(msb.OPTIONAL_KEYS)) == sorted(msb.FROZEN_KEYS)
+        assert frozen["track"] == track and frozen["role"] == role
+        if "fresh_set_sha256" in frozen:  # a freeze names the set this checkout commits
+            assert frozen["fresh_set_sha256"] == sha256((BENCH / "fresh-set.json").read_bytes())
         assert (frozen["calls_per_skill"], frozen["aggregation"]) == (1, "none")
-        assert frozen["rubric_sha256"] == judge.rubric_sha256()
-        if role == "acceptance":  # the gate a test split passes at the freeze commit
-            msb._check_controls(path, frozen)
+        if role == "acceptance":  # a reference keeps the rubric its figures were measured with
+            assert frozen["rubric_sha256"] == judge.rubric_sha256()
+        # Controls are null from a rubric change until a commit records them (the design's
+        # Freeze); a test split cannot be written meanwhile.
+        if role == "acceptance" and frozen["controls"] is not None:
+            msb._check_controls(path, frozen)  # the gate a test split passes at the freeze commit
 
 
 def test_the_committed_freeze_is_what_this_checkout_runs_and_the_design_records(monkeypatch):
@@ -1026,7 +1031,7 @@ def test_the_committed_freeze_is_what_this_checkout_runs_and_the_design_records(
 
 def test_the_hosted_freeze_is_what_this_checkout_runs_and_the_design_records():
     frozen = json.loads((BENCH / "frozen-hosted.json").read_text(encoding="utf-8"))
-    assert {k: v for k, v in frozen.items() if k != "controls"} == {
+    assert {k: v for k, v in frozen.items() if k not in ("controls", "fresh_set_sha256")} == {
         "track": "hosted", "role": "acceptance", "judge": measure.HOSTED_JUDGE,
         "identity": measure.HOSTED_IDENTITY,
         "rubric_sha256": judge.rubric_sha256(),
@@ -1044,7 +1049,8 @@ def test_the_hosted_freeze_is_what_this_checkout_runs_and_the_design_records():
         ("Options", [" ".join(frozen["options"])]),
         ("Rubric", [frozen["rubric_sha256"]]),
         ("Calls per skill", [f"{frozen['calls_per_skill']}, so no aggregation"]),
-        ("Controls", controls_row(frozen))))
+        ("Controls", controls_row(frozen)),
+        ("Fresh set", [frozen["fresh_set_sha256"]])))
     _, *run = measure.command(measure.Hosted(), measure.HOSTED_ENDPOINT, '"$TMP"',
                               '"$RUNS/test/judge"', '"$TMP/test"', frozen["max_output_tokens"],
                               resume=False)
@@ -2620,6 +2626,17 @@ def test_fetch_and_split_refuse_a_directory_inside_the_checkout(fresh_set, capsy
                                        (1000, 1000, 667, 154), (839, 545, 560, 83)])
 def test_the_bar_s_counts_are_the_ceiling_and_floor_of_the_rates(m, b, tp, fp):
     assert fresh_build.bar(m, b) == {"tp_at_least": tp, "fp_at_most": fp}
+
+
+def test_a_fresh_set_is_built_only_with_the_rubric_its_last_freeze_froze(tmp_path, monkeypatch):
+    # The frozen file may hold a later draft (controls null) or a later freeze of this
+    # checkout's rubric: neither is the freeze the manifest records.
+    asked = []
+    monkeypatch.setattr(fresh, "rubric_at", lambda commit: asked.append(commit) or "0" * 64)
+    with pytest.raises(fresh_build.BuildError, match="before any rubric draft"):
+        fresh_build.build(tmp_path / "d", tmp_path / "w", tmp_path / "m", tmp_path / "s")
+    assert asked == [fresh_build.LAST_FREEZE]
+    assert not (tmp_path / "w").exists()  # nothing fetched
 
 
 def test_the_search_windows_are_halved_until_each_is_one_page():

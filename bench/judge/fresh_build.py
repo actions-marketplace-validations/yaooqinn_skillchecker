@@ -597,8 +597,9 @@ def manifest(items: list[dict], selection_sha256: str, short: bool) -> dict:
 def build(data_dir: Path, work: Path, msb_data: Path, skillmd: Path) -> dict:
     for path, option in ((data_dir, "--data"), (work, "--work")):
         msb._outside_checkout(path, option)
-    frozen = json.loads((msb.CHECKOUT / msb.TRACK_FILES["hosted"]).read_text(encoding="utf-8"))
-    if rubric_sha256() != frozen["rubric_sha256"]:
+    # The rubric LAST_FREEZE froze, not the frozen file's now, which may hold a later draft or
+    # freeze: the manifest records LAST_FREEZE, and fresh.py checks that pair.
+    if rubric_sha256() != fresh.rubric_at(LAST_FREEZE):
         raise BuildError("the rubric differs from the last freeze's; the manifest is committed "
                          "before any rubric draft")
     work.mkdir(parents=True, exist_ok=True)
