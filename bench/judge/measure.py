@@ -42,6 +42,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import inject
+import fresh
 import llama
 import msb
 import score
@@ -63,7 +64,7 @@ HOSTED_ENDPOINT = ("copilot=openai-responses,https://api.githubcopilot.com,key=C
                    "header=Copilot-Integration-Id:copilot-developer-cli")
 HOSTED_MAX_OUTPUT_TOKENS = 8192  # skillchecker's default
 # Four calls at once; a ceiling on the requests of each invocation, retries included, that
-# holds the largest split's 1,384 calls with room for retries; the layer's other defaults.
+# holds the test split's 1,384 calls with room for retries; the layer's other defaults.
 HOSTED_OPTIONS = ["--allow-remote", "--jobs", "4", "--max-requests", "3000", "--retries", "3",
                   "--timeout", "300", "--call-deadline", "600"]
 # A hosted model has no server to read: its identity is the endpoint as the report records it
@@ -188,8 +189,10 @@ def command(track: Track, endpoint: str, tmp: Path, judge_dir: Path, tree: Path,
 def check_split(data: Path, manifest_path: Path, manifest: dict) -> None:
     """The manifest holds the skills the pinned data gives its split, as score.py requires, so
     that a manifest edited to name another split is not judged: an injection split's are the
-    variants of validation skills of each arm's label (inject.derived)."""
+    variants of validation skills of each arm's label (inject.derived); the fresh set's are the
+    skills of its committed manifest (fresh.expected)."""
     blobs = (inject.derived(data, manifest) if manifest["transform"] == "injection" else
+             fresh.expected(data) if manifest["split"] == fresh.SPLIT else
              msb.expected(data, manifest["split"], manifest["transform"], manifest["sample"]))
     score.check_skills(manifest_path, manifest, blobs)
 
@@ -202,7 +205,7 @@ def run(track: Track, data: Path, manifest_path: Path, out: Path,
     if msb.inside(out, msb.CHECKOUT) or msb.inside(out, tmp):
         raise MeasureError(f"--out {out} must be outside this repository and outside {tmp}")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    frozen = msb.frozen_of(manifest)
+    frozen = fresh.frozen_of(manifest)
     if frozen is not None:
         mine = {"track": track.name, "judge": track.judge, "rubric_sha256": rubric_sha256(),
                 "max_output_tokens": max_output_tokens, "options": track.options}
@@ -262,9 +265,10 @@ def main(argv: list[str]) -> int:
     where.add_argument("--hosted", action="store_true",
                        help="track B: the hosted model, with its key in COPILOT_TOKEN")
     parser.add_argument("--data", type=Path, required=True,
-                        help="the pinned files msb.py fetch wrote, to check the manifest against")
+                        help="the pinned files msb.py fetch (or fresh.py fetch) wrote, to check "
+                             "the manifest against")
     parser.add_argument("--manifest", type=Path, required=True,
-                        help="the measurement manifest msb.py wrote")
+                        help="the measurement manifest msb.py split (or fresh.py split) wrote")
     parser.add_argument("--out", type=Path, required=True,
                         help="the measurement run directory, outside this repository")
     parser.add_argument("--max-output-tokens", type=int,

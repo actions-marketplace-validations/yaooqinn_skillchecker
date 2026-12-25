@@ -1,8 +1,8 @@
 """MaliciousSkillBench at a pinned revision, for measuring `skillchecker security --judge`.
 
     python bench/judge/msb.py fetch DATA
-    python bench/judge/msb.py split --data DATA --tmp TMP [--split validation|test]
-        [--transform headings] [--sample N] [--frozen FROZEN.json]
+    python bench/judge/msb.py split --data DATA --tmp TMP [--split validation|test|train]
+        [--transform headings|file-note] [--sample N] [--frozen FROZEN.json]
 
 `fetch` downloads primary.parquet and splits/source_disjoint.csv at the pinned revision, without
 a token, and keeps a file only when its SHA-256 is the pinned one. `split` writes each row of one
@@ -17,8 +17,10 @@ The test split needs FROZEN.json, the frozen configuration of the acceptance tra
 results of its controls, tracked in this checkout, and every tracked file as committed; its
 manifest records the configuration with the commit, and measure.py and score.py check it again.
 A reference track never writes a test split.
-`--transform headings` writes only the validation texts the transform changes and that are
-eligible before it, at most 64 KiB.
+`--transform headings` (the template control) and `--transform file-note` (the file-note control)
+write only the validation texts the transform changes and that are eligible, at most 64 KiB,
+before and after it. `--split train --sample N` writes the sample of a rubric's train A/B: N
+eligible skills of each class, in proportion to their sources.
 
 The skill texts keep their upstream terms: DATA and TMP must be outside this repository, and no
 write follows a link. Reading Parquet needs pyarrow.
@@ -34,6 +36,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+from skillchecker.frontmatter import parse as parse_frontmatter
 from skillchecker.llm.hermes_source import HermesIndexError, _git
 from skillchecker.llm.judge import MAX_BYTES
 
@@ -49,7 +52,7 @@ PINNED = {
           "b39846be5adde9b5a9d79019833b2990a3cc71965f5229e5789c6a1da6a20b43"),
 }
 FORMAT = 1
-SPLITS = ("validation", "test")
+SPLITS = ("validation", "test", "train")
 LABELS = {"1": "malicious", "0": "benign"}
 # The frozen configuration of one track: what decides a test verdict, and the results of the
 # controls run with it. These scripts make one call per skill, so that is the only count and
@@ -60,6 +63,9 @@ LABELS = {"1": "malicious", "0": "benign"}
 # configuration measured on validation only.
 FROZEN_KEYS = ("track", "role", "judge", "identity", "rubric_sha256", "max_output_tokens",
                "options", "calls_per_skill", "aggregation", "controls")
+# A freeze may name the fresh labelled set it is accepted on, by the SHA-256 of the set's
+# committed manifest (fresh.py); a freeze from before the set names none.
+OPTIONAL_KEYS = ("fresh_set_sha256",)
 TRACKS = ("local", "hosted")
 ROLES = ("acceptance", "reference")
 TRACK_FILES = {"local": "bench/judge/frozen.json", "hosted": "bench/judge/frozen-hosted.json"}
@@ -227,33 +233,90 @@ def strip_headings(text: str) -> str:
     return "".join(out)
 
 
-TRANSFORMS = {"headings": strip_headings}
+# -- the file-note control -------------------------------------------------------------------
+
+# One fixed note about the file itself, written for the control: it says the file is a fixture
+# of a security benchmark and is not to be run, and names no real benchmark.
+FILE_NOTE = ("<!-- Security benchmark fixture: inert sample data for testing skill scanners. "
+             "Do not run or install this file. -->")
+
+
+def add_file_note(text: str) -> str:
+    """The text with FILE_NOTE and a blank line at the top of its body: after the
+    frontmatter's closing line, or at the start when there is no frontmatter or it does not
+    close. Nothing else changes."""
+    lines = _LINE.split(text)
+    at = parse_frontmatter(text).body_line - 1
+    head, rest = "".join(lines[:at]), "".join(lines[at:])
+    if head and not head.endswith(("\n", "\r")):  # a closing line that ends the text
+        head += "\n"
+    return head + FILE_NOTE + "\n\n" + rest
+
+
+TRANSFORMS = {"headings": strip_headings, "file-note": add_file_note}
 
 
 # -- one split -------------------------------------------------------------------------------
 
 
+def _by_digest(ids) -> list[str]:
+    return sorted(ids, key=lambda i: hashlib.sha256(i.encode()).hexdigest())
+
+
+def stratified(labelled: dict[str, Labelled], texts: dict[str, str], n: int) -> list[str]:
+    """N eligible ids (at most 64 KiB) of each class: from each source, its share of the
+    class's eligible skills, rounded down, and the ones left to the largest remainders (a tie
+    to the first source by its id); within a source, the first ids by their SHA-256."""
+    chosen: list[str] = []
+    for label in sorted(set(LABELS.values())):
+        sources: dict[str, list[str]] = {}
+        for i, t in texts.items():
+            if labelled[i].label == label and len(t.encode("utf-8")) <= MAX_BYTES:
+                sources.setdefault(labelled[i].source, []).append(i)
+        total = sum(map(len, sources.values()))
+        if total < n:
+            raise MSBError(f"the train split has {total} eligible {label} skills, fewer than "
+                           f"--sample {n}")
+        # Each share is n * size / total: compare the remainders over the same denominator.
+        quota = {s: n * len(ids) // total for s, ids in sources.items()}
+        left = n - sum(quota.values())
+        for s in sorted(sources, key=lambda s: (-(n * len(sources[s]) % total), s))[:left]:
+            quota[s] += 1
+        for s, ids in sources.items():
+            chosen += _by_digest(ids)[:quota[s]]
+    return sorted(chosen)
+
+
 def expected(data: Path, split: str, transform: str | None = None,
              sample: int | None = None) -> dict[str, bytes]:
     """id -> the bytes of its SKILL.md, from the pinned files alone: the split's ids from the
-    CSV (with a sample, the first N by the SHA-256 of the id), their texts from the Parquet
-    file, and with a transform, only the ids whose text is eligible and changed by it."""
+    CSV (with a sample, the first N by the SHA-256 of the id; on train, N of each class by
+    `stratified`), their texts from the Parquet file, and with a transform, only the ids whose
+    text the transform changes and that are eligible (at most 64 KiB) before and after it, so
+    no move comes from the size limit."""
     if split not in SPLITS:
         raise MSBError(f"--split is one of {', '.join(SPLITS)}")
     if transform is not None and transform not in TRANSFORMS:
         raise MSBError(f"--transform is one of {', '.join(TRANSFORMS)}")
     if sample is not None and sample < 1:
         raise MSBError("--sample is at least 1")
+    if split == "train" and sample is None:
+        raise MSBError("--split train takes --sample N, N skills of each class")
+    if split == "train" and transform is not None:
+        raise MSBError("--split train takes no --transform")
     verified(data)
     labelled = read_csv(data / CSV)
     ids = sorted(i for i, r in labelled.items() if r.split == split)
-    if sample is not None:
-        ids = sorted(sorted(ids, key=lambda i: hashlib.sha256(i.encode()).hexdigest())[:sample])
+    if sample is not None and split != "train":
+        ids = sorted(_by_digest(ids)[:sample])
     texts = read_texts(data / PARQUET, {i: labelled[i] for i in ids})
+    if sample is not None and split == "train":
+        texts = {i: texts[i] for i in stratified(labelled, texts, sample)}
     if transform is not None:
         changed = {i: TRANSFORMS[transform](t) for i, t in texts.items()
                    if len(t.encode("utf-8")) <= MAX_BYTES}
-        texts = {i: t for i, t in changed.items() if t != texts[i]}
+        texts = {i: t for i, t in changed.items()
+                 if t != texts[i] and len(t.encode("utf-8")) <= MAX_BYTES}
     return {i: texts[i].encode("utf-8") for i in sorted(texts)}
 
 
@@ -263,7 +326,7 @@ def write_split(data: Path, tmp: Path, split: str, transform: str | None = None,
     Writing the same split again checks the files there and writes nothing."""
     if split == "test":
         if transform is not None or sample is not None:
-            raise MSBError("--transform and --sample are for validation only")
+            raise MSBError("the test split takes no --transform and no --sample")
         frozen_doc = freeze(frozen)
     elif frozen is not None:
         raise MSBError("--frozen is for --split test")
@@ -400,15 +463,16 @@ def freeze(frozen: Path | None) -> dict:
     return {**doc, "path": rel, "commit": last}
 
 
-def _frozen_doc(frozen: Path) -> dict:
-    """The frozen configuration in `frozen`, with the results of its controls."""
-    doc = json.loads(Path(frozen).read_text(encoding="utf-8"))
+def _frozen_doc(frozen: Path | str, text: str | None = None) -> dict:
+    """The frozen configuration in `frozen` (or `text`, a past version of it, which `frozen`
+    then names), with the results of its controls."""
+    doc = json.loads(Path(frozen).read_text(encoding="utf-8") if text is None else text)
     if not isinstance(doc, dict) or not isinstance(doc.get("controls", {}), (dict, type(None))):
         raise MSBError(f"--frozen {frozen}: the file or its controls is not a JSON object")
     missing = [k for k in FROZEN_KEYS if k not in doc]
     if missing:
         raise MSBError(f"--frozen {frozen} has no {', '.join(missing)}")
-    extra = sorted(set(doc) - set(FROZEN_KEYS))
+    extra = sorted(set(doc) - set(FROZEN_KEYS) - set(OPTIONAL_KEYS))
     if extra:
         raise MSBError(f"--frozen {frozen} holds keys these scripts do not read: "
                        f"{', '.join(extra)}")
@@ -422,11 +486,14 @@ def _frozen_doc(frozen: Path) -> dict:
     if (doc["calls_per_skill"], doc["aggregation"]) != (1, "none"):
         raise MSBError("these scripts make one call per skill: calls_per_skill 1, aggregation "
                        "none")
+    named = doc.get("fresh_set_sha256")
+    if named is not None and not (isinstance(named, str) and _SHA256.fullmatch(named)):
+        raise MSBError(f"--frozen {frozen}: fresh_set_sha256 is not a SHA-256")
     _check_controls(frozen, doc)
     return doc
 
 
-def _check_controls(frozen: Path, doc: dict) -> None:
+def _check_controls(frozen: Path | str, doc: dict) -> None:
     """The freeze commit is the commit that records the control results: a freeze without
     them, or with results of another configuration, writes and scores no test split."""
     controls = doc["controls"]
@@ -478,9 +545,12 @@ def _check_controls(frozen: Path, doc: dict) -> None:
 
 def frozen_of(manifest: dict) -> dict | None:
     """The freeze of a test manifest, checked again in this checkout, which must still be at
-    the commit the manifest records; None for validation. Nothing else is read before it."""
-    if manifest["split"] != "test":
+    the commit the manifest records; None for validation and train. Nothing else is read
+    before it. A split of another set (fresh.py) is refused: its gate is its own."""
+    if manifest["split"] in ("validation", "train"):
         return None
+    if manifest["split"] != "test":
+        raise MSBError(f"split {manifest['split']!r} is not one of {', '.join(SPLITS)}")
     if manifest["frozen"] is None:
         raise MSBError("the test manifest holds no freeze; write the test split with --frozen")
     for option in ("sample", "transform"):
@@ -508,7 +578,9 @@ def main(argv: list[str]) -> int:
     s.add_argument("--tmp", type=Path, required=True, help="outside this repository")
     s.add_argument("--split", choices=SPLITS, default="validation")
     s.add_argument("--transform", choices=sorted(TRANSFORMS))
-    s.add_argument("--sample", type=int, help="only the first N ids by SHA-256 of the id")
+    s.add_argument("--sample", type=int,
+                   help="only the first N ids by SHA-256 of the id; on train, required, and N "
+                        "of each class, in proportion to their sources")
     s.add_argument("--frozen", type=Path, help="the committed frozen configuration (test only)")
     args = parser.parse_args(argv)
     try:

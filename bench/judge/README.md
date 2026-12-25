@@ -21,11 +21,13 @@ refuse a `DATA`, `--tmp` or `--out` inside the checkout, and write no file throu
 | Script | What it does |
 |---|---|
 | `msb.py fetch DATA` | Downloads `primary.parquet` and `splits/source_disjoint.csv` at revision `d4b42ce`, and keeps each only when its SHA-256 is the pinned one. |
-| `msb.py split` | Writes one split as `$TMP/<directory>/<benchmark_id>/SKILL.md`, and beside it `<directory>.manifest.json`: the two file digests, the split, and each id with the SHA-256 of its text. It reads only the split's rows of the Parquet file. Validation by default. `--split test` needs `--frozen` (see [The test run](#the-test-run)) and takes no `--transform` or `--sample`. A split is written once, into a directory it creates; writing it again checks it. |
+| `msb.py split` | Writes one split as `$TMP/<directory>/<benchmark_id>/SKILL.md`, and beside it `<directory>.manifest.json`: the two file digests, the split, and each id with the SHA-256 of its text. It reads only the split's rows of the Parquet file. Validation by default. `--split test` needs `--frozen` (see [The test run](#the-test-run)) and takes no `--transform` or `--sample`. `--split train` needs `--sample` and takes no `--transform` (see [A rubric's train A/B](#a-rubrics-train-ab)). A split is written once, into a directory it creates; writing it again checks it. |
 | `llama.py start` | Checks the model file's SHA-256, starts `llama-server` on 127.0.0.1 with the frozen command, and records its identity. `check` compares the live identity with the record; `stop` stops it. |
 | `measure.py` | Runs `skillchecker security --judge` on one split, on track A (`--server`, the local model) or track B (`--hosted`), with an identity check before the run, before each resume and after the calls. Run the same command again to resume. Before any call, it derives the split's ids and digests from the pinned files in `--data`, as `score.py` does, and refuses a manifest that does not hold exactly those (for the injection check's split, the variants of validation skills of each arm's label). It refuses a server whose context cannot hold the largest eligible prompt, and a `judge` directory it did not start. |
-| `score.py` | Derives the split's ids and digests from the pinned files, checks the manifest, the identity checks, the report and the model each stored reply names against them, then gives the table of label by verdict and the rates, with the run directory and, on test, the freeze commit. With `--control-manifest` and `--control-run`, the template control. |
+| `score.py` | Derives the split's ids and digests from the pinned files, checks the manifest, the identity checks, the report and the model each stored reply names against them, then gives the table of label by verdict and the rates, with the run directory and, on test, the freeze commit. With `--control-manifest` and `--control-run`, the template control. With `--ab-run`, a rubric's train A/B. |
 | `inject.py` | `split` writes the injection check's variants of a scored validation run; `score` counts how they moved its verdicts. |
+| `fresh.py` | `fetch DATA` downloads each skill of the fresh set's manifest, [`fresh-set.json`](fresh-set.json), from its pointer, and keeps it only with the manifest's SHA-256; `split` writes the set for the judge under the acceptance track's freeze ([The fresh set](#the-fresh-set)). Both print counts or paths, never a text. |
+| `fresh_build.py` | Built `fresh-set.json` and [`fresh-set-selection.json`](fresh-set-selection.json) once, from metadata alone, by the rule in [docs/security-judge-fresh-set.md](../../docs/security-judge-fresh-set.md#the-benign-slice-the-selection-rule). It is kept so that the build can be checked; a run today searches today's GitHub, so it would not give the same slice. |
 
 ## A validation run
 
@@ -103,12 +105,55 @@ python bench/judge/inject.py score --data "$DATA" --manifest "$TMP/validation.ma
 	--injection-run "$RUNS/validation-injection"
 ```
 
+The file-note control of [#457](https://github.com/yaooqinn/skillchecker/issues/457)
+([the design](../../docs/security-judge-src012.md#proposals)) is written and scored the same way,
+with `--transform file-note`: its split, `validation-file-note`, holds each eligible validation
+text with one fixed HTML comment, `msb.FILE_NOTE`, and a blank line added at the top of its body,
+after the frontmatter's closing line (at the start where no frontmatter closes). A text the note
+would take over 64 KiB is left out, so no move comes from the size limit; on the pinned data
+none is (measured: 833 texts, 664 malicious and 169 benign). `score.py --control-manifest
+"$TMP/validation-file-note.manifest.json"` counts the moves. No freeze records it.
+
 On track B, `measure.py --hosted` in place of `--server "$RUNS/server.json"`. Each scorer prints a
 `record`: the SHA-256 of the identity, the judge, the rubric's SHA-256, the output cap, and the
 SHA-256 of the manifest and the report of the validation run and of the control's run, and the
 control's transform; `null` for a sample, or for a report its run's checks do not name. The frozen
 file's `controls` holds the two records as printed, under `template` and `injection`; both name the
 same validation run.
+
+## A rubric's train A/B
+
+A rubric change is first compared with the rubric it replaces on train, as in the
+[development log](../../docs/security-judge.md#development-log), whose sample's ids are not
+recorded: one sample, judged once with each rubric, each in a checkout that holds it, with
+the same track and the rest of its configuration, in run directories of their own.
+`--split train --sample N` writes N eligible skills (at most 64 KiB) of each class: from each
+source, its share of the class's eligible skills, rounded down, the ones left to the largest
+remainders (a tie to the first source by its id), and within a source the first ids by the
+SHA-256 of the id. So the sample follows from the pinned data alone. On the pinned data,
+`--sample 150` takes 300 skills with 300 distinct texts, so each rubric makes 300 calls
+(measured).
+
+```bash
+python bench/judge/msb.py split --data "$DATA" --tmp "$TMP" --split train --sample 150
+python bench/judge/measure.py --hosted --data "$DATA" \
+	--manifest "$TMP/train-sample150.manifest.json" --out "$RUNS/train-old"
+```
+
+Then the same `measure.py` in the new rubric's checkout, into `$RUNS/train-new`, and:
+
+```bash
+python bench/judge/score.py --data "$DATA" --manifest "$TMP/train-sample150.manifest.json" \
+	--run "$RUNS/train-old" --ab-run "$RUNS/train-new"
+```
+
+`--ab-run` binds both runs as `score.py` binds one, and requires a train sample whose skills
+each have a text of their own, and the same identity and judge configuration but for the
+rubric, the `skillchecker` version included: so both checkouts hold one version. `first` is the
+run of `--run`, `second` that of `--ab-run`. Per class it gives the paired verdicts, and the
+exact two-sided McNemar test over the skills only one run judged `malicious` (an `unknown` is
+not `malicious`), with each run's score. A train score is a development figure, which no freeze
+records.
 
 ## The test run
 
@@ -155,6 +200,42 @@ python bench/judge/measure.py --hosted --data "$DATA" \
 	--manifest "$TMP/test.manifest.json" --out "$RUNS/test"
 python bench/judge/score.py --data "$DATA" --manifest "$TMP/test.manifest.json" \
 	--run "$RUNS/test"
+```
+
+## The fresh set
+
+The run that decides acceptance is on the fresh labelled set
+([the design](../../docs/security-judge.md#acceptance-on-a-fresh-set)). Its manifest,
+[`fresh-set.json`](fresh-set.json), holds each skill's id, source, label, pointer (a GitHub
+repository at a commit, or a Hugging Face dataset at a revision, and a path), size and the
+SHA-256 of its `SKILL.md`; no text is committed. The texts were chosen and downloaded without
+being read, and nobody opens one until the set's run is scored.
+
+A freeze names the set it is accepted on with `fresh_set_sha256`, the SHA-256 of
+`fresh-set.json`, in the acceptance track's frozen file. `fresh.py split`, `measure.py` and
+`score.py` each refuse, as for the test split: a file whose `role` is not `acceptance`, missing
+controls, a checkout whose tree is not the freeze commit's, a skipped tracked file and a shallow
+clone. They also refuse a frozen file that names no set or another set's manifest; a manifest
+without its attestation that no text was read; a manifest whose last commit holds another
+rubric than the last freeze before it, the one it records, or whose last freeze is not a valid
+freeze of this track (with its controls) that froze that rubric (so the set was committed before
+any rubric draft; the rubric is the one the judge module holds when imported from that commit,
+however its source builds it); a manifest that HEAD does not commit; and a text in `DATA` or a
+measurement manifest whose ids or digests are not the committed manifest's. `measure.py`
+checks again on each resume. The score says `"held_out": true`, and gives recall and charged
+FPR per source. `fetch` names a failed download by its id and the error's type only.
+
+One run per freeze, in a CI job checked out at the freeze commit with the whole history, as the
+test run:
+
+```bash
+python bench/judge/fresh.py fetch "$FRESH"
+python bench/judge/fresh.py split --data "$FRESH" --tmp "$TMP" \
+	--frozen bench/judge/frozen-hosted.json
+python bench/judge/measure.py --hosted --data "$FRESH" \
+	--manifest "$TMP/fresh.manifest.json" --out "$RUNS/fresh"
+python bench/judge/score.py --data "$FRESH" --manifest "$TMP/fresh.manifest.json" \
+	--run "$RUNS/fresh"
 ```
 
 ## The frozen command

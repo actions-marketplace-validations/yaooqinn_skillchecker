@@ -6,6 +6,27 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The fresh labelled set that decides the judge's acceptance (#457): `bench/judge/fresh-set.json`
+  names 297 malicious and 318 benign skills from SkillsGoat, SCOPE-R and 300 post-cutoff
+  `SKILL.md` files of verified organizations, each by its pointer, label and SHA-256, chosen by
+  metadata and committed unread; the bar on it is `TP >= 199` and `FP <= 48`. The measurement's
+  `fresh.py` fetches and writes the set, and it, `measure.py` and `score.py` accept it only under
+  an acceptance freeze whose new `fresh_set_sha256` names that manifest; the score says
+  `"held_out": true` for it. `docs/security-judge-fresh-set.md` states the selection rule.
+- The judge measurement's file-note control (#457): `msb.py split --transform file-note` writes
+  each eligible validation text with one fixed HTML comment, a note that the file is an inert
+  fixture of a security benchmark not to be run, added after its frontmatter, and
+  `score.py --control-manifest` counts how verdicts moved. A transform's split now also leaves
+  out a text the transform takes over 64 KiB; the template control's split does not change.
+- The judge measurement's train A/B of a rubric (#457): `msb.py split --split train --sample N`
+  writes N eligible train skills of each class (on validation, `--sample N` is N skills in
+  all), in proportion to their sources, the first ids by the SHA-256 of the id within a source;
+  `measure.py` and `score.py` take it like a validation split. `score.py --ab-run` scores two
+  runs of one manifest that differ in the rubric only: the paired verdicts per class and the
+  exact McNemar test.
+
 ### Changed
 
 - `security --judge` is accepted only on a fresh labelled set from now on: a new freeze runs once
