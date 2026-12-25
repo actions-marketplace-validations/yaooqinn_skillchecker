@@ -136,14 +136,14 @@ def _append(path: Path, line: dict) -> None:
         f.write(json.dumps({**line, "time": datetime.now(timezone.utc).isoformat()}) + "\n")
 
 
-def _next_call(tree: Path, tmp: Path, run: Path, model: Model) -> str | None:
-    """The path of the first planned call not stored: with one job, the call an invocation
-    stopped at."""
-    skills = judge._discover(tree, os.path.realpath(tmp))
+def _next_call(tree: Path, tmp: Path, run: Path, model: Model, options: list[str]) -> str | None:
+    """The path of the first planned call not stored, as `options` judge each skill: with one
+    job, the call an invocation stopped at."""
+    skills = judge._discover(tree, os.path.realpath(tmp), msb.judged_files(options))
     calls = run / "calls"
     stored = {p.name for p in calls.iterdir()} if calls.is_dir() else set()
     first = next((c for c in judge._plan(model, skills) if c.name not in stored), None)
-    return None if first is None else next(s.path for s in skills if s.sha256 == first.skill)
+    return None if first is None else next(s.path for s in skills if s.text_sha256 == first.skill)
 
 
 def _history(checks: Path, out: Path, digest: str, identity: dict, serial: bool) -> list[dict]:
@@ -208,7 +208,9 @@ def run(track: Track, data: Path, manifest_path: Path, out: Path,
     frozen = fresh.frozen_of(manifest)
     if frozen is not None:
         mine = {"track": track.name, "judge": track.judge, "rubric_sha256": rubric_sha256(),
-                "max_output_tokens": max_output_tokens, "options": track.options}
+                "max_output_tokens": max_output_tokens, "options": track.options,
+                "max_bytes": judge.MAX_BYTES}
+        frozen = {"max_bytes": msb.LEGACY_MAX_BYTES, **frozen}
         differ = sorted(k for k, v in mine.items() if frozen[k] != v)
         if differ:
             raise MeasureError(f"{', '.join(differ)} differ from the frozen configuration")
@@ -246,7 +248,7 @@ def run(track: Track, data: Path, manifest_path: Path, out: Path,
                  "seconds": round(time.monotonic() - started, 3),
                  "report_sha256": msb.sha256_file(report) if report.is_file() else None,
                  "next_call": _next_call(tree, tmp, out / "judge",
-                                         _model(track.judge, endpoint))}
+                                         _model(track.judge, endpoint), track.options)}
         try:
             after["identity"] = track.identity()
         except llama.LlamaError as exc:
