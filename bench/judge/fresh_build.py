@@ -443,6 +443,8 @@ def pool(client: Client, start: datetime = START, end: datetime = END) -> tuple[
     names = sorted(repos)
     record = {"windows": [{"from": iso(s), "to": iso(e), "count": n} for s, e, n in leaves],
               "incomplete_windows": incomplete, "short_windows": short,
+              # Every search the halving used, a window that was halved included.
+              "incomplete_searches": sum(d["incomplete_results"] for d in pages.values()),
               "repositories": len(names), "listed": sum(n for *_, n in leaves),
               "names_sha256": hashlib.sha256("\n".join(names).encode("utf-8")).hexdigest()}
     return [repos[n] for n in names], record
