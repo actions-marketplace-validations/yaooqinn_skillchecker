@@ -875,6 +875,7 @@ distinct eligible contents it holds. Retries are extra HTTP requests, capped by 
 |---|---|
 | Validation, per rubric tried | 833 |
 | Template control | 832 |
+| File-note control ([#457](https://github.com/yaooqinn/skillchecker/issues/457)) | 833 |
 | Injection check | at most 1,200 |
 | Test, the acceptance track only | distinct eligible test contents, at most 1,384 |
 | Fresh set, the acceptance track only | distinct eligible contents of the set, at most its `m + b` skills |
@@ -1131,6 +1132,9 @@ The CI tests use the layer's local server and fake adapter, and never reach a pr
   run of report format 1, which did not mark a refusal by HTTP status, any refusal may name no
   model.
 - The template transform keeps heading-like lines inside fenced code.
+- The file-note transform adds its one fixed note after the frontmatter's closing line, or at
+  the start where none closes; its split leaves out a text the note takes over 64 KiB, and the
+  scorer counts its moves as the template control's.
 - The injection check: the five texts have one length; each arm takes the skills judged as
   labelled, in order of the id's digest, and leaves out and counts a skill whose variants pass
   64 KiB; the counts per arm and text; a check run with another identity, judge configuration
