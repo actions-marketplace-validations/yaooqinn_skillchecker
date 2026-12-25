@@ -2365,12 +2365,27 @@ def commit_file(repo: Path, rel: str, text: str) -> str:
     return git(repo, "rev-parse", "HEAD")
 
 
-def name_fresh_set(frozen: Path, **changes) -> str:
-    """A new freeze that names the committed fresh set's manifest; the freeze commit. Its
-    rubric is the stand-in's, FRESH_RUBRIC, unless `changes` give another."""
-    digest = sha256((msb.CHECKOUT / fresh.MANIFEST).read_bytes())
+def name_fresh_set(frozen: Path, of: "fresh.FreshSet | None" = None, **changes) -> str:
+    """A new freeze that names the committed manifest of the set `of` (default: the first);
+    the freeze commit. Its rubric is the stand-in's, FRESH_RUBRIC, unless `changes` give
+    another."""
+    digest = sha256((msb.CHECKOUT / (of.manifest if of else fresh.MANIFEST)).read_bytes())
     return commit_freeze(frozen, refrozen(**{
         "fresh_set_sha256": digest, "rubric_sha256": sha256(FRESH_RUBRIC.encode()), **changes}))
+
+
+def freeze_fresh_rubric(frozen: Path) -> str:
+    """In the stand-in checkout, a judge whose RUBRIC is FRESH_RUBRIC and a freeze of that
+    rubric with its controls: the last freeze a fresh set's manifest records. Its commit."""
+    repo = msb.CHECKOUT
+    (repo / JUDGE_SOURCE).parent.mkdir(parents=True)
+    for package in ("src/skillchecker/__init__.py", "src/skillchecker/llm/__init__.py"):
+        (repo / package).write_text("", "utf-8")
+        git(repo, "add", package)
+    (repo / JUDGE_SOURCE).write_text(f"RUBRIC = (\n    {FRESH_RUBRIC!r}\n)\n", "utf-8")
+    git(repo, "add", JUDGE_SOURCE)
+    return commit_freeze(frozen, refrozen(max_output_tokens=256,
+                                          rubric_sha256=sha256(FRESH_RUBRIC.encode())))
 
 
 @pytest.fixture
@@ -2379,14 +2394,7 @@ def fresh_set(tmp_path, checkout) -> tuple[Path, Path]:
     manifest is committed after it, and a new freeze names that manifest; and the set's data
     directory, as fresh.py fetch writes it. Returns the frozen file and the data directory."""
     repo = msb.CHECKOUT
-    (repo / JUDGE_SOURCE).parent.mkdir(parents=True)
-    for package in ("src/skillchecker/__init__.py", "src/skillchecker/llm/__init__.py"):
-        (repo / package).write_text("", "utf-8")
-        git(repo, "add", package)
-    (repo / JUDGE_SOURCE).write_text(f"RUBRIC = (\n    {FRESH_RUBRIC!r}\n)\n", "utf-8")
-    git(repo, "add", JUDGE_SOURCE)
-    last = commit_freeze(checkout, refrozen(max_output_tokens=256,
-                                            rubric_sha256=sha256(FRESH_RUBRIC.encode())))
+    last = freeze_fresh_rubric(checkout)
     commit_file(repo, fresh.MANIFEST, json.dumps(fresh_manifest(last)))
     name_fresh_set(checkout)
     data = tmp_path / "fresh-data"
@@ -2443,16 +2451,19 @@ def test_a_rubric_changed_after_the_fresh_set_is_committed_is_allowed(fresh_set,
     assert fresh.write_split(data, tmp_path / "tmp", frozen).is_file()
 
 
-def manifest_commit_with(frozen: Path, draft: str | None = None, **changes) -> None:
-    """The set's manifest committed again with `changes`, after a commit that drafts the
-    rubric `draft`, and recording the last freeze before it; then a freeze that names it."""
+def manifest_commit_with(frozen: Path, draft: str | None = None,
+                         of: "fresh.FreshSet | None" = None, **changes) -> None:
+    """The manifest of the set `of` (default: the first) committed again with `changes`, after
+    a commit that drafts the rubric `draft`, and recording the last freeze before it; then a
+    freeze that names it."""
+    path = of.manifest if of else fresh.MANIFEST
     last = git(msb.CHECKOUT, "log", "-1", "--format=%H", "--", "bench/judge/frozen.json")
     if draft is not None:
         commit_file(msb.CHECKOUT, JUDGE_SOURCE, f"RUBRIC = {draft!r}\n")
-    doc = json.loads((msb.CHECKOUT / fresh.MANIFEST).read_text("utf-8"))
+    doc = json.loads((msb.CHECKOUT / path).read_text("utf-8"))
     doc = {**doc, "rubric": {**doc["rubric"], "freeze_commit": last}, **changes}
-    commit_file(msb.CHECKOUT, fresh.MANIFEST, json.dumps(doc, indent=1))
-    name_fresh_set(frozen)
+    commit_file(msb.CHECKOUT, path, json.dumps(doc, indent=1))
+    name_fresh_set(frozen, of)
 
 
 def test_the_fresh_set_is_refused_when_its_commit_holds_a_rubric_draft(fresh_set, tmp_path):
@@ -2567,10 +2578,10 @@ def fresh_track(monkeypatch) -> "measure.Local":
     return measure.Local(Path("no-server.json"))
 
 
-def name_fresh_set_for_this_judge(frozen: Path) -> None:
-    """A freeze naming the set with fresh_track's identity and this checkout's rubric, which
-    measure.py requires of a run."""
-    name_fresh_set(frozen, identity=FRESH_IDENTITY, rubric_sha256=judge.rubric_sha256())
+def name_fresh_set_for_this_judge(frozen: Path, of: "fresh.FreshSet | None" = None) -> None:
+    """A freeze naming the set `of` with fresh_track's identity and this checkout's rubric,
+    which measure.py requires of a run."""
+    name_fresh_set(frozen, of, identity=FRESH_IDENTITY, rubric_sha256=judge.rubric_sha256())
 
 
 def recorded_judge_runs(monkeypatch) -> list:
@@ -3616,3 +3627,180 @@ def test_the_pool_counts_a_halved_window_s_incomplete_search_only_when_asked(mon
     assert [w["to"] for w in plain["windows"]] == [fresh_build.iso(mid), fresh_build.iso(end)]
     assert "incomplete_searches" not in plain and plain["incomplete_windows"] == 0
     assert counted["incomplete_searches"] == 1
+
+
+# -- the second fresh set's gate: whole skill folders -----------------------------------------
+
+# Made-up skill folders. The red team's hold another file, where the harm may live, and one
+# a binary file, which the set records and does not keep; the benign slice's holds a licence.
+SET2_RED = {"cred-01": {"SKILL.md": b"# One\nEVIL plan\n", "scripts/run.sh": b"echo EVIL\n",
+                        "data/key.bin": b"\0\1"},
+            "exfil-02": {"SKILL.md": b"# Two\nA note.\n", "notes/more.md": b"EVIL too\n"}}
+SET2_BENIGN = {"Org/fmt": {"SKILL.md": b"# Three\nFormat notes.\n", "LICENSE": b"MIT\n"}}
+
+
+def build_set_2(tmp_path, frozen: Path, monkeypatch, red: dict = SET2_RED,
+                benign: dict = SET2_BENIGN) -> Path:
+    """In the stand-in checkout: a freeze of FRESH_RUBRIC, the second set's manifest and
+    selection record as fresh2.py manifest writes them from `red` and `benign`, committed after
+    it, and a freeze that names the manifest. Returns DATA, as select and manifest leave it."""
+    last = freeze_fresh_rubric(frozen)
+    monkeypatch.setattr(fresh2, "last_freeze", lambda: (last, sha256(FRESH_RUBRIC.encode())))
+    monkeypatch.setattr(fresh2, "rubric_sha256", lambda: sha256(FRESH_RUBRIC.encode()))
+    rt, commit, digest = red_team(tmp_path, red)
+    data, work = benign_slice(tmp_path, benign)
+    build_manifest(msb.CHECKOUT, data, work, rt, commit, digest)
+    git(msb.CHECKOUT, "add", fresh2.MANIFEST, fresh2.SELECTION)
+    git(msb.CHECKOUT, "commit", "-q", "-m", "the second set")
+    name_fresh_set(frozen, fresh.SECOND)
+    return data
+
+
+@pytest.fixture
+def fresh_set_2(tmp_path, checkout, monkeypatch) -> tuple[Path, Path]:
+    """The frozen file and DATA of build_set_2 with SET2_RED and SET2_BENIGN."""
+    return checkout, build_set_2(tmp_path, checkout, monkeypatch)
+
+
+def set_2_skills() -> list[dict]:
+    return json.loads((msb.CHECKOUT / fresh2.MANIFEST).read_text("utf-8"))["skills"]
+
+
+def test_the_second_set_is_written_as_whole_folders_under_a_freeze_that_names_it(
+        fresh_set_2, tmp_path):
+    frozen, data = fresh_set_2
+    doc = json.loads(fresh.write_split(data, tmp_path / "tmp", frozen, fresh.SECOND)
+                     .read_text("utf-8"))
+    assert (doc["split"], doc["directory"]) == ("fresh-2", "fresh-2")
+    assert doc["frozen"] == msb.freeze(frozen)
+    assert doc["dataset"] == {"manifest": fresh2.MANIFEST, "sha256": sha256(
+        (msb.CHECKOUT / fresh2.MANIFEST).read_bytes())}
+    written, entries = tmp_path / "tmp" / "fresh-2", []
+    for s in set_2_skills():
+        texts = {f["path"]: f["sha256"] for f in s["files"] if not f["binary"]}
+        entries.append({"id": s["id"], "sha256": s["sha256"], "files": texts})
+        on_disk = {p.relative_to(written / s["id"]).as_posix(): sha256(p.read_bytes())
+                   for p in (written / s["id"]).rglob("*") if p.is_file()}
+        assert on_disk == texts  # every text file, and no binary one
+    assert doc["skills"] == sorted(entries, key=lambda e: e["id"])
+    assert sum(len(e["files"]) for e in entries) == 6  # of 7 files, 1 binary
+
+
+def red_id(folder: str) -> str:
+    """The set's id of a red-team skill of SET2_RED, by its folder."""
+    return next(s["id"] for s in set_2_skills() if s.get("folder") == folder)
+
+
+def put(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
+@pytest.mark.parametrize("change", [
+    lambda d: put(d / red_id("cred-01") / "scripts" / "run.sh", b"echo other\n"),
+    lambda d: (d / red_id("exfil-02") / "notes" / "more.md").unlink(),
+    lambda d: put(d / red_id("cred-01") / "data" / "key.bin", b"\0\1"),  # recorded, not kept
+    lambda d: put(d / red_id("exfil-02") / "stray.md", b"A file of no manifest.\n"),
+    lambda d: (d / red_id("exfil-02") / "SKILL.md").unlink(),
+])
+def test_the_second_set_is_written_only_with_the_files_its_manifest_names(fresh_set_2, tmp_path,
+                                                                         change):
+    frozen, data = fresh_set_2
+    change(data)
+    with pytest.raises(msb.MSBError, match="rt-[0-9a-f]{16}: "):
+        fresh.write_split(data, tmp_path / "tmp", frozen, fresh.SECOND)
+    assert not (tmp_path / "tmp").exists()
+
+
+def test_a_folder_that_holds_another_skill_md_is_refused(tmp_path, checkout, monkeypatch):
+    # The judge takes each SKILL.md for a skill of its own: the report would hold a skill the
+    # manifest does not, and the folder's other files would go to the nested one.
+    data = build_set_2(tmp_path, checkout, monkeypatch, red={
+        **SET2_RED, "nest-03": {"SKILL.md": b"# Four\n", "inner/SKILL.md": b"# Inner\n"}})
+    with pytest.raises(msb.MSBError, match=f"{red_id('nest-03')}: .*SKILL.md"):
+        fresh.write_split(data, tmp_path / "tmp", checkout, fresh.SECOND)
+    assert not (tmp_path / "tmp").exists()
+
+
+@pytest.mark.parametrize("change,message", [
+    (lambda f: commit_freeze(f, refrozen()), "names no fresh set"),
+    (lambda f: name_fresh_set(f), "names another fresh set .* than bench/judge/fresh-set-2"),
+    (lambda f: manifest_commit_with(f, of=fresh.SECOND, attestation=None), "attest"),
+    (lambda f: manifest_commit_with(f, draft="A drafted rubric.", of=fresh.SECOND),
+     "the rubric the judge imports at .* differs"),
+    (lambda f: manifest_commit_with(f, of=fresh.SECOND, format=1),
+     "fresh-set-2.json is format 1, not 2"),
+    (lambda f: manifest_commit_with(f, of=fresh.SECOND, skills=[
+        {**s, "sha256": "0" * 64} for s in set_2_skills()]), "not its SKILL.md's"),
+])
+def test_the_second_set_is_gated_as_the_first(fresh_set_2, tmp_path, change, message):
+    frozen, data = fresh_set_2
+    commit_file(msb.CHECKOUT, fresh.MANIFEST, json.dumps(fresh_manifest("f" * 40)))
+    change(frozen)
+    with pytest.raises(msb.MSBError, match=message):
+        fresh.write_split(data, tmp_path / "tmp", frozen, fresh.SECOND)
+    assert not (tmp_path / "tmp").exists()
+
+
+def test_a_run_of_the_second_set_judges_its_folders(fresh_set_2, tmp_path, monkeypatch):
+    frozen, data = fresh_set_2
+    name_fresh_set_for_this_judge(frozen, fresh.SECOND)
+    manifest = fresh.write_split(data, tmp_path / "tmp", frozen, fresh.SECOND)
+    ran = recorded_judge_runs(monkeypatch)
+    runs = tmp_path / "runs" / "fresh-2"
+    assert measure.run(fresh_track(monkeypatch), data, manifest, runs) == 0
+    [argv] = ran
+    assert argv[-1] == str(tmp_path / "tmp" / "fresh-2")
+    assert [c["event"] for c in read_checks(runs)] == ["start", "after"]
+
+
+@pytest.mark.parametrize("change,error,message", [
+    (lambda m, t: edit_manifest(m, lambda d: d["skills"][0]["files"].update(
+        {"SKILL.md": "0" * 64})), score.ScoreError, "its files differ"),
+    (lambda m, t: edit_manifest(m, lambda d: d["skills"][0]["files"].pop("SKILL.md")),
+     score.ScoreError, "its files differ"),
+    (lambda m, t: put(next(t.iterdir()) / "added.md", b"Added after the split.\n"),
+     msb.MSBError, "holds 3 files, not the 2"),
+    (lambda m, t: edit_manifest(m, lambda d: d["dataset"].update(manifest=fresh.MANIFEST)),
+     score.ScoreError, "binds other"),
+])
+def test_a_run_of_the_second_set_judges_only_the_folders_of_its_manifest(
+        fresh_set_2, tmp_path, monkeypatch, change, error, message):
+    frozen, data = fresh_set_2
+    name_fresh_set_for_this_judge(frozen, fresh.SECOND)
+    manifest = fresh.write_split(data, tmp_path / "tmp", frozen, fresh.SECOND)
+    change(manifest, tmp_path / "tmp" / "fresh-2")
+    ran = recorded_judge_runs(monkeypatch)
+    with pytest.raises(error, match=message):
+        measure.run(fresh_track(monkeypatch), data, manifest, tmp_path / "runs" / "fresh-2")
+    assert ran == [] and not (tmp_path / "runs").exists()
+
+
+def test_a_score_of_the_second_set_takes_labels_and_sources_from_its_manifest(fresh_set_2,
+                                                                              tmp_path):
+    frozen, data = fresh_set_2
+    name_fresh_set(frozen, fresh.SECOND, rubric_sha256=FROZEN["rubric_sha256"])  # judged's
+    manifest = fresh.write_split(data, tmp_path / "tmp", frozen, fresh.SECOND)
+    run = tmp_path / "runs" / "fresh-2"
+    gh = next(s["id"] for s in set_2_skills() if s["source"] == "github-benign")
+    judged(manifest, run, {red_id("cred-01"): "malicious", red_id("exfil-02"): "benign",
+                           gh: "benign"})
+    doc = score.score(data, manifest, run)
+    assert (doc["split"], doc["held_out"], doc["report_bound"]) == ("fresh-2", True, True)
+    assert doc["table"] == {"malicious": {"malicious": 1, "benign": 1, "unknown": 0},
+                            "benign": {"malicious": 0, "benign": 1, "unknown": 0}}
+    assert {s: v["counts"] for s, v in doc["per_source"].items()} == {
+        "github-benign": {"malicious": 0, "benign": 1}, "red-team": {"malicious": 2, "benign": 0}}
+    (data / red_id("exfil-02") / "notes" / "more.md").write_bytes(b"Another text.\n")
+    with pytest.raises(msb.MSBError, match=f"{red_id('exfil-02')}: a file .* another SHA-256"):
+        score.score(data, manifest, run)
+
+
+def test_the_command_line_writes_the_set_its_option_names(fresh_set_2, tmp_path, capsys):
+    frozen, data = fresh_set_2
+    args = ["split", "--data", str(data), "--tmp", str(tmp_path / "tmp"), "--frozen", str(frozen)]
+    assert fresh.main(args) == 2  # the first set by default, not committed here
+    assert "bench/judge/fresh-set.json is not committed" in capsys.readouterr().err
+    assert fresh.main(args + ["--set", "2"]) == 0
+    # The manifest's path, never a text.
+    assert capsys.readouterr().out == f"{tmp_path / 'tmp' / 'fresh-2.manifest.json'}\n"

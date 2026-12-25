@@ -46,9 +46,9 @@ SEED = "skillchecker-fresh-set-2"
 START = fresh_build.START
 END = datetime(2026, 12, 25, 15, 0, 0, tzinfo=timezone.utc)
 RULE = "docs/security-judge-fresh-set.md, The second benign slice: the selection rule"
-MANIFEST = "bench/judge/fresh-set-2.json"
+MANIFEST = fresh.SECOND.manifest
 SELECTION = "bench/judge/fresh-set-2-selection.json"
-FIRST_MANIFEST = "bench/judge/fresh-set.json"
+FIRST_MANIFEST = fresh.FIRST.manifest
 FIRST_SELECTION = "bench/judge/fresh-set-selection.json"
 MSB_REPOSITORY = ("protectskills/MaliciousSkillBench", "893afd609be22a2dfac5a2b94bbebb4eeb99515e")
 MAX_FILES = 1000
