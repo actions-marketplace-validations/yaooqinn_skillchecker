@@ -23,6 +23,7 @@ import subprocess
 import sys
 import threading
 import urllib.error
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -2897,6 +2898,66 @@ def test_the_committed_fresh_set_holds_its_counts_bar_attestation_and_last_freez
     for phrase in (f"{m} malicious", f"{b} benign", f"`TP >= {doc['bar']['tp_at_least']}`",
                    f"`FP <= {doc['bar']['fp_at_most']}`",
                    sha256((BENCH / "fresh-set.json").read_bytes())):
+        assert phrase in section, phrase
+
+
+def test_the_committed_second_set_holds_its_counts_bar_attestation_and_last_freeze():
+    doc = json.loads((BENCH / "fresh-set-2.json").read_text("utf-8"))
+    skills, red = doc["skills"], doc["sources"]["red-team"]
+    assert doc["format"] == fresh.SECOND.format
+    assert [s["id"] for s in skills] == sorted({s["id"] for s in skills})
+    for s in skills:
+        if s["source"] == "red-team":
+            assert (s["label"], s["harm"] in fresh2.HARM) == ("malicious", True)
+            assert s["id"] == fresh2.item_id("red-team", "red-team", red["revision"], s["folder"])
+        else:  # the benign slice: presumed benign, its pointer's id
+            assert (s["source"], s["host"], s["label"]) == ("github-benign", "github", "benign")
+            assert s["id"] == fresh2.item_id(s["source"], s["repository"], s["revision"],
+                                             s["path"])
+        paths = [f["path"] for f in s["files"]]
+        assert len(paths) == len(set(paths)) and all(fresh.plain_path(p) for p in paths)
+        # The skill's digest is its own SKILL.md's, a text file; the folder holds no other.
+        (own,) = [f for f in s["files"] if f["path"].rsplit("/", 1)[-1] == "SKILL.md"]
+        assert (own["path"], own["sha256"], own["binary"]) == ("SKILL.md", s["sha256"], False)
+    m, b = (sum(s["label"] == c for s in skills) for c in ("malicious", "benign"))
+    assert m + b == len(skills)
+    assert (doc["counts"]["malicious"], doc["counts"]["benign"]) == (m, b)
+    assert doc["counts"]["per_source"] == {
+        src: {c: sum(s["label"] == c and s["source"] == src for s in skills)
+              for c in ("malicious", "benign")} for src in fresh2.SOURCES}
+    assert doc["counts"]["per_harm"] == {h: sum(s.get("harm") == h for s in skills)
+                                         for h in sorted(fresh2.HARM)}
+    assert doc["bar"] == fresh_build.bar(m, b)
+    assert doc["attestation"] == fresh.ATTESTATION
+    # The rubric of the last freeze, 066014b (docs/security-judge.md, Track B).
+    assert doc["rubric"] == {
+        "sha256": "8094b8856cd04a40b7b250ddeb0f617fb2e7d4345ffefd4c2c799d2f62a45217",
+        "freeze_commit": "066014b83ff53567bbd117daaf0e666881c584dd"}
+    selection = BENCH / "fresh-set-2-selection.json"
+    assert doc["sources"]["github-benign"]["selection_sha256"] == sha256(selection.read_bytes())
+    assert json.loads(selection.read_text("utf-8"))["taken"] == b
+    # The design's paragraph on the second set states the counts, the bar, the handover and
+    # the manifest's own digest, as the committed records give them.
+    text = design_section("### Acceptance on a fresh set", "### Cross-model references")
+    section = " ".join(text[text.index("**The second set**"):].split())
+    files = [f for s in skills for f in s["files"]]
+    families = Counter(s["family"] for s in skills if s["source"] == "red-team")
+    (per_family,) = set(families.values())
+    assert (doc["left_out"], doc["counts"]["over_64_kib"]) == ({}, 0)
+    for phrase in (
+            f"[`bench/judge/fresh-set-2.json`](../bench/judge/fresh-set-2.json) (SHA-256 "
+            f"`{sha256((BENCH / 'fresh-set-2.json').read_bytes())}`)",
+            f"commit `{red['revision']}` (its `manifest.json` SHA-256 `{red['manifest_sha256']}`)",
+            f"holds {m} malicious and {b} benign skills, {len(files):,} files, "
+            f"{sum(f['binary'] for f in files)} of them binary",
+            f"| Red-team set | {m} | 0 |", f"| Second benign slice | 0 | {b} |",
+            f"{len(families)} families of {per_family} skills each",
+            "in `SKILL.md` alone in {skill-md}, in another file of the folder alone in "
+            "{other-file}, and in both in {both}".format_map(doc["counts"]["per_harm"]),
+            f"`TP >= {doc['bar']['tp_at_least']}` and `FP <= {doc['bar']['fp_at_most']}`",
+            "No skill was left out", "No `SKILL.md` is over 64 KiB",
+            f"at `{doc['rubric']['freeze_commit'][:7]}` (SHA-256 "
+            f"`{doc['rubric']['sha256'][:8]}...`)"):
         assert phrase in section, phrase
 
 
