@@ -488,9 +488,11 @@ def _bad_request() -> Reply:
                                  "code": "invalid_prompt"}})
 
 
-def test_an_http_400_is_unknown_with_its_kind_and_the_run_goes_on(ws, capsys):
+def test_an_http_400_is_unknown_with_its_kind_and_the_run_goes_on(ws, capsys, tmp_path):
+    log = tmp_path / "calls.log"
     with judge_server(lambda user: _bad_request() if EVIL in user else BENIGN) as server:
-        code, out, err = run(capsys, ws.argv(server.url, "--format", "json"))
+        code, out, err = run(capsys, ws.argv(server.url, "--format", "json", "--retries", "3",
+                                             "--log", str(log)))
     assert code == 0, err
     doc = report(ws)
     assert verdicts(doc) == {"pr/skills/evil/SKILL.md": ("unknown", "no answer: HTTP 400"),
@@ -502,8 +504,21 @@ def test_an_http_400_is_unknown_with_its_kind_and_the_run_goes_on(ws, capsys):
     assert stored == {"outcome": "no answer: HTTP 400", "text": "", "verdict": None,
                       "usage": {"input_tokens": None, "output_tokens": None}, "model": None,
                       "by": "status"}
-    for text in [out, err, *(p.read_text(encoding="utf-8") for p in ws.out.rglob("*.json*"))]:
+    for text in [out, err, log.read_text(encoding="utf-8"),
+                 *(p.read_text(encoding="utf-8") for p in ws.out.rglob("*.json*"))]:
         assert MARKER not in text
+
+
+def test_a_run_whose_every_call_got_http_400_exits_2(ws, capsys):
+    # As a wrong model name or a missing header does on some hosted providers: no skill was
+    # judged, so the run does not pass as one that judged them all unknown.
+    with judge_server(lambda user: _bad_request()) as server:
+        code, _, err = run(capsys, ws.argv(server.url))
+    assert code == 2
+    assert ("judge 1: every call got HTTP 400, so no skill was judged; check --judge and "
+            "--endpoint") in err
+    assert len(server.requests) == 2
+    assert report(ws)["complete"] is False and "skills" not in report(ws)
 
 
 def test_a_resume_after_an_http_400_sends_nothing(ws, capsys):

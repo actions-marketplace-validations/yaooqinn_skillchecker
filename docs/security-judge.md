@@ -299,8 +299,11 @@ body is not read, so no text the provider quotes from the request is kept; the c
 like a refusal by status, with empty text, unknown usage, no model and `"by": "status"`, so a
 `--resume` does not send it again. Only `security --judge` reads a 400 so: under `eval trigger`
 it stays a transport error that stops the run, and a proxy's 400 to `CONNECT` does too. A wrong
-model name or endpoint that the provider answers with 400 makes every skill `unknown` this way,
-and the totals count them by kind.
+model name or a missing header gets HTTP 400 on every call from some providers (llm-layer.md:
+[a missing header](llm-layer.md#github-copilot-api-with-a-personal-access-token),
+[a model on the wrong wire](llm-layer.md#openai-and-servers-that-speak-its-formats)), so a run in
+which every stored call is `no answer: HTTP 400` exits `2` instead, its report marked incomplete:
+no skill was judged. A run with any other outcome counts its 400s by kind in the totals.
 
 Each distinct `SKILL.md` gets one call. An answer is the verdict; a no answer is `unknown`, with
 its kind. Repeats and an aggregation rule are not in the first version: they are added only if
