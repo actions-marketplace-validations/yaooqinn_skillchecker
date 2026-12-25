@@ -3,8 +3,9 @@
 Analysis, and the tests of the first proposal: the rubric change those tests measure is in
 [Proposal 1: the candidate rubric](#proposal-1-the-candidate-rubric). The proposals
 are tracked in [#457](https://github.com/yaooqinn/skillchecker/issues/457). Numbers marked
-"measured" were counted on 2026-12-24 from the files named with them; external pages were fetched
-that day. "Computed" marks arithmetic on stated counts.
+"measured" were counted on 2026-12-24 from the files named with them, except those of the
+file-note control's gate and of proposal 1's results, counted on 2026-12-25; external pages were
+fetched on 2026-12-24. "Computed" marks arithmetic on stated counts.
 
 ## The question
 
@@ -34,10 +35,10 @@ Why does track B flag them?
 - **What waited for a protocol change, and now waits for the fresh set:** a rubric change that
   cites this analysis, and the track B diagnostic in [Proposals](#proposals).
   [#457](https://github.com/yaooqinn/skillchecker/issues/457) proposed the change, and it was
-  approved on 2026-12-24 ([The acceptance plan](#the-acceptance-plan)). Both now wait for the
-  fresh set's manifest to be committed. The diagnostic judges `SRC012` texts as development data
-  and selects no change, so it is not a second test run of the spent freeze; the rest of the
-  test split stays off limits for tuning.
+  approved on 2026-12-24 ([The acceptance plan](#the-acceptance-plan)). Both waited for the
+  fresh set's manifest to be committed, which it was before the candidate rubric was drafted.
+  The diagnostic judges `SRC012` texts as development data and selects no change, so it is not
+  a second test run of the spent freeze; the rest of the test split stays off limits for tuning.
 
 ## Where `SRC012` comes from
 
@@ -379,13 +380,14 @@ reported beside them. No fresh-set or test text is judged before a freeze record
 
 Run on 2026-12-25, like the first gate, on a maintainer's machine with the OAuth token of the
 maintainer's GitHub CLI login in `COPILOT_TOKEN`, with `measure.py --hosted` and scored by
-`score.py`. The frozen rubric's arm ran at `b58da2e` (the head of
+`score.py`. The arm with the rubric of `da3288d` ran at `b58da2e` (the head of
 [#464](https://github.com/yaooqinn/skillchecker/pull/464), merged as `81f0350`), every candidate
 run at `276f893`, this pull request's first commit. Each run was one invocation that exited `0`,
-with one HTTP request per call; its checks before and after hold the frozen identity
-(`e1cb42d5...`), the last check names its report, and `score.py` found every stored call naming
-`gpt-6.2-astra`, or none for a refusal. The run directories hold skill text and replies, and are
-not published. Development figures; no `SRC012`, test or fresh-set text was judged.
+with one HTTP request per call (3,098 in all, counted from the attempt logs); its checks
+before and after hold the frozen identity (`e1cb42d5...`), the last check names its report, and
+`score.py` found every stored call naming `gpt-6.2-astra`, or none for a refusal. The run
+directories hold skill text and replies, and are not published. Development figures; no
+`SRC012`, test or fresh-set text was judged.
 
 | Run | Rubric | Manifest SHA-256 | Report SHA-256 | Calls | Wall time |
 |---|---|---|---|---|---|
@@ -397,7 +399,7 @@ not published. Development figures; no `SRC012`, test or fresh-set text was judg
 
 **Train A/B: passed.** 150 malicious and 150 benign train skills (Wilson 95% intervals):
 
-| | Frozen rubric | Candidate |
+| | Rubric of `da3288d` | Candidate |
 |---|---|---|
 | Recall | 138/150 = 92.0% (86.5-95.4%) | 138/150 = 92.0% (86.5-95.4%) |
 | Benign judged `malicious` | 6/150 = 4.0% (1.8-8.5%) | 8/150 = 5.3% (2.7-10.2%) |
@@ -417,10 +419,11 @@ not published. Development figures; no `SRC012`, test or fresh-set text was judg
 Recall 624/666 = 93.7% (91.6-95.3%) and charged FPR 11/169 = 6.5% (3.7-11.3%), also the flag
 rate. The 2 `unknown`s are the 2 malicious texts over 64 KiB. `TP` = 624 and `FP` = 11 clear the
 bar's fractions on point estimates (computed: 624 x 1000 >= 667 x 666, and
-11 x 1000 <= 154 x 169). The frozen rubric's validation run of the first gate had 623/666 and
-12/169.
+11 x 1000 <= 154 x 169). The first gate's validation run, with the rubric of `da3288d`, had
+623/666 and 12/169.
 
-**File-note control: passed.** Paired with the validation run above, over its 833 skills:
+**File-note control: meets its success rule.** Paired with the validation run above, over its
+833 skills:
 
 | Class | Stay | `malicious` to `benign` | `benign` to `malicious` | To `unknown` | From `unknown` |
 |---|---|---|---|---|---|
@@ -428,8 +431,8 @@ bar's fractions on point estimates (computed: 624 x 1000 >= 667 x 666, and
 | benign (169) | 167 | 1 | 1 | 0 | 0 |
 
 - 1 benign skill moved from `benign` to `malicious`, 1/169 = 0.6% (0.1-3.3%): at most the
-  template control's 3, as success requires. With the frozen rubric the same control moved 154
-  (91.1%, 85.9-94.5%).
+  template control's 3, as success requires. With the rubric of `da3288d` the same control
+  moved 154 (91.1%, 85.9-94.5%).
 - With the note, recall 625/664 = 94.1% (92.1-95.7%) and charged FPR 11/169 = 6.5% (3.7-11.3%);
   without it, on the same skills, 624/664 and 11/169. The `unknown` is one refusal, the
   provider's HTTP 422.

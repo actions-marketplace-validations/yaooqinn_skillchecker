@@ -1192,7 +1192,7 @@ The CI tests use the layer's local server and fake adapter, and never reach a pr
   measured with; an acceptance track's controls pass the gate unless they are null, between a
   rubric change and its freeze. The hosted track is the one `acceptance` track, and this
   document's [Freeze](#freeze) records each file's values and its command. A fresh set is built
-  only with the rubric that the freeze its manifest records froze.
+  only with the rubric of the freeze its manifest records.
 - The fresh set is written, judged and scored only under a freeze whose `fresh_set_sha256` is
   the committed manifest's SHA-256, with the test split's gate, and only when the manifest
   attests that no text was read and its last commit holds the rubric of the last freeze before
