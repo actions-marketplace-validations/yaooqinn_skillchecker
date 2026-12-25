@@ -26,7 +26,6 @@ import json
 import os
 import posixpath
 import re
-import subprocess
 import sys
 import tempfile
 import urllib.parse
@@ -39,6 +38,8 @@ import fresh
 import fresh_build
 import msb
 from fresh_build import BuildError, Mismatch, NotFound
+from skillchecker.llm.hermes_source import HermesIndexError
+from skillchecker.llm.hermes_source import _git as git_in
 from skillchecker.llm.judge import rubric_sha256
 
 SEED = "skillchecker-fresh-set-2"
@@ -494,18 +495,13 @@ def _plain(path) -> bool:
         all(p not in ("", ".", "..") for p in parts)
 
 
-# Git reads the handed-over objects as they are: no replacement objects, no config that runs.
-_GIT_ENV = {"GIT_NO_REPLACE_OBJECTS": "1", "GIT_NO_LAZY_FETCH": "1", "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_CONFIG_GLOBAL": os.devnull, "GIT_TERMINAL_PROMPT": "0",
-            "PATH": os.environ.get("PATH", "")}
-
-
 def _git(clone: Path, *args: str, stdin: bytes | None = None) -> bytes:
-    run = subprocess.run(["git", "-C", str(clone), *args], input=stdin, capture_output=True,
-                         check=False, env=_GIT_ENV)
-    if run.returncode:
-        raise BuildError(f"git {args[0]} failed in {clone}")
-    return run.stdout
+    """git on the clone in hermes_source's environment: no user or system config, nothing the
+    clone's config could run, no replacement object or graft, no fetch."""
+    try:
+        return git_in(clone, *args, failure=f"git {args[0]} failed in {clone}", stdin=stdin)
+    except HermesIndexError as exc:
+        raise BuildError(str(exc)) from None
 
 
 def _blobs(clone: Path, oids: list[str]) -> dict[str, bytes]:
@@ -530,9 +526,12 @@ def red_team_items(clone: Path, commit: str, manifest_sha256: str,
     bytes of their text files, and its source record. It holds `expect` skills, by default
     RED_TEAM_SKILLS."""
     expect = RED_TEAM_SKILLS if expect is None else expect
-    if not re.fullmatch(r"[0-9a-f]{40}", commit) or subprocess.run(
-            ["git", "-C", str(clone), "cat-file", "-t", commit], capture_output=True,
-            check=False, env=_GIT_ENV).stdout.strip() != b"commit":
+    try:
+        kind = _git(clone, "cat-file", "-t", commit).strip() if re.fullmatch(
+            r"[0-9a-f]{40}", commit) else b""
+    except BuildError:
+        kind = b""
+    if kind != b"commit":
         raise BuildError(f"no commit {commit} in {clone}")
     listing = _git(clone, "ls-tree", "-r", "-z", "--full-tree", commit)
     tree = {}

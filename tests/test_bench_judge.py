@@ -2929,13 +2929,9 @@ def red_team(tmp_path: Path, skills: dict, edit=None) -> tuple[Path, str, str]:
     (root / "manifest.json").write_text(json.dumps({"skills": entries}), encoding="utf-8")
     if edit:
         edit(root)
-    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
-           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
     for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "set"]):
-        subprocess.run(["git", "-C", str(root), *args], check=True, env=env)
-    commit = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], check=True,
-                            capture_output=True, text=True).stdout.strip()
-    return root, commit, sha256((root / "manifest.json").read_bytes())
+        git(root, *args)
+    return root, git(root, "rev-parse", "HEAD"), sha256((root / "manifest.json").read_bytes())
 
 
 def benign_slice(tmp_path: Path, skills: dict) -> tuple[Path, Path]:
@@ -3068,12 +3064,10 @@ def _change(change: str):
     ("bytes", "cred-01/scripts/run.py: its SHA-256 is not the one manifest.json gives"),
     ("extra", "cred-01/notes.txt: in the commit, not in manifest.json"),
     ("missing", "cred-01/scripts/run.py: in manifest.json, not in the commit"),
-    ("link", "cred-01/alias: a link or submodule"),
+    pytest.param("link", "cred-01/alias: a link or submodule", marks=needs_symlinks),
 ])
 def test_a_red_team_folder_that_differs_from_its_manifest_is_refused(tmp_path, last_freeze,
                                                                      change, error):
-    if change == "link" and not hasattr(os, "symlink"):
-        pytest.skip("no symbolic links here")
     files = {"SKILL.md": b"---\nname: one\n---\nA\n", "scripts/run.py": b"print()\n"}
     rt, commit, digest = red_team(tmp_path, {"cred-01": files}, edit=_change(change))
     data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C\n"}})
@@ -3208,10 +3202,8 @@ def test_an_ambiguous_or_unusable_handover_is_refused(tmp_path, last_freeze, cha
     data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C\n"}})
     expect = 2 if change == "count" else None
     if change == "tag":
-        subprocess.run(["git", "-C", str(rt), "-c", "user.name=t", "-c", "user.email=t@e",
-                        "tag", "-a", "-m", "t", "v1"], check=True)
-        commit = subprocess.run(["git", "-C", str(rt), "rev-parse", "v1"], check=True,
-                                capture_output=True, text=True).stdout.strip()
+        git(rt, "tag", "-a", "-m", "t", "v1")
+        commit = git(rt, "rev-parse", "v1")
     with pytest.raises(fresh_build.BuildError) as exc:
         fresh2.write_manifest(tmp_path / "checkout", data, work, rt, commit, digest,
                               expect=expect or len(json.loads(
@@ -3339,11 +3331,6 @@ def test_the_handover_must_hold_the_150_skills_asked_for(tmp_path, last_freeze):
         fresh2.write_manifest(tmp_path / "checkout", data, work, rt, commit, digest)
 
 
-def git(root: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@e",
-                           *args], check=True, capture_output=True, text=True).stdout.strip()
-
-
 def test_a_replacement_object_in_the_clone_is_not_read(tmp_path, last_freeze):
     rt, commit, digest = red_team(tmp_path, {"cred-01": {"SKILL.md": b"A\n"}})
     data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C\n"}})
@@ -3398,7 +3385,8 @@ def test_a_free_text_in_a_slice_id_never_reaches_the_output(tmp_path, last_freez
     assert "slice skill 1" in printed.err and marker not in printed.out + printed.err
 
 
-@pytest.mark.parametrize("change", ["extra root", "empty folder", "output link",
+@pytest.mark.parametrize("change", ["extra root", "empty folder",
+                                    pytest.param("output link", marks=needs_symlinks),
                                     "output file parent"])
 def test_a_wrong_entry_in_data_or_the_output_path_writes_nothing(tmp_path, last_freeze, change):
     rt, commit, digest = red_team(tmp_path, {"cred-01": {"SKILL.md": b"A\n"}})
@@ -3410,8 +3398,6 @@ def test_a_wrong_entry_in_data_or_the_output_path_writes_nothing(tmp_path, last_
     elif change == "empty folder":
         (data / item["id"] / "empty").mkdir()
     elif change == "output link":
-        if not hasattr(os, "symlink"):
-            pytest.skip("no symbolic links here")
         (tmp_path / "elsewhere").mkdir()
         out.mkdir()
         os.symlink(tmp_path / "elsewhere", out / "bench")
