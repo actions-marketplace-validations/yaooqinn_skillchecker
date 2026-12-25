@@ -54,6 +54,11 @@ All notable changes to this project are listed here. The format follows
   the fresh set's manifest in `fresh_set_sha256`: a new freeze, whose test split and fresh set
   can now be written at its freeze commit. The open-model reference, `frozen.json`, keeps the
   rubric its figures were measured with.
+- `security --judge` stays a preview: the one run of its acceptance freeze at `066014b`
+  (`gpt-6.2-astra` through the GitHub Copilot API, rubric `8094b885...`) on the fresh labelled
+  set does not meet the bar. Recall is 189/297 = 63.6%, below 66.7% (`TP` 189, the bar 199); the
+  charged false-positive rate is 4/318 = 1.3%, below 15.4%. `docs/security-judge.md` records the
+  result, per source, and what it means for users (#457).
 
 ## [0.22.0] - 2026-12-24
 

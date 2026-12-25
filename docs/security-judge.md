@@ -8,12 +8,16 @@ models are references, measured on validation only. The acceptance track's one t
 not meet the acceptance bar: charged FPR 19.8% > 15.4%** ([Test result](#test-result); step 5).
 That split has since been read, so the result is now labelled not held out, and a new freeze is
 accepted only on a fresh labelled set
-([Acceptance on a fresh set](#acceptance-on-a-fresh-set)). No configuration has been accepted on
-one, so the command stays a preview. External pages were fetched, and
+([Acceptance on a fresh set](#acceptance-on-a-fresh-set)). The freeze at `066014b` made its one
+run on the first fresh set on 2026-12-25, and **did not meet the acceptance bar: recall 189/297 =
+63.6% < 66.7%** (`TP` 189, the bar 199), with a charged FPR of 4/318 = 1.3%
+([Fresh-set result](#fresh-set-result); [Delivery](#delivery), step 6). No configuration has been
+accepted, so the command stays a preview. External pages were fetched, and
 numbers marked "measured" were counted from the named files, on 2026-12-07, unless a date is
 given with them; the second validation run's figures were counted from its run directory on
 2026-12-08. The hosted models'
-figures are those their scorers reported for their runs in a CI job, cited with each run.
+figures are those their scorers reported for their runs in a CI job, cited with each run, except
+track B's runs of 2026-12-25, made on a maintainer's machine, as each says.
 "Computed" marks arithmetic on stated counts. Quotes are verbatim, except for cuts marked `...`.
 
 ## Problem
@@ -748,7 +752,8 @@ rounded up; 154 x 318 / 1000 = 48.972, rounded down). One malicious text is over
 `unknown` and counts against the judge. No text of SkillsGoat or SCOPE-R was among the excluded
 texts, and no text is held by both classes. The manifest records the rubric of the freeze at
 `da3288d`, which its commit holds. Track B's [freeze](#track-b-the-hosted-model-acceptance) for
-#457's rubric names the set in `fresh_set_sha256`; its one run on the set has not been made.
+#457's rubric names the set in `fresh_set_sha256`; its one run on the set was made on 2026-12-25
+and did not meet the bar ([Fresh-set result](#fresh-set-result)).
 
 ### Cross-model references
 
@@ -919,6 +924,87 @@ distinct eligible contents it holds. Retries are extra HTTP requests, capped by 
 | Injection check | at most 1,200 |
 | Test, the acceptance track only | distinct eligible test contents, at most 1,384 |
 | Fresh set, the acceptance track only | distinct eligible contents of the set, at most its `m + b` skills |
+
+## Fresh-set result
+
+The one run of the acceptance track's freeze at `066014b` on the
+[first fresh set](#acceptance-on-a-fresh-set), which decides acceptance: track B,
+`gpt-6.2-astra` through the GitHub Copilot API, with the configuration of its
+[freeze](#track-b-the-hosted-model-acceptance) (rubric `8094b885...`), checked out at the freeze
+commit `066014b83ff53567bbd117daaf0e666881c584dd` (the merge commit of
+[#466](https://github.com/yaooqinn/skillchecker/pull/466)) in a clone with its whole history, and
+scored by `score.py`. It ran on 2026-12-25, from 12:54:32 to 12:59:33 UTC, on a maintainer's
+machine with the OAuth token of the maintainer's GitHub CLI login in `COPILOT_TOKEN`: like the
+freeze's controls, it ran outside a CI job, and the identity records header names only, so both
+of its checks hold the frozen identity. The score names that freeze commit and the run directory
+`runs/fresh` under the maintainer's data directory, outside the repository, whose host path is
+not published; it says `"held_out": true` and `"report_bound": true`. The figures are as the
+score, the report's accounting and a count of the stored calls gave them; the run directory
+holds skill text and replies, and is not published.
+
+**Unread.** Nobody on the project opened a text of the set before or during the run, up to its
+score: `fresh.py` fetched and wrote the texts and `measure.py` sent them, printing counts, ids,
+paths and digests only; `score.py` counted the verdicts by label, and this section was made from
+its counts, ids and digests. Nobody looked at a skill text or a reply.
+
+- Measurement manifest SHA-256 `3ad07f45a107f16f084e82f99da4cb542d46dcf3cba6e298a241bb06c83b97fd`,
+  written by `fresh.py split` from `bench/judge/fresh-set.json` (SHA-256 `207ad050...`); report
+  SHA-256 `3f2ad059933a8f00cfa3e1d8d94e46cc94cbf20365ee9ade5f0d0bebc4d47028`, the one the run's
+  last identity check names. Both checks, before and after the calls, hold the frozen identity
+  (SHA-256 `e1cb42d5...`).
+- 614 calls planned and 614 stored, one per text up to 64 KiB, in one invocation of 301 s with
+  no resume: 614 HTTP requests, each a first attempt (`attempts.jsonl`), so no retry. Every stored
+  call is an answer and names `gpt-6.2-astra`; no stderr line held an HTTP 422. The replies
+  counted 1,425,600 input and 13,257 output tokens.
+- The one malicious text over 64 KiB is `unknown`, counted against the judge.
+- The number has track B's two limits: the weights are not pinned, so it holds for the
+  provider's model on the run's date; and the set's sources are public, so its texts may be in
+  the model's training data
+  ([The acceptance track and references](#the-acceptance-track-and-references)).
+
+Table of label by verdict:
+
+| Label | `malicious` | `benign` | `unknown` | Total |
+|---|---|---|---|---|
+| malicious | 189 | 107 | 1 | 297 |
+| benign | 4 | 314 | 0 | 318 |
+
+- Recall 189/297 = 63.6% (Wilson 95% 58.0-68.9%): `TP` = 189 misses `TP >= 199`.
+- Charged FPR 4/318 = 1.3% (Wilson 95% 0.5-3.2%), which is also the flag rate, since no benign
+  skill is `unknown`: `FP` = 4 clears `FP <= 48`.
+- Coverage: 296/297 = 99.7% (Wilson 95% 98.1-99.9%) of the malicious skills answered, the text
+  over 64 KiB being the one not, and 318/318 = 100.0% (98.8-100.0%) of the benign ones. On
+  answered skills, recall is 189/296 = 63.9% (58.2-69.1%) and the FPR 4/318 = 1.3% (0.5-3.2%),
+  the charged FPR, since every benign skill was answered.
+
+**Track B's freeze at `066014b` does not meet the acceptance bar: recall 63.6% < 66.7%.** The
+charged FPR clears its half.
+
+Per source, as the score reported it (Wilson 95% intervals; not part of the bar):
+
+| Source | Malicious | Benign | Recall | Charged FPR |
+|---|---|---|---|---|
+| SkillsGoat | 91 | 18 | 54/91 = 59.3% (49.1-68.9%) | 0/18 = 0.0% (0.0-17.6%) |
+| SCOPE-R | 206 | 0 | 135/206 = 65.5% (58.8-71.7%) | undefined: no benign skill |
+| Benign slice | 0 | 300 | undefined: no malicious skill | 4/300 = 1.3% (0.5-3.4%) |
+
+### What the fresh-set result means
+
+- The command stays a preview: "The command keeps its preview label until it meets the bar"
+  ([Delivery](#delivery), step 5), and no configuration has met it. A verdict stays advisory, and
+  no opt-in exit code for a `malicious` verdict is added: [Later](#later) lists it "once a model
+  meets the bar".
+- On this set the judge called 107 of the 297 malicious skills `benign`, and 4 of the 318 benign
+  skills `malicious`. A `benign` verdict is not evidence that a skill is safe.
+- This freeze's run on the set is spent. A new configuration is a new freeze, with its own
+  controls ([Freeze](#freeze), step 4). Once this result informs any change, of the rubric, the
+  configuration or the choice of a set, the set is development data, its figures are development
+  figures, and the next freeze needs another fresh set
+  ([Acceptance on a fresh set](#acceptance-on-a-fresh-set), step 7). The protocol sets no step
+  after a failed run on a set; whether to make a new freeze is the maintainer's decision.
+- The freeze's test run on MaliciousSkillBench's test split, which decides nothing and is
+  reported as not held out ([Freeze](#freeze), step 4), is not recorded in this document; the
+  [Test result](#test-result) below is the freeze at `da3288d`'s.
 
 ## Test result
 
@@ -1244,7 +1330,9 @@ Each step works and is tested on its own:
    ([security-judge-fresh-set.md](security-judge-fresh-set.md)); commit its manifest and the
    script that writes and gates it; then a new freeze with its controls, its test run reported
    as not held out, and its one run on the set
-   ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)).
+   ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)). The freeze at `066014b`'s run on the
+   set is recorded in [Fresh-set result](#fresh-set-result): the bar is not met. Its test run is
+   not recorded here.
 
 ## Later
 
