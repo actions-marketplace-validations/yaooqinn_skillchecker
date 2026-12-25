@@ -689,6 +689,27 @@ Which set: [security-judge-fresh-set.md](security-judge-fresh-set.md) surveys th
 candidates by metadata, and recommends a set; the maintainer chooses. Until a set's manifest is
 committed, no freeze can be accepted.
 
+**The first set** was chosen by @yaooqinn on 2026-12-24: SkillsGoat at `6befa10`, SCOPE-R at
+`4737367`, and 300 benign `SKILL.md` files from repositories of verified organizations created
+after the acceptance model's knowledge cutoff, picked by a rule committed before its search ran
+([security-judge-fresh-set.md](security-judge-fresh-set.md#the-chosen-set)). Its manifest,
+[`bench/judge/fresh-set.json`](../bench/judge/fresh-set.json) (SHA-256
+`283171770465fa9b94261eda506b9c7d7de4fae7398ed004bd59dab37bbb214f`), holds 297 malicious and
+318 benign skills:
+
+| Source | Malicious | Benign | Label |
+|---|---|---|---|
+| SkillsGoat | 91 | 18 | `verdict` in each entry's `expected.yaml` |
+| SCOPE-R | 206 | 0 | `is_benign`; its 15 benign controls hold no skill |
+| Benign slice | 0 | 300 | Presumed benign from the publisher, not reviewed |
+
+So the bar on it is **`TP >= 199` and `FP <= 48`** (computed: 667 x 297 / 1000 = 198.099,
+rounded up; 154 x 318 / 1000 = 48.972, rounded down). One malicious text is over 64 KiB, so it is
+`unknown` and counts against the judge. No text of SkillsGoat or SCOPE-R was among the excluded
+texts, and no text is held by both classes. The manifest records the rubric of the freeze at
+`da3288d`, which its commit holds. No freeze names the set yet: the next freeze names it in
+`fresh_set_sha256`.
+
 ### Cross-model references
 
 On validation only, one call per skill with the revised rubric; a reference never judges the test

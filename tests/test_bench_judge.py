@@ -2315,3 +2315,44 @@ def test_the_order_and_the_ids_are_the_seeded_digests_of_the_names():
     assert fresh_build.item_id("github-benign", "o/r", "0" * 40, "a/SKILL.md") == \
         f"gh-{digest[:16]}"
     assert fresh.git_blob_id(b"") == "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"  # git's empty
+
+
+def test_the_committed_fresh_set_holds_its_counts_bar_attestation_and_last_freeze():
+    doc = json.loads((BENCH / "fresh-set.json").read_text("utf-8"))
+    skills = doc["skills"]
+    assert [s["id"] for s in skills] == sorted({s["id"] for s in skills})
+    keys = ["host", "id", "label", "path", "repository", "revision", "sha256", "size", "source"]
+    assert all(sorted(s) == keys and re.fullmatch(r"[0-9a-f]{64}", s["sha256"]) for s in skills)
+    pins = {"skillsgoat": fresh_build.SKILLSGOAT, "scope-r": fresh_build.SCOPE_R}
+    for s in skills:
+        assert s["id"] == fresh_build.item_id(s["source"], s["repository"], s["revision"],
+                                              s["path"])
+        if s["source"] in pins:
+            assert (s["repository"], s["revision"]) == pins[s["source"]]
+        else:  # the benign slice: presumed benign, one file per repository
+            assert (s["source"], s["host"], s["label"]) == ("github-benign", "github", "benign")
+    slice_ = [s["repository"] for s in skills if s["source"] == "github-benign"]
+    assert len(slice_) == len(set(slice_))
+    by = {(c, src): sum(s["label"] == c and s["source"] == src for s in skills)
+          for c in ("malicious", "benign") for src in fresh_build.SOURCES}
+    m, b = sum(s["label"] == "malicious" for s in skills), sum(s["label"] == "benign"
+                                                                 for s in skills)
+    assert m + b == len(skills)
+    assert (doc["counts"]["malicious"], doc["counts"]["benign"]) == (m, b)
+    assert doc["counts"]["per_source"] == {src: {c: by[(c, src)] for c in ("malicious", "benign")}
+                                           for src in fresh_build.SOURCES}
+    assert doc["bar"] == fresh_build.bar(m, b)
+    assert doc["attestation"] == fresh.ATTESTATION
+    # The rubric of the last freeze, da3288d (docs/security-judge.md, Freeze).
+    assert doc["rubric"] == {
+        "sha256": "fccaff489d86c30bba825e66f4f05ee0ea085dfba3eb05898b8cd7d4361f880f",
+        "freeze_commit": "da3288d98b1c9050636ab88d66813e4b6ee7afb8"}
+    selection = BENCH / "fresh-set-selection.json"
+    assert doc["sources"]["github-benign"]["selection_sha256"] == sha256(selection.read_bytes())
+    assert json.loads(selection.read_text("utf-8"))["taken"] == len(slice_)
+    # The design states the counts, the bar and the digest the manifest gives.
+    section = design_section("### Acceptance on a fresh set", "### Cross-model references")
+    for phrase in (f"{m} malicious", f"{b} benign", f"`TP >= {doc['bar']['tp_at_least']}`",
+                   f"`FP <= {doc['bar']['fp_at_most']}`",
+                   sha256((BENCH / "fresh-set.json").read_bytes())):
+        assert phrase in section, phrase

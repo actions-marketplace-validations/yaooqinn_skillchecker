@@ -6,6 +6,16 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The fresh labelled set that decides the judge's acceptance (#457): `bench/judge/fresh-set.json`
+  names 297 malicious and 318 benign skills from SkillsGoat, SCOPE-R and 300 post-cutoff
+  `SKILL.md` files of verified organizations, each by its pointer, label and SHA-256, chosen by
+  metadata and committed unread; the bar on it is `TP >= 199` and `FP <= 48`. The measurement's
+  `fresh.py` fetches and writes the set, and it, `measure.py` and `score.py` accept it only under
+  an acceptance freeze whose new `fresh_set_sha256` names that manifest; the score says
+  `"held_out": true` for it. `docs/security-judge-fresh-set.md` states the selection rule.
+
 ### Changed
 
 - `security --judge` is accepted only on a fresh labelled set from now on: a new freeze runs once

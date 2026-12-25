@@ -144,6 +144,16 @@ def iso(t: datetime) -> str:
 # -- the network, cached in WORK -------------------------------------------------------------
 
 
+def _wait(headers: dict) -> None:
+    """Sleep until a rate limit's reset, as the reply's headers give it."""
+    if "retry-after" in headers:
+        time.sleep(int(headers["retry-after"]) + 1)
+    elif "x-ratelimit-reset" in headers:
+        time.sleep(max(0, int(headers["x-ratelimit-reset"]) - time.time()) + 2)
+    else:
+        time.sleep(60)
+
+
 class Client:
     """GET with retries, rate limits waited out, and every reply kept in WORK/cache."""
 
@@ -184,7 +194,8 @@ class Client:
                 with urllib.request.urlopen(urllib.request.Request(url, headers=headers),
                                             timeout=300) as r:
                     body, got = r.read(), {k.lower(): v for k, v in r.headers.items()}
-                self._pace(got)
+                if got.get("x-ratelimit-remaining") == "0":
+                    _wait(got)
                 return body, got, 200
             except urllib.error.HTTPError as exc:
                 got = {k.lower(): v for k, v in exc.headers.items()}
@@ -195,7 +206,7 @@ class Client:
                     token = None  # an organization's rule for this token; public without it
                     continue
                 if exc.code in (403, 429):
-                    self._wait(got)
+                    _wait(got)
                     continue
                 if exc.code < 500:
                     raise BuildError(f"HTTP {exc.code} for a record") from None
@@ -203,20 +214,6 @@ class Client:
                 pass
             time.sleep(min(2 ** attempt, 60))
         raise BuildError("a request failed 8 times") from None
-
-    @staticmethod
-    def _pace(headers: dict) -> None:
-        if headers.get("x-ratelimit-remaining") == "0":
-            Client._wait(headers)
-
-    @staticmethod
-    def _wait(headers: dict) -> None:
-        if "retry-after" in headers:
-            time.sleep(int(headers["retry-after"]) + 1)
-        elif "x-ratelimit-reset" in headers:
-            time.sleep(max(0, int(headers["x-ratelimit-reset"]) - time.time()) + 2)
-        else:
-            time.sleep(60)
 
     def json(self, url: str, cache: bool = True):
         return json.loads(self.get(url, cache)[0])
@@ -389,6 +386,13 @@ def scope_r(client: Client, work: Path) -> tuple[list[dict], dict]:
 
 REPO_FIELDS = ("full_name", "name", "description", "topics", "fork", "archived",
                "default_branch", "created_at")
+USER_OWNED = "owner is not an organization"
+# What decides a repository walked, in the order the rule checks it.
+DECISIONS = ("taken", USER_OWNED, "no OSI-approved license", "a fork or archived",
+             "a word of the rule in its name, description or topics",
+             "an excluded owner or repository", f"{PER_OWNER} repositories of its owner taken",
+             "organization not verified", "no commit or tree", "tree truncated",
+             "no file passes")
 
 
 def search(client: Client, start: datetime, end: datetime) -> dict:
@@ -412,13 +416,16 @@ def pool(client: Client) -> tuple[list[dict], dict]:
         pages[(start, end)] = doc
         return doc["total_count"]
 
-    leaves, repos, incomplete = windows(count), {}, 0
+    leaves, repos, incomplete, short = windows(count), {}, 0, []
     for start, end, n in leaves:
         doc = pages[(start, end)]
         incomplete += doc["incomplete_results"]
         if n > WINDOW:
             raise BuildError(f"the window {iso(start)}..{iso(end)} holds {n} repositories, "
                              f"more than one page")
+        if len(doc["items"]) != n:  # the search counted repositories it did not return
+            short.append({"from": iso(start), "to": iso(end), "count": n,
+                          "returned": len(doc["items"])})
         for r in doc["items"]:
             repos.setdefault(r["full_name"], {
                 **{k: r.get(k) for k in REPO_FIELDS},
@@ -426,7 +433,7 @@ def pool(client: Client) -> tuple[list[dict], dict]:
                 "license": (r.get("license") or {}).get("spdx_id")})
     names = sorted(repos)
     record = {"windows": [{"from": iso(s), "to": iso(e), "count": n} for s, e, n in leaves],
-              "incomplete_windows": incomplete,
+              "incomplete_windows": incomplete, "short_windows": short,
               "repositories": len(names), "listed": sum(n for *_, n in leaves),
               "names_sha256": hashlib.sha256("\n".join(names).encode("utf-8")).hexdigest()}
     return [repos[n] for n in names], record
@@ -449,7 +456,7 @@ def walk(client: Client, work: Path, repos: list[dict], osi: set[str], corpus: s
             break
         name, owner = repo["full_name"], repo["owner"]
         if repo["owner_type"] != "Organization":
-            why = "owner is not an organization"
+            why = USER_OWNED
         elif repo["license"] not in osi:
             why = "no OSI-approved license"
         elif repo["fork"] or repo["archived"]:
@@ -601,9 +608,14 @@ def build(data_dir: Path, work: Path, msb_data: Path, skillmd: Path) -> dict:
         "created": {"from": iso(START), "to": iso(END)}, "pool": pool_record,
         "excluded_texts": excluded_record,
         "skillsgoat": goat_record, "scope_r": scoper_record, "left_out": left_out,
-        "taken": len(slice_), "walked": walked,
+        "taken": len(slice_),
+        "decisions": dict(Counter(w["decision"] for w in walked).most_common()),
+        # What decided each repository walked, in the order of step 2, by its code.
+        "decision_codes": {str(i): d for i, d in enumerate(DECISIONS)},
     }
-    text = json.dumps(selection, indent=1) + "\n"
+    codes = [DECISIONS.index(w["decision"]) for w in walked]
+    text = (json.dumps(selection, indent=1)[:-2] + ',\n "walked": '
+            + json.dumps(codes, separators=(",", ":")) + "\n}\n")
     items = fixed + slice_
     write_data(data_dir, items)
     (msb.CHECKOUT / SELECTION).write_text(text, encoding="utf-8")

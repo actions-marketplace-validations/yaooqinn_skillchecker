@@ -200,8 +200,18 @@ The script that applies the rule, `bench/judge/fresh_build.py`, downloads each i
 repository, prints counts only, and writes the manifest, `bench/judge/fresh-set.json`: each id,
 its source, label, pointer (repository, commit and path, or dataset revision and path), size and
 SHA-256, and the counts. Beside it, `bench/judge/fresh-set-selection.json` records the search:
-the windows, the pool's size and the SHA-256 of its sorted names, and each repository walked,
-with why it was taken or not.
+the windows, the pool's size and the SHA-256 of its sorted names, and what decided each
+repository walked, in the order of step 2, by a code; the manifest names the 300 taken.
+
+**The result** (run on 2026-12-25, recorded in `fresh-set-selection.json`): the pool holds 60,862
+repositories in 890 windows, none with incomplete results; 5 windows returned 7 fewer
+repositories than they counted, which the pool does not hold. The walk took 300 files from
+25,568 repositories: 21,850 were not owned by an organization, 2,499 by one not verified, 819
+had no OSI-approved license, 54 held a word of the rule, 26 had no file that passes, and 20
+came after 3 of their owner's. 606,760 excluded texts were digested; one reference tree,
+`sickn33/agentic-awesome-skills`, was truncated by the API (4,134 `SKILL.md` files listed). No
+text of parts 1 and 2 was excluded or held by both classes, so the set holds 297 malicious and
+318 benign skills ([security-judge.md](security-judge.md#acceptance-on-a-fresh-set)).
 
 ## What this cannot do
 
