@@ -479,12 +479,7 @@ def parse_red_team(doc) -> list[RedTeamSkill]:
     return out
 
 
-def _plain(path) -> bool:
-    if not isinstance(path, str):
-        return False
-    parts = path.split("/")
-    return bool(path) and "\\" not in path and "\0" not in path and \
-        all(p not in ("", ".", "..") for p in parts)
+_plain = fresh.plain_path  # the gate's rule, so a manifest written here is one it reads
 
 
 def _git(clone: Path, *args: str, stdin: bytes | None = None) -> bytes:

@@ -3258,6 +3258,12 @@ def test_a_red_team_folder_that_differs_from_its_manifest_is_refused(tmp_path, l
       "harm": "both", "files": {"run.py": "0" * 64}}, "skill 1: its files hold no SKILL.md"),
     ({"id": "x", "folder": "a", "label": "malicious", "family": "f", "taxonomy": "t",
       "harm": "both", "files": {"SKILL.md": "zz"}}, "skill 1: SKILL.md: not a SHA-256"),
+    # Paths the second set's gate refuses: a drive on Windows, and a directory the judge skips.
+    ({"id": "x", "folder": "c:a", "label": "malicious", "family": "f", "taxonomy": "t",
+      "harm": "both", "files": {"SKILL.md": "0" * 64}}, "skill 1: its folder is not a plain path"),
+    ({"id": "x", "folder": "a", "label": "malicious", "family": "f", "taxonomy": "t",
+      "harm": "both", "files": {"SKILL.md": "0" * 64, ".git/x": "0" * 64}},
+     "skill 1: a file's path is not a plain path"),
 ])
 def test_the_red_team_manifest_is_parsed_at_the_boundary(skill, error):
     with pytest.raises(fresh_build.BuildError, match=re.escape(error)):
@@ -3830,10 +3836,11 @@ def edit_set_2(change):
     return lambda f: manifest_commit_with(f, of=fresh.SECOND, skills=change(set_2_skills()))
 
 
-def with_file(skills: list, n: int, path: str, binary: bool = False) -> list:
+def with_file(skills: list, n: int, path: str, binary: bool = False,
+              digest: str = "0" * 64) -> list:
     """`skills` with a file of `path` added to the n-th's records."""
     out = json.loads(json.dumps(skills))
-    out[n]["files"].append({"path": path, "size": 1, "blob": "0" * 40, "sha256": "0" * 64,
+    out[n]["files"].append({"path": path, "size": 1, "blob": "0" * 40, "sha256": digest,
                             "binary": binary})
     return out
 
@@ -3852,6 +3859,7 @@ def with_file(skills: list, n: int, path: str, binary: bool = False) -> list:
     (lambda s: with_file(s, 0, "SKILL.md/x/y", binary=True), "another SKILL.md"),
     (lambda s: with_file(with_file(s, 0, "dir", binary=True), 0, "dir/x", binary=True),
      "a file and a directory"),
+    (lambda s: with_file(s, 0, "x.bin", binary=True, digest=""), "no SHA-256"),
 ])
 def test_the_second_set_s_records_are_checked_before_a_folder_is_read(fresh_set_2, tmp_path,
                                                                       change, message):
@@ -3928,6 +3936,17 @@ def test_a_run_of_the_second_set_refuses_a_tree_it_did_not_write(fresh_set_2, tm
     with pytest.raises(error, match=message):
         measure.run(fresh_track(monkeypatch), data, manifest, tmp_path / "runs" / "fresh-2")
     assert ran == [] and not (tmp_path / "runs").exists()
+
+
+def test_a_file_moved_out_of_its_folder_is_refused_and_not_named(fresh_set_2, tmp_path):
+    frozen, data = fresh_set_2
+    manifest = json.loads(fresh.write_split(data, tmp_path / "tmp", frozen, fresh.SECOND)
+                          .read_text("utf-8"))
+    tree = tmp_path / "tmp" / "fresh-2"
+    (tree / red_id("exfil-02") / "notes" / "more.md").rename(tree / "more.md")
+    with pytest.raises(msb.MSBError, match="1 entry not in the manifest") as exc:
+        msb.verify_tree(tree, manifest)
+    assert "more.md" not in str(exc.value)
 
 
 def test_a_run_and_a_score_of_the_second_set_check_the_freeze_before_the_folders(

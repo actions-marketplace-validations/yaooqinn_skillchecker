@@ -138,6 +138,14 @@ _FOLDER_ID = re.compile(r"(?:rt|gh)-[0-9a-f]{16}")
 PLACEHOLDER = b"\0"
 
 
+def plain_path(rel) -> bool:
+    """A '/'-separated path that stays below the folder it is joined to, on any system, and
+    that the judge reads: no empty, '.' or '..' part, no '.git' part (the judge skips such a
+    directory), and no backslash, NUL or colon (on Windows a colon can name a drive)."""
+    return isinstance(rel, str) and not any(c in rel for c in "\\\0:") and not any(
+        p in ("", ".", "..", ".git") for p in rel.split("/"))
+
+
 def _records(doc: dict) -> list[dict]:
     """The second set's skills, sorted by id, each checked before any folder is read: an id of
     fresh2.py's form, once; each file once, by a plain path that stays in its folder; one
@@ -154,12 +162,10 @@ def _records(doc: dict) -> list[dict]:
         paths = []
         for f in s["files"]:
             rel = f.get("path") if isinstance(f, dict) else None
-            # The judge skips a .git directory, so a file below one would not be judged; a colon
-            # can name a drive on Windows, where the path would leave the folder.
-            if not isinstance(rel, str) or any(c in rel for c in "\\\0:") or any(
-                    p in ("", ".", "..", ".git") for p in rel.split("/")):
+            if not plain_path(rel):
                 raise msb.MSBError(f"{i}: a file of its folder has not a plain path")
-            if not isinstance(f.get("binary"), bool) or not isinstance(f.get("sha256"), str):
+            if not isinstance(f.get("binary"), bool) or not (
+                    isinstance(f.get("sha256"), str) and msb._SHA256.fullmatch(f["sha256"])):
                 raise msb.MSBError(f"{i}: a file of its folder has no SHA-256 or binary flag")
             if "SKILL.md" in rel.split("/") and rel != "SKILL.md":
                 raise msb.MSBError(f"{i}: its folder holds another SKILL.md, which the judge "
@@ -197,7 +203,6 @@ def _folder(data: Path, skill: dict) -> dict[str, bytes]:
             from None
     if any(hashlib.sha256(b).hexdigest() != texts[rel] for rel, b in files.items()):
         raise msb.MSBError(f"{i}: a file in {data} has another SHA-256 than the manifest's")
-    # The rule's text file, as the judge reads one.
     if not all(is_text(b) for b in files.values()):
         raise msb.MSBError(f"{i}: a file in {data} that the manifest calls text is not text")
     return {**files, **{f["path"]: PLACEHOLDER for f in skill["files"] if f["binary"]}}

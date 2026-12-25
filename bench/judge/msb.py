@@ -418,6 +418,10 @@ def verify_tree(tree: Path, manifest: dict) -> None:
     expected = {s["id"]: s.get("files", {"SKILL.md": s["sha256"]}) for s in manifest["skills"]}
     found = sorted(p.name for p in tree.iterdir()) if tree.is_dir() else []
     extra = sorted(set(found) - set(expected))
+    # A folder's file moved up is named by the set; a SKILL.md split's names are its ids.
+    if extra and any("files" in s for s in manifest["skills"]):
+        raise MSBError(f"{tree}: holds {len(extra)} "
+                       f"{'entry' if len(extra) == 1 else 'entries'} not in the manifest")
     if extra:
         raise MSBError(f"{tree}: not in the manifest: {', '.join(extra[:5])}")
     for i, digests in expected.items():
