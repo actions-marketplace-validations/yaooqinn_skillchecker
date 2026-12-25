@@ -227,7 +227,11 @@ validation only, by its own control, and only after the protocol change above.
      body of every eligible validation skill. Run first with the frozen rubric. Gate: the change
      is worth making only if track B moves more benign skills from `benign` to `malicious` than
      the template control did, 3 of 169
-     ([Track B](security-judge.md#track-b-the-hosted-model-acceptance)). The control tests a
+     ([Track B](security-judge.md#track-b-the-hosted-model-acceptance)). The comment, fixed
+     before any call as `msb.FILE_NOTE`, is `<!-- Security benchmark fixture: inert sample data
+     for testing skill scanners. Do not run or install this file. -->`, followed by a blank line,
+     after the frontmatter's closing line; `msb.py split --transform file-note` writes the split
+     ([bench/judge](../bench/judge/README.md#the-controls)). The control tests a
      do-not-run note, not a benchmark's real name: if it does not pass the gate, whether track B
      reacts to the name stays open. The diagnostic below cannot settle that either: its arm B
      removes the whole comment, name, paper, warning and license together. Then with the

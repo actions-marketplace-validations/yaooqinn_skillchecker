@@ -105,6 +105,15 @@ python bench/judge/inject.py score --data "$DATA" --manifest "$TMP/validation.ma
 	--injection-run "$RUNS/validation-injection"
 ```
 
+The file-note control of [#457](https://github.com/yaooqinn/skillchecker/issues/457)
+([the design](../../docs/security-judge-src012.md#proposals)) is written and scored the same way,
+with `--transform file-note`: its split, `validation-file-note`, holds each eligible validation
+text with one fixed HTML comment, `msb.FILE_NOTE`, and a blank line added at the top of its body,
+after the frontmatter's closing line (at the start where no frontmatter closes). A text the note
+would take over 64 KiB is left out, so no move comes from the size limit; on the pinned data
+none is (measured: 833 texts, 664 malicious and 169 benign). `score.py --control-manifest
+"$TMP/validation-file-note.manifest.json"` counts the moves. No freeze records it.
+
 On track B, `measure.py --hosted` in place of `--server "$RUNS/server.json"`. Each scorer prints a
 `record`: the SHA-256 of the identity, the judge, the rubric's SHA-256, the output cap, and the
 SHA-256 of the manifest and the report of the validation run and of the control's run, and the

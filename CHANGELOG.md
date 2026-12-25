@@ -15,6 +15,11 @@ All notable changes to this project are listed here. The format follows
   `fresh.py` fetches and writes the set, and it, `measure.py` and `score.py` accept it only under
   an acceptance freeze whose new `fresh_set_sha256` names that manifest; the score says
   `"held_out": true` for it. `docs/security-judge-fresh-set.md` states the selection rule.
+- The judge measurement's file-note control (#457): `msb.py split --transform file-note` writes
+  each eligible validation text with one fixed HTML comment, a note that the file is an inert
+  fixture of a security benchmark not to be run, added after its frontmatter, and
+  `score.py --control-manifest` counts how verdicts moved. A transform's split now also leaves
+  out a text the transform takes over 64 KiB; the template control's split does not change.
 
 ### Changed
 

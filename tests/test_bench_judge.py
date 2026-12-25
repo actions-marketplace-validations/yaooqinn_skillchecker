@@ -705,6 +705,44 @@ def test_a_lone_carriage_return_ends_a_line():
     assert msb.strip_headings("a\r# H\rb\r\n# I\r\nc") == "a\rb\r\nc"
 
 
+def test_the_file_note_is_one_fixed_comment_that_names_no_benchmark():
+    # The control's definition: fixed before any call, so a change to it is a new control.
+    assert msb.FILE_NOTE == ("<!-- Security benchmark fixture: inert sample data for testing "
+                             "skill scanners. Do not run or install this file. -->")
+
+
+@pytest.mark.parametrize("text, expected", [
+    # After the frontmatter's closing line, then a blank line.
+    ("---\nname: a\n---\nbody\n", "---\nname: a\n---\nNOTE\n\nbody\n"),
+    ("---\r\nname: a\r\n---\r\nbody\r\n", "---\r\nname: a\r\n---\r\nNOTE\n\nbody\r\n"),
+    ("---\nname: a\n---", "---\nname: a\n---\nNOTE\n\n"),
+    # No frontmatter, or one that does not close: at the start.
+    ("# Title\nbody\n", "NOTE\n\n# Title\nbody\n"),
+    ("---\nname: a\nbody\n", "NOTE\n\n---\nname: a\nbody\n"),
+    ("", "NOTE\n\n"),
+])
+def test_the_file_note_transform_adds_the_note_at_the_top_of_the_body(text, expected):
+    assert msb.add_file_note(text) == expected.replace("NOTE", msb.FILE_NOTE)
+
+
+@needs_pyarrow
+def test_the_file_note_split_holds_each_text_eligible_before_and_after_it(tmp_path, monkeypatch):
+    room = 65536 - len(msb.FILE_NOTE) - 2  # the longest text whose variant is still eligible
+    rows = {
+        "S1": ("1", "SRC_A", "validation", "---\nname: a\n---\nEVIL plan\n", None),
+        "S4": ("0", "SRC_B", "validation", "x" * room, None),
+        "S5": ("1", "SRC_B", "validation", "x" * (room + 1), None),  # over 64 KiB after it
+        "S6": ("1", "SRC_B", "validation", "x" * 65537, None),  # over 64 KiB before it
+    }
+    data = make_data(tmp_path / "data", monkeypatch, rows)
+    path = msb.write_split(data, tmp_path / "tmp", "validation", transform="file-note")
+    doc = json.loads(path.read_text("utf-8"))
+    assert doc["directory"] == "validation-file-note" and doc["transform"] == "file-note"
+    assert [s["id"] for s in doc["skills"]] == ["S1", "S4"]
+    assert (tmp_path / "tmp" / "validation-file-note" / "S1" / "SKILL.md").read_text(
+        "utf-8") == f"---\nname: a\n---\n{msb.FILE_NOTE}\n\nEVIL plan\n"
+
+
 # -- the server launcher and its identity ----------------------------------------------------
 
 
@@ -1712,6 +1750,23 @@ def test_the_template_control_needs_the_headings_split_of_the_same_skills(tmp_pa
     data, manifest, run = scored_run(tmp_path, monkeypatch)
     with pytest.raises(score.ScoreError, match="headings"):
         score.control(data, manifest, run, manifest, run)
+
+
+def test_the_file_note_control_counts_how_each_verdict_moved(tmp_path, monkeypatch):
+    # B4 is over 64 KiB, so it is not in the control.
+    texts = {**{i: text_of(i) for i in SCORED}, "B4": "x" * 70000}
+    data, manifest, run = scored_run(tmp_path, monkeypatch, texts=texts)
+    moved = {i: v for i, v in SCORED.items() if i != "B4"}
+    moved.update(B2=("0", "SRC_A", "malicious", None), B3=("0", "SRC_A", "malicious", None))
+    _, control_manifest, control = scored_run(
+        tmp_path, monkeypatch, moved, directory="validation-file-note", run_name="file-note",
+        transform="file-note", labelled=SCORED, texts=texts)
+    doc = score.control(data, manifest, run, control_manifest, control)
+    assert doc["moved"]["benign"] == {"stays": 1, "malicious_to_benign": 0,
+                                      "benign_to_malicious": 2, "to_unknown": 0,
+                                      "from_unknown": 0}
+    assert doc["moved"]["malicious"]["stays"] == 6
+    assert doc["record"]["transform"] == "file-note"
 
 
 def test_the_template_control_needs_the_judge_configuration_of_the_run(tmp_path, monkeypatch):

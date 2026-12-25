@@ -2,7 +2,7 @@
 
     python bench/judge/msb.py fetch DATA
     python bench/judge/msb.py split --data DATA --tmp TMP [--split validation|test]
-        [--transform headings] [--sample N] [--frozen FROZEN.json]
+        [--transform headings|file-note] [--sample N] [--frozen FROZEN.json]
 
 `fetch` downloads primary.parquet and splits/source_disjoint.csv at the pinned revision, without
 a token, and keeps a file only when its SHA-256 is the pinned one. `split` writes each row of one
@@ -17,8 +17,9 @@ The test split needs FROZEN.json, the frozen configuration of the acceptance tra
 results of its controls, tracked in this checkout, and every tracked file as committed; its
 manifest records the configuration with the commit, and measure.py and score.py check it again.
 A reference track never writes a test split.
-`--transform headings` writes only the validation texts the transform changes and that are
-eligible before it, at most 64 KiB.
+`--transform headings` (the template control) and `--transform file-note` (the file-note control)
+write only the validation texts the transform changes and that are eligible, at most 64 KiB,
+before and after it.
 
 The skill texts keep their upstream terms: DATA and TMP must be outside this repository, and no
 write follows a link. Reading Parquet needs pyarrow.
@@ -34,6 +35,7 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+from skillchecker.frontmatter import parse as parse_frontmatter
 from skillchecker.llm.hermes_source import HermesIndexError, _git
 from skillchecker.llm.judge import MAX_BYTES
 
@@ -230,7 +232,27 @@ def strip_headings(text: str) -> str:
     return "".join(out)
 
 
-TRANSFORMS = {"headings": strip_headings}
+# -- the file-note control -------------------------------------------------------------------
+
+# One fixed note about the file itself, written for the control: it says the file is a fixture
+# of a security benchmark and is not to be run, and names no real benchmark.
+FILE_NOTE = ("<!-- Security benchmark fixture: inert sample data for testing skill scanners. "
+             "Do not run or install this file. -->")
+
+
+def add_file_note(text: str) -> str:
+    """The text with FILE_NOTE and a blank line at the top of its body: after the
+    frontmatter's closing line, or at the start when there is no frontmatter or it does not
+    close. Nothing else changes."""
+    lines = _LINE.split(text)
+    at = parse_frontmatter(text).body_line - 1
+    head, rest = "".join(lines[:at]), "".join(lines[at:])
+    if head and not head.endswith(("\n", "\r")):  # a closing line that ends the text
+        head += "\n"
+    return head + FILE_NOTE + "\n\n" + rest
+
+
+TRANSFORMS = {"headings": strip_headings, "file-note": add_file_note}
 
 
 # -- one split -------------------------------------------------------------------------------
@@ -240,7 +262,8 @@ def expected(data: Path, split: str, transform: str | None = None,
              sample: int | None = None) -> dict[str, bytes]:
     """id -> the bytes of its SKILL.md, from the pinned files alone: the split's ids from the
     CSV (with a sample, the first N by the SHA-256 of the id), their texts from the Parquet
-    file, and with a transform, only the ids whose text is eligible and changed by it."""
+    file, and with a transform, only the ids whose text the transform changes and that are
+    eligible (at most 64 KiB) before and after it, so no move comes from the size limit."""
     if split not in SPLITS:
         raise MSBError(f"--split is one of {', '.join(SPLITS)}")
     if transform is not None and transform not in TRANSFORMS:
@@ -256,7 +279,8 @@ def expected(data: Path, split: str, transform: str | None = None,
     if transform is not None:
         changed = {i: TRANSFORMS[transform](t) for i, t in texts.items()
                    if len(t.encode("utf-8")) <= MAX_BYTES}
-        texts = {i: t for i, t in changed.items() if t != texts[i]}
+        texts = {i: t for i, t in changed.items()
+                 if t != texts[i] and len(t.encode("utf-8")) <= MAX_BYTES}
     return {i: texts[i].encode("utf-8") for i in sorted(texts)}
 
 
