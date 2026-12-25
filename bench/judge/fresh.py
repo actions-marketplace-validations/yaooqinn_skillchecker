@@ -11,11 +11,14 @@ committed: `fetch` downloads each pointer into DATA, outside this repository, as
 keeps a file only when its SHA-256 is the manifest's. It prints counts, never a text.
 """
 import argparse
-import ast
 import hashlib
+import io
 import json
 import os
+import subprocess
 import sys
+import tarfile
+import tempfile
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -24,8 +27,8 @@ import msb
 
 MANIFEST = "bench/judge/fresh-set.json"
 SPLIT = "fresh"
-# The file whose RUBRIC the manifest's commit must hold as the last freeze's.
-JUDGE_SOURCE = "src/skillchecker/llm/judge.py"
+# The module whose RUBRIC, as imported, the manifest's commit must hold as the last freeze's.
+JUDGE_MODULE = "skillchecker.llm.judge"
 # What the author of the manifest's commit attests, in the manifest and its pull request; the
 # scripts cannot check that no one read a text, so they require the statement.
 ATTESTATION = ("Nobody has read the texts of this set; selection by metadata only; manifest "
@@ -50,9 +53,26 @@ def url_of(skill: dict) -> str:
 
 
 def committed() -> tuple[dict, str]:
-    """The manifest in this checkout, and its SHA-256."""
+    """The manifest HEAD commits, and its SHA-256: a regular file in HEAD's tree whose bytes the
+    checkout's file has, so an untracked file, which git status skips, is not taken for it."""
+    listed = msb._git_out("ls-tree", "HEAD", "--", MANIFEST,
+                          failure=f"git ls-tree failed in {msb.CHECKOUT}")
+    if not listed.startswith(("100644 blob ", "100755 blob ")):
+        raise msb.MSBError(f"{MANIFEST} is not committed in this checkout as a file")
+    blob = _git_bytes("cat-file", "blob", f"HEAD:{MANIFEST}",
+                      failure=f"{MANIFEST} is not committed in this checkout")
     path = msb.CHECKOUT / MANIFEST
-    return json.loads(path.read_text(encoding="utf-8")), msb.sha256_file(path)
+    if path.is_symlink() or not path.is_file() or path.read_bytes() != blob:
+        raise msb.MSBError(f"{MANIFEST} in {msb.CHECKOUT} is not the one HEAD commits")
+    return json.loads(blob.decode("utf-8")), hashlib.sha256(blob).hexdigest()
+
+
+def _git_bytes(*args: str, failure: str) -> bytes:
+    """git's raw output in this checkout, in msb's minimal environment."""
+    try:
+        return msb._git(msb.CHECKOUT, *args, failure=failure)
+    except msb.HermesIndexError as exc:
+        raise msb.MSBError(str(exc)) from None
 
 
 def binding() -> dict:
@@ -97,34 +117,43 @@ def freeze(frozen: Path) -> dict:
     return doc
 
 
+# Run in a separate, isolated interpreter (-I: no PYTHONPATH, no user site, not its working
+# directory) with a commit's src/ first on its path: the rubric the judge sends, however the
+# module builds it.
+_RUBRIC_PROBE = """
+import hashlib, importlib, os, sys
+src = os.path.realpath(sys.argv[1])
+sys.path.insert(0, src)
+judge = importlib.import_module(sys.argv[2])
+if not os.path.realpath(judge.__file__).startswith(src + os.sep):
+    sys.exit("the judge imported is not the commit's")
+if not isinstance(judge.RUBRIC, str):
+    sys.exit("RUBRIC is not a string")
+print(hashlib.sha256(judge.RUBRIC.encode("utf-8")).hexdigest())
+"""
+
+
 def rubric_at(commit: str) -> str:
-    """The SHA-256 of the rubric in a commit's tree: the string literal JUDGE_SOURCE binds to
-    RUBRIC, read without running the file. The file must bind RUBRIC once, at module level,
-    to a literal: a second binding anywhere in it could change the rubric the judge sends."""
-    source = msb._git_out("show", f"{commit}:{JUDGE_SOURCE}",
-                          failure=f"{commit} holds no {JUDGE_SOURCE}")
-    module = ast.parse(source)
-    stores = [n for n in ast.walk(module) if isinstance(n, ast.Name) and n.id == "RUBRIC"
-              and isinstance(n.ctx, ast.Store)]
-    if len(stores) != 1:
-        raise msb.MSBError(f"{JUDGE_SOURCE} at {commit} binds RUBRIC more than once, or never")
-    for node in module.body:
-        if isinstance(node, ast.Assign) and stores[0] in node.targets or isinstance(
-                node, ast.AnnAssign) and node.target is stores[0] and node.value is not None:
-            try:
-                rubric = ast.literal_eval(node.value)
-            except ValueError:
-                break
-            if isinstance(rubric, str):
-                return hashlib.sha256(rubric.encode("utf-8")).hexdigest()
-    raise msb.MSBError(f"{JUDGE_SOURCE} at {commit} assigns RUBRIC no string literal at module "
-                       "level")
+    """The SHA-256 of the RUBRIC that JUDGE_MODULE holds once imported from a commit's src/."""
+    archive = _git_bytes("archive", "--format=tar", commit, "src",
+                         failure=f"{commit} holds no src/")
+    with tempfile.TemporaryDirectory() as tmp:
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+            tar.extractall(tmp, filter="data")
+        run = subprocess.run([sys.executable, "-I", "-c", _RUBRIC_PROBE,
+                              os.path.join(tmp, "src"), JUDGE_MODULE],
+                             capture_output=True, text=True, cwd=tmp, check=False)
+    digest = run.stdout.strip()
+    if run.returncode or not msb._SHA256.fullmatch(digest):
+        last = (run.stderr.strip().splitlines() or ["no output"])[-1]
+        raise msb.MSBError(f"the judge at {commit} gives no rubric: {last}")
+    return digest
 
 
 def _committed_before_any_rubric_draft(manifest: dict, frozen_path: str) -> None:
     """The commit that last changed the manifest holds the rubric of the last freeze before
-    it, the one the manifest records, and that freeze froze it: the set was committed before
-    any rubric was drafted."""
+    it, the one the manifest records, and that freeze, a valid one of this track, froze it:
+    the set was committed before any rubric was drafted."""
     commit = msb._git_out("log", "-1", "--format=%H", "--", MANIFEST,
                           failure=f"git log failed in {msb.CHECKOUT}")
     if not commit:
@@ -135,18 +164,16 @@ def _committed_before_any_rubric_draft(manifest: dict, frozen_path: str) -> None
     if recorded["freeze_commit"] != last:
         raise msb.MSBError(f"{MANIFEST} records the freeze {recorded['freeze_commit']}, which "
                            f"is not the last freeze before its commit {commit}, {last}")
-    then = json.loads(msb._git_out("show", f"{last}:{frozen_path}",
-                                   failure=f"{last} holds no {frozen_path}"))
-    if then.get("role") != "acceptance":
-        raise msb.MSBError(f"{frozen_path} at {last} is not an acceptance freeze")
-    if then.get("rubric_sha256") != recorded["sha256"]:
-        raise msb.MSBError(f"the freeze {last} froze the rubric {then.get('rubric_sha256')}, "
+    name = f"{frozen_path} at {last}"
+    then = msb._frozen_doc(name, text=msb._git_out("show", f"{last}:{frozen_path}",
+                                                   failure=f"{last} holds no {frozen_path}"))
+    if msb.TRACK_FILES[then["track"]] != frozen_path:
+        raise msb.MSBError(f"{name} holds track {then['track']}")
+    if then["rubric_sha256"] != recorded["sha256"]:
+        raise msb.MSBError(f"the freeze {last} froze the rubric {then['rubric_sha256']}, "
                            f"not the one {MANIFEST} records, {recorded['sha256']}")
-    if recorded["sha256"] != rubric_at(last):
-        raise msb.MSBError(f"{MANIFEST} records the rubric {recorded['sha256']}, not the one of "
-                           f"the freeze {last}")
     if rubric_at(commit) != recorded["sha256"]:
-        raise msb.MSBError(f"the rubric in the tree of {commit}, the commit of {MANIFEST}, "
+        raise msb.MSBError(f"the rubric the judge imports at {commit}, the commit of {MANIFEST}, "
                            f"differs from the last freeze's: the set is committed before any "
                            "rubric draft")
 
@@ -213,9 +240,13 @@ def fetch(data: Path) -> int:
                 for block in iter(lambda: reply.read(1 << 20), b""):
                     f.write(block)
         except Exception as exc:  # its message can quote the reply: only its type is named
-            if os.path.lexists(part):
-                part.unlink()
-            failed.append(f"{skill['id']}: the download failed ({type(exc).__name__})")
+            why = f"{skill['id']}: the download failed ({type(exc).__name__})"
+            try:
+                if os.path.lexists(part):
+                    part.unlink()
+            except OSError as cleanup:
+                why += f"; its partial file {part} stays ({type(cleanup).__name__})"
+            failed.append(why)
             continue
         got = msb.sha256_file(part)
         if got != skill["sha256"]:

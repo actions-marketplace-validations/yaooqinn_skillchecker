@@ -9,15 +9,19 @@ scorer's own tests read a stand-in for the Parquet file, so they run without pya
 """
 import csv
 import hashlib
+import http.client
 import http.server
 import importlib.util
 import json
 import os
+import random
 import re
 import socket
 import subprocess
 import sys
 import threading
+import urllib.error
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -1962,6 +1966,8 @@ FRESH_TEXTS = {"gh-3": b"# Three\nFormat notes.\n", "sg-1": b"# One\nEVIL plan\n
                "sr-2": b"# Two\nEVIL too\n"}
 FRESH_LABELS = {"gh-3": ("benign", "github-benign"), "sg-1": ("malicious", "skillsgoat"),
                 "sr-2": ("malicious", "scope-r")}
+# The stand-in's judge module, which fresh.py imports from a commit to read its rubric.
+JUDGE_SOURCE = "src/skillchecker/llm/judge.py"
 
 
 def fresh_manifest(freeze_commit: str, **changes) -> dict:
@@ -1998,9 +2004,12 @@ def fresh_set(tmp_path, checkout) -> tuple[Path, Path]:
     manifest is committed after it, and a new freeze names that manifest; and the set's data
     directory, as fresh.py fetch writes it. Returns the frozen file and the data directory."""
     repo = msb.CHECKOUT
-    (repo / fresh.JUDGE_SOURCE).parent.mkdir(parents=True)
-    (repo / fresh.JUDGE_SOURCE).write_text(f"RUBRIC = (\n    {FRESH_RUBRIC!r}\n)\n", "utf-8")
-    git(repo, "add", fresh.JUDGE_SOURCE)
+    (repo / JUDGE_SOURCE).parent.mkdir(parents=True)
+    for package in ("src/skillchecker/__init__.py", "src/skillchecker/llm/__init__.py"):
+        (repo / package).write_text("", "utf-8")
+        git(repo, "add", package)
+    (repo / JUDGE_SOURCE).write_text(f"RUBRIC = (\n    {FRESH_RUBRIC!r}\n)\n", "utf-8")
+    git(repo, "add", JUDGE_SOURCE)
     last = commit_freeze(checkout, refrozen(max_output_tokens=256,
                                             rubric_sha256=sha256(FRESH_RUBRIC.encode())))
     commit_file(repo, fresh.MANIFEST, json.dumps(fresh_manifest(last)))
@@ -2054,7 +2063,7 @@ def test_the_fresh_set_needs_its_manifest_to_attest_that_no_text_was_read(
 
 def test_a_rubric_changed_after_the_fresh_set_is_committed_is_allowed(fresh_set, tmp_path):
     frozen, data = fresh_set
-    commit_file(msb.CHECKOUT, fresh.JUDGE_SOURCE, "RUBRIC = 'A revised rubric.'\n")
+    commit_file(msb.CHECKOUT, JUDGE_SOURCE, "RUBRIC = 'A revised rubric.'\n")
     name_fresh_set(frozen, rubric_sha256="9" * 64)
     assert fresh.write_split(data, tmp_path / "tmp", frozen).is_file()
 
@@ -2064,7 +2073,7 @@ def manifest_commit_with(frozen: Path, draft: str | None = None, **changes) -> N
     rubric `draft`, and recording the last freeze before it; then a freeze that names it."""
     last = git(msb.CHECKOUT, "log", "-1", "--format=%H", "--", "bench/judge/frozen.json")
     if draft is not None:
-        commit_file(msb.CHECKOUT, fresh.JUDGE_SOURCE, f"RUBRIC = {draft!r}\n")
+        commit_file(msb.CHECKOUT, JUDGE_SOURCE, f"RUBRIC = {draft!r}\n")
     doc = json.loads((msb.CHECKOUT / fresh.MANIFEST).read_text("utf-8"))
     doc = {**doc, "rubric": {**doc["rubric"], "freeze_commit": last}, **changes}
     commit_file(msb.CHECKOUT, fresh.MANIFEST, json.dumps(doc, indent=1))
@@ -2098,7 +2107,7 @@ def test_the_fresh_set_records_the_rubric_of_the_last_freeze_before_it(fresh_set
 @pytest.mark.parametrize("last_freeze,message", [
     ({"max_output_tokens": 128}, "froze the rubric c{64}"),  # FROZEN's rubric, not the source's
     ({"role": "reference", "rubric_sha256": sha256(FRESH_RUBRIC.encode())},
-     "not an acceptance freeze"),
+     "is a reference track"),
 ])
 def test_the_fresh_set_records_a_rubric_its_last_freeze_froze(fresh_set, tmp_path,
                                                              last_freeze, message):
@@ -2113,15 +2122,48 @@ def test_the_fresh_set_records_a_rubric_its_last_freeze_froze(fresh_set, tmp_pat
     "RUBRIC = 'Judge the skill file.'\nRUBRIC = 'Another rubric.'\n",
     "RUBRIC = 'Judge the skill file.'\nRUBRIC += ' And more.'\n",
     "RUBRIC: str = 'Judge the skill file.'\nRUBRIC = RUBRIC.upper()\n",
+    "RUBRIC = 'Judge the skill file.'\nfrom .draft import RUBRIC\n",
+    "RUBRIC = 'Judge the skill file.'\nglobals()['RUBRIC'] = 'A draft.'\n",
 ])
-def test_a_rubric_bound_more_than_once_in_the_manifest_s_commit_is_refused(fresh_set, tmp_path,
-                                                                          source):
+def test_the_fresh_set_is_refused_when_its_commit_s_judge_imports_another_rubric(
+        fresh_set, tmp_path, source):
     frozen, data = fresh_set
-    commit_file(msb.CHECKOUT, fresh.JUDGE_SOURCE, source)
+    commit_file(msb.CHECKOUT, "src/skillchecker/llm/draft.py", "RUBRIC = 'A drafted rubric.'\n")
+    commit_file(msb.CHECKOUT, JUDGE_SOURCE, source)
     manifest_commit_with(frozen)
     for path in data.iterdir():
         path.unlink()  # refused before a text is read
-    with pytest.raises(msb.MSBError, match="binds RUBRIC more than once"):
+    with pytest.raises(msb.MSBError, match="the rubric the judge imports at .* differs"):
+        fresh.write_split(data, tmp_path / "tmp", frozen)
+
+
+def test_a_rubric_built_otherwise_but_equal_to_the_last_freeze_s_passes(fresh_set, tmp_path):
+    frozen, data = fresh_set
+    commit_file(msb.CHECKOUT, JUDGE_SOURCE, "RUBRIC = 'Judge the skill ' + 'file.'\n")
+    manifest_commit_with(frozen)
+    assert fresh.write_split(data, tmp_path / "tmp", frozen).is_file()
+
+
+def test_the_fresh_set_s_last_freeze_must_be_a_freeze_with_its_controls(fresh_set, tmp_path):
+    frozen, data = fresh_set
+    commit_freeze(frozen, {**refrozen(rubric_sha256=sha256(FRESH_RUBRIC.encode())),
+                           "controls": None})  # a draft configuration, never frozen
+    manifest_commit_with(frozen)
+    with pytest.raises(msb.MSBError, match="records no control results"):
+        fresh.write_split(data, tmp_path / "tmp", frozen)
+
+
+def test_the_fresh_set_s_manifest_is_read_from_the_commit(fresh_set, tmp_path):
+    frozen, data = fresh_set
+    repo = msb.CHECKOUT
+    last = git(repo, "log", "-1", "--format=%H", "--", "bench/judge/frozen.json")
+    doc = json.loads((repo / fresh.MANIFEST).read_text("utf-8"))
+    doc["rubric"]["freeze_commit"] = last  # the last freeze before the deletion below
+    git(repo, "rm", "-q", fresh.MANIFEST)
+    git(repo, "commit", "-q", "-m", "delete the manifest")
+    (repo / fresh.MANIFEST).write_text(json.dumps(doc), "utf-8")  # untracked: git status skips
+    name_fresh_set(frozen, max_output_tokens=300)  # a new freeze, after the deletion
+    with pytest.raises(msb.MSBError, match="is not committed in this checkout"):
         fresh.write_split(data, tmp_path / "tmp", frozen)
 
 
@@ -2279,8 +2321,8 @@ def test_fetch_keeps_each_text_only_with_the_manifest_s_digest(fresh_set, tmp_pa
 
 
 @pytest.mark.parametrize("failure", [
-    lambda: __import__("http.client").client.BadStatusLine("SENTINEL a line of the reply"),
-    lambda: __import__("urllib.error").error.URLError("SENTINEL a reason"),
+    lambda: http.client.BadStatusLine("SENTINEL a line of the reply"),
+    lambda: urllib.error.URLError("SENTINEL a reason"),
     lambda: ValueError("SENTINEL anything else"),
 ])
 def test_fetch_names_a_failed_download_by_id_without_its_message(fresh_set, tmp_path,
@@ -2296,6 +2338,34 @@ def test_fetch_names_a_failed_download_by_id_without_its_message(fresh_set, tmp_
     assert "SENTINEL" not in out + err
     assert all(f"{i}: the download failed" in err for i in FRESH_TEXTS)
     assert list(data.iterdir()) == []
+
+
+def test_fetch_names_a_failed_read_by_id_even_when_its_partial_file_stays(
+        fresh_set, tmp_path, monkeypatch, capsys):
+    class Reply:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self, size):
+            raise ValueError("SENTINEL a line of the reply")
+
+    real_unlink = Path.unlink
+
+    def unlink(self, *args, **kw):
+        if self.name.endswith(".part"):
+            raise PermissionError("SENTINEL cannot remove")
+        return real_unlink(self, *args, **kw)
+
+    monkeypatch.setattr(fresh.urllib.request, "urlopen", lambda url, timeout: Reply())
+    monkeypatch.setattr(Path, "unlink", unlink)
+    assert fresh.main(["fetch", str(tmp_path / "fetched")]) == 2
+    out, err = capsys.readouterr()
+    assert "SENTINEL" not in out + err
+    assert all(f"{i}: the download failed (ValueError); its partial file " in err
+               for i in FRESH_TEXTS)
 
 
 def test_fetch_and_split_refuse_a_directory_inside_the_checkout(fresh_set, capsys):
@@ -2318,10 +2388,10 @@ def test_the_bar_s_counts_are_the_ceiling_and_floor_of_the_rates(m, b, tp, fp):
 
 
 def test_the_search_windows_are_halved_until_each_is_one_page():
-    rng = __import__("random").Random(1)
+    rng = random.Random(1)
     span = int((fresh_build.END - fresh_build.START).total_seconds())
-    created = sorted(fresh_build.START + __import__("datetime").timedelta(seconds=rng.randrange(
-        span + 1)) for _ in range(2500))
+    created = sorted(fresh_build.START + timedelta(seconds=rng.randrange(span + 1))
+                     for _ in range(2500))
 
     def count(start, end):
         return sum(start <= t <= end for t in created)
@@ -2330,8 +2400,7 @@ def test_the_search_windows_are_halved_until_each_is_one_page():
     assert all(n <= fresh_build.WINDOW for *_, n in leaves)
     assert sum(n for *_, n in leaves) == len(created)
     assert leaves[0][0] == fresh_build.START and leaves[-1][1] == fresh_build.END
-    one_second = __import__("datetime").timedelta(seconds=1)
-    assert all(a[1] + one_second == b[0] for a, b in zip(leaves, leaves[1:]))
+    assert all(a[1] + timedelta(seconds=1) == b[0] for a, b in zip(leaves, leaves[1:]))
 
 
 @pytest.mark.parametrize("repo,excluded", [

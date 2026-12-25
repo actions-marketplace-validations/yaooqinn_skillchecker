@@ -267,7 +267,7 @@ def parquet_blob_ids(path: Path, digest: str) -> tuple[set[str], list[str]]:
     for batch in f.iter_batches(columns=columns, batch_size=1024):
         for column in batch.columns:
             for value in column.to_pylist():
-                if value is not None:  # each string value, the empty one too
+                if value is not None:
                     ids.add(fresh.git_blob_id(value.encode("utf-8")))
     return ids, columns
 

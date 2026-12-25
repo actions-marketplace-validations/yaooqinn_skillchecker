@@ -174,9 +174,10 @@ A freeze names the set it is accepted on with `fresh_set_sha256`, the SHA-256 of
 controls, a checkout whose tree is not the freeze commit's, a skipped tracked file and a shallow
 clone. They also refuse a frozen file that names no set or another set's manifest; a manifest
 without its attestation that no text was read; a manifest whose last commit holds another
-rubric than the last freeze before it, the one it records, or whose last freeze froze another
-rubric or is not an acceptance freeze (so the set was committed before any rubric draft; the
-judge's source there must bind `RUBRIC` once, to a literal); and a text in `DATA` or a
+rubric than the last freeze before it, the one it records, or whose last freeze is not a valid
+freeze of this track (with its controls) that froze that rubric (so the set was committed before
+any rubric draft; the rubric is the one the judge module holds when imported from that commit,
+however its source builds it); a manifest that HEAD does not commit; and a text in `DATA` or a
 measurement manifest whose ids or digests are not the committed manifest's. `measure.py`
 checks again on each resume. The score says `"held_out": true`, and gives recall and charged
 FPR per source. `fetch` names a failed download by its id and the error's type only.

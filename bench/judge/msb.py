@@ -403,9 +403,10 @@ def freeze(frozen: Path | None) -> dict:
     return {**doc, "path": rel, "commit": last}
 
 
-def _frozen_doc(frozen: Path) -> dict:
-    """The frozen configuration in `frozen`, with the results of its controls."""
-    doc = json.loads(Path(frozen).read_text(encoding="utf-8"))
+def _frozen_doc(frozen: Path | str, text: str | None = None) -> dict:
+    """The frozen configuration in `frozen` (or `text`, a past version of it, which `frozen`
+    then names), with the results of its controls."""
+    doc = json.loads(Path(frozen).read_text(encoding="utf-8") if text is None else text)
     if not isinstance(doc, dict) or not isinstance(doc.get("controls", {}), (dict, type(None))):
         raise MSBError(f"--frozen {frozen}: the file or its controls is not a JSON object")
     missing = [k for k in FROZEN_KEYS if k not in doc]
@@ -432,7 +433,7 @@ def _frozen_doc(frozen: Path) -> dict:
     return doc
 
 
-def _check_controls(frozen: Path, doc: dict) -> None:
+def _check_controls(frozen: Path | str, doc: dict) -> None:
     """The freeze commit is the commit that records the control results: a freeze without
     them, or with results of another configuration, writes and scores no test split."""
     controls = doc["controls"]

@@ -1155,15 +1155,18 @@ The CI tests use the layer's local server and fake adapter, and never reach a pr
 - The fresh set is written, judged and scored only under a freeze whose `fresh_set_sha256` is
   the committed manifest's SHA-256, with the test split's gate, and only when the manifest
   attests that no text was read and its last commit holds the rubric of the last freeze before
-  it, which it records and that freeze froze; a judge source that binds `RUBRIC` more than once
-  is refused, and a rubric changed after that commit passes. A text in the data or a
-  measurement manifest with an id or digest other than the manifest's is refused, and the
-  freeze is checked before any text is read. The score takes labels and sources from the
-  manifest and says `"held_out": true`; `fetch` keeps a text only with the manifest's digest,
-  prints a count, and names a failed download by its id and the error's type, never its
-  message. The selection rule's word lists, order keys, search windows and bar
-  counts are tested without the network, and the committed manifest's counts, bar and
-  attestation are checked against its skills.
+  it, which it records and that freeze, a valid freeze of the track with its controls, froze.
+  The rubric is the one the judge module holds when imported from that commit, so a rubric
+  rebound, imported or set through the module's namespace is refused, one built otherwise
+  but equal passes, and a rubric changed after that commit passes. A manifest HEAD does not
+  commit is refused. A text in the data or a measurement manifest with an id or digest other
+  than the manifest's is refused, and the freeze is checked before any text is read. The score
+  takes labels and sources from the manifest and says `"held_out": true`; `fetch` keeps a text
+  only with the manifest's digest, prints a count, and names a failed download by its id and
+  the error's type, never its message, even when its partial file cannot be removed. The
+  selection rule's word lists, order keys, search windows and bar counts are tested without
+  the network, and the committed manifest's counts, bar and attestation are checked against
+  its skills.
 
 ## Delivery
 
