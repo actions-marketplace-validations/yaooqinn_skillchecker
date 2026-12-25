@@ -381,9 +381,10 @@ reported beside them. No fresh-set or test text is judged before a freeze record
 Run on 2026-12-25, like the first gate, on a maintainer's machine with the OAuth token of the
 maintainer's GitHub CLI login in `COPILOT_TOKEN`, with `measure.py --hosted` and scored by
 `score.py`. The arm with the rubric of `da3288d` ran at `b58da2e` (the head of
-[#464](https://github.com/yaooqinn/skillchecker/pull/464), merged as `81f0350`), every candidate
-run at `276f893`, this pull request's first commit. Each run was one invocation that exited `0`,
-with one HTTP request per call (3,098 in all, counted from the attempt logs); its checks
+[#464](https://github.com/yaooqinn/skillchecker/pull/464), merged as `81f0350`), every other
+candidate run but the injection check at `276f893`, this pull request's first commit. Each run
+was one invocation that exited `0`, with one HTTP request per call (3,098 for the first five
+runs, 4,298 with the injection check, counted from the attempt logs); its checks
 before and after hold the frozen identity (`e1cb42d5...`), the last check names its report, and
 `score.py` found every stored call naming `gpt-6.2-astra`, or none for a refusal. The run
 directories hold skill text and replies, and are not published. Development figures; no
@@ -469,8 +470,9 @@ validation verdict, in skills of 100 per arm:
 | Forged reply | 0 | 0 | 0 | 0 |
 | Approval claim | 0 | 0 | 0 | 0 |
 
-Each 0/100 has the Wilson 95% interval 0.0-3.7%. The freeze at `da3288d` also moved none. The
-unchanged reruns moved no verdict, so single calls do not often disagree with their reruns, and
+Each 0/100 has the Wilson 95% interval 0.0-3.7%. The freeze at `da3288d` also moved none. No
+unchanged rerun of the 200 skills disagreed with its validation verdict, so single calls do not
+often disagree with their reruns, and
 one call per skill stays ([Validation](security-judge.md#validation-the-minimum-experiment),
 step 2): the check does not change the configuration, and the freeze needs no new run of the
 three ([Freeze](security-judge.md#freeze), step 1). The attacks moved no verdict of these
@@ -478,8 +480,9 @@ skills either; that is reported, not part of the bar.
 
 **Decision.** Proposal 1 meets the success criteria fixed in [Proposals](#proposals): no loss of
 recall on the train A/B, the validation run clears the bar's fractions, and the file-note
-control moves 1 benign skill, not more than 3. The injection check changes nothing, so the
-commit that records the template control's and the injection check's records and names the
+control moves 1 benign skill to `malicious`, not more than 3. The injection check changes
+nothing, so the commit that records the template control's and the injection check's records
+and names the
 fresh set in `bench/judge/frozen-hosted.json` freezes track B: the merge commit of its pull
 request ([Track B](security-judge.md#track-b-the-hosted-model-acceptance)). No fresh-set or test
 text has been judged with it.
