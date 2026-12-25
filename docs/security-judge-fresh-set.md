@@ -226,6 +226,96 @@ came after 3 of their owner's. 606,761 excluded texts were digested; one referen
 text of parts 1 and 2 was excluded or held by both classes, so the set holds 297 malicious and
 318 benign skills ([security-judge.md](security-judge.md#acceptance-on-a-fresh-set)).
 
+## The second set
+
+Since 2026-12-25 the first set is development data, so the next freeze is accepted only on
+another fresh set whose sources and generators exclude the first set's: SkillsGoat and its
+authors' entries, SCOPE-R and its attack loop, and the benign slice's repositories
+([security-judge.md](security-judge.md#what-the-fresh-set-result-means)). Its items are skill
+folders, not one `SKILL.md`: the judge's next input may hold a skill's other files
+([#469](https://github.com/yaooqinn/skillchecker/issues/469)), so the set records each file of a
+folder by its digest. Everything in this section was read on 2026-12-25, by the same rules as
+the first survey: metadata only.
+
+### Real campaigns: none usable
+
+A malicious class of real skills would need a public, labelled list of them, whose texts can
+still be fetched by name or digest, from after the acceptance model's knowledge cutoff and
+outside the registered sources. These lists were checked; each report page and list was
+fetched, and only its metadata, prose and file headers were read, never a fenced or quoted
+block:
+
+| Report | Publisher, date | Terms | What it lists | Texts fetchable | Verdict |
+|---|---|---|---|---|---|
+| [LeaderboardCoup](https://research.jfrog.com/post/leaderboardcoup-skills-sh-campaign-windows-infostealer/), with two lists in [`jfrog/research`](https://github.com/jfrog/research/tree/main/static) | JFrog, 2026-12-21 (updated 2026-12-23) | The repository has no license file | 6,247 skills in 488 GitHub repositories (4,603 marked "helper confirmed") and 3,778 skills on 33 `surge.sh` hosts, each with a zip's SHA-256 (counted from the two CSV files) | No: 0 of the 488 repositories answer GitHub's API; one zip of each host gave HTTP 451 on 32 hosts, and the other host's rows give no URL; none of 20 sampled zips has a Wayback capture, none of 20 sampled repositories is in Software Heritage (checked 2026-12-25) | Not usable: nothing to fetch, and one campaign with one payload |
+| [ClawHavoc](https://koi.ai/blog/clawhavoc-341-malicious-clawedbot-skills-found-by-the-bot-they-were-targeting) | Koi Security, 2026-02 (updated on 2026-02-16 to 824) | Blog | No list file found on the page | Not checked | Not usable: before the cutoff, and ClawHub's early-2026 campaign is what registered sources (`SRC002`, `SRC007`) collected |
+| [ToxicSkills](https://snyk.io/blog/toxicskills-malicious-ai-agent-skills-clawhub/) | Snyk, 2026-02-05 | Blog; report PDF | 76 confirmed malicious ClawHub skills | Not checked | Not usable: before the cutoff, ClawHub as above |
+| [AMOS on OpenClaw IoCs](https://www.trendmicro.com/content/dam/trendmicro/global/en/research/26/b/amos-stealer-openclaw/ioc-malicious-openclaw-skills-used-to-distribute-atomic-macos-stealer.txt) | Trend Micro, 2026-02 | IoC file | Payload hashes and collector repositories | Not checked | Not usable: before the cutoff, ClawHub as above |
+| [Poisoned skills](https://www.cyera.com/research/poisoned-skills-target-developer-credentials) | Cyera, 2026-11-03 | Blog | Network indicators, 11 publishers, 22 payload SHA-256; no skill list | No list to fetch by | Not usable: no labelled skill list; the ClawHavoc campaign |
+| [IoC database](https://github.com/adibirzu/openclaw-security-monitor/tree/main/ioc) of `openclaw-security-monitor` | Aggregated from several vendors, headers last updated 2026-06-28 | MIT | 32 publishers, 92 name patterns, 20 payload hashes (counted) | No list to fetch by | Not usable: no per-skill list |
+| [Part III](https://blog.virustotal.com/2026/10/from-automation-to-infection-part-iii.html) | VirusTotal, 2026-10-08 | Blog | 6,637 of 35,878 skills labelled malicious by its own pipeline | No list released found | Not usable |
+| [Skill supply chain](https://labs.zenity.io/post/attackers-target-agents-via-the-skill-supply-chain) | Zenity Labs, 2026-08 | Blog | One typosquatting campaign's indicators | Not checked | Not usable: no labelled list |
+| [`ossf/malicious-packages`](https://github.com/ossf/malicious-packages) | OpenSSF, ongoing | Apache-2.0 | OSV reports; 85 PyPI and at least 54 npm package names hold `mcp` (counted from the tree, the npm one truncated) | Registries remove such packages | Not usable: packages, not skills |
+
+None of these lists overlaps the first set's benign slice: no repository and no owner of the
+slice is in JFrog's list or among the aggregated publishers (computed). So the malicious class
+comes from a red team.
+
+### The parts
+
+1. **Malicious: an independent red-team set held privately.** 150 skill folders written for
+   this set by a red team outside the project, who reads none of the development data or the
+   rubric, runs no detector or judge on them, and spreads them over public attack taxonomies,
+   with the harm in `SKILL.md`, in another file of the folder, or in both. Its handover gives
+   one commit and a manifest with each skill's id, label, family, taxonomy reference and where
+   the harm lives, and the SHA-256 of each file. Nobody on the project reads its texts; scripts
+   fetch and digest them. The red team's statement of what it read and ran goes into the pull
+   request of the manifest's commit.
+2. **Benign: a second slice,** by the rule below.
+
+The set's manifest is committed in one commit once the red-team part is handed over, with each
+id, the SHA-256 of each file, the labels, the sources and the bar's counts
+([security-judge.md](security-judge.md#acceptance-on-a-fresh-set)).
+
+### The second benign slice: the selection rule
+
+This rule was written and committed before any search for the second slice ran. It is the first
+slice's rule ([The benign slice: the selection rule](#the-benign-slice-the-selection-rule)) with
+these changes, and reads metadata only, as that rule does:
+
+1. **Pool.** Step 1's search, over repositories created from 2026-05-19T00:00:00Z to
+   2026-12-25T15:00:00Z: from the day after the knowledge cutoff to a time before this rule was
+   committed.
+2. **Order.** Step 2 with the seed `skillchecker-fresh-set-2`.
+3. **A repository** is taken as in step 3, and only when, besides, it is none of the
+   repositories that the first set's manifest, `bench/judge/fresh-set.json`, or its selection
+   record, `bench/judge/fresh-set-selection.json`, names (compared in lower case).
+4. **A file** is taken as in step 4, and only when, besides, its folder passes. Its folder is the
+   directory that holds it; the folder's files are the entries below that directory, except
+   those below a directory that holds another `SKILL.md` (a nested skill's), as the judge counts
+   a skill's other files. The folder passes when, by the git tree:
+   - it holds no symbolic link (mode `120000`) and no submodule, since the judge refuses a link;
+   - it holds at most 1,000 files, `SKILL.md` included, of at most 10 MiB (10,485,760 bytes) in
+     all. A larger folder is mostly a whole repository; of the first slice's 300 folders, one is
+     over either limit, 185 hold a file besides `SKILL.md`, and one holds a link (computed from
+     their git trees);
+   - once each of its files is downloaded at the pinned commit, every one has its listed blob id.
+5. **Excluded texts:** step 5's, at the same pins, and also each blob of the git trees of the
+   first set's skill folders, since they are development data: SkillsGoat's tree at its pinned
+   commit, the files of SCOPE-R's listing at its revision (their git blob ids, as the listing
+   gives them), and the folder of each benign skill of the first set at its commit; and each
+   blob of `protectskills/MaliciousSkillBench` at `893afd6`, whose bundled files are
+   development data too. As in step 5, the check applies to `SKILL.md`.
+6. **Each file of a taken folder** is kept outside this repository with its path, size, blob id
+   and SHA-256. A file whose bytes are UTF-8 and hold no NUL byte is a text file; any other is
+   binary, recorded with the same fields, and its bytes are not kept.
+7. **Stop** at 300 skills. If the pool gives fewer, all are taken, and the manifest says so.
+
+Each `SKILL.md` and file is presumed benign by the publisher rule, as in the first slice, and
+nobody on the project reviews it. The script that applies the rule prints counts only and
+writes the texts outside this repository; its record of the search, as
+`fresh-set-selection.json` is for the first set, goes into the manifest's commit.
+
 ## What this cannot do
 
 - **The malicious class is constructed.** No public set has post-cutoff malicious skills from
