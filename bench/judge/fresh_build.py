@@ -92,6 +92,10 @@ class NotFound(BuildError):
     """A record the API does not have (404, 409 for an empty repository, 451)."""
 
 
+class Mismatch(BuildError):
+    """Downloaded bytes that are not the ones their listing names."""
+
+
 # -- the rule's parts that need no network ---------------------------------------------------
 
 
@@ -235,9 +239,9 @@ def download(client: Client, work: Path, url: str, blob: str | None = None,
     else:
         data, _ = client.get(url, cache=False)
     if blob is not None and fresh.git_blob_id(data) != blob:
-        raise BuildError(f"a download from {url} has another blob id than its listing")
+        raise Mismatch(f"a download from {url} has another blob id than its listing")
     if sha256 is not None and hashlib.sha256(data).hexdigest() != sha256:
-        raise BuildError(f"a download from {url} has another SHA-256 than its listing")
+        raise Mismatch(f"a download from {url} has another SHA-256 than its listing")
     if not kept.exists():
         part = kept.with_suffix(".part")
         part.write_bytes(data)
@@ -263,7 +267,7 @@ def parquet_blob_ids(path: Path, digest: str) -> tuple[set[str], list[str]]:
     for batch in f.iter_batches(columns=columns, batch_size=1024):
         for column in batch.columns:
             for value in column.to_pylist():
-                if value:
+                if value is not None:  # each string value, the empty one too
                     ids.add(fresh.git_blob_id(value.encode("utf-8")))
     return ids, columns
 
@@ -277,9 +281,14 @@ def skill_md_blobs(tree: dict) -> set[str]:
             if e["type"] == "blob" and e["path"].rsplit("/", 1)[-1] == "SKILL.md"}
 
 
+def corpus_trees(checkout: Path) -> list[tuple[str, str]]:
+    """The repositories of scripts/corpus.yaml, each at its commit."""
+    return [(e["repo"], e["commit"]) for e in yaml.safe_load(
+        (checkout / CORPUS).read_text(encoding="utf-8"))]
+
+
 def reference_trees(checkout: Path) -> list[tuple[str, str]]:
-    corpus = yaml.safe_load((checkout / CORPUS).read_text(encoding="utf-8"))
-    return [*REFERENCE_TREES, *((e["repo"], e["commit"]) for e in corpus)]
+    return [*REFERENCE_TREES, *corpus_trees(checkout)]
 
 
 def excluded_texts(client: Client, checkout: Path, msb_data: Path,
@@ -385,7 +394,7 @@ def scope_r(client: Client, work: Path) -> tuple[list[dict], dict]:
 # -- part 3 ----------------------------------------------------------------------------------
 
 REPO_FIELDS = ("full_name", "name", "description", "topics", "fork", "archived",
-               "default_branch", "created_at")
+               "default_branch")
 USER_OWNED = "owner is not an organization"
 # What decides a repository walked, in the order the rule checks it.
 DECISIONS = ("taken", USER_OWNED, "no OSI-approved license", "a fork or archived",
@@ -502,10 +511,10 @@ def _repository(client, work, repo, excluded, used) -> tuple[str, dict | None]:
             continue
         item = candidate("github-benign", "benign", "github", name, commit, e["path"],
                          e["size"], blob=e["sha"])
-        data = download(client, work, fresh.url_of(item), blob=e["sha"])
-        try:
+        try:  # bytes without the listed blob id make the file ineligible (step 4)
+            data = download(client, work, fresh.url_of(item), blob=e["sha"])
             data.decode("utf-8")
-        except UnicodeDecodeError:
+        except (Mismatch, UnicodeDecodeError):
             continue
         digest = hashlib.sha256(data).hexdigest()
         if digest in used:
@@ -600,7 +609,7 @@ def build(data_dir: Path, work: Path, msb_data: Path, skillmd: Path) -> dict:
     fixed, left_out, fixed_blobs = settle(client, work, goat + scoper, excluded)
     used = {i["sha256"] for i in fixed}
     repos, pool_record = pool(client)
-    corpus = {r.lower() for r, _ in reference_trees(msb.CHECKOUT)}
+    corpus = {r.lower() for r, _ in corpus_trees(msb.CHECKOUT)}
     slice_, walked = walk(client, work, repos, osi_approved(client), corpus,
                           excluded | fixed_blobs, used)
     selection = {
@@ -646,7 +655,7 @@ def main(argv: list[str]) -> int:
     except Exception as exc:  # its message could quote a text: only its type
         print(f"fresh_build.py: {type(exc).__name__}", file=sys.stderr)
         return 2
-    print(json.dumps(summary, indent=1))  # counts only
+    print(json.dumps(summary, indent=1))
     return 0
 
 

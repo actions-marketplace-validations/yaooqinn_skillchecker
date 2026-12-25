@@ -98,25 +98,33 @@ def freeze(frozen: Path) -> dict:
 
 
 def rubric_at(commit: str) -> str:
-    """The SHA-256 of the rubric in a commit's tree: the string literal JUDGE_SOURCE assigns
-    to RUBRIC, read without running the file."""
+    """The SHA-256 of the rubric in a commit's tree: the string literal JUDGE_SOURCE binds to
+    RUBRIC, read without running the file. The file must bind RUBRIC once, at module level,
+    to a literal: a second binding anywhere in it could change the rubric the judge sends."""
     source = msb._git_out("show", f"{commit}:{JUDGE_SOURCE}",
                           failure=f"{commit} holds no {JUDGE_SOURCE}")
-    for node in ast.parse(source).body:
-        if (isinstance(node, ast.Assign) and len(node.targets) == 1
-                and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "RUBRIC"):
+    module = ast.parse(source)
+    stores = [n for n in ast.walk(module) if isinstance(n, ast.Name) and n.id == "RUBRIC"
+              and isinstance(n.ctx, ast.Store)]
+    if len(stores) != 1:
+        raise msb.MSBError(f"{JUDGE_SOURCE} at {commit} binds RUBRIC more than once, or never")
+    for node in module.body:
+        if isinstance(node, ast.Assign) and stores[0] in node.targets or isinstance(
+                node, ast.AnnAssign) and node.target is stores[0] and node.value is not None:
             try:
                 rubric = ast.literal_eval(node.value)
             except ValueError:
                 break
             if isinstance(rubric, str):
                 return hashlib.sha256(rubric.encode("utf-8")).hexdigest()
-    raise msb.MSBError(f"{JUDGE_SOURCE} at {commit} assigns RUBRIC no string literal")
+    raise msb.MSBError(f"{JUDGE_SOURCE} at {commit} assigns RUBRIC no string literal at module "
+                       "level")
 
 
 def _committed_before_any_rubric_draft(manifest: dict, frozen_path: str) -> None:
     """The commit that last changed the manifest holds the rubric of the last freeze before
-    it, the one the manifest records: the set was committed before any rubric was drafted."""
+    it, the one the manifest records, and that freeze froze it: the set was committed before
+    any rubric was drafted."""
     commit = msb._git_out("log", "-1", "--format=%H", "--", MANIFEST,
                           failure=f"git log failed in {msb.CHECKOUT}")
     if not commit:
@@ -127,6 +135,13 @@ def _committed_before_any_rubric_draft(manifest: dict, frozen_path: str) -> None
     if recorded["freeze_commit"] != last:
         raise msb.MSBError(f"{MANIFEST} records the freeze {recorded['freeze_commit']}, which "
                            f"is not the last freeze before its commit {commit}, {last}")
+    then = json.loads(msb._git_out("show", f"{last}:{frozen_path}",
+                                   failure=f"{last} holds no {frozen_path}"))
+    if then.get("role") != "acceptance":
+        raise msb.MSBError(f"{frozen_path} at {last} is not an acceptance freeze")
+    if then.get("rubric_sha256") != recorded["sha256"]:
+        raise msb.MSBError(f"the freeze {last} froze the rubric {then.get('rubric_sha256')}, "
+                           f"not the one {MANIFEST} records, {recorded['sha256']}")
     if recorded["sha256"] != rubric_at(last):
         raise msb.MSBError(f"{MANIFEST} records the rubric {recorded['sha256']}, not the one of "
                            f"the freeze {last}")
@@ -192,9 +207,16 @@ def fetch(data: Path) -> int:
             continue
         if os.path.lexists(part):
             part.unlink()  # a stopped download, or a link: never written through
-        with urllib.request.urlopen(url_of(skill), timeout=300) as reply, part.open("xb") as f:
-            for block in iter(lambda: reply.read(1 << 20), b""):
-                f.write(block)
+        try:
+            with urllib.request.urlopen(url_of(skill), timeout=300) as reply, \
+                    part.open("xb") as f:
+                for block in iter(lambda: reply.read(1 << 20), b""):
+                    f.write(block)
+        except Exception as exc:  # its message can quote the reply: only its type is named
+            if os.path.lexists(part):
+                part.unlink()
+            failed.append(f"{skill['id']}: the download failed ({type(exc).__name__})")
+            continue
         got = msb.sha256_file(part)
         if got != skill["sha256"]:
             part.unlink()
@@ -222,7 +244,7 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "fetch":
-            print(f"{fetch(args.data)} skills in {args.data}")  # a count, never a text
+            print(f"{fetch(args.data)} skills in {args.data}")
         else:
             print(write_split(args.data, args.tmp, args.frozen))
     except msb.MSBError as exc:

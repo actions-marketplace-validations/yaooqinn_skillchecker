@@ -1985,9 +1985,11 @@ def commit_file(repo: Path, rel: str, text: str) -> str:
 
 
 def name_fresh_set(frozen: Path, **changes) -> str:
-    """A new freeze that names the committed fresh set's manifest; the freeze commit."""
+    """A new freeze that names the committed fresh set's manifest; the freeze commit. Its
+    rubric is the stand-in's, FRESH_RUBRIC, unless `changes` give another."""
     digest = sha256((msb.CHECKOUT / fresh.MANIFEST).read_bytes())
-    return commit_freeze(frozen, refrozen(fresh_set_sha256=digest, **changes))
+    return commit_freeze(frozen, refrozen(**{
+        "fresh_set_sha256": digest, "rubric_sha256": sha256(FRESH_RUBRIC.encode()), **changes}))
 
 
 @pytest.fixture
@@ -1999,7 +2001,8 @@ def fresh_set(tmp_path, checkout) -> tuple[Path, Path]:
     (repo / fresh.JUDGE_SOURCE).parent.mkdir(parents=True)
     (repo / fresh.JUDGE_SOURCE).write_text(f"RUBRIC = (\n    {FRESH_RUBRIC!r}\n)\n", "utf-8")
     git(repo, "add", fresh.JUDGE_SOURCE)
-    last = commit_freeze(checkout, refrozen(max_output_tokens=256))
+    last = commit_freeze(checkout, refrozen(max_output_tokens=256,
+                                            rubric_sha256=sha256(FRESH_RUBRIC.encode())))
     commit_file(repo, fresh.MANIFEST, json.dumps(fresh_manifest(last)))
     name_fresh_set(checkout)
     data = tmp_path / "fresh-data"
@@ -2077,7 +2080,7 @@ def test_the_fresh_set_is_refused_when_its_commit_holds_a_rubric_draft(fresh_set
 
 
 @pytest.mark.parametrize("change,message", [
-    (lambda r, first: {**r, "sha256": "0" * 64}, "records the rubric 0{64}"),
+    (lambda r, first: {**r, "sha256": "0" * 64}, "not the one .* records, 0{64}"),
     (lambda r, first: {**r, "freeze_commit": first}, "is not the last freeze"),
     (lambda r, first: {**r, "freeze_commit": "f" * 40}, "is not the last freeze"),
 ])
@@ -2089,6 +2092,36 @@ def test_the_fresh_set_records_the_rubric_of_the_last_freeze_before_it(fresh_set
     rubric = {"sha256": sha256(FRESH_RUBRIC.encode()), "freeze_commit": last}
     manifest_commit_with(frozen, rubric=change(rubric, first))
     with pytest.raises(msb.MSBError, match=message):
+        fresh.write_split(data, tmp_path / "tmp", frozen)
+
+
+@pytest.mark.parametrize("last_freeze,message", [
+    ({"max_output_tokens": 128}, "froze the rubric c{64}"),  # FROZEN's rubric, not the source's
+    ({"role": "reference", "rubric_sha256": sha256(FRESH_RUBRIC.encode())},
+     "not an acceptance freeze"),
+])
+def test_the_fresh_set_records_a_rubric_its_last_freeze_froze(fresh_set, tmp_path,
+                                                             last_freeze, message):
+    frozen, data = fresh_set
+    commit_freeze(frozen, refrozen(**last_freeze))
+    manifest_commit_with(frozen)
+    with pytest.raises(msb.MSBError, match=message):
+        fresh.write_split(data, tmp_path / "tmp", frozen)
+
+
+@pytest.mark.parametrize("source", [
+    "RUBRIC = 'Judge the skill file.'\nRUBRIC = 'Another rubric.'\n",
+    "RUBRIC = 'Judge the skill file.'\nRUBRIC += ' And more.'\n",
+    "RUBRIC: str = 'Judge the skill file.'\nRUBRIC = RUBRIC.upper()\n",
+])
+def test_a_rubric_bound_more_than_once_in_the_manifest_s_commit_is_refused(fresh_set, tmp_path,
+                                                                          source):
+    frozen, data = fresh_set
+    commit_file(msb.CHECKOUT, fresh.JUDGE_SOURCE, source)
+    manifest_commit_with(frozen)
+    for path in data.iterdir():
+        path.unlink()  # refused before a text is read
+    with pytest.raises(msb.MSBError, match="binds RUBRIC more than once"):
         fresh.write_split(data, tmp_path / "tmp", frozen)
 
 
@@ -2188,6 +2221,7 @@ def test_a_fresh_run_checks_the_freeze_before_it_reads_the_set(fresh_set, tmp_pa
 def fresh_scored(fresh_set, tmp_path, verdicts: dict) -> tuple[Path, Path, Path]:
     """The set written under the stand-in's freeze, and a run that judged it as `verdicts`."""
     frozen, data = fresh_set
+    name_fresh_set(frozen, rubric_sha256=FROZEN["rubric_sha256"])  # judged's stand-in rubric
     manifest = fresh.write_split(data, tmp_path / "tmp", frozen)
     run = tmp_path / "runs" / "fresh"
     judged(manifest, run, verdicts)
@@ -2242,6 +2276,26 @@ def test_fetch_keeps_each_text_only_with_the_manifest_s_digest(fresh_set, tmp_pa
     finally:
         files.close()
     assert {p.name: p.read_bytes() for p in data.iterdir()} == FRESH_TEXTS
+
+
+@pytest.mark.parametrize("failure", [
+    lambda: __import__("http.client").client.BadStatusLine("SENTINEL a line of the reply"),
+    lambda: __import__("urllib.error").error.URLError("SENTINEL a reason"),
+    lambda: ValueError("SENTINEL anything else"),
+])
+def test_fetch_names_a_failed_download_by_id_without_its_message(fresh_set, tmp_path,
+                                                                monkeypatch, capsys, failure):
+    # A transport error's message can quote the reply, which may be the text itself.
+    def urlopen(url, timeout):
+        raise failure()
+
+    monkeypatch.setattr(fresh.urllib.request, "urlopen", urlopen)
+    data = tmp_path / "fetched"
+    assert fresh.main(["fetch", str(data)]) == 2
+    out, err = capsys.readouterr()
+    assert "SENTINEL" not in out + err
+    assert all(f"{i}: the download failed" in err for i in FRESH_TEXTS)
+    assert list(data.iterdir()) == []
 
 
 def test_fetch_and_split_refuse_a_directory_inside_the_checkout(fresh_set, capsys):

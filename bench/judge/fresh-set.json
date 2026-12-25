@@ -23,7 +23,7 @@
   "github-benign": {
    "rule": "docs/security-judge-fresh-set.md, The benign slice: the selection rule",
    "selection": "bench/judge/fresh-set-selection.json",
-   "selection_sha256": "eaf73543b126cf55ef13d89989561426d53b3efbf987320c31423da2253a8a85",
+   "selection_sha256": "c7cd9fa78373ca08fb449f2df478cbe489cdf27aa4418f61da862de1c5fa72b1",
    "label": "presumed benign from the publisher, not reviewed",
    "fewer_than_rule": false
   }

@@ -196,6 +196,16 @@ Parts 1 and 2 get the same text check: an item whose git blob id is one of step 
 (other than parts 1 and 2) is left out and counted, and a text that items of both classes hold
 is left out of both and counted.
 
+**How the script reads the rule.** Three points the rule leaves open, stated after its review,
+are as the script applied them in its run: a letter is one of `a` to `z`, and names,
+descriptions, topics and folders are compared in lower case; a search that reports incomplete
+results is asked again, up to 5 requests in all (none reported them); and the record gives for
+each repository the first condition it failed in the order the script checks them, the search
+record's conditions first (owner type, license, fork or archive, words, excluded owners, the
+owner's 3), then the organization's record, then the tree. The slice takes one file per
+repository and at most 3 repositories per owner, in place of the recommendation's at most 3
+files per repository.
+
 The script that applies the rule, `bench/judge/fresh_build.py`, downloads each item outside this
 repository, prints counts only, and writes the manifest, `bench/judge/fresh-set.json`: each id,
 its source, label, pointer (repository, commit and path, or dataset revision and path), size and
@@ -208,7 +218,7 @@ repositories in 890 windows, none with incomplete results; 5 windows returned 7 
 repositories than they counted, which the pool does not hold. The walk took 300 files from
 25,568 repositories: 21,850 were not owned by an organization, 2,499 by one not verified, 819
 had no OSI-approved license, 54 held a word of the rule, 26 had no file that passes, and 20
-came after 3 of their owner's. 606,760 excluded texts were digested; one reference tree,
+came after 3 of their owner's. 606,761 excluded texts were digested; one reference tree,
 `sickn33/agentic-awesome-skills`, was truncated by the API (4,134 `SKILL.md` files listed). No
 text of parts 1 and 2 was excluded or held by both classes, so the set holds 297 malicious and
 318 benign skills ([security-judge.md](security-judge.md#acceptance-on-a-fresh-set)).

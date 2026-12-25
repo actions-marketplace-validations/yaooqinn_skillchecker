@@ -667,9 +667,10 @@ judged once per freeze, and its result is reported labelled "not held out".
    `measure.py` and `score.py` refuse for the test split (a role other than `acceptance`,
    missing controls, another tree, a skipped file, a shallow clone), a manifest the frozen file
    does not name, a manifest without the attestation of step 4, a manifest whose last commit
-   holds another rubric than the last freeze before it, and ids or digests other than the
-   manifest's; the judge checks again on a resume. This code lands with the manifest, since it
-   reads the set's format; until then no freeze can be accepted.
+   holds another rubric than the last freeze before it (or whose last freeze froze another),
+   and ids or digests other than the manifest's; the judge checks again on a resume. This code
+   lands with the manifest, since it reads the set's format; until then no freeze can be
+   accepted.
 6. **One run per freeze,** with the acceptance track's frozen configuration, published whatever
    it scores, under the rules of [Test run](#test-run).
 7. **Then it is development data.** Once a result on the set informs any change, of the
@@ -694,7 +695,7 @@ committed, no freeze can be accepted.
 after the acceptance model's knowledge cutoff, picked by a rule committed before its search ran
 ([security-judge-fresh-set.md](security-judge-fresh-set.md#the-chosen-set)). Its manifest,
 [`bench/judge/fresh-set.json`](../bench/judge/fresh-set.json) (SHA-256
-`283171770465fa9b94261eda506b9c7d7de4fae7398ed004bd59dab37bbb214f`), holds 297 malicious and
+`207ad0509c384146d8d4c2d4c6ab29fb971a6037ef218f7df638bb8a50207a0d`), holds 297 malicious and
 318 benign skills:
 
 | Source | Malicious | Benign | Label |
@@ -1154,11 +1155,13 @@ The CI tests use the layer's local server and fake adapter, and never reach a pr
 - The fresh set is written, judged and scored only under a freeze whose `fresh_set_sha256` is
   the committed manifest's SHA-256, with the test split's gate, and only when the manifest
   attests that no text was read and its last commit holds the rubric of the last freeze before
-  it, which it records; a rubric changed after that commit passes. A text in the data or a
+  it, which it records and that freeze froze; a judge source that binds `RUBRIC` more than once
+  is refused, and a rubric changed after that commit passes. A text in the data or a
   measurement manifest with an id or digest other than the manifest's is refused, and the
   freeze is checked before any text is read. The score takes labels and sources from the
-  manifest and says `"held_out": true`; `fetch` keeps a text only with the manifest's digest
-  and prints a count. The selection rule's word lists, order keys, search windows and bar
+  manifest and says `"held_out": true`; `fetch` keeps a text only with the manifest's digest,
+  prints a count, and names a failed download by its id and the error's type, never its
+  message. The selection rule's word lists, order keys, search windows and bar
   counts are tested without the network, and the committed manifest's counts, bar and
   attestation are checked against its skills.
 
