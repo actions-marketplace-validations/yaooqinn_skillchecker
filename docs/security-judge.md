@@ -1017,6 +1017,15 @@ Per source, as the score reported it (Wilson 95% intervals; not part of the bar)
   reported as not held out ([Freeze](#freeze), step 4), is not recorded in this document; the
   [Test result](#test-result) below is the freeze at `da3288d`'s.
 
+### What comes next on recall
+
+[security-judge-recall.md](security-judge-recall.md) analyses the 108 malicious skills of the
+set that the freeze did not judge `malicious`, as development data. In 87 of them the harmful
+act is only in another file of the skill's folder, which the judge does not receive; 18 show it
+in `SKILL.md` with a benign reason. Its development probes, on track B, rank the proposals that
+[#469](https://github.com/yaooqinn/skillchecker/issues/469) tracks: first, judge the skill's
+other files with `SKILL.md`. No rubric or freeze has changed.
+
 ## Test result
 
 The one test run of the acceptance track for its freeze: track B, `gpt-6.2-astra` through the
