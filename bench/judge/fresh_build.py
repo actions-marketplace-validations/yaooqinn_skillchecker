@@ -417,7 +417,10 @@ def search(client: Client, start: datetime, end: datetime) -> dict:
     return doc
 
 
-def pool(client: Client, start: datetime = START, end: datetime = END) -> tuple[list[dict], dict]:
+def pool(client: Client, start: datetime = START, end: datetime = END,
+         all_searches: bool = False) -> tuple[list[dict], dict]:
+    """The pool's repositories and the record of its search. `all_searches` adds the count of
+    every incomplete search the halving used, a halved window's included."""
     pages = {}
 
     def count(start, end):
@@ -443,10 +446,10 @@ def pool(client: Client, start: datetime = START, end: datetime = END) -> tuple[
     names = sorted(repos)
     record = {"windows": [{"from": iso(s), "to": iso(e), "count": n} for s, e, n in leaves],
               "incomplete_windows": incomplete, "short_windows": short,
-              # Every search the halving used, a window that was halved included.
-              "incomplete_searches": sum(d["incomplete_results"] for d in pages.values()),
               "repositories": len(names), "listed": sum(n for *_, n in leaves),
               "names_sha256": hashlib.sha256("\n".join(names).encode("utf-8")).hexdigest()}
+    if all_searches:
+        record["incomplete_searches"] = sum(d["incomplete_results"] for d in pages.values())
     return [repos[n] for n in names], record
 
 
