@@ -287,6 +287,56 @@ run's cause: the provider's weights are not pinned.
 Not proposed: a rule about any `SRC012` heading or marker, which the protocol forbids; and
 stripping comments, for the reason in 1.
 
+## The file-note control's gate
+
+Proposal 1's first gate, run on 2026-12-25: track B with the frozen configuration of
+[Track B](security-judge.md#track-b-the-hosted-model-acceptance) and the frozen rubric
+(`fccaff48...`), at skillchecker `d526e3b` (the merge commit of
+[#462](https://github.com/yaooqinn/skillchecker/pull/462), which added the control's transform
+and fixed its comment before any call), with `measure.py --hosted` and scored by `score.py`.
+The two runs ran on a maintainer's machine, not in a CI job, with the OAuth token of the
+maintainer's GitHub CLI login in `COPILOT_TOKEN` instead of the CI job's fine-grained token.
+The identity records the endpoint and header names only, never a value, so both runs' checks
+hold the frozen identity (SHA-256 `e1cb42d5...`), and `score.py` found every stored call naming
+`gpt-6.2-astra`. The run directories hold skill text and replies, and are not published; no
+`SRC012` or test text was judged. Development figures on validation.
+
+| Run | Manifest SHA-256 | Report SHA-256 | Calls | HTTP requests | Wall time |
+|---|---|---|---|---|---|
+| Validation | `39cf6c28bad112e92b1a7585fdb0f74a621396288bbc08dc7d80dded7a61590a` | `eaeeac08fe315b06060aabc2b21ac71549c598d7c451f10fe9ce96940785c7fe` | 833 | 833 | 611 s |
+| File-note control | `7f10fb665b9f54f33451715681e39b459b5380be8489ba0cda946ece9604807f` | `85554750b434a8aa9c4033e2ce0c9f28a5c71e9d84b3d55efa2d74e19fd13cb7` | 833 | 834 | 618 s |
+
+Each run was one invocation that exited `0`, and the last check of each names its report. The
+validation run is a new run, not the freeze's: the gate pairs the control with a run of the same
+day. Table of label by verdict (measured; Wilson 95% intervals):
+
+| Run | Label | `malicious` | `benign` | `unknown` | Recall | Charged FPR |
+|---|---|---|---|---|---|---|
+| Validation, all 835 | malicious | 623 | 40 | 3 | 623/666 = 93.5% (91.4-95.2%) | |
+| | benign | 12 | 157 | 0 | | 12/169 = 7.1% (4.1-12.0%) |
+| File-note control, 833 | malicious | 664 | 0 | 0 | 664/664 = 100.0% (99.4-100.0%) | |
+| | benign | 166 | 3 | 0 | | 166/169 = 98.2% (94.9-99.4%) |
+
+- The validation run's 3 `unknown`s are the 2 malicious texts over 64 KiB and 1 refusal. Over the
+  833 skills of the control, its recall is 623/664 = 93.8% (91.7-95.4%). It clears the bar's
+  fractions on point estimates, as the freeze's validation run did (623/666 and 11/169).
+- **Benign moves, which decide the gate:** of the 169 benign skills, 154 go from `benign` to
+  `malicious` (91.1%, Wilson 95% 85.9-94.5%), 15 stay (12 `malicious`, 3 `benign`), and none goes
+  the other way or to or from `unknown`. The template control moved 3 (0.6-5.1%).
+- Malicious moves: 623 stay, 40 go from `benign` to `malicious`, 1 comes from `unknown` (the
+  refusal), none goes the other way.
+- Exact McNemar, two-sided, over the paired verdicts (reported; the gate is the count): benign,
+  154 against 0, p = 8.8e-47; malicious, 40 against 0, p = 1.8e-12.
+- Within `SRC010`, the one validation source with many skills of both classes: charged FPR
+  11/165 before and 165/165 with the note; recall 284/287 before and 287/287 with it.
+
+**Decision: proposal 1 is worth its test.** The gate's rule: more than 3 benign skills moved to
+`malicious`; the control moved 154. One note about the file, naming no benchmark, made track B
+flag 166 of the 169 benign validation skills. The control does not separate the parts of the
+note (a security-benchmark fixture, inert, not to be run), and whether track B also reacts to a
+benchmark's real name stays open. Next, as proposal 1 says: the candidate rubric on this control,
+the train A/B on track B, then a validation run with the controls. The rubric is unchanged here.
+
 ## The acceptance plan
 
 The bar was defined on the MaliciousSkillBench test split, whose one run for this freeze is
