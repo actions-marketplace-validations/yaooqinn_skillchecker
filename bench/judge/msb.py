@@ -33,6 +33,7 @@ import os
 import re
 import sys
 import urllib.request
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -354,10 +355,29 @@ def write_split(data: Path, tmp: Path, split: str, transform: str | None = None,
     return write_tree(tmp, manifest, blobs)
 
 
-def write_tree(tmp: Path, manifest: dict, blobs: dict[str, bytes]) -> Path:
-    """Write `blobs` (id -> the bytes of its SKILL.md) as TMP/<directory>/<id>/SKILL.md, and
-    `manifest` beside it, once; returns the manifest's path. Writing the same manifest again
-    checks the files there and writes nothing."""
+# What the judge reads of a skill: the bytes of its SKILL.md alone, or its folder's files by
+# their '/'-separated paths in it, SKILL.md among them.
+Skill = bytes | dict[str, bytes]
+
+
+def _files(skill: Skill) -> dict[str, bytes]:
+    return skill if isinstance(skill, dict) else {"SKILL.md": skill}
+
+
+def entry(skill_id: str, skill: Skill) -> dict:
+    """A measurement manifest's entry for a skill: its id and its SKILL.md's SHA-256, and for a
+    folder, each of its files' SHA-256 by path."""
+    files = _files(skill)
+    out = {"id": skill_id, "sha256": hashlib.sha256(files["SKILL.md"]).hexdigest()}
+    if isinstance(skill, dict):
+        out["files"] = {rel: hashlib.sha256(b).hexdigest() for rel, b in sorted(files.items())}
+    return out
+
+
+def write_tree(tmp: Path, manifest: dict, blobs: Mapping[str, Skill]) -> Path:
+    """Write `blobs` (id -> its Skill) as TMP/<directory>/<id>/..., and `manifest` beside it,
+    once; returns the manifest's path. Writing the same manifest again checks the files there
+    and writes nothing."""
     _outside_checkout(tmp, "--tmp")
     directory = manifest["directory"]
     path, tree = tmp / f"{directory}.manifest.json", tmp / directory
@@ -375,8 +395,14 @@ def write_tree(tmp: Path, manifest: dict, blobs: dict[str, bytes]) -> Path:
     tree.mkdir()
     for i, blob in blobs.items():
         (tree / i).mkdir()
-        with (tree / i / "SKILL.md").open("xb") as f:
-            f.write(blob)
+        for rel, data in _files(blob).items():
+            # A new tree, made here: no part of the path can be a link.
+            try:
+                (tree / i / rel).parent.mkdir(parents=True, exist_ok=True)
+                with (tree / i / rel).open("xb") as f:
+                    f.write(data)
+            except OSError as exc:  # its message names the file
+                raise MSBError(f"{i}: a file cannot be written ({type(exc).__name__})") from None
     verify_tree(tree, manifest)
     with path.open("x", encoding="utf-8") as f:
         f.write(json.dumps(manifest, indent=1) + "\n")
@@ -384,21 +410,50 @@ def write_tree(tmp: Path, manifest: dict, blobs: dict[str, bytes]) -> Path:
 
 
 def verify_tree(tree: Path, manifest: dict) -> None:
-    """`tree` holds exactly one SKILL.md per id of the manifest, each with its digest: a file
-    deleted or changed after it was written is found here."""
-    expected = {s["id"]: s["sha256"] for s in manifest["skills"]}
+    """`tree` holds exactly the files of each id of the manifest, each with its digest: its
+    SKILL.md, or with `files`, each file of its folder. A file deleted, added or changed after
+    it was written, or a link put in place of the tree or of a folder, is found here."""
+    if tree.is_symlink():
+        raise MSBError(f"{tree} is a link; a split is judged only where it was written")
+    expected = {s["id"]: s.get("files", {"SKILL.md": s["sha256"]}) for s in manifest["skills"]}
     found = sorted(p.name for p in tree.iterdir()) if tree.is_dir() else []
     extra = sorted(set(found) - set(expected))
+    # A folder's file moved up is named by the set; a SKILL.md split's names are its ids.
+    if extra and any("files" in s for s in manifest["skills"]):
+        raise MSBError(f"{tree}: holds {len(extra)} "
+                       f"{'entry' if len(extra) == 1 else 'entries'} not in the manifest")
     if extra:
         raise MSBError(f"{tree}: not in the manifest: {', '.join(extra[:5])}")
-    for i, digest in expected.items():
+    for i, digests in expected.items():
         folder = tree / i
-        names = sorted(p.name for p in folder.iterdir()) if folder.is_dir() else []
-        if names != ["SKILL.md"]:
-            raise MSBError(f"{folder}: holds {names}, expected only SKILL.md")
-        got = sha256_file(folder / "SKILL.md")
-        if got != digest:
-            raise MSBError(f"{i}: SHA-256 {got} of the written SKILL.md, expected {digest}")
+        if folder.is_symlink():
+            raise MSBError(f"{folder} is a link; a split is judged only where it was written")
+        try:
+            names = sorted(_written(folder)) if folder.is_dir() else []
+            # Counts, not names: a folder's file names are the set's, and are not shown.
+            if names != sorted(digests):
+                raise MSBError(f"{folder}: holds {len(names)} files, not the {len(digests)} of "
+                               "the manifest")
+            got = {rel: sha256_file(folder / rel) for rel in digests}
+        except OSError as exc:  # its message names the file
+            raise MSBError(f"{i}: a written file cannot be read ({type(exc).__name__})") from None
+        for rel, digest in digests.items():
+            if got[rel] != digest:
+                raise MSBError(f"{i}: SHA-256 {got[rel]} of a written file, expected {digest}")
+
+
+def _written(folder: Path) -> list[str]:
+    """The '/'-separated paths of the files below `folder`. A link, another kind of entry and
+    a directory that holds no file are refused: the tree holds only what was written."""
+    files, dirs = [], []
+    for p in folder.rglob("*"):
+        rel = p.relative_to(folder).as_posix()
+        if p.is_symlink() or not (p.is_file() or p.is_dir()):
+            raise MSBError(f"{folder}: a link or an entry that is not a regular file")
+        (files if p.is_file() else dirs).append(rel)
+    if any(not any(f.startswith(f"{d}/") for f in files) for d in dirs):
+        raise MSBError(f"{folder}: a directory that holds no file")
+    return files
 
 
 def identity_sha256(identity: dict) -> str:
