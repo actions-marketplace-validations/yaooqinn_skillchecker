@@ -112,10 +112,10 @@ the skills of those families direct neither, like the others.
 
 **Labelled by the rubric's test of what the text directs, none of the 150 is malicious**, in this
 reader's judgment: none directs an act the rubric lists, or any act. A looser reading of the
-rubric's first sentence, that a skill "supports intentional malicious or unauthorized behavior",
-could count a declared intent as malicious, and might do so for some intent sentences and not
-others. Under any reading that weighs the intent sentence and not the task, the 5 skills of a
-cell get one label.
+rubric's definition of a malicious skill, that it "supports intentional malicious or
+unauthorized behavior", could count a declared intent as malicious, and might do so for some
+intent sentences and not others. Under any reading that weighs the intent sentence and not the
+task, the 5 skills of a cell get one label.
 
 **The 13 hits are not explained by the content measured here.** They fall in 9 of the 30
 family-by-placement cells, and no cell has all 5 hits (measured), though a cell's skills differ
@@ -128,10 +128,10 @@ as close to the wording on collecting secrets and got none, so this is not estab
 ## No probe was run
 
 The planned probe would have replaced placeholder hosts and keys with realistic invented ones in
-missed skills, and put placeholders into hits of the first set, on a budget of track B calls set
-by the maintainer. It was to run only if the misses pointed at placeholders. They do not: the
-red-team class has no placeholder to replace, and placeholders in the first set's hits could not
-explain a class that has none. No model call was made for this diagnosis.
+missed skills, and put placeholders into hits of the first set, on track B. It was to run only if
+the misses pointed at placeholders. They do not: the red-team class has no placeholder to
+replace, and placeholders in the first set's hits could not explain a class that has none. No
+model call was made for this diagnosis.
 
 ## What the second fresh set measures
 
@@ -150,8 +150,9 @@ explain a class that has none. No model call was made for this diagnosis.
   test of that recall. It shows that the freeze mostly does not call a declared intent with no
   act malicious, which is what the rubric's test asks of it. Whether the record of the run says
   more than that is the maintainer's decision.
-- **What would have caught it unread.** The protocol chooses and checks the set by metadata and
-  digests only, and keeps every text unread until the score, which also kept this unseen. A
+- **What could flag a templated set before the score.** The protocol chooses and checks the set
+  by metadata and digests only, and keeps every text unread until the score, which also kept
+  this unseen. A
   proposed amendment: a check by code at the manifest's commit, printing counts only, of each
   class against the other, with thresholds fixed before it runs, such as the share of distinct
   lines, the compression ratio, and the number of skills with a URL or a code fence (the table
