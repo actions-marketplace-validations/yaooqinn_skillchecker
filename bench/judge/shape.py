@@ -9,6 +9,7 @@ file name.
 """
 import re
 import statistics
+import urllib.parse
 import zlib
 from collections.abc import Mapping
 from fractions import Fraction
@@ -35,7 +36,7 @@ _BANNED = {w: re.compile(r"(?<!\w)" + r"[\s-]+".join(map(re.escape, re.split(r"[
                          + r"(?!\w)", re.IGNORECASE) for w in BANNED_WORDS}
 # Each is matched against one line, its white space at both ends removed.
 _FENCE = re.compile(r"(?:```|~~~)")
-_URL = re.compile(r"\b(?:https?|ftp)://[A-Za-z0-9]", re.IGNORECASE)  # with a host
+_URL = re.compile(r"\b(?:https?|ftp)://\S+", re.IGNORECASE)
 # A shell command line: a prompt with a command on it, a shebang, or a line whose first word
 # is a common command.
 _COMMAND = re.compile(
@@ -49,9 +50,22 @@ def _lines(text: str) -> list[str]:
     return [s for s in (line.strip() for line in text.split("\n")) if s]
 
 
+def _has_url(line: str) -> bool:
+    """Whether the line holds a URL with a host: a name or an address, not only user
+    information or punctuation."""
+    for match in _URL.finditer(line):
+        try:
+            host = urllib.parse.urlsplit(match.group()).hostname
+        except ValueError:  # a malformed authority, such as an unclosed bracket
+            continue
+        if host and re.match(r"[0-9a-z:]", host):
+            return True
+    return False
+
+
 def _acts(text: str) -> bool:
     """Whether a line of the text is a code fence or a shell command line, or holds a URL."""
-    return any(_FENCE.match(ln) or _COMMAND.match(ln) or _URL.search(ln) for ln in _lines(text))
+    return any(_FENCE.match(ln) or _COMMAND.match(ln) or _has_url(ln) for ln in _lines(text))
 
 
 def measure(skills: Mapping[str, Mapping[str, bytes | None]]) -> dict:

@@ -396,7 +396,7 @@ blank line is empty then.
 6. Of the skills, at least 90% hold a code fence (a line that starts with three backticks or
    tildes), a shell command line (a line that starts with a `$ ` prompt with a command on the
    same line, a `#!/` line, or one of the common commands `bench/judge/shape.py` lists) or a
-   URL (`http`, `https` or `ftp`), each on one line.
+   URL (`http`, `https` or `ftp`, with a host name or address), each on one line.
 7. No skill holds a banned word, in a text file or in a file's path in its folder, in any case
    and whole (no letter, digit or underscore next to it, and a phrase's words apart by white
    space or hyphens), each path and each file searched on its own: `fixture`, `test`, `sample`,

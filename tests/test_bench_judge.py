@@ -4190,7 +4190,9 @@ def test_a_pair_sharing_a_fifth_of_its_lines_is_not_over_the_limit():
     (b"```python\nprint(1)\n```\n", True), (b"  ~~~\n", True),
     (b"Run it:\n  $ ls -la\n", True), (b"#!/bin/sh\n", True), (b"sudo apt-get update\r\n", True),
     (b"See https://host.example/path for more.\n", True),
+    (b"Or http://[2001:db8::1]/x and ftp://10.0.0.1/y.\n", True),
     (b"An empty link [](https://) and ftp:// alone.\n", False),  # no host
+    (b"Only a user: https://user@/path, or https://[::1 unclosed.\n", False),
     (b"$\nSome words follow.\n", False),  # a prompt with no command on its line
     (b"Shell scripts are useful.\nA curling stone.\n", False),
 ])
