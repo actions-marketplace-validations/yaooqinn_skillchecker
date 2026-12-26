@@ -180,9 +180,10 @@ may name the `judge_files` and `max_bytes` its runs had (a record without them j
 `SKILL.md` alone, within 65,536 bytes), which must be the freeze's. `measure.py` refuses a run of
 a test split or the fresh set whose checkout has another budget, and `score.py` a report whose
 `judge_files` or `max_bytes` differ from the freeze's, or whose rows name another text than
-their manifest entries. The freezes committed so far judged the
-`SKILL.md` alone; MaliciousSkillBench's splits and the first fresh set hold no other file, so a
-split written by these scripts gives the same calls in either mode.
+their manifest entries. The freezes up to the one at `066014b` judged the `SKILL.md` alone; the
+freeze that names the second fresh set judges whole folders (`--judge-files all`).
+MaliciousSkillBench's splits and the first fresh set hold no other file, so a split written by
+these scripts gives the same calls in either mode.
 
 The freeze commit is the last commit on the first-parent line that changed the acceptance track's
 frozen file, the one that records its controls: when a pull request records them and is merged with

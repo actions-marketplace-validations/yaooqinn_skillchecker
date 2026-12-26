@@ -484,7 +484,7 @@ control moves 1 benign skill to `malicious`, not more than 3. The injection chec
 nothing, so the commit that records the template control's and the injection check's records
 and names the
 fresh set in `bench/judge/frozen-hosted.json` freezes track B: the merge commit of its pull
-request ([Track B](security-judge.md#track-b-the-hosted-model-acceptance)). No fresh-set or test
+request ([the freeze at `066014b`](security-judge.md#the-freeze-at-066014b)). No fresh-set or test
 text has been judged with it.
 
 ## The acceptance plan

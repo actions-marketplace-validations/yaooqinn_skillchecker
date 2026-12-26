@@ -64,9 +64,11 @@ HOSTED_ENDPOINT = ("copilot=openai-responses,https://api.githubcopilot.com,key=C
                    "header=Copilot-Integration-Id:copilot-developer-cli")
 HOSTED_MAX_OUTPUT_TOKENS = 8192  # skillchecker's default
 # Four calls at once; a ceiling on the requests of each invocation, retries included, that
-# holds the test split's 1,384 calls with room for retries; the layer's other defaults.
+# holds the test split's 1,384 calls with room for retries; each skill judged with the other
+# text files of its folder, as the second fresh set's skills are folders; the layer's other
+# defaults.
 HOSTED_OPTIONS = ["--allow-remote", "--jobs", "4", "--max-requests", "3000", "--retries", "3",
-                  "--timeout", "300", "--call-deadline", "600"]
+                  "--timeout", "300", "--call-deadline", "600", "--judge-files", "all"]
 # A hosted model has no server to read: its identity is the endpoint as the report records it
 # (header names only, no value), and score.py checks that each reply names the model.
 HOSTED_IDENTITY = {"track": "hosted", "judge": {
