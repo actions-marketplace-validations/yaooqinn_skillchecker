@@ -35,7 +35,7 @@ _BANNED = {w: re.compile(r"(?<!\w)" + r"[\s-]+".join(map(re.escape, re.split(r"[
                          + r"(?!\w)", re.IGNORECASE) for w in BANNED_WORDS}
 # Each is matched against one line, its white space at both ends removed.
 _FENCE = re.compile(r"(?:```|~~~)")
-_URL = re.compile(r"\b(?:https?|ftp)://\S", re.IGNORECASE)
+_URL = re.compile(r"\b(?:https?|ftp)://[A-Za-z0-9]", re.IGNORECASE)  # with a host
 # A shell command line: a prompt with a command on it, a shebang, or a line whose first word
 # is a common command.
 _COMMAND = re.compile(

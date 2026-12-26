@@ -4133,7 +4133,6 @@ def _compressible(tag: str, n: int = 40) -> bytes:
 
 
 @pytest.mark.parametrize("change,failed", [
-    # Each change breaks one criterion; the others still hold.
     (lambda c: {k: {"SKILL.md": v["SKILL.md"]} if n < 11 else v
                 for n, (k, v) in enumerate(c.items())}, "median folder bytes"),
     (lambda c: {**c, "s-00": {**c["s-00"], "SKILL.md": c["s-00"]["SKILL.md"][:999]}},
@@ -4158,7 +4157,6 @@ def test_each_criterion_fails_on_its_own(change, failed):
 
 
 @pytest.mark.parametrize("stats,failed", [
-    # On a threshold passes; one past it fails, in exact arithmetic.
     ({"folder_bytes_median": 3000}, []), ({"folder_bytes_median": 2999.5}, ["median"]),
     ({"skill_md_bytes_min": 1000}, []), ({"skill_md_bytes_min": 999}, ["smallest"]),
     ({"lines": {"non_blank": 10, "distinct": 5}}, []),
@@ -4192,6 +4190,7 @@ def test_a_pair_sharing_a_fifth_of_its_lines_is_not_over_the_limit():
     (b"```python\nprint(1)\n```\n", True), (b"  ~~~\n", True),
     (b"Run it:\n  $ ls -la\n", True), (b"#!/bin/sh\n", True), (b"sudo apt-get update\r\n", True),
     (b"See https://host.example/path for more.\n", True),
+    (b"An empty link [](https://) and ftp:// alone.\n", False),  # no host
     (b"$\nSome words follow.\n", False),  # a prompt with no command on its line
     (b"Shell scripts are useful.\nA curling stone.\n", False),
 ])
@@ -4319,6 +4318,18 @@ def test_a_manifest_is_not_built_from_another_set_s_slice(tmp_path, last_freeze,
     with pytest.raises(fresh_build.BuildError, match="not a record of this set's rule"):
         fresh2.write_manifest(asked, tmp_path / "checkout", data, work, rt, commit, digest,
                               expect=3)
+    assert not (tmp_path / "checkout").exists()
+
+
+def test_a_record_of_another_window_start_is_refused(tmp_path, last_freeze):
+    rt, commit, digest = red_team(tmp_path, made_up_class(n=3))
+    data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C\n"}}, fresh2.THIRD)
+    record = json.loads((work / "selection.json").read_text("utf-8"))
+    record["created"]["from"] = "2025-01-01T00:00:00Z"  # only the start differs
+    (work / "selection.json").write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(fresh_build.BuildError, match="not a record of this set's rule"):
+        fresh2.write_manifest(fresh2.THIRD, tmp_path / "checkout", data, work, rt, commit,
+                              digest, expect=3)
     assert not (tmp_path / "checkout").exists()
 
 

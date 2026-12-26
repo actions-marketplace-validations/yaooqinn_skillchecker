@@ -657,8 +657,8 @@ def work_records(rule: SetRule, work: Path) -> tuple[dict, dict, set[str]]:
     record = json.loads(paths["selection.json"].read_text(encoding="utf-8"))
     if not isinstance(record, dict) or not set(record) <= SELECTION_KEYS:
         raise BuildError("selection.json: not the fields select writes")
-    if (record.get("rule"), record.get("seed"), (record.get("created") or {}).get("to")) != (
-            rule.rule, rule.seed, fresh_build.iso(rule.end)):
+    if (record.get("rule"), record.get("seed"), record.get("created")) != (
+            rule.rule, rule.seed, {"from": fresh_build.iso(START), "to": fresh_build.iso(rule.end)}):
         raise BuildError(f"selection.json in {work} is not a record of this set's rule, its seed "
                          "and its window")
     for name, key in (("slice.json", "slice_sha256"), (EXCLUDED_BLOBS, "excluded_blobs_sha256")):
