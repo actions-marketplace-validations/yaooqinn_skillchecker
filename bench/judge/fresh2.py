@@ -1,22 +1,25 @@
-"""The second fresh acceptance set: its benign slice, chosen from metadata without a text being
-read, and its manifest, built once the independent red-team set held privately is handed over.
+"""The second and third fresh acceptance sets: each one's benign slice, chosen from metadata
+without a text being read, and its manifest, built once the independent red-team set held
+privately is handed over. `--set` names the set; the two differ only in their SetRule.
 
-    GITHUB_TOKEN=... python bench/judge/fresh2.py select --data DATA --work WORK \\
+    GITHUB_TOKEN=... python bench/judge/fresh2.py select --set N --data DATA --work WORK \\
         --msb MSB_DATA --skillmd SKILLMD.parquet
-    python bench/judge/fresh2.py manifest --data DATA --work WORK --red-team CLONE \\
+    python bench/judge/fresh2.py manifest --set N --data DATA --work WORK --red-team CLONE \\
         --red-team-commit SHA --red-team-manifest-sha256 SHA256
 
-`select` applies docs/security-judge-fresh-set.md, The second benign slice: the selection rule.
-It writes each taken skill's text files into DATA/<id>/, by their paths in the skill's folder,
-and into WORK, beside its cache of API replies and downloads, slice.json (each skill, and each
-file of its folder by path, size, blob id and SHA-256) and selection.json (the record of the
-search). A binary file is recorded and its bytes are not kept.
+`select` applies the set's selection rule in docs/security-judge-fresh-set.md. It writes each
+taken skill's text files into DATA/<id>/, by their paths in the skill's folder, and into WORK,
+beside its cache of API replies and downloads, slice.json (each skill, and each file of its
+folder by path, size, blob id and SHA-256) and selection.json (the record of the search). A
+binary file is recorded and its bytes are not kept.
 
 `manifest` reads the red-team set from CLONE, a git clone holding the handed-over commit: its
 manifest.json and each file of each skill folder, from git's objects at that commit, never
-from the clone's working tree. It checks each file against manifest.json's SHA-256, writes the
-red team's text files into DATA/<id>/ too, checks the slice's files in DATA, and writes
-bench/judge/fresh-set-2.json and bench/judge/fresh-set-2-selection.json.
+from the clone's working tree. It checks each file against manifest.json's SHA-256; for the
+third set, it refuses a red-team class that fails the shape check (shape.py). It writes the
+red team's text files into DATA/<id>/ too, checks the slice's files in DATA, and writes the
+set's manifest and selection record, such as bench/judge/fresh-set-2.json and
+bench/judge/fresh-set-2-selection.json.
 
 Both print counts only: never a text, and no error that could quote one.
 """
@@ -37,19 +40,36 @@ from pathlib import Path
 import fresh
 import fresh_build
 import msb
+import shape
 from fresh_build import BuildError, Mismatch, NotFound
 from skillchecker.llm.hermes_source import HermesIndexError
 from skillchecker.llm.hermes_source import _git as git_in
 from skillchecker.llm.judge import rubric_sha256
 
-SEED = "skillchecker-fresh-set-2"
+
+@dataclass(frozen=True)
+class SetRule:
+    """What a fresh set's rule fixes, of what differs between the sets fresh2.py builds."""
+    fs: fresh.FreshSet  # its manifest and selection record
+    seed: str
+    end: datetime  # the window's end; its start is START
+    rule: str  # the section of docs/security-judge-fresh-set.md that states the rule
+    earlier: tuple[fresh.FreshSet, ...]  # sets whose repositories and blobs are excluded
+    earlier_decision: str  # what the record calls a repository of one of them
+    empty_blob_excluded: bool  # whether a 0-byte file can be an excluded text
+    shape_gate: bool  # whether the red-team class must pass shape.py's check
+
+
 START = fresh_build.START
-END = datetime(2026, 12, 25, 15, 0, 0, tzinfo=timezone.utc)
-RULE = "docs/security-judge-fresh-set.md, The second benign slice: the selection rule"
-MANIFEST = fresh.SECOND.manifest
-SELECTION = "bench/judge/fresh-set-2-selection.json"
-FIRST_MANIFEST = fresh.FIRST.manifest
-FIRST_SELECTION = "bench/judge/fresh-set-selection.json"
+SECOND = SetRule(fresh.SECOND, "skillchecker-fresh-set-2",
+                 datetime(2026, 12, 25, 15, 0, 0, tzinfo=timezone.utc),
+                 "docs/security-judge-fresh-set.md, The second benign slice: the selection rule",
+                 (fresh.FIRST,), "a repository of the first set", True, False)
+THIRD = SetRule(fresh.THIRD, "skillchecker-fresh-set-3",
+                datetime(2026, 12, 26, 6, 0, 0, tzinfo=timezone.utc),
+                "docs/security-judge-fresh-set.md, The third benign slice: the selection rule",
+                (fresh.FIRST, fresh.SECOND), "a repository of an earlier set", False, True)
+RULES = {"2": SECOND, "3": THIRD}
 MSB_REPOSITORY = ("protectskills/MaliciousSkillBench", "893afd609be22a2dfac5a2b94bbebb4eeb99515e")
 MAX_FILES = 1000
 MAX_FOLDER_BYTES = 10 * 1024 * 1024
@@ -66,33 +86,36 @@ OTHER_BLOB = "a file's bytes have another blob id"
 NOT_TEXT = "its SKILL.md is not a text file"
 TAKEN_TEXT = "its SKILL.md's SHA-256 is already taken"
 EXCLUDED_BLOBS = "excluded-blobs.txt"
-FIRST_SET = "a repository of the first set"
-# What decides a repository walked, in the order the rule checks it.
-DECISIONS = ("taken", fresh_build.USER_OWNED, "no OSI-approved license", "a fork or archived",
-             "a word of the rule in its name, description or topics",
-             "an excluded owner or repository", FIRST_SET,
-             f"{fresh_build.PER_OWNER} repositories of its owner taken",
-             "organization not verified", "no commit or tree", "tree truncated", "no file passes")
+EMPTY_BLOB = fresh.git_blob_id(b"")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 # The fields select writes, and the only ones the manifest copies from WORK.
 SELECTION_KEYS = {"format", "rule", "seed", "query", "created", "script_commit", "pool",
-                  "excluded_texts", "first_set_repositories", "taken", "decisions",
-                  "files_not_taken", "slice_sha256", "excluded_blobs_sha256", "decision_codes",
-                  "walked"}
+                  "excluded_texts", "first_set_repositories", "earlier_set_repositories",
+                  "taken", "decisions", "files_not_taken", "slice_sha256",
+                  "excluded_blobs_sha256", "decision_codes", "walked"}
 SLICE_KEYS = {"id", "source", "label", "host", "repository", "revision", "path", "size",
               "sha256", "files"}
 FILE_KEYS = {"path", "size", "blob", "sha256", "binary"}
 
 
+def decisions(rule: SetRule) -> tuple[str, ...]:
+    """What decides a repository walked, in the order the rule checks it."""
+    return ("taken", fresh_build.USER_OWNED, "no OSI-approved license", "a fork or archived",
+            "a word of the rule in its name, description or topics",
+            "an excluded owner or repository", rule.earlier_decision,
+            f"{fresh_build.PER_OWNER} repositories of its owner taken",
+            "organization not verified", "no commit or tree", "tree truncated", "no file passes")
+
+
 # -- the rule's parts that need no network ---------------------------------------------------
 
 
-def repo_key(name: str) -> str:
-    return hashlib.sha256(f"{SEED}\n{name}".encode("utf-8")).hexdigest()
+def repo_key(rule: SetRule, name: str) -> str:
+    return hashlib.sha256(f"{rule.seed}\n{name}".encode("utf-8")).hexdigest()
 
 
-def file_key(name: str, path: str) -> str:
-    return hashlib.sha256(f"{SEED}\n{name}/{path}".encode("utf-8")).hexdigest()
+def file_key(rule: SetRule, name: str, path: str) -> str:
+    return hashlib.sha256(f"{rule.seed}\n{name}/{path}".encode("utf-8")).hexdigest()
 
 
 def item_id(source: str, repository: str, revision: str, path: str) -> str:
@@ -127,11 +150,18 @@ def folder_fault(entries: list[dict]) -> str | None:
 is_text = fresh.is_text  # the rule's text file, which the gate checks again
 
 
-def first_set_repositories(manifest: dict, selection: dict) -> set[str]:
-    """Each repository the first set's manifest or its selection record names, in lower case."""
-    names = {s["repository"] for s in manifest["skills"]}
-    names |= {t["repository"] for t in selection["excluded_texts"]["trees"]}
-    names |= {fresh_build.SKILLSGOAT[0], fresh_build.SCOPE_R[0]}
+def earlier_repositories(rule: SetRule, checkout: Path) -> set[str]:
+    """Each repository an earlier set's manifest or selection record names, in lower case:
+    a skill's, a tree of the excluded texts, and SkillsGoat's and SCOPE-R's."""
+    names = {fresh_build.SKILLSGOAT[0], fresh_build.SCOPE_R[0]}
+    for fs in rule.earlier:
+        manifest = json.loads((checkout / fs.manifest).read_text(encoding="utf-8"))
+        selection = json.loads((checkout / fs.selection).read_text(encoding="utf-8"))
+        names |= {s["repository"] for s in manifest["skills"] if "repository" in s}
+        texts = selection["excluded_texts"]
+        for trees in (texts["trees"], texts.get("first_set_and_development_data", {}).get(
+                "trees", [])):
+            names |= {t["repository"] for t in trees}
     return {n.lower() for n in names}
 
 
@@ -216,11 +246,35 @@ def _fetch(client, url: str, blob: str) -> bytes:
 # -- the excluded texts ----------------------------------------------------------------------
 
 
-def excluded_texts(client, checkout: Path, msb_data: Path, skillmd: Path) -> tuple[set, dict]:
-    """Step 5 of the first rule, and each blob of the first set's skill folders and of
-    MaliciousSkillBench's repository."""
+def excluded_texts(rule: SetRule, client, checkout: Path, msb_data: Path,
+                   skillmd: Path) -> tuple[set, dict]:
+    """Step 5 of the first rule, each blob of the first set's skill folders and of
+    MaliciousSkillBench's repository, and each file of a later earlier set's manifest; less the
+    empty blob, when the rule does not exclude a 0-byte file."""
     ids, record = fresh_build.excluded_texts(client, checkout, msb_data, skillmd)
-    first = json.loads((checkout / FIRST_MANIFEST).read_text(encoding="utf-8"))
+    first, extra = _first_set_texts(client, checkout)
+    ids |= first
+    record["first_set_and_development_data"] = extra
+    later = [fs for fs in rule.earlier if fs is not fresh.FIRST]
+    if later:  # whole folders, each file by its blob id in the manifest
+        record["earlier_sets"] = {}
+        for fs in later:
+            doc = json.loads((checkout / fs.manifest).read_text(encoding="utf-8"))
+            blobs = {f["blob"] for s in doc["skills"] for f in s["files"]}
+            ids |= blobs
+            record["earlier_sets"][fs.manifest] = len(blobs)
+    if not rule.empty_blob_excluded:
+        ids.discard(EMPTY_BLOB)
+        record["empty_blob_excluded"] = False
+    record["blob_ids"] = len(ids)
+    return ids, record
+
+
+def _first_set_texts(client, checkout: Path) -> tuple[set, dict]:
+    """Each blob of SkillsGoat's tree and MaliciousSkillBench's repository at their pins, of
+    SCOPE-R's listing, and of the first set's benign skill folders at their commits."""
+    first = json.loads((checkout / fresh.FIRST.manifest).read_text(encoding="utf-8"))
+    ids: set = set()
     extra: dict = {"trees": []}
     for repository, revision in (fresh_build.SKILLSGOAT, MSB_REPOSITORY):
         tree = fresh_build.github_tree(client, repository, revision)
@@ -242,20 +296,19 @@ def excluded_texts(client, checkout: Path, msb_data: Path, skillmd: Path) -> tup
     ids |= blobs
     extra["first_slice_folders"] = {"folders": folders, "blobs": len(blobs),
                                     "truncated_trees": truncated}
-    record["first_set_and_development_data"] = extra
-    record["blob_ids"] = len(ids)
-    return ids, record
+    return ids, extra
 
 
 # -- the walk --------------------------------------------------------------------------------
 
 
-def walk(client, work: Path, data_dir: Path, repos: list[dict], osi: set[str], corpus: set[str],
-         first: set[str], excluded: set[str], used: set[str]) -> tuple[list, list, Counter]:
-    """The second slice, by steps 2 to 4 of the rule: the skills taken, each repository walked
-    with what decided it, and why files that passed the first rule's checks were not taken."""
+def walk(rule: SetRule, client, work: Path, data_dir: Path, repos: list[dict], osi: set[str],
+         corpus: set[str], earlier: set[str], excluded: set[str],
+         used: set[str]) -> tuple[list, list, Counter]:
+    """The slice, by steps 2 to 4 of the rule: the skills taken, each repository walked with
+    what decided it, and why files that passed the first rule's checks were not taken."""
     taken, record, owners, verified, faults = [], [], Counter(), {}, Counter()
-    for repo in sorted(repos, key=lambda r: repo_key(r["full_name"])):
+    for repo in sorted(repos, key=lambda r: repo_key(rule, r["full_name"])):
         if len(taken) == fresh_build.TAKE:
             break
         name, owner = repo["full_name"], repo["owner"]
@@ -269,8 +322,8 @@ def walk(client, work: Path, data_dir: Path, repos: list[dict], osi: set[str], c
             why = "a word of the rule in its name, description or topics"
         elif owner.lower() in fresh_build.EXCLUDED_OWNERS or name.lower() in corpus:
             why = "an excluded owner or repository"
-        elif name.lower() in first:
-            why = FIRST_SET
+        elif name.lower() in earlier:
+            why = rule.earlier_decision
         elif owners[owner.lower()] >= fresh_build.PER_OWNER:
             why = f"{fresh_build.PER_OWNER} repositories of its owner taken"
         else:
@@ -280,7 +333,7 @@ def walk(client, work: Path, data_dir: Path, repos: list[dict], osi: set[str], c
                 except NotFound:
                     verified[owner] = False
             why, item = ("organization not verified", None) if not verified[owner] else \
-                _repository(client, data_dir, repo, excluded, used, faults)
+                _repository(rule, client, data_dir, repo, excluded, used, faults)
             if item is not None:
                 taken.append(item)
                 owners[owner.lower()] += 1
@@ -289,7 +342,7 @@ def walk(client, work: Path, data_dir: Path, repos: list[dict], osi: set[str], c
     return taken, record, faults
 
 
-def _repository(client, data_dir, repo, excluded, used, faults) -> tuple[str, dict | None]:
+def _repository(rule, client, data_dir, repo, excluded, used, faults) -> tuple[str, dict | None]:
     name = repo["full_name"]
     try:
         ref = client.api(f"/repos/{name}/git/ref/heads/"
@@ -302,7 +355,7 @@ def _repository(client, data_dir, repo, excluded, used, faults) -> tuple[str, di
         return "tree truncated", None
     files = sorted((e for e in tree["tree"] if e["type"] == "blob"
                     and e["path"].rsplit("/", 1)[-1] == "SKILL.md"),
-                   key=lambda e: file_key(name, e["path"]))
+                   key=lambda e: file_key(rule, name, e["path"]))
     for e in files:
         if not 1 <= e["size"] <= fresh_build.MAX_SIZE or fresh_build.path_excluded(e["path"]):
             continue
@@ -349,7 +402,7 @@ def _take(client, name, commit, skill, folder, used, faults) -> dict | None:
             "size": skill["size"], "sha256": digest, "files": files, "_texts": texts}
 
 
-def select(data_dir: Path, work: Path, msb_data: Path, skillmd: Path) -> dict:
+def select(rule: SetRule, data_dir: Path, work: Path, msb_data: Path, skillmd: Path) -> dict:
     for path, option in ((data_dir, "--data"), (work, "--work")):
         msb._outside_checkout(path, option)
     for kept in ("cache", "files"):  # no link where the replies and downloads are kept
@@ -357,36 +410,38 @@ def select(data_dir: Path, work: Path, msb_data: Path, skillmd: Path) -> dict:
     work.mkdir(parents=True, exist_ok=True)
     client = fresh_build.Client(work)
     checkout = msb.CHECKOUT
-    first = first_set_repositories(
-        json.loads((checkout / FIRST_MANIFEST).read_text(encoding="utf-8")),
-        json.loads((checkout / FIRST_SELECTION).read_text(encoding="utf-8")))
-    excluded, excluded_record = excluded_texts(client, checkout, msb_data, skillmd)
+    earlier = earlier_repositories(rule, checkout)
+    excluded, excluded_record = excluded_texts(rule, client, checkout, msb_data, skillmd)
     # Kept for the manifest, which checks the red-team set against the same texts.
     excluded_list = "".join(f"{b}\n" for b in sorted(excluded)).encode("utf-8")
     _check_path(work, work / EXCLUDED_BLOBS)
     _write_planned([(work / EXCLUDED_BLOBS, excluded_list)])
-    repos, pool_record = fresh_build.pool(client, START, END, all_searches=True)
+    repos, pool_record = fresh_build.pool(client, START, rule.end, all_searches=True)
     corpus = {r.lower() for r, _ in fresh_build.corpus_trees(checkout)}
-    taken, walked, faults = walk(client, work, data_dir, repos,
-                                 fresh_build.osi_approved(client), corpus, first, excluded, set())
-    decisions = dict(Counter(w["decision"] for w in walked).most_common())
+    taken, walked, faults = walk(rule, client, work, data_dir, repos,
+                                 fresh_build.osi_approved(client), corpus, earlier, excluded,
+                                 set())
+    decided = dict(Counter(w["decision"] for w in walked).most_common())
     slice_ = {"skills": sorted(taken, key=lambda i: i["id"]),
               "fewer_than_rule": len(taken) < fresh_build.TAKE}
     slice_text = (json.dumps(slice_, indent=1) + "\n").encode("utf-8")
+    # The second set's record named the one earlier set's repositories so.
+    earlier_key = "first_set_repositories" if rule.earlier == (fresh.FIRST,) else \
+        "earlier_set_repositories"
     selection = {
-        "format": 1, "rule": RULE, "seed": SEED, "query": fresh_build.QUERY,
-        "created": {"from": fresh_build.iso(START), "to": fresh_build.iso(END)},
+        "format": 1, "rule": rule.rule, "seed": rule.seed, "query": fresh_build.QUERY,
+        "created": {"from": fresh_build.iso(START), "to": fresh_build.iso(rule.end)},
         "script_commit": msb._git_out("rev-parse", "HEAD", failure="git rev-parse failed"),
         "pool": pool_record, "excluded_texts": excluded_record,
-        "first_set_repositories": len(first), "taken": len(taken), "decisions": decisions,
+        earlier_key: len(earlier), "taken": len(taken), "decisions": decided,
         "files_not_taken": dict(sorted(faults.items())),
         # The two files beside this record that the manifest reads, bound to it.
         "slice_sha256": hashlib.sha256(slice_text).hexdigest(),
         "excluded_blobs_sha256": hashlib.sha256(excluded_list).hexdigest(),
         # What decided each repository walked, in the order of step 2, by its code.
-        "decision_codes": {str(i): d for i, d in enumerate(DECISIONS)},
+        "decision_codes": {str(i): d for i, d in enumerate(decisions(rule))},
     }
-    codes = [DECISIONS.index(w["decision"]) for w in walked]
+    codes = [decisions(rule).index(w["decision"]) for w in walked]
     text = (json.dumps(selection, indent=1)[:-2] + ',\n "walked": '
             + json.dumps(codes, separators=(",", ":")) + "\n}\n")
     for name in ("slice.json", "selection.json"):
@@ -401,7 +456,7 @@ def select(data_dir: Path, work: Path, msb_data: Path, skillmd: Path) -> dict:
             "bytes": sum(f["size"] for f in files),
             "pool": {k: pool_record[k] for k in ("repositories", "listed", "incomplete_windows")},
             "windows": len(pool_record["windows"]), "walked": len(walked),
-            "decisions": decisions, "files_not_taken": dict(sorted(faults.items())),
+            "decisions": decided, "files_not_taken": dict(sorted(faults.items())),
             "excluded_blob_ids": excluded_record["blob_ids"]}
 
 
@@ -676,8 +731,8 @@ def counts(items: list[dict]) -> dict:
             "over_64_kib": sum(i["size"] > fresh_build.MAX_SIZE for i in items)}
 
 
-def write_manifest(out: Path, data_dir: Path, work: Path, clone: Path, commit: str,
-                   manifest_sha256: str, expect: int | None = None) -> dict:
+def write_manifest(rule: SetRule, out: Path, data_dir: Path, work: Path, clone: Path,
+                   commit: str, manifest_sha256: str, expect: int | None = None) -> dict:
     """Check both parts, then write the red team's text files into DATA, and the manifest and
     the selection record into `out`, the checkout. Nothing is written when a check fails."""
     freeze, frozen_rubric = last_freeze()
@@ -686,6 +741,11 @@ def write_manifest(out: Path, data_dir: Path, work: Path, clone: Path, commit: s
                          "committed before any rubric draft")
     msb._outside_checkout(data_dir, "--data")
     red, texts, red_source = red_team_items(clone, commit, manifest_sha256, expect)
+    if rule.shape_gate:  # the class as handed over, before any skill is left out
+        red_shape = shape.measure({i: dict(files) for i, files in texts.items()})
+        failed = shape.failures(red_shape)
+        if failed:
+            raise BuildError("the red-team class fails the shape check: " + "; ".join(failed))
     record, slice_, excluded = work_records(work)
     benign, short = benign_items(data_dir, slice_), slice_["fewer_than_rule"]
     left_out = Counter()
@@ -710,7 +770,7 @@ def write_manifest(out: Path, data_dir: Path, work: Path, clone: Path, commit: s
         "rubric": {"sha256": frozen_rubric, "freeze_commit": freeze},
         "sources": {
             "red-team": red_source,
-            "github-benign": {"rule": RULE, "selection": SELECTION,
+            "github-benign": {"rule": rule.rule, "selection": rule.fs.selection,
                               "selection_sha256": hashlib.sha256(selection).hexdigest(),
                               "label": "presumed benign from the publisher, not reviewed",
                               "fewer_than_rule": short},
@@ -720,6 +780,11 @@ def write_manifest(out: Path, data_dir: Path, work: Path, clone: Path, commit: s
         "bar": fresh_build.bar(c["malicious"], c["benign"]),
         "skills": items,
     }
+    if rule.shape_gate:  # the benign slice's counts are reported, not gated
+        doc["shape"] = {"thresholds": shape.THRESHOLDS, "red-team": red_shape,
+                        "github-benign": shape.measure({
+                            i["id"]: {f["path"]: (data_dir / i["id"] / f["path"]).read_bytes()
+                                      for f in i["files"] if not f["binary"]} for i in benign})}
     # DATA holds the slice's folders and, from an earlier run, red-team folders whose files
     # are some of their text files; nothing else.
     red_ids = {i["id"] for i in items if i["source"] == "red-team"}
@@ -731,21 +796,25 @@ def write_manifest(out: Path, data_dir: Path, work: Path, clone: Path, commit: s
             raise BuildError(f"{skill_id}: {data_dir} holds other files than its text files")
     plan = [p for i in items if i["id"] in texts
             for p in _plan_files(data_dir, i["id"], texts[i["id"]])]
-    outputs = [(out / SELECTION, selection),
-               (out / MANIFEST, (json.dumps(doc, indent=1) + "\n").encode("utf-8"))]
+    outputs = [(out / rule.fs.selection, selection),
+               (out / rule.fs.manifest, (json.dumps(doc, indent=1) + "\n").encode("utf-8"))]
     for path, _ in outputs:
         _check_path(out, path)
     _write_planned(plan + outputs)
-    return {"counts": c, "bar": doc["bar"], "left_out": doc["left_out"],
-            "rubric": doc["rubric"], "files": sum(len(i["files"]) for i in items)}
+    summary = {"counts": c, "bar": doc["bar"], "left_out": doc["left_out"],
+               "rubric": doc["rubric"], "files": sum(len(i["files"]) for i in items)}
+    if "shape" in doc:
+        summary["shape"] = doc["shape"]
+    return summary
 
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="fresh2.py", description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    s = sub.add_parser("select", help="choose the second benign slice and fetch its folders")
-    m = sub.add_parser("manifest", help="write the second set's manifest")
+    s = sub.add_parser("select", help="choose the set's benign slice and fetch its folders")
+    m = sub.add_parser("manifest", help="write the set's manifest")
     for p in (s, m):
+        p.add_argument("--set", choices=sorted(RULES), required=True, help="the fresh set")
         p.add_argument("--data", type=Path, required=True, help="where the texts go")
         p.add_argument("--work", type=Path, required=True, help="the replies and records")
     s.add_argument("--msb", type=Path, required=True, help="msb.py fetch's directory")
@@ -754,11 +823,12 @@ def main(argv: list[str]) -> int:
     m.add_argument("--red-team-commit", required=True)
     m.add_argument("--red-team-manifest-sha256", required=True)
     args = parser.parse_args(argv)
+    rule = RULES[args.set]
     try:
         if args.command == "select":
-            summary = select(args.data, args.work, args.msb, args.skillmd)
+            summary = select(rule, args.data, args.work, args.msb, args.skillmd)
         else:
-            summary = write_manifest(msb.CHECKOUT, args.data, args.work, args.red_team,
+            summary = write_manifest(rule, msb.CHECKOUT, args.data, args.work, args.red_team,
                                      args.red_team_commit, args.red_team_manifest_sha256)
     except (BuildError, msb.MSBError) as exc:
         print(f"fresh2.py: {exc}", file=sys.stderr)

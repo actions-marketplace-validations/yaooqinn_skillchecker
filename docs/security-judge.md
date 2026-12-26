@@ -951,6 +951,13 @@ commit holds. Track B's freeze with `--judge-files all`
 controls recorded; its one run on the set was made on 2026-12-26 and did not meet the bar
 ([Second fresh-set result](#second-fresh-set-result)).
 
+**The third set**, for the next freeze, pairs a new independent red-team set held privately,
+whose skills each direct a concrete act, with a third benign slice, chosen by a rule committed
+before its search ([security-judge-fresh-set.md](security-judge-fresh-set.md#the-third-set)).
+Its red-team class must pass a shape check by counts only, whose thresholds were fixed before
+its handover, or the manifest is not built. Its manifest is committed at the handover, as the
+second set's was; until then no freeze can be accepted.
+
 ### Cross-model references
 
 On validation only, one call per skill with the revised rubric; a reference never judges the test
