@@ -20,6 +20,10 @@ below is a development figure. The next freeze needs another fresh set
 This document quotes no skill text and no model reply. It names skills by their manifest id
 (`bench/judge/fresh-set.json`) where one is needed.
 
+The second fresh set's result, recall 13/150, is diagnosed separately:
+[security-judge-fresh-set-2-diagnosis.md](security-judge-fresh-set-2-diagnosis.md). Its
+malicious class directs no act, so it does not test the proposals below.
+
 ## What the judge receives
 
 - **`SKILL.md` only.** `judge.prompt` sends the rubric as the system text and one decoded

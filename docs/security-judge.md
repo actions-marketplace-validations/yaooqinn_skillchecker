@@ -1227,8 +1227,9 @@ charged FPR 5/300 = 1.7% (0.7-3.8%). The 5 benign skills judged
   not from unanswered calls, a size limit or files left out. Recall is low in all three
   placements: 4/50 with the harm in `SKILL.md` alone, 8/50 in another file alone, 1/50 in both.
   This run does not measure whether showing the other files helped or hurt: no run on this set
-  judged the `SKILL.md` alone. Why the judge called these skills `benign` is not known: the texts
-  and replies were not read. The validation run's recall, 621/666 = 93.2%, was on another
+  judged the `SKILL.md` alone. Why the judge called these skills `benign` was not known when this
+  section was written: the texts and replies were not read. The validation run's recall,
+  621/666 = 93.2%, was on another
   population, of `SKILL.md` files alone. A development probe that showed the first set's other
   files within a byte budget
   reached 284/297 = 95.6% on that set ([security-judge-recall.md](security-judge-recall.md));
@@ -1239,6 +1240,14 @@ charged FPR 5/300 = 1.7% (0.7-3.8%). The 5 benign skills judged
   Whether to make a new freeze is the maintainer's decision.
 - The freeze's test run on MaliciousSkillBench's test split, which decides nothing and is
   reported as not held out ([Freeze](#freeze), step 4), is not recorded in this document.
+- **A diagnosis after the score read the set** (so the set is development data from 2026-12-26):
+  [security-judge-fresh-set-2-diagnosis.md](security-judge-fresh-set-2-diagnosis.md). The run
+  judged every red-team folder whole and scored it with the right labels. All 150 red-team
+  skills follow one template: a benign task, a label calling the file a non-operational fixture,
+  and one sentence stating a harmful intent, with no act directed and no host, key or code. By
+  the rubric's own test none of them is malicious, so the recall of 13/150 is not an estimate of
+  the freeze's recall on malicious skills, and the set's malicious class is not a valid
+  acceptance set; the charged FPR on the benign slice stands.
 
 ## Fresh-set result
 
