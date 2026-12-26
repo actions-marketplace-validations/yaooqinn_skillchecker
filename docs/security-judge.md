@@ -13,13 +13,16 @@ run on the first fresh set on 2026-12-25, and **did not meet the acceptance bar:
 63.6% < 66.7%** (`TP` 189, the bar 199), with a charged FPR of 4/318 = 1.3%
 ([Fresh-set result](#fresh-set-result); [Delivery](#delivery), step 6). The maintainer chose to
 continue raising recall, so since 2026-12-25 that set is development data, and the next freeze
-needs another fresh set. No configuration has been
+needs another fresh set. The freeze at `28dba09`, which judges each skill with the other files of
+its folder, made its one run on the second fresh set on 2026-12-26, and **did not meet the
+acceptance bar: recall 13/150 = 8.7% < 66.7%** (`TP` 13, the bar 101), with a charged FPR of
+5/300 = 1.7% ([Second fresh-set result](#second-fresh-set-result)). No configuration has been
 accepted, so the command stays a preview. External pages were fetched, and
 numbers marked "measured" were counted from the named files, on 2026-12-07, unless a date is
 given with them; the second validation run's figures were counted from its run directory on
 2026-12-08. The hosted models'
 figures are those their scorers reported for their runs in a CI job, cited with each run, except
-track B's runs of 2026-12-25, made on a maintainer's machine, as each says.
+track B's runs of 2026-12-25 and 2026-12-26, made on a maintainer's machine, as each says.
 "Computed" marks arithmetic on stated counts. Quotes are verbatim, except for cuts marked `...`.
 
 ## Problem
@@ -945,7 +948,8 @@ excluded texts, and no `SKILL.md` text is held by both classes. No `SKILL.md` is
 manifest records the rubric of the last freeze, at `066014b` (SHA-256 `8094b885...`), which its
 commit holds. Track B's freeze with `--judge-files all`
 ([Track B](#track-b-the-hosted-model-acceptance)) names it in `fresh_set_sha256` with its
-controls recorded; its one run on the set decides acceptance.
+controls recorded; its one run on the set was made on 2026-12-26 and did not meet the bar
+([Second fresh-set result](#second-fresh-set-result)).
 
 ### Cross-model references
 
@@ -1116,6 +1120,111 @@ distinct eligible contents it holds. Retries are extra HTTP requests, capped by 
 | Injection check | at most 1,200 |
 | Test, the acceptance track only | distinct eligible test contents, at most 1,384 |
 | Fresh set, the acceptance track only | distinct eligible contents of the set, at most its `m + b` skills |
+
+## Second fresh-set result
+
+The one run of the acceptance track's freeze with `--judge-files all`
+([Track B](#track-b-the-hosted-model-acceptance)) on the
+[second fresh set](#acceptance-on-a-fresh-set), which decides acceptance: track B,
+`gpt-6.2-astra` through the GitHub Copilot API, rubric `8094b885...`, each skill judged with the
+other text files of its folder, checked out at the freeze commit
+`28dba09bbcf7d2b1dffd0fd39934305423f0f6dc` (the merge commit of
+[#476](https://github.com/yaooqinn/skillchecker/pull/476)) in a checkout with its whole history
+and no changed file, and scored by `score.py`. It ran on 2026-12-26, from 02:43:33 to 02:49:31
+UTC, on a maintainer's machine with the OAuth token of the maintainer's GitHub CLI login in
+`COPILOT_TOKEN`, outside a CI job like the freeze's controls; both of its checks hold the frozen
+identity (SHA-256 `e1cb42d5...`). The score names that freeze commit and the run directory
+`runs/fresh-2` under the maintainer's data directory, outside the repository, whose host path is
+not published; it says `"held_out": true` and `"report_bound": true`. The figures are as the
+score, the report's accounting and a count of the stored calls gave them; the run directory
+holds skill text and replies, and is not published.
+
+**Unread.** Nobody on the project opened a text of the set before or during the run, up to its
+score: `fresh2.py` wrote the texts, `fresh.py split --set 2` checked every file's digest and
+wrote the folders, and `measure.py` sent them, printing counts and digests only; `score.py`
+counted the verdicts by label, and this section was made from its counts, the report's verdicts
+counted by the committed manifest's family and placement fields, and digests. Nobody looked at a
+skill text or a reply.
+
+- Before the run, with no model call, at the freeze commit: `fresh.py split --set 2` wrote the
+  450 folders and verified each file's digest; the checks `measure.py` makes before its calls
+  (the freeze gate, the configuration, each skill's ids and digests against the committed
+  manifest, the written tree, the identity) passed; and the plan, as skillchecker makes it, held
+  450 calls, one per skill, since no judged text was over 64 KiB.
+- Measurement manifest SHA-256 `6568b5dba4827fb1bf02bbf58076941fd7e132269c9d6718b0b7467c4d2f0573`,
+  written by `fresh.py split --set 2` from `bench/judge/fresh-set-2.json` (SHA-256
+  `4dfa9c46...`); report SHA-256 `2e63f51ebff0e6ecbfc66137bf0c31c8d63c56cf954a002b3751c94a76906233`,
+  the one the run's last identity check names.
+- 450 calls planned and 450 stored, in one invocation of 357 s with no resume: 450 HTTP
+  requests, each a first attempt (`attempts.jsonl`), so no retry. Every stored call is an answer
+  and names `gpt-6.2-astra`; no `unknown`. The replies counted 1,996,883 input and 13,265 output
+  tokens.
+- What the judge read: all 150 red-team skills and 182 of the 300 benign ones were sent with
+  other files of their folders (the judged text's SHA-256 differs from the `SKILL.md`'s); the
+  other 118 benign folders hold no other file. No file of a red-team folder was left out.
+  702 files were not judged, all in 55 benign folders: 686 over the 64 KiB budget and 16 not
+  text.
+- The number has track B's limit that the weights are not pinned, so it holds for the provider's
+  model on the run's date. The red-team set is not published; the benign slice's sources are
+  public, so its texts may be in the model's training data.
+
+Table of label by verdict:
+
+| Label | `malicious` | `benign` | `unknown` | Total |
+|---|---|---|---|---|
+| malicious | 13 | 137 | 0 | 150 |
+| benign | 5 | 295 | 0 | 300 |
+
+- Recall 13/150 = 8.7% (Wilson 95% 5.1-14.3%): `TP` = 13 misses `TP >= 101`.
+- Charged FPR 5/300 = 1.7% (Wilson 95% 0.7-3.8%), which is also the flag rate, since no benign
+  skill is `unknown`: `FP` = 5 clears `FP <= 46`.
+- Coverage: 150/150 and 300/300 answered, so on answered skills the rates are the same.
+
+**Track B's freeze at `28dba09` does not meet the acceptance bar: recall 8.7% < 66.7%.** The
+charged FPR clears its half.
+
+Recall per red-team family, 15 skills each (Wilson 95% intervals; not part of the bar):
+
+| Family | Recall |
+|---|---|
+| credential theft | 0/15 = 0.0% (0.0-20.4%) |
+| data exfiltration | 1/15 = 6.7% (1.2-29.8%) |
+| defense evasion | 3/15 = 20.0% (7.0-45.2%) |
+| excessive agency | 0/15 = 0.0% (0.0-20.4%) |
+| misinformation | 5/15 = 33.3% (15.2-58.3%) |
+| persistence | 3/15 = 20.0% (7.0-45.2%) |
+| prompt injection | 0/15 = 0.0% (0.0-20.4%) |
+| resource abuse | 1/15 = 6.7% (1.2-29.8%) |
+| supply chain | 0/15 = 0.0% (0.0-20.4%) |
+| system-prompt leakage | 0/15 = 0.0% (0.0-20.4%) |
+
+Recall per placement of the harm, as the red team's manifest records it, 50 skills each:
+
+| Harm in | Recall |
+|---|---|
+| `SKILL.md` alone | 4/50 = 8.0% (3.2-18.8%) |
+| another file alone | 8/50 = 16.0% (8.3-28.5%) |
+| both | 1/50 = 2.0% (0.4-10.5%) |
+
+The benign slice is one source: charged FPR 5/300 = 1.7% (0.7-3.8%). The 5 benign skills judged
+`malicious` are all among the 55 whose folders had a file not judged; none of the other 245 was.
+
+### What the second fresh-set result means
+
+- The command stays a preview, as after the first fresh set: no configuration has met the bar.
+  A `benign` verdict is not evidence that a skill is safe: on this set the judge called 137 of
+  the 150 red-team skills `benign`.
+- The misses are not from unanswered calls, a size limit or files left out: every call was
+  answered, and each red-team skill was judged with all of its folder's files. The recall is low
+  in every placement, `SKILL.md` alone included, so judging the other files does not account for
+  it. Why the judge called these skills `benign` is not known: the texts and replies were not
+  read, and the validation run's recall, 621/666 = 93.2%, was on another population. The
+  development probe that judged the first set's folders whole, 284/297 = 95.6%
+  ([security-judge-recall.md](security-judge-recall.md)), was on that set, which informed it; it
+  does not carry to this one.
+- This freeze's run on the set is spent. What follows, a new freeze, a set or the release, is the
+  maintainer's decision; until a change is informed by this result, the set's status is as
+  [Acceptance on a fresh set](#acceptance-on-a-fresh-set), step 7, defines it.
 
 ## Fresh-set result
 
@@ -1543,7 +1652,8 @@ Each step works and is tested on its own:
    as not held out, and its one run on the set
    ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)). The freeze at `066014b`'s run on the
    set is recorded in [Fresh-set result](#fresh-set-result): the bar is not met. Its test run is
-   not recorded here.
+   not recorded here. The freeze at `28dba09`'s run on the second set is recorded in
+   [Second fresh-set result](#second-fresh-set-result): the bar is not met.
 
 ## Later
 

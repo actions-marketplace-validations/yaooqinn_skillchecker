@@ -97,7 +97,10 @@ All notable changes to this project are listed here. The format follows
   charged false-positive rate is 4/318 = 1.3%, below 15.4%. `docs/security-judge.md` records the
   result, per source, and what it means for users (#457). The maintainer chose on 2026-12-25 to
   continue raising recall, so that set is now development data, and the next freeze is accepted
-  only on another fresh set.
+  only on another fresh set. The freeze at `28dba09`, which judges each skill with the other text
+  files of its folder, does not meet the bar on the second fresh set either: recall is 13/150 =
+  8.7% (`TP` 13, the bar 101); the charged false-positive rate is 5/300 = 1.7%, below 15.4%. The
+  document records the result per red-team family and per placement of the harm (#457, #469).
 
 ### Fixed
 
