@@ -880,8 +880,9 @@ and did not meet the bar ([Fresh-set result](#fresh-set-result)).
 **The second set**, for the next freeze, pairs an independent red-team set held privately with a
 second benign slice, chosen by a rule committed before its search
 ([security-judge-fresh-set.md](security-judge-fresh-set.md#the-second-set)). Its items are whole
-skill folders. Its manifest, [`bench/judge/fresh-set-2.json`](../bench/judge/fresh-set-2.json),
-written by `fresh2.py manifest` from the red team's handed-over commit
+skill folders. Its manifest, [`bench/judge/fresh-set-2.json`](../bench/judge/fresh-set-2.json)
+(SHA-256 `4dfa9c46e295eefc7607d2e18b65c851e403a7ee3aacba23f8a9a38b07a7533d`), written by
+`fresh2.py manifest` from the red team's handed-over commit
 `c6e6154cbf5ae3a37315c997317a08a6af45f7fb` (its `manifest.json` SHA-256
 `030ce22bd366331659e1b5278cb5e085947560042aa0a69b07777f74468613cf`) and the slice
 ([`fresh-set-2-selection.json`](../bench/judge/fresh-set-2-selection.json)), holds 150 malicious
