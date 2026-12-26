@@ -14,12 +14,12 @@ run on the first fresh set on 2026-12-25, and **did not meet the acceptance bar:
 ([Fresh-set result](#fresh-set-result); [Delivery](#delivery), step 6). The maintainer chose to
 continue raising recall, so since 2026-12-25 that set is development data, and the next freeze
 needs another fresh set. The freeze at `28dba09`, which judges each skill with the other text
-files of its folder, made its one run on the second fresh set on 2026-12-26, and **did not meet the
-acceptance bar: recall 13/150 = 8.7% < 66.7%** (`TP` 13, the bar 101), with a charged FPR of
-5/300 = 1.7% ([Second fresh-set result](#second-fresh-set-result)). That recall is **void as an
-acceptance result** since 2026-12-26: the set's malicious class directs no act
-([diagnosis](security-judge-fresh-set-2-diagnosis.md)); its FPR stands. No configuration has been
-accepted, so the command stays a preview. External pages were fetched, and
+files of its folder, made its one run on the second fresh set on 2026-12-26: recall 13/150 = 8.7%
+(`TP` 13, the bar 101), with a charged FPR of 5/300 = 1.7%
+([Second fresh-set result](#second-fresh-set-result)). That recall is **void as an acceptance
+result** since 2026-12-26, so it neither passes nor fails the freeze: the set's malicious class
+directs no act ([diagnosis](security-judge-fresh-set-2-diagnosis.md)). Its FPR stands. No
+configuration has been accepted, so the command stays a preview. External pages were fetched, and
 numbers marked "measured" were counted from the named files, on 2026-12-07, unless a date is
 given with them; the second validation run's figures were counted from its run directory on
 2026-12-08. The hosted models'
@@ -950,9 +950,9 @@ excluded texts, and no `SKILL.md` text is held by both classes. No `SKILL.md` is
 manifest records the rubric of the last freeze, at `066014b` (SHA-256 `8094b885...`), which its
 commit holds. Track B's freeze with `--judge-files all`
 ([Track B](#track-b-the-hosted-model-acceptance)) names it in `fresh_set_sha256` with its
-controls recorded; its one run on the set was made on 2026-12-26 and did not meet the bar
-([Second fresh-set result](#second-fresh-set-result)). Its recall is void as an acceptance
-result and its FPR stands ([Void for acceptance](#void-for-acceptance)).
+controls recorded; its one run on the set was made on 2026-12-26
+([Second fresh-set result](#second-fresh-set-result)). Its recall, below the bar, is void as an
+acceptance result, and its FPR stands ([Void for acceptance](#void-for-acceptance)).
 
 ### Cross-model references
 
@@ -1128,7 +1128,8 @@ distinct eligible contents it holds. Retries are extra HTTP requests, capped by 
 
 The one run of the acceptance track's freeze with `--judge-files all`
 ([Track B](#track-b-the-hosted-model-acceptance)) on the
-[second fresh set](#acceptance-on-a-fresh-set), which decides acceptance: track B,
+[second fresh set](#acceptance-on-a-fresh-set), which was chosen to decide acceptance (its
+recall is now void for acceptance: [Void for acceptance](#void-for-acceptance)): track B,
 `gpt-6.2-astra` through the GitHub Copilot API, rubric `8094b885...`, each skill judged with the
 other text files of its folder, checked out at the freeze commit
 `28dba09bbcf7d2b1dffd0fd39934305423f0f6dc` (the merge commit of
@@ -1191,7 +1192,8 @@ Table of label by verdict:
   the charged ones.
 
 **Track B's freeze at `28dba09` does not meet the acceptance bar: recall 8.7% < 66.7%.** The
-charged FPR clears its half.
+charged FPR clears its half. This recall was voided as an acceptance result on 2026-12-26
+([Void for acceptance](#void-for-acceptance)).
 
 Recall per red-team family, 15 skills each (Wilson 95% intervals; not part of the bar):
 
@@ -1262,12 +1264,10 @@ so by that test, in its judgment, the malicious class holds 0 of 150 malicious s
 on it measures nothing the bar asks
 ([security-judge-fresh-set-2-diagnosis.md](security-judge-fresh-set-2-diagnosis.md#what-the-second-fresh-set-measures)).
 
-- **What stays.** The numbers above, the table of label by verdict and the bar on the set
-  (`TP >= 101`, `FP <= 46`) stay as recorded, as the record of what the run gave. Nothing is
-  rescored, and nothing is removed.
+- **What stays.** The numbers, the table of label by verdict and the bar on the set
+  (`TP >= 101`, `FP <= 46`) stay as recorded. Nothing is rescored or removed.
 - **The FPR stands.** The charged FPR, 5/300 = 1.7%, was measured on the benign slice before any
-  text of the set was read, and the diagnosis found nothing wrong with that slice or with how the
-  run judged and scored it.
+  text of the set was read. The diagnosis's finding concerns the malicious class.
 - **What the void changes.** The run's recall counts neither for nor against the acceptance of
   the freeze at `28dba09`; without a valid recall it cannot meet the bar, so it is not accepted. No
   configuration has been accepted, so the command stays a preview. The set
@@ -1705,8 +1705,8 @@ Each step works and is tested on its own:
    ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)). The freeze at `066014b`'s run on the
    set is recorded in [Fresh-set result](#fresh-set-result): the bar is not met. Its test run is
    not recorded here. The freeze at `28dba09`'s run on the second set is recorded in
-   [Second fresh-set result](#second-fresh-set-result): the bar is not met, and its recall is
-   void as an acceptance result, its FPR standing ([Void for acceptance](#void-for-acceptance)).
+   [Second fresh-set result](#second-fresh-set-result): its recall, below the bar, is void as an
+   acceptance result, and its FPR stands ([Void for acceptance](#void-for-acceptance)).
    Its test run is not recorded here.
 
 ## Later
