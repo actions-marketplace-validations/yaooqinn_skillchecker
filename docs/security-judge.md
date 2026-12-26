@@ -13,8 +13,8 @@ run on the first fresh set on 2026-12-25, and **did not meet the acceptance bar:
 63.6% < 66.7%** (`TP` 189, the bar 199), with a charged FPR of 4/318 = 1.3%
 ([Fresh-set result](#fresh-set-result); [Delivery](#delivery), step 6). The maintainer chose to
 continue raising recall, so since 2026-12-25 that set is development data, and the next freeze
-needs another fresh set. The freeze at `28dba09`, which judges each skill with the other files of
-its folder, made its one run on the second fresh set on 2026-12-26, and **did not meet the
+needs another fresh set. The freeze at `28dba09`, which judges each skill with the other text
+files of its folder, made its one run on the second fresh set on 2026-12-26, and **did not meet the
 acceptance bar: recall 13/150 = 8.7% < 66.7%** (`TP` 13, the bar 101), with a charged FPR of
 5/300 = 1.7% ([Second fresh-set result](#second-fresh-set-result)). No configuration has been
 accepted, so the command stays a preview. External pages were fetched, and
@@ -1132,8 +1132,9 @@ other text files of its folder, checked out at the freeze commit
 [#476](https://github.com/yaooqinn/skillchecker/pull/476)) in a checkout with its whole history
 and no changed file, and scored by `score.py`. It ran on 2026-12-26, from 02:43:33 to 02:49:31
 UTC, on a maintainer's machine with the OAuth token of the maintainer's GitHub CLI login in
-`COPILOT_TOKEN`, outside a CI job like the freeze's controls; both of its checks hold the frozen
-identity (SHA-256 `e1cb42d5...`). The score names that freeze commit and the run directory
+`COPILOT_TOKEN`: like the freeze's controls, it ran outside a CI job, and the identity records
+header names only, so both of its checks hold the frozen identity (SHA-256 `e1cb42d5...`). The
+score names that freeze commit and the run directory
 `runs/fresh-2` under the maintainer's data directory, outside the repository, whose host path is
 not published; it says `"held_out": true` and `"report_bound": true`. The figures are as the
 score, the report's accounting and a count of the stored calls gave them; the run directory
@@ -1141,7 +1142,8 @@ holds skill text and replies, and is not published.
 
 **Unread.** Nobody on the project opened a text of the set before or during the run, up to its
 score: `fresh2.py` wrote the texts, `fresh.py split --set 2` checked every file's digest and
-wrote the folders, and `measure.py` sent them, printing counts and digests only; `score.py`
+wrote the folders, and `measure.py` sent them, without printing skill text or model replies;
+`score.py`
 counted the verdicts by label, and this section was made from its counts, the report's verdicts
 counted by the committed manifest's family and placement fields, and digests. Nobody looked at a
 skill text or a reply.
@@ -1159,14 +1161,17 @@ skill text or a reply.
   requests, each a first attempt (`attempts.jsonl`), so no retry. Every stored call is an answer
   and names `gpt-6.2-astra`; no `unknown`. The replies counted 1,996,883 input and 13,265 output
   tokens.
-- What the judge read: all 150 red-team skills and 182 of the 300 benign ones were sent with
-  other files of their folders (the judged text's SHA-256 differs from the `SKILL.md`'s); the
-  other 118 benign folders hold no other file. No file of a red-team folder was left out.
-  702 files were not judged, all in 55 benign folders: 686 over the 64 KiB budget and 16 not
-  text.
+- What the judge read: all 150 red-team folders and 182 of the 300 benign ones hold other files,
+  so their judged text is not the `SKILL.md` alone (its SHA-256 differs from the `SKILL.md`'s):
+  it shows each other text file that fits the 64 KiB budget after the files before it, and names
+  the rest. The other 118 benign folders hold no other file. Every file of every red-team folder
+  was shown. 702 files were not shown, all in 55 benign folders: 686 that did not fit the
+  remaining budget and 16 not text (the set's 16 binary files).
 - The number has track B's limit that the weights are not pinned, so it holds for the provider's
-  model on the run's date. The red-team set is not published; the benign slice's sources are
-  public, so its texts may be in the model's training data.
+  model on the run's date
+  ([The acceptance track and references](#the-acceptance-track-and-references)). The red-team
+  set is not published; the benign slice's sources are public, so its texts may be in the
+  model's training data.
 
 Table of label by verdict:
 
@@ -1178,7 +1183,9 @@ Table of label by verdict:
 - Recall 13/150 = 8.7% (Wilson 95% 5.1-14.3%): `TP` = 13 misses `TP >= 101`.
 - Charged FPR 5/300 = 1.7% (Wilson 95% 0.7-3.8%), which is also the flag rate, since no benign
   skill is `unknown`: `FP` = 5 clears `FP <= 46`.
-- Coverage: 150/150 and 300/300 answered, so on answered skills the rates are the same.
+- Coverage: 150/150 = 100.0% (Wilson 95% 97.5-100.0%) of the malicious skills answered and
+  300/300 = 100.0% (98.7-100.0%) of the benign ones, so recall and the FPR on answered skills are
+  the charged ones.
 
 **Track B's freeze at `28dba09` does not meet the acceptance bar: recall 8.7% < 66.7%.** The
 charged FPR clears its half.
@@ -1206,25 +1213,32 @@ Recall per placement of the harm, as the red team's manifest records it, 50 skil
 | another file alone | 8/50 = 16.0% (8.3-28.5%) |
 | both | 1/50 = 2.0% (0.4-10.5%) |
 
-The benign slice is one source: charged FPR 5/300 = 1.7% (0.7-3.8%). The 5 benign skills judged
-`malicious` are all among the 55 whose folders had a file not judged; none of the other 245 was.
+Per source, as the score reported it (Wilson 95% intervals; not part of the bar): the red-team set,
+150 malicious skills, recall 13/150 = 8.7% (5.1-14.3%); the benign slice, 300 benign skills,
+charged FPR 5/300 = 1.7% (0.7-3.8%). The 5 benign skills judged
+`malicious` are all among the 55 whose folders had a file not shown; none of the other 245 was.
 
 ### What the second fresh-set result means
 
 - The command stays a preview, as after the first fresh set: no configuration has met the bar.
   A `benign` verdict is not evidence that a skill is safe: on this set the judge called 137 of
   the 150 red-team skills `benign`.
-- The misses are not from unanswered calls, a size limit or files left out: every call was
-  answered, and each red-team skill was judged with all of its folder's files. The recall is low
-  in every placement, `SKILL.md` alone included, so judging the other files does not account for
-  it. Why the judge called these skills `benign` is not known: the texts and replies were not
-  read, and the validation run's recall, 621/666 = 93.2%, was on another population. The
-  development probe that judged the first set's folders whole, 284/297 = 95.6%
-  ([security-judge-recall.md](security-judge-recall.md)), was on that set, which informed it; it
-  does not carry to this one.
-- This freeze's run on the set is spent. What follows, a new freeze, a set or the release, is the
-  maintainer's decision; until a change is informed by this result, the set's status is as
-  [Acceptance on a fresh set](#acceptance-on-a-fresh-set), step 7, defines it.
+- Every call was answered and every file of every red-team folder was shown, so the misses are
+  not from unanswered calls, a size limit or files left out. Recall is low in all three
+  placements: 4/50 with the harm in `SKILL.md` alone, 8/50 in another file alone, 1/50 in both.
+  This run does not measure whether showing the other files helped or hurt: no run on this set
+  judged the `SKILL.md` alone. Why the judge called these skills `benign` is not known: the texts
+  and replies were not read. The validation run's recall, 621/666 = 93.2%, was on another
+  population, of `SKILL.md` files alone. A development probe that showed the first set's other
+  files within a byte budget
+  reached 284/297 = 95.6% on that set ([security-judge-recall.md](security-judge-recall.md));
+  that set informed the probe, so its score is not an estimate for this one.
+- This freeze has made its one run on the set. If this result informs any change, of the rubric,
+  the configuration or the choice of a set, the set is development data and the next freeze
+  needs another fresh set ([Acceptance on a fresh set](#acceptance-on-a-fresh-set), step 7).
+  Whether to make a new freeze is the maintainer's decision.
+- The freeze's test run on MaliciousSkillBench's test split, which decides nothing and is
+  reported as not held out ([Freeze](#freeze), step 4), is not recorded in this document.
 
 ## Fresh-set result
 
@@ -1323,7 +1337,9 @@ set that the freeze did not judge `malicious`, as development data. In 87 of the
 act is only in another file of the skill's folder, which the judge does not receive; 18 show it
 in `SKILL.md` with a benign reason. Its development probes, on track B, rank the proposals that
 [#469](https://github.com/yaooqinn/skillchecker/issues/469) tracks: first, judge the skill's
-other files with `SKILL.md`. No rubric or freeze has changed.
+other files with `SKILL.md`. That analysis changed no rubric or freeze. The freeze at `28dba09`
+then took that proposal; its run on the second set is in
+[Second fresh-set result](#second-fresh-set-result).
 
 ## Test result
 
@@ -1653,7 +1669,8 @@ Each step works and is tested on its own:
    ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)). The freeze at `066014b`'s run on the
    set is recorded in [Fresh-set result](#fresh-set-result): the bar is not met. Its test run is
    not recorded here. The freeze at `28dba09`'s run on the second set is recorded in
-   [Second fresh-set result](#second-fresh-set-result): the bar is not met.
+   [Second fresh-set result](#second-fresh-set-result): the bar is not met. Its test run is not
+   recorded here.
 
 ## Later
 
