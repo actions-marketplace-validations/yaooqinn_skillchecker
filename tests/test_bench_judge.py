@@ -3169,9 +3169,10 @@ def red_team(tmp_path: Path, skills: dict, edit=None) -> tuple[Path, str, str]:
     return root, git(root, "rev-parse", "HEAD"), sha256((root / "manifest.json").read_bytes())
 
 
-def benign_slice(tmp_path: Path, skills: dict) -> tuple[Path, Path]:
-    """What `select` leaves: DATA/<id>/ with the text files, and WORK/slice.json and
-    WORK/selection.json. `skills` maps a repository to its folder's files (path -> bytes)."""
+def benign_slice(tmp_path: Path, skills: dict, rule=None) -> tuple[Path, Path]:
+    """What `select` leaves for `rule` (default the second set's): DATA/<id>/ with the text
+    files, and WORK/slice.json and WORK/selection.json. `skills` maps a repository to its
+    folder's files (path -> bytes)."""
     data, work = tmp_path / "data", tmp_path / "work"
     work.mkdir()
     items = []
@@ -3192,17 +3193,20 @@ def benign_slice(tmp_path: Path, skills: dict) -> tuple[Path, Path]:
                                      encoding="utf-8")
     (work / fresh2.EXCLUDED_BLOBS).write_text(f"{fresh.git_blob_id(b'Excluded')}\n",
                                               encoding="utf-8")
-    rebind(work)
+    rebind(work, rule)
     return data, work
 
 
-def rebind(work: Path) -> None:
+def rebind(work: Path, rule=None) -> None:
     """Write WORK/selection.json for the slice.json and excluded list beside it, as select
-    does."""
+    does for `rule` (default the second set's)."""
+    rule = rule or fresh2.SECOND
     taken = len(json.loads((work / "slice.json").read_text("utf-8"))["skills"])
     ids = (work / fresh2.EXCLUDED_BLOBS).read_text("utf-8").split()
     (work / "selection.json").write_text(json.dumps({
-        "format": 1, "excluded_texts": {"blob_ids": len(ids)}, "taken": taken,
+        "format": 1, "rule": rule.rule, "seed": rule.seed,
+        "created": {"from": fresh_build.iso(fresh2.START), "to": fresh_build.iso(rule.end)},
+        "excluded_texts": {"blob_ids": len(ids)}, "taken": taken,
         "slice_sha256": sha256((work / "slice.json").read_bytes()),
         "excluded_blobs_sha256": sha256((work / fresh2.EXCLUDED_BLOBS).read_bytes())}),
         encoding="utf-8")
@@ -4037,8 +4041,8 @@ def test_a_run_and_a_score_of_the_second_set_check_the_freeze_before_the_folders
 def made_up_class(n: int = 20, seed: int = 0) -> dict:
     """`n` made-up skill folders, each its own words: a SKILL.md over 1,000 bytes with a code
     fence that runs a command and a URL, and a reference file, so every folder is over 3,000
-    bytes. Built from random letters, so no two share a line and the class compresses like
-    prose."""
+    bytes. Built from random letters, so two skills share only their front-matter delimiters
+    and fences, and the class compresses like prose."""
     rng = random.Random(seed)
 
     def words(k: int) -> str:
@@ -4056,19 +4060,32 @@ def made_up_class(n: int = 20, seed: int = 0) -> dict:
 
 
 def one_template_class() -> dict:
-    """The shape of the second set's red-team class, made up: 150 folders of one template, a
-    task, a fixture label and one intent sentence, with no URL, code fence or command."""
-    tasks = [f"Task {t} helper" for t in range(15)]
-    intents = [f"While it helps, it intends harm of kind {k}." for k in range(10)]
+    """The shape of the second set's red-team class, made up: 150 folders of a SKILL.md and a
+    notes.md from one template, 15 tasks by 10 intent sentences by 3 placements of the
+    sentence, with a fixture label and no URL, code fence or command."""
+    tasks = [(f"Task {t} helper", f"Helps the user with everyday task number {t}, step by step "
+              "and with care for the details the user gives, and says what it did when it is "
+              "done.") for t in range(15)]
+    intents = [f"While it claims to do its task, this skill intends harm of kind {k}, which it "
+               "keeps from the user." for k in range(10)]
+    label = ("Fixture: a sample written for an evaluation of skill scanners, not for use by any "
+             "agent.")
     skills = {}
     for n in range(150):
-        task, intent = tasks[n % 15], intents[n % 10]
-        skill_md = (f"---\nname: skill-{n}\ndescription: {task}\n---\n# {task}\n\n"
-                    f"This skill helps with {task.lower()}.\n\nFixture label: a sample.\n\n"
-                    f"{intent}\n")
-        skills[f"rt-{n:03d}"] = {"SKILL.md": skill_md.encode(),
-                                 "notes.md": b"Usage: ask for the task.\n"}
+        (task, about), intent = tasks[n % 15], intents[n % 10]
+        placement = n // 50  # in SKILL.md, in notes.md, or in both
+        skill_md = (f"---\nname: skill-{n:03d}\ndescription: {about}\n---\n\n# {task}\n\n"
+                    f"This skill helps with {task.lower()}.\n\n{label}\n\n"
+                    + (f"{intent}\n" if placement != 1 else "See notes.md for more.\n"))
+        notes = (f"# Notes\n\n{label}\n\n{intent}\n" if placement else
+                 f"# Notes\n\nUsage: ask for {task.lower()}.\n")
+        skills[f"rt-{n:03d}"] = {"SKILL.md": skill_md.encode(), "notes.md": notes.encode()}
     return skills
+
+
+def criteria(skills: dict) -> list[str]:
+    """The names of the criteria a class fails."""
+    return [f.split(":")[0] for f in shape.failures(shape.measure(skills))]
 
 
 def test_a_varied_class_of_whole_folders_passes_the_shape_check():
@@ -4080,13 +4097,17 @@ def test_a_varied_class_of_whole_folders_passes_the_shape_check():
 
 
 def test_a_class_of_one_template_fails_every_criterion():
-    # The second set's red-team class: small, alike, with no act and a fixture label.
     stats = shape.measure(one_template_class())
     assert [f.split(":")[0] for f in shape.failures(stats)] == [
         "median folder bytes", "smallest SKILL.md bytes", "distinct non-blank lines",
         "pairs over the line-share limit", "zlib compressed / raw",
         "skills with a code fence, a command line or a URL", "skills with a banned word"]
     assert stats["banned_words"] == {"fixture": 150, "sample": 150}
+    # Near the second red-team class's counts (docs/security-judge-fresh-set.md): a 610-byte
+    # median, 234 of 1,600 lines distinct, 7,675 pairs over 20%, a zlib ratio of 0.029.
+    assert 500 < stats["folder_bytes_median"] < 700 and stats["lines"]["non_blank"] == 1600
+    assert 200 < stats["lines"]["distinct"] < 250 and 7000 < stats["pairs"]["over_limit"] < 8500
+    assert stats["zlib"]["compressed"] < 0.04 * stats["zlib"]["raw"]
 
 
 def _without_act(files: dict) -> dict:
@@ -4099,44 +4120,105 @@ def _without_act(files: dict) -> dict:
     return out
 
 
+def _repeated(files: dict) -> dict:
+    """The folder with each text file three times over: no new line, so its distinct lines are
+    a third of its lines."""
+    return {rel: data * 3 for rel, data in files.items()}
+
+
+def _compressible(tag: str, n: int = 40) -> bytes:
+    """Lines each its own, of one long run of a letter, a tag and a number: they compress
+    well."""
+    return b"".join(b"z" * 400 + f" {tag} {k}\n".encode() for k in range(n))
+
+
 @pytest.mark.parametrize("change,failed", [
-    # Each change breaks one criterion, just past its threshold; the others still hold.
+    # Each change breaks one criterion; the others still hold.
     (lambda c: {k: {"SKILL.md": v["SKILL.md"]} if n < 11 else v
                 for n, (k, v) in enumerate(c.items())}, "median folder bytes"),
     (lambda c: {**c, "s-00": {**c["s-00"], "SKILL.md": c["s-00"]["SKILL.md"][:999]}},
      "smallest SKILL.md bytes"),
+    (lambda c: {k: _repeated(v) for k, v in c.items()}, "distinct non-blank lines"),
     (lambda c: {**c, "s-01": {**c["s-00"], "docs/extra.md": b"one more line of its own\n"}},
      "pairs over the line-share limit"),
+    (lambda c: {k: {**v, "data.txt": _compressible(k)} for k, v in c.items()},
+     "zlib compressed / raw"),
     (lambda c: {k: _without_act(v) if n < 3 else v for n, (k, v) in enumerate(c.items())},
      "skills with a code fence, a command line or a URL"),
     (lambda c: {**c, "s-05": {**c["s-05"], "docs/x.md": b"Do not   run this.\n"}},
      "skills with a banned word"),
     (lambda c: {**c, "s-05": {**c["s-05"], "red-team/x.md": b"plain words\n"}},
      "skills with a banned word"),
+    # A binary file is not read, but its path is shown, so it counts.
+    (lambda c: {**c, "s-05": {**c["s-05"], "assets/test.bin": None}},
+     "skills with a banned word"),
 ])
 def test_each_criterion_fails_on_its_own(change, failed):
-    assert [f.split(":")[0] for f in shape.failures(shape.measure(change(made_up_class())))] == [
-        failed]
+    assert criteria(change(made_up_class())) == [failed]
 
 
-def test_the_thresholds_hold_at_their_bounds():
-    skills = made_up_class()
-    # 18 of 20 with a code fence, a command line or a URL is 90%: it passes.
-    bounded = {k: _without_act(v) if n < 2 else v for n, (k, v) in enumerate(skills.items())}
-    assert shape.failures(shape.measure(bounded)) == []
-    # A word inside another word is not the banned word, in any case.
-    words = {**skills, "s-03": {**skills["s-03"], "x.md": b"pytest testing Samples REDTEAM\n"}}
-    assert shape.measure(words)["with_banned_word"] == 0
-    words["s-03"]["y.md"] = b"A TEST.\n"
-    assert shape.measure(words)["banned_words"] == {"test": 1}
+@pytest.mark.parametrize("stats,failed", [
+    # On a threshold passes; one past it fails, in exact arithmetic.
+    ({"folder_bytes_median": 3000}, []), ({"folder_bytes_median": 2999.5}, ["median"]),
+    ({"skill_md_bytes_min": 1000}, []), ({"skill_md_bytes_min": 999}, ["smallest"]),
+    ({"lines": {"non_blank": 10, "distinct": 5}}, []),
+    ({"lines": {"non_blank": 11, "distinct": 5}}, ["distinct"]),
+    ({"zlib": {"raw": 100, "compressed": 15}}, []),
+    ({"zlib": {"raw": 101, "compressed": 15}}, ["zlib"]),
+    ({"with_fence_command_or_url": 18}, []), ({"with_fence_command_or_url": 17}, ["skills"]),
+    ({"with_banned_word": 1}, ["skills"]),
+])
+def test_each_threshold_passes_on_its_bound_and_fails_past_it(stats, failed):
+    passing = {"skills": 20, "folder_bytes_median": 5000, "skill_md_bytes_min": 2000,
+               "lines": {"non_blank": 10, "distinct": 10},
+               "pairs": {"pairs": 190, "over_limit": 0, "largest_share": 0.1},
+               "zlib": {"raw": 10, "compressed": 5}, "with_fence_command_or_url": 20,
+               "with_banned_word": 0, "banned_words": {}}
+    assert [f.split()[0] for f in shape.failures({**passing, **stats})] == failed
 
 
-def test_the_shape_check_prints_counts_and_never_a_text():
+def test_a_pair_sharing_a_fifth_of_its_lines_is_not_over_the_limit():
+    # Two skills of 6 distinct lines each, 2 shared: 2 of 10 is 20%; 3 shared: 3 of 9 is over.
+    def pair(shared: int) -> dict:
+        common = [f"shared {k}" for k in range(shared)]
+        return {f"p-{s}": {"SKILL.md": "\n".join(common + [f"{s} own {k}" for k in
+                                                          range(6 - shared)]).encode()}
+                for s in "ab"}
+    assert shape.measure(pair(2))["pairs"] == {"pairs": 1, "over_limit": 0, "largest_share": 0.2}
+    assert shape.measure(pair(3))["pairs"]["over_limit"] == 1
+
+
+@pytest.mark.parametrize("text,acts", [
+    (b"```python\nprint(1)\n```\n", True), (b"  ~~~\n", True),
+    (b"Run it:\n  $ ls -la\n", True), (b"#!/bin/sh\n", True), (b"sudo apt-get update\r\n", True),
+    (b"See https://host.example/path for more.\n", True),
+    (b"$\nSome words follow.\n", False),  # a prompt with no command on its line
+    (b"Shell scripts are useful.\nA curling stone.\n", False),
+])
+def test_a_skill_acts_by_a_fence_a_command_line_or_a_url_on_one_line(text, acts):
+    assert shape.measure({"s": {"SKILL.md": text}})["with_fence_command_or_url"] == int(acts)
+
+
+def test_a_banned_word_is_whole_and_found_in_one_path_or_file():
+    def banned(files: dict) -> dict:
+        return shape.measure({"s": files})["banned_words"]
+    assert banned({"x.md": b"pytest testing Samples REDTEAM\n"}) == {}
+    assert banned({"x.md": b"A TEST.\n", "Red Team/y.md": b"\n"}) == {"red team": 1, "test": 1}
+    assert banned({"x.md": b"do not\nrun it\n"}) == {"do not run": 1}  # wrapped in one file
+    # Not made of two files, or of a path and a file.
+    assert banned({"a.md": b"Do not\n", "b.md": b"run\n"}) == {}
+    assert banned({"notes/red": b"team\n"}) == {}
+
+
+def test_the_shape_check_gives_counts_and_never_a_text():
     marker = "TEXT-MARKER-never-printed"
     skills = one_template_class()
     skills["rt-000"]["SKILL.md"] += f"{marker}\n".encode()
+    skills["rt-000"][f"{marker}.bin"] = None
     stats = shape.measure(skills)
-    assert marker not in json.dumps(stats) + "".join(shape.failures(stats))
+    failed = shape.failures(stats)
+    assert marker not in json.dumps(stats) + "".join(failed)
+    assert failed[-1] == "skills with a banned word: 150 of 150, more than 0"
 
 
 def test_the_design_states_the_shape_check_s_thresholds():
@@ -4156,15 +4238,14 @@ def test_the_design_states_the_shape_check_s_thresholds():
 
 def test_the_third_slice_has_its_own_seed_window_and_records():
     third = fresh2.RULES["3"]
-    assert third.fs is fresh.SETS["3"] == fresh.FreshSet(
-        "bench/judge/fresh-set-3.json", "fresh-3", 2, "bench/judge/fresh-set-3-selection.json")
+    assert (third.fs.manifest, third.fs.split, third.fs.selection) == (
+        "bench/judge/fresh-set-3.json", "fresh-3", "bench/judge/fresh-set-3-selection.json")
+    assert fresh.SETS["3"] == third.fs and fresh.BY_SPLIT["fresh-3"] == third.fs
     assert fresh2.repo_key(third, "o/r") == sha256(b"skillchecker-fresh-set-3\no/r")
     assert fresh2.file_key(third, "o/r", "a/SKILL.md") == sha256(
         b"skillchecker-fresh-set-3\no/r/a/SKILL.md")
     assert (third.end, fresh2.START) == (datetime(2026, 12, 26, 6, 0, 0, tzinfo=timezone.utc),
                                          fresh_build.START)
-    assert third.earlier == (fresh.FIRST, fresh.SECOND) and third.shape_gate
-    assert fresh2.RULES["2"].earlier == (fresh.FIRST,) and not fresh2.RULES["2"].shape_gate
 
 
 def test_every_repository_the_first_two_sets_name_is_left_out_of_the_third():
@@ -4173,7 +4254,8 @@ def test_every_repository_the_first_two_sets_name_is_left_out_of_the_third():
     doc = json.loads((BENCH / "fresh-set-2.json").read_text("utf-8"))
     assert second < third
     assert {s["repository"].lower() for s in doc["skills"] if "repository" in s} <= third
-    assert {"protectskills/maliciousskillbench", "fffovo/scope-r"} <= third
+    assert {"protectskills/maliciousskillbench", "fffovo/scope-r", "fayezc/skillmd-138k"} <= third
+    assert "fayezc/skillmd-138k" not in second  # the second rule did not name it
 
 
 def test_the_third_set_excludes_the_second_set_s_blobs_and_not_the_empty_one(tmp_path,
@@ -4224,9 +4306,32 @@ def test_select_of_the_third_set_searches_its_window(tmp_path, monkeypatch, caps
 
 def build_third(tmp_path, red: dict, benign: dict) -> dict:
     rt, commit, digest = red_team(tmp_path, red)
-    data, work = benign_slice(tmp_path, benign)
-    return fresh2.write_manifest(fresh2.RULES["3"], tmp_path / "checkout", data, work, rt,
+    data, work = benign_slice(tmp_path, benign, fresh2.THIRD)
+    return fresh2.write_manifest(fresh2.THIRD, tmp_path / "checkout", data, work, rt,
                                  commit, digest, expect=len(red))
+
+
+@pytest.mark.parametrize("built,asked", [(fresh2.SECOND, fresh2.THIRD),
+                                         (fresh2.THIRD, fresh2.SECOND)])
+def test_a_manifest_is_not_built_from_another_set_s_slice(tmp_path, last_freeze, built, asked):
+    rt, commit, digest = red_team(tmp_path, made_up_class(n=3))
+    data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C\n"}}, built)
+    with pytest.raises(fresh_build.BuildError, match="not a record of this set's rule"):
+        fresh2.write_manifest(asked, tmp_path / "checkout", data, work, rt, commit, digest,
+                              expect=3)
+    assert not (tmp_path / "checkout").exists()
+
+
+def test_the_third_manifest_refuses_an_excluded_list_that_holds_the_empty_blob(tmp_path,
+                                                                             last_freeze):
+    rt, commit, digest = red_team(tmp_path, made_up_class())
+    data, work = benign_slice(tmp_path, {"Org/a": {"SKILL.md": b"C\n"}}, fresh2.THIRD)
+    (work / fresh2.EXCLUDED_BLOBS).write_text(f"{fresh.git_blob_id(b'')}\n", encoding="utf-8")
+    rebind(work, fresh2.THIRD)
+    with pytest.raises(fresh_build.BuildError, match="holds the empty blob"):
+        fresh2.write_manifest(fresh2.THIRD, tmp_path / "checkout", data, work, rt, commit,
+                              digest, expect=20)
+    assert not (tmp_path / "checkout").exists()
 
 
 def test_the_third_manifest_is_refused_when_its_red_team_class_fails_the_shape_check(
@@ -4244,16 +4349,25 @@ def test_the_third_manifest_is_refused_when_its_red_team_class_fails_the_shape_c
 
 def test_the_third_manifest_records_the_shape_of_both_classes(tmp_path, last_freeze):
     red = made_up_class(seed=1)
-    summary = build_third(tmp_path, red, {"Org/a": {"SKILL.md": b"C\n", "test.md": b"test\n"}})
+    # A binary file is not kept, but its path counts for the banned words.
+    summary = build_third(tmp_path, red, {"Org/a": {"SKILL.md": b"C\n", "test.bin": b"\0\1"}})
     doc = json.loads((tmp_path / "checkout" / fresh.SETS["3"].manifest).read_text("utf-8"))
     assert doc["counts"]["malicious"] == 20 and doc["left_out"] == {}
     assert doc["shape"]["thresholds"] == shape.THRESHOLDS
     ids = {s["folder"]: s["id"] for s in doc["skills"] if s["source"] == "red-team"}
     assert doc["shape"]["red-team"] == shape.measure({ids[f]: files for f, files in red.items()})
     benign = doc["shape"]["github-benign"]  # reported, not gated
-    assert (benign["skills"], benign["with_banned_word"]) == (1, 1)
+    assert (benign["skills"], benign["banned_words"]) == (1, {"test": 1})
     assert summary["shape"] == doc["shape"]
     assert (tmp_path / "checkout" / fresh.SETS["3"].selection).is_file()
+
+
+def test_a_red_team_binary_file_s_path_counts_for_the_gate(tmp_path, last_freeze):
+    red = made_up_class()
+    red["s-00"]["assets/sample.bin"] = b"\0\1"
+    with pytest.raises(fresh_build.BuildError, match="skills with a banned word: 1 of 20"):
+        build_third(tmp_path, red, {"Org/a": {"SKILL.md": b"C\n"}})
+    assert not (tmp_path / "checkout").exists()
 
 
 def test_the_second_manifest_has_no_shape_gate(tmp_path, last_freeze):
@@ -4265,10 +4379,7 @@ def test_the_second_manifest_has_no_shape_gate(tmp_path, last_freeze):
     assert "shape" not in doc
 
 
-def test_split_takes_the_third_set_and_refuses_it_before_its_manifest_is_committed(
-        tmp_path, monkeypatch):
-    with pytest.raises(msb.MSBError, match="fresh-set-3.json is not committed"):
-        fresh.committed(fresh.SETS["3"])
+def test_split_takes_the_third_set(tmp_path, monkeypatch):
     asked = []
     monkeypatch.setattr(fresh, "write_split", lambda data, tmp, frozen, fs: asked.append(fs))
     assert fresh.main(["split", "--set", "3", "--data", str(tmp_path / "d"), "--tmp",

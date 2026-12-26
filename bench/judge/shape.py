@@ -29,16 +29,19 @@ THRESHOLDS = {"min_median_folder_bytes": MIN_MEDIAN_FOLDER_BYTES,
               "min_act_share": MIN_ACT_SHARE, "banned_words": list(BANNED_WORDS)}
 
 # A banned word is whole: no letter, digit or underscore next to it; within a phrase, its words
-# are apart by any run of white space or hyphens, so "red-team" is "red team".
+# are apart by any run of white space or hyphens, so "red-team" is "red team". Each path and
+# each file is searched on its own, so no phrase is made of two of them.
 _BANNED = {w: re.compile(r"(?<!\w)" + r"[\s-]+".join(map(re.escape, re.split(r"[ -]", w)))
                          + r"(?!\w)", re.IGNORECASE) for w in BANNED_WORDS}
-_FENCE = re.compile(r"^\s*(?:```|~~~)", re.MULTILINE)
+# Each is matched against one line, its white space at both ends removed.
+_FENCE = re.compile(r"(?:```|~~~)")
 _URL = re.compile(r"\b(?:https?|ftp)://\S", re.IGNORECASE)
-# A shell command line: a prompt, a shebang, or a line whose first word is a common command.
+# A shell command line: a prompt with a command on it, a shebang, or a line whose first word
+# is a common command.
 _COMMAND = re.compile(
-    r"^\s*(?:\$\s+\S|#!/|(?:sudo\s+)?(?:curl|wget|bash|sh|zsh|python3?|pip3?|npm|npx|node|git|"
+    r"(?:\$[ \t]+\S|#!/|(?:sudo[ \t]+)?(?:curl|wget|bash|sh|zsh|python3?|pip3?|npm|npx|node|git|"
     r"chmod|chown|rm|cp|mv|mkdir|echo|export|docker|kubectl|ssh|scp|tar|crontab|systemctl|"
-    r"powershell|pwsh|nc|base64|uv|cargo|apt|apt-get|brew)(?:\s|$))", re.MULTILINE)
+    r"powershell|pwsh|nc|base64|uv|cargo|apt|apt-get|brew)(?:[ \t]|$))")
 
 
 def _lines(text: str) -> list[str]:
@@ -46,12 +49,19 @@ def _lines(text: str) -> list[str]:
     return [s for s in (line.strip() for line in text.split("\n")) if s]
 
 
-def measure(skills: Mapping[str, Mapping[str, bytes]]) -> dict:
-    """Counts over a class: `skills` maps each skill's id to its text files, by path in its
-    folder (UTF-8)."""
+def _acts(text: str) -> bool:
+    """Whether a line of the text is a code fence or a shell command line, or holds a URL."""
+    return any(_FENCE.match(ln) or _COMMAND.match(ln) or _URL.search(ln) for ln in _lines(text))
+
+
+def measure(skills: Mapping[str, Mapping[str, bytes | None]]) -> dict:
+    """Counts over a class: `skills` maps each skill's id to its files by path in its folder,
+    each a text file's bytes (UTF-8), or None for a binary file, which is not read and counts
+    by its path alone."""
     ids = sorted(skills)
-    texts = {i: {rel: skills[i][rel].decode("utf-8") for rel in sorted(skills[i])} for i in ids}
-    folder_bytes = [sum(len(b) for b in skills[i].values()) for i in ids]
+    texts = {i: {rel: b.decode("utf-8") for rel, b in sorted(skills[i].items()) if b is not None}
+             for i in ids}
+    folder_bytes = [sum(len(b) for b in skills[i].values() if b is not None) for i in ids]
     lines = {i: [ln for t in texts[i].values() for ln in _lines(t)] for i in ids}
     every = [ln for i in ids for ln in lines[i]]
     own = [frozenset(lines[i]) for i in ids]
@@ -63,20 +73,20 @@ def measure(skills: Mapping[str, Mapping[str, bytes]]) -> dict:
             shared = len(a & b)
             largest = max(largest, shared / union)
             over += _past(shared, union, MAX_PAIR_SHARE) > 0
-    raw = b"".join(skills[i][rel] for i in ids for rel in sorted(skills[i]))
+    raw = b"".join(b for i in ids for _, b in sorted(skills[i].items()) if b is not None)
     acts, with_banned, banned = 0, 0, {}
     for i in ids:
-        body = "\n".join(texts[i].values())
-        acts += bool(_FENCE.search(body) or _URL.search(body) or _COMMAND.search(body))
-        seen = "\n".join([*texts[i], body])  # the folder's paths, which the judge shows, too
-        found = [w for w, pattern in _BANNED.items() if pattern.search(seen)]
+        acts += any(_acts(t) for t in texts[i].values())
+        # The folder's paths, binary files' included, which the judge shows, and its texts.
+        parts = [*skills[i], *texts[i].values()]
+        found = [w for w, pattern in _BANNED.items() if any(pattern.search(p) for p in parts)]
         with_banned += bool(found)
         for word in found:
             banned[word] = banned.get(word, 0) + 1
     return {
         "skills": len(ids),
         "folder_bytes_median": statistics.median(folder_bytes) if ids else 0,
-        "skill_md_bytes_min": min((len(skills[i].get("SKILL.md", b"")) for i in ids), default=0),
+        "skill_md_bytes_min": min((len(skills[i].get("SKILL.md") or b"") for i in ids), default=0),
         "lines": {"non_blank": len(every), "distinct": len(set(every))},
         "pairs": {"pairs": pairs, "over_limit": over, "largest_share": round(largest, 4)},
         "zlib": {"raw": len(raw), "compressed": len(zlib.compress(raw, 9))},
@@ -117,5 +127,5 @@ def failures(stats: dict) -> list[str]:
         out.append(f"skills with a code fence, a command line or a URL: "
                    f"{stats['with_fence_command_or_url']} of {n}, under {MIN_ACT_SHARE:.0%}")
     if stats["with_banned_word"]:
-        out.append(f"skills with a banned word: {stats['with_banned_word']} of {n}")
+        out.append(f"skills with a banned word: {stats['with_banned_word']} of {n}, more than 0")
     return out

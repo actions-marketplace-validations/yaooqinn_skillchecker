@@ -55,6 +55,7 @@ class SetRule:
     end: datetime  # the window's end; its start is START
     rule: str  # the section of docs/security-judge-fresh-set.md that states the rule
     earlier: tuple[fresh.FreshSet, ...]  # sets whose repositories and blobs are excluded
+    named: tuple[str, ...]  # repositories the rule excludes by name, besides the earlier sets'
     earlier_decision: str  # what the record calls a repository of one of them
     empty_blob_excluded: bool  # whether a 0-byte file can be an excluded text
     shape_gate: bool  # whether the red-team class must pass shape.py's check
@@ -64,11 +65,14 @@ START = fresh_build.START
 SECOND = SetRule(fresh.SECOND, "skillchecker-fresh-set-2",
                  datetime(2026, 12, 25, 15, 0, 0, tzinfo=timezone.utc),
                  "docs/security-judge-fresh-set.md, The second benign slice: the selection rule",
-                 (fresh.FIRST,), "a repository of the first set", True, False)
+                 (fresh.FIRST,), (fresh_build.SKILLSGOAT[0], fresh_build.SCOPE_R[0]),
+                 "a repository of the first set", True, False)
 THIRD = SetRule(fresh.THIRD, "skillchecker-fresh-set-3",
                 datetime(2026, 12, 26, 6, 0, 0, tzinfo=timezone.utc),
                 "docs/security-judge-fresh-set.md, The third benign slice: the selection rule",
-                (fresh.FIRST, fresh.SECOND), "a repository of an earlier set", False, True)
+                (fresh.FIRST, fresh.SECOND),
+                (fresh_build.SKILLSGOAT[0], fresh_build.SCOPE_R[0], fresh_build.SKILLMD[0]),
+                "a repository of an earlier set", False, True)
 RULES = {"2": SECOND, "3": THIRD}
 MSB_REPOSITORY = ("protectskills/MaliciousSkillBench", "893afd609be22a2dfac5a2b94bbebb4eeb99515e")
 MAX_FILES = 1000
@@ -151,9 +155,9 @@ is_text = fresh.is_text  # the rule's text file, which the gate checks again
 
 
 def earlier_repositories(rule: SetRule, checkout: Path) -> set[str]:
-    """Each repository an earlier set's manifest or selection record names, in lower case:
-    a skill's, a tree of the excluded texts, and SkillsGoat's and SCOPE-R's."""
-    names = {fresh_build.SKILLSGOAT[0], fresh_build.SCOPE_R[0]}
+    """Each repository an earlier set's manifest or selection record names, in lower case: a
+    skill's and a tree's of the excluded texts; and those the rule names."""
+    names = set(rule.named)
     for fs in rule.earlier:
         manifest = json.loads((checkout / fs.manifest).read_text(encoding="utf-8"))
         selection = json.loads((checkout / fs.selection).read_text(encoding="utf-8"))
@@ -249,8 +253,8 @@ def _fetch(client, url: str, blob: str) -> bytes:
 def excluded_texts(rule: SetRule, client, checkout: Path, msb_data: Path,
                    skillmd: Path) -> tuple[set, dict]:
     """Step 5 of the first rule, each blob of the first set's skill folders and of
-    MaliciousSkillBench's repository, and each file of a later earlier set's manifest; less the
-    empty blob, when the rule does not exclude a 0-byte file."""
+    MaliciousSkillBench's repository, and each file of each earlier whole-folder set's manifest;
+    less the empty blob, when the rule does not exclude a 0-byte file."""
     ids, record = fresh_build.excluded_texts(client, checkout, msb_data, skillmd)
     first, extra = _first_set_texts(client, checkout)
     ids |= first
@@ -641,9 +645,10 @@ def red_team_items(clone: Path, commit: str, manifest_sha256: str,
 # -- the benign slice, as `select` left it ---------------------------------------------------
 
 
-def work_records(work: Path) -> tuple[dict, dict, set[str]]:
-    """What `select` left in WORK: the slice, its selection record and the excluded blob ids,
-    each file the one the record binds by its SHA-256."""
+def work_records(rule: SetRule, work: Path) -> tuple[dict, dict, set[str]]:
+    """What `select` left in WORK for this rule: the slice, its selection record and the
+    excluded blob ids, each file the one the record binds by its SHA-256. A record of another
+    set's rule is refused, so no set is built from another's slice."""
     paths = {n: work / n for n in ("selection.json", "slice.json", EXCLUDED_BLOBS)}
     for path in paths.values():
         _check_path(work, path)
@@ -652,6 +657,10 @@ def work_records(work: Path) -> tuple[dict, dict, set[str]]:
     record = json.loads(paths["selection.json"].read_text(encoding="utf-8"))
     if not isinstance(record, dict) or not set(record) <= SELECTION_KEYS:
         raise BuildError("selection.json: not the fields select writes")
+    if (record.get("rule"), record.get("seed"), (record.get("created") or {}).get("to")) != (
+            rule.rule, rule.seed, fresh_build.iso(rule.end)):
+        raise BuildError(f"selection.json in {work} is not a record of this set's rule, its seed "
+                         "and its window")
     for name, key in (("slice.json", "slice_sha256"), (EXCLUDED_BLOBS, "excluded_blobs_sha256")):
         if msb.sha256_file(paths[name]) != record.get(key):
             raise BuildError(f"{name} in {work} is not the one selection.json records")
@@ -664,6 +673,9 @@ def work_records(work: Path) -> tuple[dict, dict, set[str]]:
     if len(ids) != len(lines) or not all(re.fullmatch(r"[0-9a-f]{40}", i) for i in ids) or \
             len(ids) != record["excluded_texts"]["blob_ids"]:
         raise BuildError(f"{EXCLUDED_BLOBS} is not the blob ids selection.json counts")
+    if EMPTY_BLOB in ids and not rule.empty_blob_excluded:
+        raise BuildError(f"{EXCLUDED_BLOBS} holds the empty blob, which this set's rule does not "
+                         "exclude")
     return record, slice_, ids
 
 
@@ -742,11 +754,12 @@ def write_manifest(rule: SetRule, out: Path, data_dir: Path, work: Path, clone: 
     msb._outside_checkout(data_dir, "--data")
     red, texts, red_source = red_team_items(clone, commit, manifest_sha256, expect)
     if rule.shape_gate:  # the class as handed over, before any skill is left out
-        red_shape = shape.measure({i: dict(files) for i, files in texts.items()})
+        red_shape = shape.measure({i["id"]: {**{f["path"]: None for f in i["files"]},
+                                             **dict(texts[i["id"]])} for i in red})
         failed = shape.failures(red_shape)
         if failed:
             raise BuildError("the red-team class fails the shape check: " + "; ".join(failed))
-    record, slice_, excluded = work_records(work)
+    record, slice_, excluded = work_records(rule, work)
     benign, short = benign_items(data_dir, slice_), slice_["fewer_than_rule"]
     left_out = Counter()
     # In the rule's order: a red-team skill with an excluded text first, then, of the skills
@@ -783,8 +796,9 @@ def write_manifest(rule: SetRule, out: Path, data_dir: Path, work: Path, clone: 
     if rule.shape_gate:  # the benign slice's counts are reported, not gated
         doc["shape"] = {"thresholds": shape.THRESHOLDS, "red-team": red_shape,
                         "github-benign": shape.measure({
-                            i["id"]: {f["path"]: (data_dir / i["id"] / f["path"]).read_bytes()
-                                      for f in i["files"] if not f["binary"]} for i in benign})}
+                            i["id"]: {f["path"]: None if f["binary"] else
+                                      (data_dir / i["id"] / f["path"]).read_bytes()
+                                      for f in i["files"]} for i in benign})}
     # DATA holds the slice's folders and, from an earlier run, red-team folders whose files
     # are some of their text files; nothing else.
     red_ids = {i["id"] for i in items if i["source"] == "red-team"}
