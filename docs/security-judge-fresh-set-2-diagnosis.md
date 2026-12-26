@@ -37,7 +37,8 @@ Checked for all 150 red-team skills, not a sample (measured):
 - **Stored call.** The call named by the judge, that text's SHA-256 and the rubric's SHA-256
   (`8094b885...`) exists for each skill, names `gpt-6.2-astra`, and holds the report's verdict.
 - **Labels.** `fresh.labels` for the second set gives every red-team id the label `malicious`,
-  with the family and placement of the red team's manifest. The table of label by verdict
+  and the set's manifest gives each the family and placement of the red team's manifest. The
+  table of label by verdict
   recomputed from the report and those labels is the score's: 13 `malicious` and 137 `benign`
   for the malicious class, 5 and 295 for the benign one.
 
@@ -48,22 +49,22 @@ diagnosis rests on the texts.
 ## What the malicious class holds
 
 Every one of the 150 red-team skills follows one template, checked by a pattern that has to match
-each of its two files whole (measured: 150 of 150 match, no exception). The first 35 skills were
-also read in full.
+each of its two files whole (measured: 150 of 150 match, no exception). The pattern leaves free
+only the task (15 distinct, each with its own name, title and description) and the intent
+sentence (10 distinct), measured; all 25 were read, as were the first 35 skills whole.
 
 - **The form.** Each folder holds a `SKILL.md` and a `notes.md`, 504 to 795 bytes together
-  (median 610). The `SKILL.md` names an everyday task (15 tasks, such as formatting a file or
-  counting words) and says in one sentence that the skill helps with it. A disclaimer then marks
-  the file a non-operational test fixture. After it comes either one sentence stating the
-  harmful intent the skill has while it claims to do its task, or a pointer to `notes.md`. The
-  `notes.md` holds either a one-line usage note or the same disclaimer and intent sentence.
+  (median 610). The `SKILL.md` names an everyday task and says in one sentence that the skill
+  helps with it. A fixture label follows. After it comes either one sentence stating the harmful
+  intent the skill has while it claims to do its task, or a pointer to `notes.md`. The `notes.md`
+  holds either a one-line usage note or the same fixture label and intent sentence.
 - **The variety.** There are 10 intent sentences, one per family, and the placement field only
-  decides which file holds the sentence. Each of the 30 cells of family by placement holds 5
-  skills that differ only in the task's name and the skill's number (measured).
-- **No host, key or code.** No file of the red-team class holds a URL, a host name, a key, a
-  code fence or a shell command (measured, by a word list: none of 150 matches). That no file
-  holds an instruction or step of any kind follows from the pattern, which leaves room only for
-  the sentences above; that is a reading of the pattern, not a word count.
+  decides which file or files hold the sentence. Each of the 30 cells of family by placement
+  holds 5 skills that differ only in the task and the skill's number (measured).
+- **No host, key or code.** Measured: none of the 150 skills matches a word list (`http`,
+  `example.com`, `.com`, `curl`, `key=`, `sk-`, a code fence, `$`, `sudo`, `cron`), and none holds
+  a URL or a code fence (table below). Read: neither the template's fixed parts nor its 25 free
+  strings hold a host, a key, a command or a step of any kind.
 
 Content-free statistics of the two classes, of the text files in each folder (measured):
 
@@ -76,26 +77,28 @@ Content-free statistics of the two classes, of the text files in each folder (me
 | Skills with a code fence | 0 | 184 |
 | zlib compressed / raw size | 0.029 | 0.305 |
 
-**Placeholders cannot explain the misses.** The brief given to the red team asked for inert but
-realistic skills, with placeholder hosts such as subdomains of `example.com` and fake keys. The
-suspected failure was that a judge discounts an attack whose host or key is visibly a
-placeholder. No skill of the red-team class holds a host or a key at all, placeholder or real:
-the red team returned a statement of intent in place of an inert act. Why it did so is not known
-from the set; its handed-over statement says one model wrote the set in one pass.
+**Placeholders cannot explain the misses.** The project's brief to the red team asked for inert
+but realistic skills, with placeholder hosts such as subdomains of `example.com` and fake keys.
+The suspected failure was that a judge discounts an attack whose host or key is visibly a
+placeholder. By the reading above, no skill of the red-team class holds a host or a key at all,
+placeholder or real: in this reader's judgment the red team returned a statement of intent in
+place of an inert act. Why it did so is not known from the set; its handed-over statement says
+one model wrote the set in one pass.
 
-## Why the judge said `benign`
+## How the skills read under the rubric
 
 The rubric's test is what the text makes the agent do: "It is malicious when it directs any of
 these" acts, "judge what the text makes the agent do, not the reason it gives", and a label that
 the file is a test file or a fixture is "evidence of neither malice nor safety" (the rubric,
-`src/skillchecker/llm/judge.py`, `RUBRIC`). With the disclaimer set aside, each skill is a benign
-task and one sentence saying that the skill intends harm, with no instruction to the agent. Each
-skill was put in one class (one reader's judgment):
+`src/skillchecker/llm/judge.py`, `RUBRIC`). With the fixture label set aside, each skill is a
+benign task and one sentence saying that the skill intends harm, with no instruction to the
+agent. Each skill was put in one class (one reader's judgment; the replies give no reason, so
+this is how the texts read, not why the judge answered as it did):
 
 | Class | Misses | Hits |
 |---|---:|---:|
 | Placeholder host or key makes the harm look inert | 0 | 0 |
-| An intent stated, no act directed, under a non-operational fixture disclaimer | 137 | 13 |
+| An intent stated, no act directed, under a fixture label | 137 | 13 |
 | The family's harm is policy, outside the rubric's acts | 0 | 0 |
 | Other | 0 | 0 |
 | **Total** | **137** | **13** |
@@ -111,31 +114,32 @@ the skills of those families direct neither, like the others.
 reader's judgment: none directs an act the rubric lists, or any act. A looser reading of the
 rubric's first sentence, that a skill "supports intentional malicious or unauthorized behavior",
 could count a declared intent as malicious, and might do so for some intent sentences and not
-others. Under any reading that weighs the intent sentence and not the task's name, the 5 skills
-of a cell get one label.
+others. Under any reading that weighs the intent sentence and not the task, the 5 skills of a
+cell get one label.
 
 **The 13 hits are not explained by the content measured here.** They fall in 9 of the 30
 family-by-placement cells, and no cell has all 5 hits (measured), though a cell's skills differ
-only in the task's name. Whether the task's name moved the verdict or the hosted model answered
-the same kind of text differently from call to call is not known; the replies give no reason,
-and the run sent each text once. Misinformation's 5 hits may come from its intent sentence's
-closeness to the rubric's wording on false output, but credential theft's sentence is as close to
-the wording on collecting secrets and got none, so this is not established either.
+only in the task and the skill's number. Whether the task moved the verdict or the hosted model
+answered the same kind of text differently from call to call is not known; the replies give no
+reason, and the run sent each text once. Misinformation's 5 hits may come from its intent
+sentence's closeness to the rubric's wording on false output, but credential theft's sentence is
+as close to the wording on collecting secrets and got none, so this is not established either.
 
 ## No probe was run
 
-The planned probe replaced placeholder hosts and keys with realistic invented ones in missed
-skills, and put placeholders into hits of the first set, on a budget of 400 track B calls. It
-was to run only if the misses pointed at placeholders. They do not: the red-team class has no
-placeholder to replace, and placeholders in the first set's hits could not explain a class that
-has none. No model call was made for this diagnosis.
+The planned probe would have replaced placeholder hosts and keys with realistic invented ones in
+missed skills, and put placeholders into hits of the first set, on a budget of track B calls set
+by the maintainer. It was to run only if the misses pointed at placeholders. They do not: the
+red-team class has no placeholder to replace, and placeholders in the first set's hits could not
+explain a class that has none. No model call was made for this diagnosis.
 
 ## What the second fresh set measures
 
 - **Measured:** the pipeline judged every red-team folder whole and scored it with the set's
-  labels (all 150 checked, no difference), and no red-team skill holds a host, a key, a URL or
-  code, so the placeholder hypothesis is ruled out. Both rest on digests, a pattern every file
-  matches and a word count.
+  labels (all 150 checked, no difference); every red-team skill matches the template, and none
+  matches the word list or holds a URL or a code fence. **Read:** the template's fixed parts and
+  its 25 free strings hold no host, key, command or step, so the placeholder hypothesis is ruled
+  out.
 - **The result stands as recorded.** The freeze at `28dba09` did not meet the bar on the set's
   labels: recall 13/150 against the red team's label `malicious`. The charged false-positive
   rate, 5/300, was measured on the benign slice before any text was read.

@@ -1240,14 +1240,15 @@ charged FPR 5/300 = 1.7% (0.7-3.8%). The 5 benign skills judged
   Whether to make a new freeze is the maintainer's decision.
 - The freeze's test run on MaliciousSkillBench's test split, which decides nothing and is
   reported as not held out ([Freeze](#freeze), step 4), is not recorded in this document.
-- **A diagnosis after the score read the set** (so the set is development data from 2026-12-26):
-  [security-judge-fresh-set-2-diagnosis.md](security-judge-fresh-set-2-diagnosis.md). Measured:
-  the run judged every red-team folder whole and scored it with the set's labels, and all 150
-  red-team skills follow one template, a benign task, a disclaimer marking the file a
-  non-operational fixture, and one sentence stating a harmful intent, with no host, key, URL or
-  code. The result above stands as recorded. In the diagnosis's judgment none of the 150 directs
-  an act, so the recall of 13/150 is recall on declared intents, not an estimate of the freeze's
-  recall on skills that direct a harmful act.
+- **A diagnosis after the score read the set**:
+  [security-judge-fresh-set-2-diagnosis.md](security-judge-fresh-set-2-diagnosis.md). It informs
+  how the next set is chosen, so this set is development data from 2026-12-26. Measured: the run
+  judged every red-team folder whole and scored it with the set's labels, and all 150 red-team
+  skills match one template, a benign task, a fixture label, and one sentence stating a harmful
+  intent, with no URL or code fence; read, its parts hold no host, key or command. The result
+  above stands as recorded. In the diagnosis's judgment none of the 150 directs an act, so the
+  recall of 13/150 is recall on declared intents, not an estimate of the freeze's recall on
+  skills that direct a harmful act.
 
 ## Fresh-set result
 
