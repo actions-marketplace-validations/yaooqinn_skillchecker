@@ -97,15 +97,18 @@ All notable changes to this project are listed here. The format follows
   charged false-positive rate is 4/318 = 1.3%, below 15.4%. `docs/security-judge.md` records the
   result, per source, and what it means for users (#457). The maintainer chose on 2026-12-25 to
   continue raising recall, so that set is now development data, and the next freeze is accepted
-  only on another fresh set. The freeze at `28dba09`, which judges each skill with the other text
-  files of its folder, does not meet the bar on the second fresh set either: recall is 13/150 =
-  8.7% (`TP` 13, the bar 101); the charged false-positive rate is 5/300 = 1.7%, below 15.4%. The
-  document records the result per red-team family and per placement of the harm (#457, #469).
-  A diagnosis that then read the set (`docs/security-judge-fresh-set-2-diagnosis.md`) found the
-  run judged and scored as intended, and every red-team skill a template that states a harmful
-  intent, with no URL or code fence; the result stands, and in the diagnosis's judgment the
-  13/150 is recall on declared intents, not an estimate of recall on skills that direct a
-  harmful act. The set is development data from 2026-12-26 (#469).
+  only on another fresh set. On the second fresh set, the freeze at `28dba09`, which judges each
+  skill with the other text files of its folder, recorded recall of 13/150 = 8.7% (`TP` 13, the
+  bar 101) and a charged false-positive rate of 5/300 = 1.7%, below 15.4%. The document records
+  the result per red-team family and per placement of the harm (#457, #469). A diagnosis that
+  then read the set (`docs/security-judge-fresh-set-2-diagnosis.md`) found the run judged and
+  scored as intended, and every red-team skill a template that states a harmful intent, with no
+  URL or code fence; in the diagnosis's judgment the 13/150 is recall on declared intents, not an
+  estimate of recall on skills that direct a harmful act. The set is development data from
+  2026-12-26 (#469). The maintainer then voided that recall as an acceptance result, since the
+  set's malicious class directs no act: it neither passes nor fails the freeze. The recorded
+  numbers and the bar stay, and the false-positive rate, measured before any text was
+  read, stands. The next freeze is accepted only on a third fresh set (#457).
 
 ### Fixed
 

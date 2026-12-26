@@ -149,7 +149,8 @@ model call was made for this diagnosis.
   harmful act, low or high, and the red-team class is not, in this diagnosis's judgment, a valid
   test of that recall. It shows that the freeze mostly does not call a declared intent with no
   act malicious, which is what the rubric's test asks of it. Whether the record of the run says
-  more than that is the maintainer's decision.
+  more than that is the maintainer's decision. The maintainer voided the recall as an acceptance
+  result on 2026-12-26 ([Void for acceptance](security-judge.md#void-for-acceptance)).
 - **What could flag a templated set before the score.** The protocol chooses and checks the set
   by metadata and digests only, and keeps every text unread until the score, which also kept
   this unseen. A
