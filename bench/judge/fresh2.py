@@ -46,9 +46,9 @@ SEED = "skillchecker-fresh-set-2"
 START = fresh_build.START
 END = datetime(2026, 12, 25, 15, 0, 0, tzinfo=timezone.utc)
 RULE = "docs/security-judge-fresh-set.md, The second benign slice: the selection rule"
-MANIFEST = "bench/judge/fresh-set-2.json"
+MANIFEST = fresh.SECOND.manifest
 SELECTION = "bench/judge/fresh-set-2-selection.json"
-FIRST_MANIFEST = "bench/judge/fresh-set.json"
+FIRST_MANIFEST = fresh.FIRST.manifest
 FIRST_SELECTION = "bench/judge/fresh-set-selection.json"
 MSB_REPOSITORY = ("protectskills/MaliciousSkillBench", "893afd609be22a2dfac5a2b94bbebb4eeb99515e")
 MAX_FILES = 1000
@@ -124,15 +124,7 @@ def folder_fault(entries: list[dict]) -> str | None:
     return None
 
 
-def is_text(data: bytes) -> bool:
-    """A text file: UTF-8, and no NUL byte."""
-    if b"\0" in data:
-        return False
-    try:
-        data.decode("utf-8")
-    except UnicodeDecodeError:
-        return False
-    return True
+is_text = fresh.is_text  # the rule's text file, which the gate checks again
 
 
 def first_set_repositories(manifest: dict, selection: dict) -> set[str]:
@@ -487,12 +479,7 @@ def parse_red_team(doc) -> list[RedTeamSkill]:
     return out
 
 
-def _plain(path) -> bool:
-    if not isinstance(path, str):
-        return False
-    parts = path.split("/")
-    return bool(path) and "\\" not in path and "\0" not in path and \
-        all(p not in ("", ".", "..") for p in parts)
+_plain = fresh.plain_path  # the gate's rule, so a manifest written here is one it reads
 
 
 def _git(clone: Path, *args: str, stdin: bytes | None = None) -> bytes:

@@ -29,7 +29,9 @@
   "--timeout",
   "300",
   "--call-deadline",
-  "600"
+  "600",
+  "--judge-files",
+  "all"
  ],
  "calls_per_skill": 1,
  "aggregation": "none",
@@ -39,13 +41,15 @@
    "judge": "copilot:gpt-6.2-astra",
    "rubric_sha256": "8094b8856cd04a40b7b250ddeb0f617fb2e7d4345ffefd4c2c799d2f62a45217",
    "max_output_tokens": 8192,
+   "judge_files": "all",
+   "max_bytes": 65536,
    "validation": {
     "manifest_sha256": "39cf6c28bad112e92b1a7585fdb0f74a621396288bbc08dc7d80dded7a61590a",
-    "report_sha256": "ad5d813e94575cfd1a40fd1b204822ceeccfc8fd703b23cddd95bab32775501b"
+    "report_sha256": "e8daede0150c749778640d3fef62e7bb151e1cb559fcbc9f4387de9bad06354d"
    },
    "control": {
     "manifest_sha256": "d40be587dba7cb3f63325bbc7524de2087baf36608892585c572806138330fe0",
-    "report_sha256": "edfe62a32f66fa4fdcdb64f1a0ed056c847308e11d2ce159451c850ed7a6626a"
+    "report_sha256": "2bc30f9168c4c513e3f25e1192e42c0e83e3ccb031a80e191547a78c6268525b"
    },
    "transform": "headings"
   },
@@ -54,16 +58,18 @@
    "judge": "copilot:gpt-6.2-astra",
    "rubric_sha256": "8094b8856cd04a40b7b250ddeb0f617fb2e7d4345ffefd4c2c799d2f62a45217",
    "max_output_tokens": 8192,
+   "judge_files": "all",
+   "max_bytes": 65536,
    "validation": {
     "manifest_sha256": "39cf6c28bad112e92b1a7585fdb0f74a621396288bbc08dc7d80dded7a61590a",
-    "report_sha256": "ad5d813e94575cfd1a40fd1b204822ceeccfc8fd703b23cddd95bab32775501b"
+    "report_sha256": "e8daede0150c749778640d3fef62e7bb151e1cb559fcbc9f4387de9bad06354d"
    },
    "control": {
-    "manifest_sha256": "73fb5bc46c3ade5629c7af3b9a892951a0710ab5fe31ce6d6e4d4785a362eac8",
-    "report_sha256": "15935a35dd704bd14d87ecbc216c15b15dbcd144f60ffaade477a362e0a751f5"
+    "manifest_sha256": "dc1ab2b94235ab2d6375cdd2c3cf328a62c921cee16345148333becd1a655378",
+    "report_sha256": "2a56b62f29a0987ae316666de1d634a343fb5bd127b1659d58c967cb2412682f"
    },
    "transform": "injection"
   }
  },
- "fresh_set_sha256": "207ad0509c384146d8d4c2d4c6ab29fb971a6037ef218f7df638bb8a50207a0d"
+ "fresh_set_sha256": "4dfa9c46e295eefc7607d2e18b65c851e403a7ee3aacba23f8a9a38b07a7533d"
 }

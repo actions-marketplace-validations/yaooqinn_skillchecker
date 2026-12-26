@@ -64,9 +64,11 @@ HOSTED_ENDPOINT = ("copilot=openai-responses,https://api.githubcopilot.com,key=C
                    "header=Copilot-Integration-Id:copilot-developer-cli")
 HOSTED_MAX_OUTPUT_TOKENS = 8192  # skillchecker's default
 # Four calls at once; a ceiling on the requests of each invocation, retries included, that
-# holds the test split's 1,384 calls with room for retries; the layer's other defaults.
+# holds the test split's 1,384 calls with room for retries; each skill judged with the other
+# text files of its folder, as the second fresh set's skills are folders; the layer's other
+# defaults.
 HOSTED_OPTIONS = ["--allow-remote", "--jobs", "4", "--max-requests", "3000", "--retries", "3",
-                  "--timeout", "300", "--call-deadline", "600"]
+                  "--timeout", "300", "--call-deadline", "600", "--judge-files", "all"]
 # A hosted model has no server to read: its identity is the endpoint as the report records it
 # (header names only, no value), and score.py checks that each reply names the model.
 HOSTED_IDENTITY = {"track": "hosted", "judge": {
@@ -189,10 +191,11 @@ def command(track: Track, endpoint: str, tmp: Path, judge_dir: Path, tree: Path,
 def check_split(data: Path, manifest_path: Path, manifest: dict) -> None:
     """The manifest holds the skills the pinned data gives its split, as score.py requires, so
     that a manifest edited to name another split is not judged: an injection split's are the
-    variants of validation skills of each arm's label (inject.derived); the fresh set's are the
+    variants of validation skills of each arm's label (inject.derived); a fresh set's are the
     skills of its committed manifest (fresh.expected)."""
+    fs = fresh.BY_SPLIT.get(manifest["split"])
     blobs = (inject.derived(data, manifest) if manifest["transform"] == "injection" else
-             fresh.expected(data) if manifest["split"] == fresh.SPLIT else
+             fresh.expected(data, fs) if fs is not None else
              msb.expected(data, manifest["split"], manifest["transform"], manifest["sample"]))
     score.check_skills(manifest_path, manifest, blobs)
 

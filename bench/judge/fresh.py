@@ -1,30 +1,55 @@
-"""The fresh acceptance set, for measuring `skillchecker security --judge`: its texts fetched
-by the committed manifest, and written for the judge under the acceptance track's freeze.
+"""The fresh acceptance sets, for measuring `skillchecker security --judge`: their texts, and
+each set written for the judge under the acceptance track's freeze.
 
     python bench/judge/fresh.py fetch DATA
-    python bench/judge/fresh.py split --data DATA --tmp TMP --frozen FROZEN.json
+    python bench/judge/fresh.py split [--set 1|2] --data DATA --tmp TMP --frozen FROZEN.json
 
-The manifest, bench/judge/fresh-set.json, names each skill by its id, source, label, pointer (a
-repository, a revision and a path) and the SHA-256 of its SKILL.md; fresh_build.py wrote it
-from metadata, without a text being read. The texts keep their upstream terms, so none is
-committed: `fetch` downloads each pointer into DATA, outside this repository, as DATA/<id>, and
-keeps a file only when its SHA-256 is the manifest's. It prints counts, never a text.
+The first set's manifest, bench/judge/fresh-set.json, names each skill by its id, source,
+label, pointer (a repository, a revision and a path) and the SHA-256 of its SKILL.md;
+fresh_build.py wrote it from metadata, without a text being read. The texts keep their upstream
+terms, so none is committed: `fetch` downloads each pointer into DATA, outside this repository,
+as DATA/<id>, and keeps a file only when its SHA-256 is the manifest's. It prints counts, never
+a text.
+
+The second set's manifest, bench/judge/fresh-set-2.json, names each skill's whole folder, each
+file by its path in the folder and SHA-256, and whether it is binary; fresh2.py wrote it and
+the text files of each folder into DATA/<id>/<path>. Its red-team part is not published, so
+there is no `fetch` for it: `split --set 2` takes DATA as fresh2.py left it, checks every file
+against the manifest, and writes a placeholder for each binary file, whose bytes are not kept.
 """
 import argparse
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import urllib.parse
 import urllib.request
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 import msb
 
-MANIFEST = "bench/judge/fresh-set.json"
-SPLIT = "fresh"
+
+@dataclass(frozen=True)
+class FreshSet:
+    """A fresh set: its committed manifest, the split (and directory) its measurement manifest
+    names, and its manifest's format: 1, one SKILL.md per skill, in DATA/<id>; 2, each skill's
+    folder, its text files in DATA/<id>/<path>, its binary files recorded and not kept."""
+    manifest: str
+    split: str
+    format: int
+
+
+FIRST = FreshSet("bench/judge/fresh-set.json", "fresh", 1)
+SECOND = FreshSet("bench/judge/fresh-set-2.json", "fresh-2", 2)
+SETS = {"1": FIRST, "2": SECOND}
+BY_SPLIT = {s.split: s for s in SETS.values()}
+# The first set's manifest, which fresh_build.py wrote.
+MANIFEST = FIRST.manifest
 # The module whose RUBRIC, as imported, the manifest's commit must hold as the last freeze's.
 JUDGE_MODULE = "skillchecker.llm.judge"
 # What the author of the manifest's commit attests, in the manifest and its pull request; the
@@ -50,19 +75,25 @@ def url_of(skill: dict) -> str:
     raise ValueError(f"{skill['id']}: host {skill['host']!r} is not github or huggingface")
 
 
-def committed() -> tuple[dict, str]:
-    """The manifest HEAD commits, and its SHA-256: a regular file in HEAD's tree whose bytes the
-    checkout's file has, so an untracked file, which git status skips, is not taken for it."""
-    listed = msb._git_out("ls-tree", "HEAD", "--", MANIFEST,
+def committed(fs: FreshSet = FIRST) -> tuple[dict, str]:
+    """The set's manifest HEAD commits, and its SHA-256: a regular file in HEAD's tree whose
+    bytes the checkout's file has, so an untracked file, which git status skips, is not taken
+    for it."""
+    listed = msb._git_out("ls-tree", "HEAD", "--", fs.manifest,
                           failure=f"git ls-tree failed in {msb.CHECKOUT}")
     if not listed.startswith(("100644 blob ", "100755 blob ")):
-        raise msb.MSBError(f"{MANIFEST} is not committed in this checkout as a file")
-    blob = _git_bytes("cat-file", "blob", f"HEAD:{MANIFEST}",
-                      failure=f"{MANIFEST} is not committed in this checkout")
-    path = msb.CHECKOUT / MANIFEST
+        raise msb.MSBError(f"{fs.manifest} is not committed in this checkout as a file")
+    blob = _git_bytes("cat-file", "blob", f"HEAD:{fs.manifest}",
+                      failure=f"{fs.manifest} is not committed in this checkout")
+    path = msb.CHECKOUT / fs.manifest
     if path.is_symlink() or not path.is_file() or path.read_bytes() != blob:
-        raise msb.MSBError(f"{MANIFEST} in {msb.CHECKOUT} is not the one HEAD commits")
-    return json.loads(blob.decode("utf-8")), hashlib.sha256(blob).hexdigest()
+        raise msb.MSBError(f"{fs.manifest} in {msb.CHECKOUT} is not the one HEAD commits")
+    doc = json.loads(blob.decode("utf-8"))
+    # The format decides the layout of DATA the set is read from.
+    form = doc.get("format") if isinstance(doc, dict) else None
+    if form != fs.format:
+        raise msb.MSBError(f"{fs.manifest} is format {form!r}, not {fs.format}")
+    return doc, hashlib.sha256(blob).hexdigest()
 
 
 def _git_bytes(*args: str, failure: str, stdin: bytes | None = None) -> bytes:
@@ -73,17 +104,20 @@ def _git_bytes(*args: str, failure: str, stdin: bytes | None = None) -> bytes:
         raise msb.MSBError(str(exc)) from None
 
 
-def binding() -> dict:
+def binding(fs: FreshSet = FIRST) -> dict:
     """What a measurement manifest of the set records of the committed manifest."""
-    return {"manifest": MANIFEST, "sha256": committed()[1]}
+    return {"manifest": fs.manifest, "sha256": committed(fs)[1]}
 
 
-def expected(data: Path) -> dict[str, bytes]:
-    """id -> the bytes of its SKILL.md, for each skill of the committed manifest, each file in
-    DATA checked against the manifest's SHA-256."""
+def expected(data: Path, fs: FreshSet = FIRST) -> Mapping[str, msb.Skill]:
+    """id -> what the judge reads of it, for each skill of the set's committed manifest, each
+    file in DATA checked against the manifest's SHA-256: for the first set, the bytes of its
+    SKILL.md; for the second, its folder's files by path."""
     msb._outside_checkout(data, "DATA")
-    doc, _ = committed()
-    blobs = {}
+    doc, _ = committed(fs)
+    if fs.format == 2:
+        return {s["id"]: _folder(data, s) for s in _records(doc)}
+    blobs: dict[str, bytes] = {}
     for s in sorted(doc["skills"], key=lambda s: s["id"]):
         path = data / s["id"]
         if not path.is_file():
@@ -92,26 +126,115 @@ def expected(data: Path) -> dict[str, bytes]:
         got = hashlib.sha256(blobs[s["id"]]).hexdigest()
         if got != s["sha256"]:
             raise msb.MSBError(f"{s['id']}: SHA-256 {got} in {data}, {s['sha256']} in "
-                               f"{MANIFEST}")
+                               f"{fs.manifest}")
     return blobs
 
 
-def freeze(frozen: Path) -> dict:
+# The ids fresh2.py gives the second set's skills: a source's prefix and 16 hex digits.
+_FOLDER_ID = re.compile(r"(?:rt|gh)-[0-9a-f]{16}")
+# What the split writes in place of a binary file, whose bytes are not kept: the judge names
+# a file that is not text in the judged text and shows none of it, so the text it sends for
+# the folder is the one the published folder gives.
+PLACEHOLDER = b"\0"
+
+
+def plain_path(rel) -> bool:
+    """A '/'-separated path that stays below the folder it is joined to, on any system, and
+    that the judge reads: no empty, '.' or '..' part, no '.git' part (the judge skips such a
+    directory), and no backslash, NUL or colon (on Windows a colon can name a drive)."""
+    return isinstance(rel, str) and not any(c in rel for c in "\\\0:") and not any(
+        p in ("", ".", "..", ".git") for p in rel.split("/"))
+
+
+def _records(doc: dict) -> list[dict]:
+    """The second set's skills, sorted by id, each checked before any folder is read: an id of
+    fresh2.py's form, once; each file once, by a plain path that stays in its folder; one
+    SKILL.md, the folder's own, a text file with the skill's SHA-256. Errors name a skill by its
+    id, or its place in the list, never a file of it, whose name is the set's."""
+    seen = set()
+    for n, s in enumerate(doc["skills"], 1):
+        if not isinstance(s.get("id"), str) or not _FOLDER_ID.fullmatch(s["id"]):
+            raise msb.MSBError(f"skill {n} of the manifest has an id that is not fresh2.py's")
+        i = s["id"]
+        if i in seen:
+            raise msb.MSBError(f"{i}: in the manifest more than once")
+        seen.add(i)
+        paths = []
+        for f in s["files"]:
+            rel = f.get("path") if isinstance(f, dict) else None
+            if not plain_path(rel):
+                raise msb.MSBError(f"{i}: a file of its folder has not a plain path")
+            if not isinstance(f.get("binary"), bool) or not (
+                    isinstance(f.get("sha256"), str) and msb._SHA256.fullmatch(f["sha256"])):
+                raise msb.MSBError(f"{i}: a file of its folder has no SHA-256 or binary flag")
+            if "SKILL.md" in rel.split("/") and rel != "SKILL.md":
+                raise msb.MSBError(f"{i}: its folder holds another SKILL.md, which the judge "
+                                   "would take for a skill of its own")
+            paths.append(rel)
+        if len(set(paths)) != len(paths):
+            raise msb.MSBError(f"{i}: the manifest lists a path twice in its folder")
+        dirs = {rel.rsplit("/", k)[0] for rel in paths for k in range(1, rel.count("/") + 1)}
+        if dirs & set(paths):
+            raise msb.MSBError(f"{i}: the manifest lists a file and a directory of one path")
+        skill_md = next(f for f in s["files"] if f["path"] == "SKILL.md") \
+            if "SKILL.md" in paths else None
+        if skill_md is None or skill_md["binary"] is not False or \
+                skill_md["sha256"] != s["sha256"]:
+            raise msb.MSBError(f"{i}: its SHA-256 is not its SKILL.md's, a text file of its "
+                               "folder")
+    return sorted(doc["skills"], key=lambda s: s["id"])
+
+
+def _folder(data: Path, skill: dict) -> dict[str, bytes]:
+    """The files of a checked skill's folder by their paths in it: its text files from
+    DATA/<id>/, exactly the manifest's, each with its SHA-256, and PLACEHOLDER for each binary
+    file. Errors name the skill by its id, never a file of it."""
+    i, root = skill["id"], data / skill["id"]
+    texts = {f["path"]: f["sha256"] for f in skill["files"] if not f["binary"]}
+    if root.is_symlink() or not root.is_dir():
+        raise msb.MSBError(f"{i}: missing from {data}; DATA is what fresh2.py left")
+    try:
+        if sorted(msb._written(root)) != sorted(texts):
+            raise msb.MSBError(f"{i}: {data} holds other files than the manifest's text files "
+                               "of its folder")
+        files = {rel: (root / rel).read_bytes() for rel in sorted(texts)}
+    except OSError as exc:  # its message names the file
+        raise msb.MSBError(f"{i}: a file in {data} cannot be read ({type(exc).__name__})") \
+            from None
+    if any(hashlib.sha256(b).hexdigest() != texts[rel] for rel, b in files.items()):
+        raise msb.MSBError(f"{i}: a file in {data} has another SHA-256 than the manifest's")
+    if not all(is_text(b) for b in files.values()):
+        raise msb.MSBError(f"{i}: a file in {data} that the manifest calls text is not text")
+    return {**files, **{f["path"]: PLACEHOLDER for f in skill["files"] if f["binary"]}}
+
+
+def is_text(data: bytes) -> bool:
+    """A text file: UTF-8, and no NUL byte."""
+    if b"\0" in data:
+        return False
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+def freeze(frozen: Path, fs: FreshSet = FIRST) -> dict:
     """The freeze a run of the set must match: what msb.freeze requires of a test split's, and
-    a frozen file that names the committed manifest by its SHA-256."""
+    a frozen file that names the set's committed manifest by its SHA-256."""
     doc = msb.freeze(frozen)
-    named, digest = doc.get("fresh_set_sha256"), committed()[1]
+    named, digest = doc.get("fresh_set_sha256"), committed(fs)[1]
     if named is None:
         raise msb.MSBError(f"--frozen {frozen} names no fresh set: a freeze names the set it is "
-                           f"accepted on by the SHA-256 of {MANIFEST}")
+                           f"accepted on by the SHA-256 of {fs.manifest}")
     if named != digest:
         raise msb.MSBError(f"--frozen {frozen} names another fresh set ({named}) than "
-                           f"{MANIFEST} ({digest})")
-    manifest, _ = committed()
+                           f"{fs.manifest} ({digest})")
+    manifest, _ = committed(fs)
     if manifest.get("attestation") != ATTESTATION:
-        raise msb.MSBError(f"{MANIFEST} does not attest that no text of the set was read: its "
-                           f"attestation is not {ATTESTATION!r}")
-    _committed_before_any_rubric_draft(manifest, doc["path"])
+        raise msb.MSBError(f"{fs.manifest} does not attest that no text of the set was read: "
+                           f"its attestation is not {ATTESTATION!r}")
+    _committed_before_any_rubric_draft(manifest, doc["path"], fs)
     return doc
 
 
@@ -176,19 +299,21 @@ def rubric_at(commit: str) -> str:
     return digest
 
 
-def _committed_before_any_rubric_draft(manifest: dict, frozen_path: str) -> None:
-    """The commit that last changed the manifest holds the rubric of the last freeze before
-    it, the one the manifest records, and that freeze, a valid one of this track, froze it:
-    the set was committed before any rubric was drafted."""
-    commit = msb._git_out("log", "-1", "--format=%H", "--", MANIFEST,
+def _committed_before_any_rubric_draft(manifest: dict, frozen_path: str,
+                                       fs: FreshSet) -> None:
+    """The commit that last changed the set's manifest holds the rubric of the last freeze
+    before it, the one the manifest records, and that freeze, a valid one of this track, froze
+    it: the set was committed before any rubric was drafted."""
+    path = fs.manifest
+    commit = msb._git_out("log", "-1", "--format=%H", "--", path,
                           failure=f"git log failed in {msb.CHECKOUT}")
     if not commit:
-        raise msb.MSBError(f"{MANIFEST} is not committed in this checkout")
+        raise msb.MSBError(f"{path} is not committed in this checkout")
     last = msb._git_out("log", "-1", "--first-parent", "--format=%H", commit, "--",
                         frozen_path, failure=f"git log failed in {msb.CHECKOUT}")
     recorded = manifest["rubric"]
     if recorded["freeze_commit"] != last:
-        raise msb.MSBError(f"{MANIFEST} records the freeze {recorded['freeze_commit']}, which "
+        raise msb.MSBError(f"{path} records the freeze {recorded['freeze_commit']}, which "
                            f"is not the last freeze before its commit {commit}, {last}")
     name = f"{frozen_path} at {last}"
     then = msb._frozen_doc(name, text=msb._git_out("show", f"{last}:{frozen_path}",
@@ -197,18 +322,19 @@ def _committed_before_any_rubric_draft(manifest: dict, frozen_path: str) -> None
         raise msb.MSBError(f"{name} holds track {then['track']}")
     if then["rubric_sha256"] != recorded["sha256"]:
         raise msb.MSBError(f"the freeze {last} froze the rubric {then['rubric_sha256']}, "
-                           f"not the one {MANIFEST} records, {recorded['sha256']}")
+                           f"not the one {path} records, {recorded['sha256']}")
     if rubric_at(commit) != recorded["sha256"]:
-        raise msb.MSBError(f"the rubric the judge imports at {commit}, the commit of {MANIFEST}, "
+        raise msb.MSBError(f"the rubric the judge imports at {commit}, the commit of {path}, "
                            f"differs from the last freeze's: the set is committed before any "
                            "rubric draft")
 
 
 def frozen_of(manifest: dict) -> dict | None:
     """The freeze of a measurement manifest, checked again in this checkout before anything
-    else is read: for the set, what write_split checked; for MaliciousSkillBench's splits,
+    else is read: for a fresh set, what write_split checked; for MaliciousSkillBench's splits,
     msb.frozen_of."""
-    if manifest["split"] != SPLIT:
+    fs = BY_SPLIT.get(manifest["split"])
+    if fs is None:
         return msb.frozen_of(manifest)
     if manifest["frozen"] is None:
         raise msb.MSBError("the fresh set's manifest holds no freeze; write it with fresh.py "
@@ -216,28 +342,30 @@ def frozen_of(manifest: dict) -> dict | None:
     for option in ("sample", "transform"):
         if manifest[option] is not None:
             raise msb.MSBError(f"the fresh set's manifest holds no {option}")
-    frozen = freeze(msb.CHECKOUT / manifest["frozen"]["path"])
+    if manifest["directory"] != fs.split:  # the tree measure.py checks and judges
+        raise msb.MSBError(f"the fresh set's manifest's directory is not {fs.split}")
+    frozen = freeze(msb.CHECKOUT / manifest["frozen"]["path"], fs)
     if frozen != manifest["frozen"]:
         raise msb.MSBError(f"the fresh set's manifest was written under another freeze than "
                            f"this checkout's, at {frozen['commit']}")
     return frozen
 
 
-def labels() -> dict[str, msb.Labelled]:
-    """Each skill's label and source, from the committed manifest."""
-    return {s["id"]: msb.Labelled(s["id"], s["label"], s["source"], SPLIT)
-            for s in committed()[0]["skills"]}
+def labels(fs: FreshSet = FIRST) -> dict[str, msb.Labelled]:
+    """Each skill's label and source, from the set's committed manifest."""
+    return {s["id"]: msb.Labelled(s["id"], s["label"], s["source"], fs.split)
+            for s in committed(fs)[0]["skills"]}
 
 
-def write_split(data: Path, tmp: Path, frozen: Path) -> Path:
+def write_split(data: Path, tmp: Path, frozen: Path, fs: FreshSet = FIRST) -> Path:
     """Write the set under `tmp` and its measurement manifest beside it, under the freeze in
     `frozen`; returns the manifest's path. Writing it again checks it."""
-    frozen_doc = freeze(frozen)
-    blobs = expected(data)
+    frozen_doc = freeze(frozen, fs)
+    blobs = expected(data, fs)
     manifest = {
-        "format": msb.FORMAT, "dataset": binding(), "split": SPLIT, "directory": SPLIT,
+        "format": msb.FORMAT, "dataset": binding(fs), "split": fs.split, "directory": fs.split,
         "transform": None, "sample": None, "frozen": frozen_doc,
-        "skills": [{"id": i, "sha256": hashlib.sha256(b).hexdigest()} for i, b in blobs.items()],
+        "skills": [msb.entry(i, b) for i, b in blobs.items()],
     }
     return msb.write_tree(tmp, manifest, blobs)
 
@@ -295,12 +423,15 @@ def _removed(part: Path, skill_id: str, failed: list[str]) -> bool:
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(
-        prog="fresh.py", description="The fresh labelled set: fetch its texts, and write it for "
-                                     "skillchecker security --judge under the acceptance freeze.")
+        prog="fresh.py", description="The fresh labelled sets: fetch the first's texts, and "
+                                     "write a set for skillchecker security --judge under the "
+                                     "acceptance freeze.")
     sub = parser.add_subparsers(dest="command", required=True)
-    f = sub.add_parser("fetch", help="download and check each text of the manifest")
+    f = sub.add_parser("fetch", help="download and check each text of the first set's manifest")
     f.add_argument("data", type=Path)
     s = sub.add_parser("split", help="write the set and its measurement manifest")
+    s.add_argument("--set", choices=sorted(SETS), default="1",
+                   help="the first set (default) or the second, whose DATA fresh2.py wrote")
     s.add_argument("--data", type=Path, required=True)
     s.add_argument("--tmp", type=Path, required=True, help="outside this repository")
     s.add_argument("--frozen", type=Path, required=True,
@@ -310,7 +441,7 @@ def main(argv: list[str]) -> int:
         if args.command == "fetch":
             print(f"{fetch(args.data)} skills in {args.data}")
         else:
-            print(write_split(args.data, args.tmp, args.frozen))
+            print(write_split(args.data, args.tmp, args.frozen, SETS[args.set]))
     except msb.MSBError as exc:
         print(f"fresh.py: {exc}", file=sys.stderr)
         return 2

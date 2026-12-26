@@ -26,7 +26,7 @@ refuse a `DATA`, `--tmp` or `--out` inside the checkout, and write no file throu
 | `measure.py` | Runs `skillchecker security --judge` on one split, on track A (`--server`, the local model) or track B (`--hosted`), with an identity check before the run, before each resume and after the calls. Run the same command again to resume. Before any call, it derives the split's ids and digests from the pinned files in `--data`, as `score.py` does, and refuses a manifest that does not hold exactly those (for the injection check's split, the variants of validation skills of each arm's label). It refuses a server whose context cannot hold the largest eligible prompt, and a `judge` directory it did not start. |
 | `score.py` | Derives the split's ids and digests from the pinned files, checks the manifest, the identity checks, the report and the model each stored reply names against them, then gives the table of label by verdict and the rates, with the run directory and, on test, the freeze commit. With `--control-manifest` and `--control-run`, the template control. With `--ab-run`, a rubric's train A/B. |
 | `inject.py` | `split` writes the injection check's variants of a scored validation run; `score` counts how they moved its verdicts. |
-| `fresh.py` | `fetch DATA` downloads each skill of the fresh set's manifest, [`fresh-set.json`](fresh-set.json), from its pointer, and keeps it only with the manifest's SHA-256; `split` writes the set for the judge under the acceptance track's freeze ([The fresh set](#the-fresh-set)). Both print counts or paths, never a text. |
+| `fresh.py` | `fetch DATA` downloads each skill of the fresh set's manifest, [`fresh-set.json`](fresh-set.json), from its pointer, and keeps it only with the manifest's SHA-256; `split` writes the set for the judge under the acceptance track's freeze ([The fresh set](#the-fresh-set)), and `split --set 2` the second set, whole folders, from the `DATA` that `fresh2.py` leaves ([The second fresh set](#the-second-fresh-set)). Both print counts or paths, never a text. |
 | `fresh_build.py` | Built `fresh-set.json` and [`fresh-set-selection.json`](fresh-set-selection.json) once, from metadata alone, by the rule in [docs/security-judge-fresh-set.md](../../docs/security-judge-fresh-set.md#the-benign-slice-the-selection-rule). It is kept so that the build can be checked; a run today searches today's GitHub, so it would not give the same slice. |
 | `fresh2.py` | The second fresh set. `select` chooses its benign slice by [the second rule](../../docs/security-judge-fresh-set.md#the-second-benign-slice-the-selection-rule) and downloads each skill's whole folder outside this repository, keeping text files and recording every file by path, size, blob id and SHA-256. `manifest` reads the red-team set from the handed-over commit of a clone, checks each file against its manifest's SHA-256, and writes `fresh-set-2.json` and `fresh-set-2-selection.json` with the bar's counts; it refuses to run once the rubric differs from the last freeze's. Both print counts, never a text. |
 
@@ -180,9 +180,10 @@ may name the `judge_files` and `max_bytes` its runs had (a record without them j
 `SKILL.md` alone, within 65,536 bytes), which must be the freeze's. `measure.py` refuses a run of
 a test split or the fresh set whose checkout has another budget, and `score.py` a report whose
 `judge_files` or `max_bytes` differ from the freeze's, or whose rows name another text than
-their manifest entries. The freezes committed so far judged the
-`SKILL.md` alone; MaliciousSkillBench's splits and the first fresh set hold no other file, so a
-split written by these scripts gives the same calls in either mode.
+their manifest entries. The freezes up to the one at `066014b` judged the `SKILL.md` alone; the
+freeze that names the second fresh set judges whole folders (`--judge-files all`).
+MaliciousSkillBench's splits and the first fresh set hold no other file, so a split written by
+these scripts gives the same calls in either mode.
 
 The freeze commit is the last commit on the first-parent line that changed the acceptance track's
 frozen file, the one that records its controls: when a pull request records them and is merged with
@@ -253,6 +254,36 @@ python bench/judge/measure.py --hosted --data "$FRESH" \
 	--manifest "$TMP/fresh.manifest.json" --out "$RUNS/fresh"
 python bench/judge/score.py --data "$FRESH" --manifest "$TMP/fresh.manifest.json" \
 	--run "$RUNS/fresh"
+```
+
+### The second fresh set
+
+The second set ([the design](../../docs/security-judge-fresh-set.md#the-second-set)) is of whole
+skill folders. Its manifest, `fresh-set-2.json`, which `fresh2.py manifest` writes, lists each
+skill's files by path in its folder, SHA-256 and whether it is binary. `fresh2.py` leaves each
+folder's text files in `DATA/<id>/<path>` and keeps no binary file's bytes. Its red-team part is
+not published, so there is no `fetch`: `fresh.py split --set 2` takes `DATA` as `fresh2.py` left
+it. It checks the manifest's records first (an id of `fresh2.py`'s form, once; each path once,
+plain, below no `.git`; one `SKILL.md`, the folder's own, a text file with the skill's digest),
+since the judge would take another `SKILL.md` for a skill of its own. It refuses a folder in
+`DATA` whose files are not exactly the manifest's text files with their digests, and an error
+names a skill by its id, never a file of it. It writes each folder under `$TMP/fresh-2`, with a
+one-byte placeholder (a NUL byte) for each binary file: the judge names a file that is not text
+in the judged text and shows none of it, so the text sent for a folder is the one the published
+folder gives. The measurement manifest records each file's digest, and `measure.py` and
+`score.py` check them again, with no link in place of the tree or of a folder. What the judge
+reads of each folder is the freeze's: with `--judge-files all` in its options, the whole folder.
+A freeze names the set the same way, by the SHA-256 of `fresh-set-2.json` in
+`fresh_set_sha256`, and every refusal above holds for it, with the manifest's format, 2. One run
+per freeze, as for the first set:
+
+```bash
+python bench/judge/fresh.py split --set 2 --data "$FRESH2" --tmp "$TMP" \
+	--frozen bench/judge/frozen-hosted.json
+python bench/judge/measure.py --hosted --data "$FRESH2" \
+	--manifest "$TMP/fresh-2.manifest.json" --out "$RUNS/fresh-2"
+python bench/judge/score.py --data "$FRESH2" --manifest "$TMP/fresh-2.manifest.json" \
+	--run "$RUNS/fresh-2"
 ```
 
 ## The frozen command

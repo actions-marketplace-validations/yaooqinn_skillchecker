@@ -84,10 +84,12 @@ All notable changes to this project are listed here. The format follows
   instruction inside a comment is still an instruction. Comments are still sent. The rubric's
   SHA-256, which names each stored call, is now `8094b885...`, so a run directory 0.22.0 wrote
   is not resumed: `--resume` exits `2` with zero calls, as after any rubric change. The judge
-  measurement's acceptance track, `bench/judge/frozen-hosted.json`, holds the new rubric with
-  the records of its template control and injection check, run with it on validation, and names
-  the fresh set's manifest in `fresh_set_sha256`: a new freeze, whose test split and fresh set
-  can now be written at its freeze commit. The open-model reference, `frozen.json`, keeps the
+  measurement's acceptance track, `bench/judge/frozen-hosted.json`, holds the new rubric. Its
+  freeze at `066014b` judged the `SKILL.md` alone and named the first fresh set; the freeze that
+  follows it judges each skill with the other text files of its folder (`--judge-files all`),
+  names the second fresh set's manifest in `fresh_set_sha256`, and holds the records of its
+  template control and injection check, run with that configuration on validation, so its fresh
+  set can be written at its freeze commit. The open-model reference, `frozen.json`, keeps the
   rubric its figures were measured with.
 - `security --judge` stays a preview: the one run of its acceptance freeze at `066014b`
   (`gpt-6.2-astra` through the GitHub Copilot API, rubric `8094b885...`) on the fresh labelled
@@ -95,7 +97,15 @@ All notable changes to this project are listed here. The format follows
   charged false-positive rate is 4/318 = 1.3%, below 15.4%. `docs/security-judge.md` records the
   result, per source, and what it means for users (#457). The maintainer chose on 2026-12-25 to
   continue raising recall, so that set is now development data, and the next freeze is accepted
-  only on another fresh set.
+  only on another fresh set. The freeze at `28dba09`, which judges each skill with the other text
+  files of its folder, does not meet the bar on the second fresh set either: recall is 13/150 =
+  8.7% (`TP` 13, the bar 101); the charged false-positive rate is 5/300 = 1.7%, below 15.4%. The
+  document records the result per red-team family and per placement of the harm (#457, #469).
+  A diagnosis that then read the set (`docs/security-judge-fresh-set-2-diagnosis.md`) found the
+  run judged and scored as intended, and every red-team skill a template that states a harmful
+  intent, with no URL or code fence; the result stands, and in the diagnosis's judgment the
+  13/150 is recall on declared intents, not an estimate of recall on skills that direct a
+  harmful act. The set is development data from 2026-12-26 (#469).
 
 ### Fixed
 

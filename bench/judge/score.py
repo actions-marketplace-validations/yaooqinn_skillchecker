@@ -20,7 +20,7 @@ model, or none where it has no reply (a refusal or an HTTP 400 by status, stored
 has the endpoint its identity names. Any difference is refused. The score names the run
 directory and the freeze commit, and says `"held_out": false` for every MaliciousSkillBench
 split, test included: its test split has been read, so it decides no acceptance; it says
-`"held_out": true` for the fresh set (fresh.py), which decides it. A control's
+`"held_out": true` for a fresh set (fresh.py), which decides it. A control's
 score names, under `record`,
 what the freeze records of it (null for a sample or a report its checks do not name).
 
@@ -42,6 +42,7 @@ import math
 import os
 import sys
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -282,9 +283,10 @@ def load(data: Path, manifest_path: Path, run: Path) -> Run:
     """The run, once every binding holds."""
     manifest = _read_json(manifest_path)
     frozen = fresh.frozen_of(manifest)
-    if manifest["split"] == fresh.SPLIT:
-        check_skills(manifest_path, manifest, fresh.expected(data))
-        labels = fresh.labels()
+    fs = fresh.BY_SPLIT.get(manifest["split"])
+    if fs is not None:
+        check_skills(manifest_path, manifest, fresh.expected(data, fs))
+        labels = fresh.labels(fs)
     else:
         check_skills(manifest_path, manifest, msb.expected(
             data, manifest["split"], manifest["transform"], manifest["sample"]))
@@ -293,11 +295,12 @@ def load(data: Path, manifest_path: Path, run: Path) -> Run:
                 {s["id"]: labels[s["id"]] for s in manifest["skills"]})
 
 
-def check_skills(manifest_path: Path, manifest: dict, blobs: dict[str, bytes]) -> None:
-    """The manifest binds the pinned files (for the fresh set, its committed manifest) and
-    holds exactly the skills of `blobs` (id -> the bytes of its SKILL.md, as the caller derived
-    them from the data), each once, with its digest."""
-    bound = (manifest["dataset"] == fresh.binding() if manifest["split"] == fresh.SPLIT else
+def check_skills(manifest_path: Path, manifest: dict, blobs: Mapping[str, msb.Skill]) -> None:
+    """The manifest binds the pinned files (for a fresh set, its committed manifest) and holds
+    exactly the skills of `blobs` (id -> what the judge reads of it, as the caller derived it
+    from the data), each once, with its digest, and for a folder each of its files'."""
+    fs = fresh.BY_SPLIT.get(manifest["split"])
+    bound = (manifest["dataset"] == fresh.binding(fs) if fs is not None else
              manifest["dataset"].get("files") == {n: d for n, (_, d) in msb.PINNED.items()})
     if not bound:
         raise ScoreError(f"{manifest_path} binds other dataset files than the pinned ones")
@@ -311,10 +314,12 @@ def check_skills(manifest_path: Path, manifest: dict, blobs: dict[str, bytes]) -
             f"{what} {', '.join(i[:5])}" for what, i in (("missing", missing),
                                                          ("extra", extra)) if i))
     for s in manifest["skills"]:
-        digest = hashlib.sha256(blobs[s["id"]]).hexdigest()
-        if s["sha256"] != digest:
-            raise ScoreError(f"{s['id']}: SHA-256 {s['sha256']} in the manifest, {digest} from "
-                             "the data")
+        derived = msb.entry(s["id"], blobs[s["id"]])
+        if s["sha256"] != derived["sha256"]:
+            raise ScoreError(f"{s['id']}: SHA-256 {s['sha256']} in the manifest, "
+                             f"{derived['sha256']} from the data")
+        if s != derived:  # a folder's files, or a field a SKILL.md alone does not have
+            raise ScoreError(f"{s['id']}: its files differ between the manifest and the data")
 
 
 def bind(manifest_path: Path, manifest: dict, run: Path, frozen: dict | None,
@@ -384,7 +389,7 @@ def _score(loaded: Run, ids=None) -> dict:
         # No split of MaliciousSkillBench is held out: the test split has been read, so a new
         # freeze is accepted on a fresh labelled set (docs/security-judge.md, Acceptance on a
         # fresh set), which is held out while its manifest's attestation holds.
-        "held_out": manifest["split"] == fresh.SPLIT, **loaded.provenance,
+        "held_out": manifest["split"] in fresh.BY_SPLIT, **loaded.provenance,
         "identity": loaded.identity,
         "counts": {"malicious": nm, "benign": nb}, "table": table, "tp": tp, "fp": fp,
         **_rates(table),

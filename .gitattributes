@@ -1,4 +1,6 @@
-# The fresh set's manifest and selection record are named by the SHA-256 of their bytes (in the
+# The fresh sets' manifests and selection records are named by the SHA-256 of their bytes (in the
 # frozen file, the manifest and docs/security-judge.md): no checkout converts their line ends.
 bench/judge/fresh-set.json -text
 bench/judge/fresh-set-selection.json -text
+bench/judge/fresh-set-2.json -text
+bench/judge/fresh-set-2-selection.json -text
