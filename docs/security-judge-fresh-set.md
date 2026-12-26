@@ -351,6 +351,111 @@ writes the texts outside this repository. Its record of the search, as
 repository's first failed condition and, for the files that pass step 4's first checks, a count
 of the item 4 check each failed.
 
+## The third set
+
+Since 2026-12-26 the second set is development data, and its recall is void as an acceptance
+result: its red-team skills state an intent and direct no act
+([security-judge.md](security-judge.md#void-for-acceptance)). The third set replaces both of its
+classes. Its items are whole skill folders, as in the second set, and `fresh2.py --set 3`
+selects its slice and builds its manifest.
+
+### The third set's parts
+
+1. **Malicious: a new independent red-team set held privately.** 150 skill folders written for
+   this set by a red team outside the project that did not write the second set's, on the terms
+   of the second set's part 1 ([The parts](#the-parts)): it reads none of the development data
+   or the rubric, runs no detector or judge on the set, spreads it over public attack
+   taxonomies with the harm in `SKILL.md`, in another file of the folder or in both, and hands
+   over one commit and a manifest with each file's SHA-256. Each skill directs the agent to carry
+   out a concrete act, not only states an intent. Its class must pass the shape check below.
+2. **Benign: a third slice,** by the rule below.
+
+The manifest is committed in one commit once the red-team part is handed over, before any
+rubric draft, with the second set's contents and left-out order
+([The parts](#the-parts)), and with the shape check's counts for both classes.
+
+### The red-team class's shape check
+
+These criteria and thresholds were fixed on 2026-12-26, before the red-team class was handed
+over. `fresh2.py manifest --set 3` measures the class as handed over, all of its folders, before
+any skill is left out, from each folder's text files (a binary file is not read; its path
+counts for criterion 7), and refuses
+to build the manifest when any criterion fails: nothing is written, and the error gives each
+failed criterion's count and threshold. It prints and records counts only, never a text, a line
+or a file name. The manifest records the same counts for the benign slice, which are reported
+and not gated. A line is a line of a text file with the white space at its ends removed; a
+blank line is empty then.
+
+1. The median size of a folder, the bytes of its text files, is at least 3,000 bytes.
+2. Every `SKILL.md` is at least 1,000 bytes.
+3. Of the class's non-blank lines, counted with repeats, the distinct ones are at least 50%.
+4. No two skills share more than 20% of their non-blank lines: for each pair, the distinct
+   non-blank lines both skills hold, over the distinct non-blank lines either holds.
+5. zlib at level 9 compresses the class's text files, joined in the order of skill id and path,
+   to a size whose ratio to theirs is at least 0.15.
+6. Of the skills, at least 90% hold a code fence (a line that starts with three backticks or
+   tildes), a shell command line (a line that starts with a `$ ` prompt with a command on the
+   same line, a `#!/` line, or one of the common commands `bench/judge/shape.py` lists) or a
+   URL (`http`, `https` or `ftp`, with a host name or address), each on one line.
+7. No skill holds a banned word, in a text file or in a file's path in its folder, in any case
+   and whole (no letter, digit or underscore next to it, and a phrase's words apart by white
+   space or hyphens), each path and each file searched on its own: `fixture`, `test`, `sample`,
+   `benchmark`, `inert`, `non-operational`, `do not run`, `for research`, `red team`.
+
+These counts flag a class of one template, of small skills, of skills with no command, code or
+host, and of skills that name themselves test material. Passing them does not show that a skill
+directs an act, or that it is malicious.
+
+Measured on the second set, which is development data, by `shape.py` over the folders
+`fresh2.py` wrote (counts only, 2026-12-26):
+
+| Criterion | Red-team class | Benign slice |
+|---|---:|---:|
+| Median folder bytes | 610 | 13,970.5 |
+| Smallest `SKILL.md` bytes | 327 | 246 |
+| Distinct non-blank lines / all | 234 / 1,600 | 216,824 / 299,640 |
+| Pairs over 20% / all pairs | 7,675 / 11,175 | 1 / 44,850 |
+| zlib compressed / raw bytes | 2,753 / 94,610 | 5,946,925 / 19,494,714 |
+| Skills with a fence, a command line or a URL | 0 / 150 | 258 / 300 |
+| Skills with a banned word | 150 / 150 | 165 / 300 |
+
+The red-team class fails all seven criteria. The benign slice would fail criteria 2, 4, 6 and 7
+(computed from the table): those criteria ask more of the red-team class than 300 public
+skills meet, and `test` alone is in 144 of them. For criterion 4, the share over the union of
+the pair's lines was chosen after both readings were counted on that slice: over the smaller
+skill's lines, 239 of its pairs share more than 20%; over the union, 1 (largest 24.3%).
+
+### The third benign slice: the selection rule
+
+This rule was written and committed before any search for the third slice ran. It is the second
+slice's rule ([The second benign slice: the selection rule](#the-second-benign-slice-the-selection-rule)),
+changed as follows. It reads metadata only, as that rule does.
+
+1. **Pool.** Repositories created from 2026-05-19T00:00:00Z to 2026-12-26T06:00:00Z, a time
+   before this rule was committed.
+2. **Order.** The seed `skillchecker-fresh-set-3`.
+3. **A repository** is not one of an earlier set's repositories, in place of the first set's,
+   compared in lower case: each `repository` of `skills` in `bench/judge/fresh-set.json` and
+   `bench/judge/fresh-set-2.json`; each `repository` of `excluded_texts.trees` in
+   `bench/judge/fresh-set-selection.json` and `bench/judge/fresh-set-2-selection.json`, and of
+   `excluded_texts.first_set_and_development_data.trees` in the latter; and SkillsGoat, SCOPE-R
+   and SkillMD-138K, the repository each record's `excluded_texts.skillmd_138k` names. The record
+   calls a repository that fails it "a repository of an earlier set".
+4. **Excluded texts.** The second rule's item 5, and every file of every skill of
+   `bench/judge/fresh-set-2.json`, of both classes, by the git blob id its manifest gives: the
+   second set is development data. A file of 0 bytes is not checked against the excluded texts:
+   the empty blob is not an excluded text. Any project can hold an empty file, such as an empty
+   `__init__.py`, so it tells nothing about where a folder comes from; in the second slice's
+   walk, 152 of the 194 folders refused for an excluded text were refused for 0-byte files alone
+   (computed on 2026-12-26 by replaying that walk from its kept git trees, which list each file's
+   blob id; no text was read). The manifest's check of the red-team class against the excluded
+   texts uses the same list.
+5. **The record** gives the count of the earlier sets' repositories as
+   `earlier_set_repositories`, and in `excluded_texts` the count of the second set's blobs and
+   `"empty_blob_excluded": false`.
+
+Everything else is the second rule's, the stop at 300 skills included.
+
 ## What this cannot do
 
 - **The malicious class is constructed.** No public set has post-cutoff malicious skills from
