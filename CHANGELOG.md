@@ -105,7 +105,10 @@ All notable changes to this project are listed here. The format follows
   run judged and scored as intended, and every red-team skill a template that states a harmful
   intent, with no URL or code fence; the result stands, and in the diagnosis's judgment the
   13/150 is recall on declared intents, not an estimate of recall on skills that direct a
-  harmful act. The set is development data from 2026-12-26 (#469).
+  harmful act. The set is development data from 2026-12-26 (#469). The maintainer then voided
+  that recall as an acceptance result, since the set's malicious class directs no act; the
+  recorded numbers and the bar stay, and the false-positive rate, measured before any text was
+  read, stands. The next freeze is accepted only on a third fresh set (#457).
 
 ### Fixed
 

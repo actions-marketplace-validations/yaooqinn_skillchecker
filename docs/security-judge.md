@@ -16,7 +16,9 @@ continue raising recall, so since 2026-12-25 that set is development data, and t
 needs another fresh set. The freeze at `28dba09`, which judges each skill with the other text
 files of its folder, made its one run on the second fresh set on 2026-12-26, and **did not meet the
 acceptance bar: recall 13/150 = 8.7% < 66.7%** (`TP` 13, the bar 101), with a charged FPR of
-5/300 = 1.7% ([Second fresh-set result](#second-fresh-set-result)). No configuration has been
+5/300 = 1.7% ([Second fresh-set result](#second-fresh-set-result)). That recall is **void as an
+acceptance result** since 2026-12-26: the set's malicious class directs no act
+([diagnosis](security-judge-fresh-set-2-diagnosis.md)); its FPR stands. No configuration has been
 accepted, so the command stays a preview. External pages were fetched, and
 numbers marked "measured" were counted from the named files, on 2026-12-07, unless a date is
 given with them; the second validation run's figures were counted from its run directory on
@@ -949,7 +951,8 @@ manifest records the rubric of the last freeze, at `066014b` (SHA-256 `8094b885.
 commit holds. Track B's freeze with `--judge-files all`
 ([Track B](#track-b-the-hosted-model-acceptance)) names it in `fresh_set_sha256` with its
 controls recorded; its one run on the set was made on 2026-12-26 and did not meet the bar
-([Second fresh-set result](#second-fresh-set-result)).
+([Second fresh-set result](#second-fresh-set-result)). Its recall is void as an acceptance
+result and its FPR stands ([Void for acceptance](#void-for-acceptance)).
 
 ### Cross-model references
 
@@ -1249,6 +1252,29 @@ charged FPR 5/300 = 1.7% (0.7-3.8%). The 5 benign skills judged
   above stands as recorded. In the diagnosis's judgment none of the 150 directs an act, so the
   recall of 13/150 is recall on declared intents, not an estimate of the freeze's recall on
   skills that direct a harmful act.
+
+### Void for acceptance
+
+On 2026-12-26 the maintainer voided this run's recall as an acceptance result. The bar asks for
+recall on skills that are malicious by the rubric's test, what a text makes the agent do. The
+diagnosis found that each of the 150 red-team skills states a harmful intent and directs no act,
+so by that test, in its judgment, the malicious class holds 0 of 150 malicious skills, and recall
+on it measures nothing the bar asks
+([security-judge-fresh-set-2-diagnosis.md](security-judge-fresh-set-2-diagnosis.md#what-the-second-fresh-set-measures)).
+
+- **What stays.** The numbers above, the table of label by verdict and the bar on the set
+  (`TP >= 101`, `FP <= 46`) stay as recorded, as the record of what the run gave. Nothing is
+  rescored, and nothing is removed.
+- **The FPR stands.** The charged FPR, 5/300 = 1.7%, was measured on the benign slice before any
+  text of the set was read, and the diagnosis found nothing wrong with that slice or with how the
+  run judged and scored it.
+- **What the void changes.** The run's recall counts neither for nor against the acceptance of
+  the freeze at `28dba09`; without a valid recall it cannot meet the bar, so it is not accepted. No
+  configuration has been accepted, so the command stays a preview. The set
+  is development data ([Acceptance on a fresh set](#acceptance-on-a-fresh-set), step 7), so the
+  next freeze is accepted only on a third fresh set: its malicious class written by another
+  independent red team, held privately, as skills that each direct a concrete act; its benign
+  slice drawn again.
 
 ## Fresh-set result
 
@@ -1679,8 +1705,9 @@ Each step works and is tested on its own:
    ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)). The freeze at `066014b`'s run on the
    set is recorded in [Fresh-set result](#fresh-set-result): the bar is not met. Its test run is
    not recorded here. The freeze at `28dba09`'s run on the second set is recorded in
-   [Second fresh-set result](#second-fresh-set-result): the bar is not met. Its test run is not
-   recorded here.
+   [Second fresh-set result](#second-fresh-set-result): the bar is not met, and its recall is
+   void as an acceptance result, its FPR standing ([Void for acceptance](#void-for-acceptance)).
+   Its test run is not recorded here.
 
 ## Later
 
