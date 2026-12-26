@@ -2901,6 +2901,15 @@ def test_the_committed_fresh_set_holds_its_counts_bar_attestation_and_last_freez
         assert phrase in section, phrase
 
 
+def test_each_fresh_set_s_committed_records_keep_their_bytes_in_every_checkout():
+    # Each is named by the SHA-256 of its bytes, so no checkout may convert its line ends.
+    records = [s.manifest for s in fresh.SETS.values()] + [
+        "bench/judge/fresh-set-selection.json", fresh2.SELECTION]
+    attrs = subprocess.run(["git", "check-attr", "text", "--", *records], cwd=BENCH.parents[1],
+                           capture_output=True, text=True, check=True).stdout.splitlines()
+    assert attrs == [f"{r}: text: unset" for r in records]
+
+
 def test_the_committed_second_set_holds_its_counts_bar_attestation_and_last_freeze():
     doc = json.loads((BENCH / "fresh-set-2.json").read_text("utf-8"))
     skills, red = doc["skills"], doc["sources"]["red-team"]
