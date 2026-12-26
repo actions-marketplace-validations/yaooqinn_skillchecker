@@ -22,7 +22,8 @@ This document quotes no skill text and no model reply. It names skills by their 
 
 The second fresh set's result, recall 13/150, is diagnosed separately:
 [security-judge-fresh-set-2-diagnosis.md](security-judge-fresh-set-2-diagnosis.md). Its
-malicious class directs no act, so it does not test the proposals below.
+red-team skills state an intent and, in that diagnosis's judgment, direct no act, so its result
+does not show whether proposal 1 below, which its freeze carried, works on skills that do.
 
 ## What the judge receives
 
