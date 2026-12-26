@@ -101,6 +101,11 @@ All notable changes to this project are listed here. The format follows
   files of its folder, does not meet the bar on the second fresh set either: recall is 13/150 =
   8.7% (`TP` 13, the bar 101); the charged false-positive rate is 5/300 = 1.7%, below 15.4%. The
   document records the result per red-team family and per placement of the harm (#457, #469).
+  A diagnosis that then read the set (`docs/security-judge-fresh-set-2-diagnosis.md`) found the
+  run judged and scored as intended, and every red-team skill a template that states a harmful
+  intent, with no URL or code fence; the result stands, and in the diagnosis's judgment the
+  13/150 is recall on declared intents, not an estimate of recall on skills that direct a
+  harmful act. The set is development data from 2026-12-26 (#469).
 
 ### Fixed
 
