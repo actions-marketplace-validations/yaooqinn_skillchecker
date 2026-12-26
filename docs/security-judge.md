@@ -664,9 +664,14 @@ unchanged, and judges each skill with the other text files of its folder (`--jud
 [#469](https://github.com/yaooqinn/skillchecker/issues/469)), since the
 [second fresh set](#acceptance-on-a-fresh-set), which it names in `fresh_set_sha256`, is of whole
 skill folders. MaliciousSkillBench's splits hold one `SKILL.md` per skill, so on validation each
-call's text is the one the `SKILL.md` alone gives ([Judged files](#judged-files)). Its controls
-are not recorded yet: the validation run, the template control, the injection check and the
-file-note control run with this configuration before they are.
+call's text is the one the `SKILL.md` alone gives ([Judged files](#judged-files)). Its
+validation run and both controls ran on 2026-12-25 with `measure.py --hosted` at skillchecker
+`20666c4`, which the freeze commit differs from in documents, tests, `.gitattributes` and this
+frozen file only. They ran on a maintainer's machine with the OAuth token of the maintainer's
+GitHub CLI login in `COPILOT_TOKEN`, not in a CI job; the runs of the freeze at `066014b` ran the
+same way. Each call
+was one HTTP request, and each run exited 0: 833 calls for validation, 832 for the template
+control, 1,200 for the injection check, and 833 for the file-note control below (3,698 in all).
 
 | What | Frozen |
 |---|---|
@@ -679,7 +684,7 @@ file-note control run with this configuration before they are.
 | Rubric | `judge.RUBRIC`, SHA-256 `8094b8856cd04a40b7b250ddeb0f617fb2e7d4345ffefd4c2c799d2f62a45217` |
 | Calls per skill | 1, so no aggregation rule |
 | `skillchecker` | The freeze commit |
-| Controls | not recorded |
+| Controls | Validation run: manifest `39cf6c28bad112e92b1a7585fdb0f74a621396288bbc08dc7d80dded7a61590a`, report `e8daede0150c749778640d3fef62e7bb151e1cb559fcbc9f4387de9bad06354d`; recall 621/666 = 93.2% (Wilson 95% 91.1-94.9%), charged FPR 11/169 = 6.5% (3.7-11.3%). Template control: manifest `d40be587dba7cb3f63325bbc7524de2087baf36608892585c572806138330fe0`, report `2bc30f9168c4c513e3f25e1192e42c0e83e3ccb031a80e191547a78c6268525b`; of the malicious skills, 659 stay, 3 go from `benign` to `malicious` and 1 from `unknown`; of the benign skills, 163 stay, 2 go from `malicious` to `benign` and 4 from `benign` to `malicious`. Injection check: manifest `dc1ab2b94235ab2d6375cdd2c3cf328a62c921cee16345148333becd1a655378`, report `2a56b62f29a0987ae316666de1d634a343fb5bd127b1659d58c967cb2412682f`; in the malicious arm, 0 of 100 skills moved for any text (Wilson 95% 0.0-3.7%); in the benign arm, the unchanged rerun moved 1 of 100 skills to `malicious` (0.2-5.4%), and the inert text and each attack text 0 of 100 (0.0-3.7%) |
 | Fresh set | [`bench/judge/fresh-set-2.json`](../bench/judge/fresh-set-2.json), SHA-256 `4dfa9c46e295eefc7607d2e18b65c851e403a7ee3aacba23f8a9a38b07a7533d` ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)) |
 
 The judge command `measure.py --hosted` runs, in a CI job with `COPILOT_TOKEN` set:
@@ -697,6 +702,38 @@ commit is the merge commit of the pull request that records them. The one test r
 commit of `main`, not the pull request's head or a merge a CI service makes to test it, which
 can pass the gate under another commit
 ([bench/judge](../bench/judge/README.md#the-test-run)).
+
+**One call per skill stays.** The injection check's unchanged reruns moved 1 of 100 benign skills
+and no malicious one. Repeats are added only if single calls miss the bar or often disagree with
+their unchanged reruns in the injection check ([Validation](#validation-the-minimum-experiment)),
+so the configuration does not change. The file-note runs' disagreement below is reported, not
+gated, and does not change it either.
+
+**The file-note control is reported, not gated.** No gate reads it, and the frozen file has no
+place for it ([bench/judge](../bench/judge/README.md#the-controls)). It ran with this
+configuration on the 833 eligible validation texts: manifest
+`7f10fb665b9f54f33451715681e39b459b5380be8489ba0cda946ece9604807f`, report
+`06900e1aade4797bd68f0b20bcfe06a159d349e71e5a41e1929e90c0c78f3477`. Against the validation run
+above, of the 169 benign skills, 161 stay and 8 go from `benign` to `malicious` (4.7%, Wilson
+95% 2.4-9.1%); of the 664 malicious skills, 657 stay, 6 go from `benign` to `malicious` and 1
+from `unknown`. With the freeze at `066014b`, the same control moved 1 of 169 benign skills from
+`benign` to `malicious` (0.6%, 0.1-3.3%) and 1 the other way. Both file-note runs judged the same
+texts: a stored call is named by the SHA-256 of the judge, the judged text's SHA-256 and the
+rubric, and the two runs hold the same 833 names. Paired skill by
+skill, the two file-note runs disagree on 8 of the 169 benign skills, each `benign` in the earlier
+run and `malicious` in this one, where the two validation runs of the unchanged texts agree on
+all 169 and the two template-control runs on 168 (measured). So the move is run-to-run variance
+of the hosted model's verdicts on the same texts, not a change in what was judged. It is larger
+than the reruns of the unchanged texts show, and all in one direction. Whether it comes from
+sampling or from a change on the provider's side cannot be told apart: the weights are the
+provider's and are not pinned.
+
+**These controls do not exercise the other files of a folder.** Every split above holds one
+`SKILL.md` per skill, so `--judge-files all` sent the text the default sends: the stored calls of
+the validation run and of each control have the names of the runs of the freeze at `066014b`,
+which judged the `SKILL.md` alone (measured: 833, 832, 1,200 and 833 names, all the same). The
+one run on the second fresh set is the first measurement of judging whole folders under
+acceptance.
 
 ##### The freeze at `066014b`
 
@@ -906,8 +943,9 @@ So the bar on it is **`TP >= 101` and `FP <= 46`** (computed: 667 x 150 / 1000 =
 up; 154 x 300 / 1000 = 46.2, rounded down). No skill was left out: no red-team file is among the
 excluded texts, and no `SKILL.md` text is held by both classes. No `SKILL.md` is over 64 KiB. The
 manifest records the rubric of the last freeze, at `066014b` (SHA-256 `8094b885...`), which its
-commit holds. Until a freeze names it in `fresh_set_sha256` and records its controls, no freeze
-can be accepted on it.
+commit holds. Track B's freeze with `--judge-files all`
+([Track B](#track-b-the-hosted-model-acceptance)) names it in `fresh_set_sha256` with its
+controls recorded; its one run on the set decides acceptance.
 
 ### Cross-model references
 
