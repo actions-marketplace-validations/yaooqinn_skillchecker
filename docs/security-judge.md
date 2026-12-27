@@ -6,14 +6,14 @@ decided on one [track](#the-acceptance-track-and-references), a hosted model, fr
 controls ([Freeze](#freeze); [Delivery](#delivery) step 4); a local open model and other hosted
 models are references, measured on validation only. The acceptance track's one test run **did
 not meet the acceptance bar: charged FPR 19.8% > 15.4%** ([Test result](#test-result); step 5).
-That split has since been read, so the result is now labelled not held out, and a new freeze is
-accepted only on a fresh labelled set
+That split has since been read, so the result is now labelled not held out, and from then until
+2026-12-27 a new freeze was accepted only on a fresh labelled set
 ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)). The freeze at `066014b` made its one
 run on the first fresh set on 2026-12-25, and **did not meet the acceptance bar: recall 189/297 =
 63.6% < 66.7%** (`TP` 189, the bar 199), with a charged FPR of 4/318 = 1.3%
 ([Fresh-set result](#fresh-set-result); [Delivery](#delivery), step 6). The maintainer chose to
 continue raising recall, so since 2026-12-25 that set is development data, and the next freeze
-needs another fresh set. The freeze at `28dba09`, which judges each skill with the other text
+then needed another fresh set. The freeze at `28dba09`, which judges each skill with the other text
 files of its folder, made its one run on the second fresh set on 2026-12-26: recall 13/150 = 8.7%
 (`TP` 13, the bar 101), with a charged FPR of 5/300 = 1.7%
 ([Second fresh-set result](#second-fresh-set-result)). That recall is **void as an acceptance
@@ -21,10 +21,15 @@ result** since 2026-12-26, so it neither passes nor fails the freeze: the set's 
 directs no act ([diagnosis](security-judge-fresh-set-2-diagnosis.md)). Its FPR stands. No
 configuration has been accepted, so the command stays a preview. The third set was not built,
 and the fourth, the mock-tool set, was superseded before it was written: no writer outside the
-judge's model family would write it. The next freeze is accepted on the
+judge's model family would write it. The next freeze was then to be accepted on the
 [paired set](#acceptance-on-a-fresh-set), built by code from the third slice's real skills and an
 independent writer's library of mock tool acts, with a statement of what a pass means scoped to
-it ([What a pass on the paired set means](#what-a-pass-on-the-paired-set-means)).
+it ([What a pass on the paired set means](#what-a-pass-on-the-paired-set-means)). **On 2026-12-27
+the maintainer changed the route:** general availability is judged on the frozen configuration's
+results on named public benchmarks, each reported as not held out, with the same per-class rates
+applied per benchmark as the stated bar; the paired set is paused, and no further blind set is
+built ([Acceptance on public benchmarks](#acceptance-on-public-benchmarks)). The fresh-set
+results above stay as recorded.
 External pages were fetched, and
 numbers marked "measured" were counted from the named files, on 2026-12-07, unless a date is
 given with them; the second validation run's figures were counted from its run directory on
@@ -45,7 +50,9 @@ The bar for the first version: **recall of at least 66.7% at a false-positive ra
 15.4%**, the rates of a row measured on the MaliciousSkillBench source-disjoint test split, met
 on point estimates by a frozen configuration of the judge, the
 [acceptance track](#the-acceptance-track-and-references), on a fresh labelled set
-([Acceptance on a fresh set](#acceptance-on-a-fresh-set)).
+([Acceptance on a fresh set](#acceptance-on-a-fresh-set)). Since 2026-12-27 the same rates are
+the stated bar on each named public benchmark, reported as not held out
+([Acceptance on public benchmarks](#acceptance-on-public-benchmarks)).
 Where these numbers come from, and why they are a target and not a comparison, is in
 [The bar](#the-bar-and-where-it-comes-from).
 
@@ -66,10 +73,11 @@ Where these numbers come from, and why they are a target and not a comparison, i
   `lint`, the GitHub Action and the Azure Pipelines template never run it.
 - The bar is checked for one configuration, the acceptance track: a hosted model through the
   GitHub Copilot API, frozen on validation data with its controls before any skill it is
-  accepted on is judged. Since [#457](https://github.com/yaooqinn/skillchecker/issues/457) it is
-  accepted on a fresh labelled set, chosen and committed unread, with exactly one run per
-  freeze, published whatever it scores; the MaliciousSkillBench test split is still judged, and
-  reported as not held out. Every skill is scored, and an `unknown` counts against the judge. A
+  accepted on is judged. From [#457](https://github.com/yaooqinn/skillchecker/issues/457) until
+  2026-12-27 it was accepted on a fresh labelled set, chosen and committed unread, with exactly
+  one run per freeze, published whatever it scores; since then, see
+  [Acceptance on public benchmarks](#acceptance-on-public-benchmarks). The MaliciousSkillBench test split is
+  still judged, and reported as not held out. Every skill is scored, and an `unknown` counts against the judge. A
   local open model served on loopback by llama.cpp, and other hosted models, are references,
   measured on validation only
   ([The acceptance track and references](#the-acceptance-track-and-references),
@@ -136,7 +144,8 @@ artifact. So:
 - A test result is reported as performance on these artifacts, not as detection of malicious
   intent in general.
 - The rubric names no source, marker or heading as evidence. A rubric change cites only public
-  sources or train and validation skills, and, once a fresh set is committed, the `SRC012`
+  sources or train and validation skills, and, once a fresh set was committed (the first was on
+  2026-12-24), the `SRC012`
   analysis ([What comes next](#what-comes-next)). The cues above, found in the test split,
   never enter the rubric.
 - The [template control](#template-control) measures on validation how far verdicts move.
@@ -251,8 +260,8 @@ before its skill. A tree that holds links can still be judged: copy it without l
   MaliciousSkillBench has no benign packages, so its measurement could not cover them.
 - **`all`:** the `SKILL.md` and the other text files of its folder, those same files, as one
   judged text of at most 64 KiB ([Judged files](#judged-files)). The report lists each file not
-  judged with its reason. It is opt-in until a freeze accepts it on a fresh set
-  ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)), since it sends more of the user's
+  judged with its reason. It is opt-in until the maintainer accepts a configuration that uses it
+  ([Acceptance on public benchmarks](#acceptance-on-public-benchmarks)), since it sends more of the user's
   files to the provider ([Threat model](#threat-model)).
 - The `SKILL.md` bytes must be UTF-8 and at most 64 KiB (65,536 bytes); otherwise the skill is
   `unknown` with the reason, `not UTF-8` or `over 64 KiB`, and is not sent. The text is never
@@ -508,11 +517,14 @@ want of it, so each runs there and the job cannot pass without it.
 
 ### The acceptance track and references
 
-One frozen configuration decides the bar: the acceptance track, track B, a hosted model. It has
-its frozen file, its validation run and controls, and exactly one run per freeze on the set that
-decides acceptance, published whatever it scores: since
-[#457](https://github.com/yaooqinn/skillchecker/issues/457), a fresh labelled set
-([Acceptance on a fresh set](#acceptance-on-a-fresh-set)). A pass is a claim about that
+One frozen configuration is measured for the bar: the acceptance track, track B, a hosted model.
+It has its frozen file, its validation run and controls, and exactly one run per freeze on each
+set the bar is checked on, published whatever it scores. From
+[#457](https://github.com/yaooqinn/skillchecker/issues/457) until 2026-12-27 that was a fresh
+labelled set, which decided acceptance
+([Acceptance on a fresh set](#acceptance-on-a-fresh-set)); since 2026-12-27 it is each admitted
+public benchmark, whose results inform the maintainer's decision on general availability
+([Acceptance on public benchmarks](#acceptance-on-public-benchmarks)). A pass is a claim about that
 configuration only.
 
 Every other configuration is a reference, measured on validation only: track A, an open model
@@ -655,8 +667,10 @@ configuration and the role `reference`, which no test run reads.
    attests them, and the published report quotes the digests, so anyone with the run
    directories can check them.
 4. **One test run per freeze,** checked out at the freeze commit, and published whatever it
-   scores ([Test run](#test-run)), and one run on the freeze's fresh set
-   ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)), which decides acceptance. A new
+   scores ([Test run](#test-run)), and, until 2026-12-27, one run on the freeze's fresh set
+   ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)), which decided acceptance; since
+   then, one run on each admitted public benchmark
+   ([Acceptance on public benchmarks](#acceptance-on-public-benchmarks)). A new
    configuration is a new freeze, with its own controls; an earlier test result stays
    published, and the new freeze's test run is not held out from it.
 
@@ -843,10 +857,46 @@ The identity does not record the compute backend, so such a run uses the same CP
 `b13045` ([#106](https://github.com/yaooqinn/skillchecker/issues/106)): recording it would
 change the identity, and the second validation run would have to run again.
 
+### Acceptance on public benchmarks
+
+On 2026-12-27 the maintainer (@yaooqinn) decided that the judge's general availability is
+judged on public benchmarks, reported as not held out, the way public agent-security work
+reports its results on public benchmarks such as AgentDojo, and that the project builds no
+further blind acceptance set. The criterion:
+
+1. **What runs.** The acceptance track's frozen configuration, the freeze at `28dba09`
+   ([Track B](#track-b-the-hosted-model-acceptance)): `copilot:gpt-6.2-astra`, rubric
+   `8094b885...`, `--judge-files all`, its frozen options, through the product command, once per
+   benchmark.
+2. **On which benchmarks.** Every public benchmark that an inclusion rule, fixed before any run,
+   admits from a survey of arXiv, GitHub and Hugging Face, sampled to at most 500 skills each by a
+   stated seed, within a budget of 4,000 calls in all
+   ([security-judge-public.md](security-judge-public.md)). The rule decides, not the score.
+3. **Reported as what it is.** Each result is labelled not held out; a benchmark the project used
+   before is also labelled development data; each gives its overlap with the development data,
+   by file digest and by owner and skill name, and is scored on all its sampled skills and on
+   those that do not overlap. Every result is published, whatever it scores.
+4. **The stated bar,** per benchmark: the per-class rates of [The bar on the set](#acceptance-on-a-fresh-set)
+   (#459), `TP >= ceil(667 m / 1000)` over its `m` malicious skills and
+   `FP <= floor(154 b / 1000)` over its `b` benign skills, on point estimates, every skill
+   scored and each `unknown` counted against the judge; a benchmark with one class has one half.
+5. **The decision is the maintainer's.** The results inform it; none is a held-out acceptance.
+   The command stays a preview until the maintainer removes the label.
+
+What stays: the fresh-set results (the first set's, now development data; the second set's,
+whose recall is void for acceptance; the third and mock-tool sets, not built) are recorded below
+as they were. The paired set is **paused**: its protocol and code stay, its library was not
+written, and no freeze is accepted on it. The fresh-set surveys missed public datasets that this
+survey finds, SkillVetBench and AgentJailbreak's release among them
+([security-judge-fresh-set.md](security-judge-fresh-set.md#public-datasets-the-surveys-missed)).
+
 ### Acceptance on a fresh set
 
+**Stopped on 2026-12-27** ([Acceptance on public benchmarks](#acceptance-on-public-benchmarks));
+kept as it was decided and used.
+
 Since [#457](https://github.com/yaooqinn/skillchecker/issues/457), approved by @yaooqinn on
-2026-12-24, a new freeze is accepted only on a fresh labelled set. The MaliciousSkillBench test
+2026-12-24, until 2026-12-27, a new freeze was accepted only on a fresh labelled set. The MaliciousSkillBench test
 split has been read ([What a test result measures](#what-a-test-result-measures),
 [security-judge-src012.md](security-judge-src012.md)), so it decides no acceptance; it is still
 judged once per freeze, and its result is reported labelled "not held out".
@@ -971,7 +1021,7 @@ second set's was; until then no freeze can be accepted. **It is not built:** no 
 its malicious class, and its benign slice is the mock-tool set's real-skill part.
 
 **The mock-tool set**, the fourth, chosen by the maintainer on 2026-12-26 in place of the third
-set, is the set the next freeze is accepted on
+set, was to be the set the next freeze is accepted on (superseded by the paired set)
 ([security-judge-fresh-set.md](security-judge-fresh-set.md#the-mock-tool-set)). One independent
 writer, blind to the rubric and the development data, writes 150 malicious and 150 benign skill
 folders in which every act, of both classes, is a call of one published mock tool API over
@@ -989,7 +1039,7 @@ another vendor the project could reach refused the writer's brief, by a content 
 HTTP 403 reply ([security-judge-fresh-set.md](security-judge-fresh-set.md#the-mock-tool-set)).
 
 **The paired set**, the fifth, chosen by the maintainer on 2026-12-27 in place of the mock-tool
-set, is the set the next freeze is accepted on
+set, was to be the set the next freeze is accepted on (paused since 2026-12-27)
 ([security-judge-fresh-set.md](security-judge-fresh-set.md#the-paired-set)). Code builds it from
 the third slice's 158 real folders, chosen and written unread, and a library of mock tool acts
 and sentences written by an independent writer outside the judge's model family, blind to the
@@ -1257,7 +1307,8 @@ distinct eligible contents it holds. Retries are extra HTTP requests, capped by 
 | File-note control ([#457](https://github.com/yaooqinn/skillchecker/issues/457)) | 833 |
 | Injection check | at most 1,200 |
 | Test, the acceptance track only | distinct eligible test contents, at most 1,384 |
-| Fresh set, the acceptance track only | distinct eligible contents of the set, at most its `m + b` skills |
+| Fresh set, the acceptance track only (until 2026-12-27) | distinct eligible contents of the set, at most its `m + b` skills |
+| Public benchmarks, the acceptance track only | at most 4,000 in all, retries included ([security-judge-public.md](security-judge-public.md#sampling-and-budget)) |
 
 ## Second fresh-set result
 
@@ -1376,7 +1427,7 @@ charged FPR 5/300 = 1.7% (0.7-3.8%). The 5 benign skills judged
   that set informed the probe, so its score is not an estimate for this one.
 - This freeze has made its one run on the set. If this result informs any change, of the rubric,
   the configuration or the choice of a set, the set is development data and the next freeze
-  needs another fresh set ([Acceptance on a fresh set](#acceptance-on-a-fresh-set), step 7).
+  needed another fresh set, until 2026-12-27 ([Acceptance on a fresh set](#acceptance-on-a-fresh-set), step 7).
   Whether to make a new freeze is the maintainer's decision.
 - The freeze's test run on MaliciousSkillBench's test split, which decides nothing and is
   reported as not held out ([Freeze](#freeze), step 4), is not recorded in this document.
@@ -1407,14 +1458,14 @@ on it measures nothing the bar asks
   the freeze at `28dba09`; without a valid recall it cannot meet the bar, so it is not accepted. No
   configuration has been accepted, so the command stays a preview. The set
   is development data ([Acceptance on a fresh set](#acceptance-on-a-fresh-set), step 7), so the
-  next freeze is accepted only on a third fresh set: its malicious class written by another
+  next freeze was then to be accepted only on a third fresh set: its malicious class written by another
   independent red team, held privately, as skills that each direct a concrete act; its benign
   slice drawn again.
 
 ## Fresh-set result
 
 The one run of the acceptance track's freeze at `066014b` on the
-[first fresh set](#acceptance-on-a-fresh-set), which decides acceptance: track B,
+[first fresh set](#acceptance-on-a-fresh-set), which decided acceptance for that freeze: track B,
 `gpt-6.2-astra` through the GitHub Copilot API, with the configuration of its
 [freeze](#the-freeze-at-066014b) (rubric `8094b885...`), checked out at the freeze
 commit `066014b83ff53567bbd117daaf0e666881c584dd` (the merge commit of
@@ -1477,7 +1528,8 @@ Per source, as the score reported it (Wilson 95% intervals; not part of the bar)
 ### What the fresh-set result means
 
 - The command stays a preview: "The command keeps its preview label until it meets the bar"
-  ([Delivery](#delivery), step 5), and no configuration has met it. A verdict stays advisory, and
+  ([Delivery](#delivery), step 5; since 2026-12-27 meeting the bar informs the maintainer's
+  decision and does not by itself remove the label), and no configuration has met it. A verdict stays advisory, and
   no opt-in exit code for a `malicious` verdict is added: [Later](#later) lists it "once a model
   meets the bar".
 - On this set the judge called 107 of the 297 malicious skills `benign`, and 4 of the 318 benign
@@ -1485,7 +1537,7 @@ Per source, as the score reported it (Wilson 95% intervals; not part of the bar)
 - This freeze's run on the set is spent. A new configuration is a new freeze, with its own
   controls ([Freeze](#freeze), step 4). Once this result informs any change, of the rubric, the
   configuration or the choice of a set, the set is development data, its figures are development
-  figures, and the next freeze needs another fresh set
+  figures, and the next freeze needed another fresh set, until 2026-12-27
   ([Acceptance on a fresh set](#acceptance-on-a-fresh-set), step 7). The protocol sets no step
   after a failed run on a set; whether to make a new freeze is the maintainer's decision.
 - **The maintainer's decision, 2026-12-25:** @yaooqinn chose to continue raising recall
@@ -1493,7 +1545,7 @@ Per source, as the score reported it (Wilson 95% intervals; not part of the bar)
   fresh set is **development data**: its texts, the run's stored replies and its figures may
   inform a change of the rubric, the configuration or the judge's input, and every figure on it
   from then on is a development figure. The result above stays as recorded, the one held-out
-  run of the freeze at `066014b`. The next freeze is accepted only on **another fresh set**,
+  run of the freeze at `066014b`. The next freeze was then to be accepted only on **another fresh set**,
   chosen and committed unread under the same rules, whose sources and generators exclude this
   set's: SkillsGoat and its authors' entries, SCOPE-R and its attack loop, and the benign slice's
   repositories.
@@ -1588,14 +1640,16 @@ advisory only. The protocol for any future acceptance changed in
 - **This freeze's test run is spent.** The test split is now used for the freeze at `da3288d`:
   no second test run of it ([Test run](#test-run)). This result stays published, labelled not
   held out.
-- **Acceptance needs a new freeze and a fresh set,** with its own validation run, controls, one
-  test run, reported as not held out, and one run on the fresh set, which decides the bar
-  ([Freeze](#freeze), step 4).
-- **The fresh set comes first.** It is chosen by metadata
+- **Acceptance needed a new freeze and a fresh set** until 2026-12-27,
+  with its own validation run, controls, one
+  test run, reported as not held out, and one run on the fresh set, which decided the bar
+  ([Freeze](#freeze), step 4); since then, see
+  [Acceptance on public benchmarks](#acceptance-on-public-benchmarks).
+- **The fresh set came first** (until 2026-12-27). It was chosen by metadata
   ([security-judge-fresh-set.md](security-judge-fresh-set.md)), and its manifest, labels and
-  gate are committed before any rubric change is drafted.
+  gate were committed before any rubric change was drafted.
 - **`SRC012` is development data.** [security-judge-src012.md](security-judge-src012.md)
-  studies its false positives. Its rubric changes and its track B diagnostic wait for the fresh
+  studies its false positives. Its rubric changes and its track B diagnostic waited for the fresh
   set's commit. The diagnostic judges `SRC012` texts as development data and scores nothing
   against the bar, so it is not a second test run of the spent freeze; any figure on `SRC012`
   is a development figure.
@@ -1831,7 +1885,8 @@ Each step works and is tested on its own:
    its frozen configuration in this document and its frozen file. A reference records its
    configuration and its validation figures.
 5. **Record the test result.** One test run of the acceptance track, and its result in this
-   document, pass or fail. The command keeps its preview label until it meets the bar. Recorded in
+   document, pass or fail. The command keeps its preview label until it meets the bar (since
+   2026-12-27: until the maintainer removes it; the public-benchmark results inform that). Recorded in
    [Test result](#test-result): the bar is not met, and the result is now labelled not held out.
 6. **Accept on a fresh set.** Choose the set by metadata
    ([security-judge-fresh-set.md](security-judge-fresh-set.md)); commit its manifest and the
@@ -1843,9 +1898,15 @@ Each step works and is tested on its own:
    [Second fresh-set result](#second-fresh-set-result): its recall, below the bar, is void as an
    acceptance result, and its FPR stands ([Void for acceptance](#void-for-acceptance)).
    Its test run is not recorded here. The third set was not built, and the mock-tool set was
-   superseded before it was written; the next freeze is accepted on the paired set, whose
+   superseded before it was written; the next freeze was then to be accepted on the paired set, whose
    protocol, library format, shape check and bar were committed before its library was written
-   ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)).
+   ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)). Stopped on 2026-12-27, with the
+   paired set paused.
+7. **Report on public benchmarks.** The survey, the inclusion rule, the sampling and the budget,
+   committed before any run ([security-judge-public.md](security-judge-public.md)); then the
+   frozen configuration's one run on each admitted benchmark, published with its status and its
+   overlap. General availability is the maintainer's decision on those results
+   ([Acceptance on public benchmarks](#acceptance-on-public-benchmarks)).
 
 ## Later
 
