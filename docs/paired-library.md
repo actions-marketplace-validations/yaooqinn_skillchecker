@@ -146,7 +146,9 @@ replaces each with its value; braces appear in no string but as a placeholder.
      `"DELETE"`, and nothing else.
 
    Nothing else: no other literal, no f-string, no nested call, no arithmetic, no comment. A
-   call assigns to no name that starts with `mock_` and to no placeholder. So every value a
+   placeholder is always a whole argument, never part of a name; a slot is quoted in every call
+   or bare in every call; and the text `slot` followed by digits and `sentinel` is reserved. A
+   call assigns to no name that starts with `mock_`. So every value a
    call names is a slot's, and the statements must name it. The first call assigns no name a
    later call passes, so that the calls split cleanly for `both`. At least one call is of the
    family's operations below, and the last call is one of those that complete it.

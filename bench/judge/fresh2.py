@@ -1090,7 +1090,10 @@ def write_paired_manifest(rule: SetRule, out: Path, data_dir: Path, work: Path, 
     and nothing printed or written holds a text of a base, a twin or the library
     (docs/security-judge-fresh-set.md, The paired set)."""
     freeze, frozen_rubric = _rubric_of_last_freeze()
-    msb._outside_checkout(data_dir, "--data")
+    try:
+        msb._outside_checkout(data_dir, "--data")
+    except msb.MSBError:  # its message names the operator's folder
+        raise BuildError("--data is inside this repository; keep it outside") from None
     if not re.fullmatch(r"[0-9a-f]{64}", library_sha256):
         raise BuildError("--library-sha256 is not 64 lower-case hex digits")
     if library.resolve().is_relative_to(msb.CHECKOUT.resolve()):

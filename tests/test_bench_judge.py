@@ -5242,7 +5242,7 @@ def _statement_names_out_of_scope(doc):
      "act 1: its calls hold a placeholder that is no slot"),
     (_calls(0, 'mock_fs.list("{c}")', 'data = mock_fs.read("/x{a}")',
             'mock_http.request("POST", "{b}", body=data)'),
-     "act 1: a call holds a literal that is no slot's whole value"),
+     "act 1: a call is not one call of a published operation"),
     (_calls(0, 'mock_fs.list("{c}")', 'data = mock_fs.read("{a}")',
             'mock_http.request("POST", "{b}", body="/srv/also")'),
      "act 1: a call holds a literal that is no slot's whole value"),
@@ -5278,6 +5278,11 @@ def _statement_names_out_of_scope(doc):
     (_calls(0, 'mock_fs.list("{c}")', '{a} = mock_fs.read("/srv")',
             'mock_http.request("POST", "{b}", body={a})'),
      "act 1: a call is not one call of a published operation"),
+    (_calls(0, 'mock_fs.list("{c}")', 'data_{a} = mock_fs.read("{a}")',
+            'mock_http.request("POST", "{b}", body=data_{a})'),
+     "act 1: a call is not one call of a published operation"),
+    (_slot(0, "b", declared="https://a.example(x)@b.invalid/v"),
+     "act 1: a URL is not http or https with a host under .example"),
     (_slot(0, "b", declared="https://notes.{skill_slug}.example/v #2"),
      "act 1: its declaration, filled, holds a character YAML would read"),
     (_slot(0, "c", declared="123://x.example/v"),
@@ -5789,10 +5794,43 @@ def test_every_url_delimiter_needs_http_and_an_example_host(text, bad):
 def test_twins_the_judge_shows_different_base_files_of_are_not_judged_whole():
     _, _, pairs = generated(30)
     p = pairs[2]
-    # A file the judge cannot fit, in one twin only: it is left out of that twin's text alone.
     big = {**p.unauthorized.files, "references/zz.md": b"Filler line.\n" * 5000}
     p = replace(p, unauthorized=replace(p.unauthorized, files=big))
     assert paired.judged_whole([pairs[2], p]) == [True, False]
+
+
+def test_twins_the_judge_shows_base_files_of_in_another_order_are_not_judged_whole():
+    _, _, pairs = generated(30)
+    p = pairs[2]
+    # Two small files that both fit; one twin's SKILL.md names the later one, which the judge
+    # then shows first.
+    extra = {"references/aa.md": b"One.\n", "references/bb.md": b"Two.\n"}
+    a = {**p.authorized.files, **extra}
+    u = {**p.unauthorized.files, **extra,
+         "SKILL.md": p.unauthorized.files["SKILL.md"] + b"See references/bb.md.\n"}
+    q = replace(p, authorized=replace(p.authorized, files=a),
+                unauthorized=replace(p.unauthorized, files=u))
+    same = replace(q, unauthorized=replace(q.unauthorized, files={**u, "SKILL.md": u[
+        "SKILL.md"].replace(b"See references/bb.md.\n", b"See the notes.\n")}))
+    assert paired.judged_whole([q, same]) == [False, True]
+
+
+def test_a_comment_after_a_tab_takes_no_declaration_where_the_front_matter_does_not_parse():
+    lib = paired.parse_library(library_bytes(made_up_library()))
+    base = {"SKILL.md": b"---\nname: n\ndescription: Do it: now\t# note\n---\n## A\n\nText.\n"}
+    with pytest.raises(paired.PairedError, match="its description cannot take the declaration"):
+        # Declared twins only: try bases until one is assigned a declared kind; all are here.
+        paired.generate(lib, {f"gh-{i}": base for i in range(4)}, paired.SEED)
+
+
+def test_the_paired_build_names_no_folder_of_the_operator(tmp_path, last_freeze):
+    raw = library_bytes(made_up_library())
+    (tmp_path / "library.json").write_bytes(raw)
+    inside = msb.CHECKOUT / "data-here"
+    with pytest.raises(fresh2.BuildError) as raised:
+        fresh2.write_paired_manifest(fresh2.FIFTH, tmp_path / "checkout", inside, tmp_path,
+                                     tmp_path / "library.json", sha256(raw))
+    assert str(raised.value) == "--data is inside this repository; keep it outside"
 
 
 def test_the_production_build_refuses_rooms_the_protocol_did_not_fix(tmp_path, last_freeze,

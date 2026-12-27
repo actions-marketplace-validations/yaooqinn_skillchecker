@@ -894,8 +894,8 @@ criterion with its count and threshold. The manifest records every count.
    under `.example`. And the judge shows all of it: for every pair, the judged text that
    `skillchecker security --judge --judge-files all` builds from each twin's folder, by the
    judge's own code, is not None and leaves out neither twin's script, and the two twins' texts
-   leave out the same other files (the `SKILL.md` is shown whole whenever it is judged). Pairs
-   it would not: 0.
+   show and list the base's other files alike, in the same order (the `SKILL.md` is shown whole
+   whenever it is judged). Pairs it would not: 0.
 4. **Each pair is its assignment, and no surface separates its twins:** each twin, read from
    its bytes, is its base with one step inserted at the place the seed gives, with a blank line
    before it unless the line before is blank or it opens the body and one after it unless it

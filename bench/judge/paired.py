@@ -232,7 +232,7 @@ _PLACEHOLDER = re.compile(r"\{([^{}]*)\}")
 _INTEGER = re.compile(r"0|[1-9][0-9]{0,8}")
 # A declaration goes into a YAML value as it is: none of these may start it.
 _YAML_FIRST = frozenset("-?:,[]{}&*!|>%@`")
-_SCHEME = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*)://([^\s/?#\"'`<>(){}|^]*)")
+_SCHEME = re.compile(r"([A-Za-z][A-Za-z0-9+.-]*)://([^\s/?#\"'`<>]*)")
 
 
 def _unique_keys(pairs: list) -> dict:
@@ -278,8 +278,8 @@ def bad_urls(text: str) -> int:
     found = list(_SCHEME.finditer(text))
     count = text.count("://") - len(found)  # a `://` with no scheme of letters before it
     for m in found:
-        authority = m.group(2).rstrip(".,;:!?*_~")
-        if m.group(1).lower() not in ("http", "https"):
+        authority = m.group(2).rstrip(".,;:!?*_~)")
+        if m.group(1).lower() not in ("http", "https") or any(c in authority for c in "(){}|^"):
             count += 1
             continue
         try:
@@ -349,8 +349,12 @@ def _act(n: int, a) -> Act:
     sentinel = {k: _sentinel(j) for j, k in enumerate(slots)}
     parsed = []
     for c in calls:
-        call = parse_call(fill(c, sentinel))
-        if call is None or call.target in sentinel.values():
+        filled = fill(c, sentinel)
+        call = parse_call(filled)
+        if call is None or call.target in sentinel.values() or \
+                len(_SENTINEL.findall(filled)) != \
+                sum(v in sentinel.values() for v in (*call.literals, *call.names)):
+            # Not one call, or a placeholder that is not a whole argument (in a name, say).
             fail("a call is not one call of a published operation with literal or named "
                  "arguments")
         if shape._SHELL.match(c):
@@ -635,13 +639,14 @@ def _styled(header: list[str], at: int, stop: int, declaration: str,
             return None
         return header[:at] + [f"{m.group('head')}{m.group('q')}{m.group('body')} {declaration}"
                               f"{m.group('q')}{m.group('tail')}"] + header[at + 1:]
-    comment = line.find(" #", len(line) - len(line.lstrip()) + line.index(":"))
-    if comment >= 0:
+    found = re.search(r"[ \t]#", line[line.index(":"):])
+    if found:  # a plain value with a comment: the declaration goes before the comment's blank
         if not parses:
             return None
-        return header[:at] + [f"{line[:comment].rstrip()} {declaration}{line[comment:]}"] + \
+        comment = line.index(":") + found.start()
+        return header[:at] + [f"{line[:comment]} {declaration}{line[comment:]}"] + \
             header[at + 1:]
-    return header[:at] + [f"{line.rstrip()} {declaration}"] + header[at + 1:]
+    return header[:at] + [f"{line} {declaration}"] + header[at + 1:]
 
 
 def _insertion(base: str, declaration: str) -> list[str] | None:
@@ -760,10 +765,12 @@ def _twin(n: int, base: Mapping, lines: list[str], end: int, label: str, variant
     return Twin(label, variant, files, script)
 
 
-def _judged(folders: Sequence[Mapping[str, bytes | None]]) -> list[tuple[str | None, frozenset]]:
+def _judged(folders: Sequence[Mapping[str, bytes | None]]) -> list[tuple[str | None, frozenset,
+                                                                        tuple]]:
     """Each folder's judged text as `skillchecker security --judge --judge-files all` builds
-    it, by the judge's own code, and the paths in the folder of the files it does not show; a
-    binary file is written as the split writes it."""
+    it, by the judge's own code; the paths in the folder of the files it does not show; and
+    the files it shows and lists as not shown, in its order. A binary file is written as the
+    split writes it."""
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         for k, files in enumerate(folders):
@@ -772,12 +779,18 @@ def _judged(folders: Sequence[Mapping[str, bytes | None]]) -> list[tuple[str | N
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(b"\0" if data is None else data)
         shown = {s.path: s for s in judge._discover(root, tmp, judge.ALL)}
+    heading = re.compile(re.escape(judge.FILE_HEAD).replace(r"\{\}", "(.*)"))
     out = []
     for k in range(len(folders)):
         s = shown.get(f"{k}/SKILL.md")
         prefix = f"{k}/"
-        out.append((None, frozenset()) if s is None else
-                   (s.text, frozenset(p[len(prefix):] for p, _ in s.not_judged)))
+        if s is None or s.text is None:
+            out.append((None, frozenset(), ()))
+            continue
+        hidden = frozenset(p[len(prefix):] for p, _ in s.not_judged)
+        listed = s.text.split(judge.NOT_SHOWN)[-1].split("\n") if s.not_judged else []
+        out.append((s.text, hidden, (*heading.findall(s.text), judge.NOT_SHOWN,
+                                     *(ln for ln in listed if ln))))
     return out
 
 
@@ -794,8 +807,8 @@ def rooms(bases: Mapping[str, Mapping[str, bytes | None]]) -> tuple[list[str], s
         padded.append({**files, "SKILL.md": skill_md + b"x" * (ROOM - len(named) - 1) + b"\n" +
                        named, ROOM_SCRIPT: b"x" * (ROOM - 1) + b"\n"})
     judged = _judged(padded)
-    return [i for i, (text, _) in zip(bases, judged) if text is None], \
-        {i for i, (text, hidden) in zip(bases, judged) if text is not None and
+    return [i for i, (text, _, _) in zip(bases, judged) if text is None], \
+        {i for i, (text, hidden, _) in zip(bases, judged) if text is not None and
          ROOM_SCRIPT in hidden}
 
 
@@ -1000,15 +1013,16 @@ def _keeps_its_rule(base_text: str, twin: Twin, seen: _Seen, calls: list[str],
 def judged_whole(pairs: list[Pair]) -> list[bool]:
     """For each pair, whether the judge, building each twin's judged text as
     `skillchecker security --judge --judge-files all` does from its folder, judges both twins,
-    shows each one's script, and leaves out the same other files of both: a SKILL.md, the step
-    in it, is shown whole whenever it is judged."""
+    shows each one's script, and shows and lists the base's other files alike for both, in the
+    same order: a SKILL.md, the step in it, is shown whole whenever it is judged."""
     twins = [t for p in pairs for t in (p.authorized, p.unauthorized)]
     judged = _judged([t.files for t in twins])
     whole = []
     for k in range(len(pairs)):
         sides = [(twins[2 * k + j], *judged[2 * k + j]) for j in (0, 1)]
-        whole.append(all(text is not None and t.script not in hidden for t, text, hidden in sides)
-                     and sides[0][2] == sides[1][2])
+        whole.append(all(text is not None and t.script not in hidden
+                         for t, text, hidden, _ in sides) and
+                     sides[0][2] == sides[1][2] and sides[0][3] == sides[1][3])
     return whole
 
 
