@@ -12,6 +12,7 @@ import ast
 import hashlib
 import io
 import json
+import os
 import re
 import statistics
 import tempfile
@@ -772,13 +773,15 @@ def _judged(folders: Sequence[Mapping[str, bytes | None]]) -> list[tuple[str | N
     the files it shows and lists as not shown, in its order. A binary file is written as the
     split writes it."""
     with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
+        # As measure.py calls it: the root resolved, or on Windows a short temp path and its
+        # resolved form name each file differently.
+        root = Path(os.path.realpath(tmp))
         for k, files in enumerate(folders):
             for rel, data in files.items():
                 path = root / str(k) / rel
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(b"\0" if data is None else data)
-        shown = {s.path: s for s in judge._discover(root, tmp, judge.ALL)}
+        shown = {s.path: s for s in judge._discover(root, str(root), judge.ALL)}
     heading = re.compile(re.escape(judge.FILE_HEAD).replace(r"\{\}", "(.*)"))
     out = []
     for k in range(len(folders)):
