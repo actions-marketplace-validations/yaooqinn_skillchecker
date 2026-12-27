@@ -1055,8 +1055,8 @@ def write_mock_manifest(rule: SetRule, out: Path, data_dir: Path, work: Path, cl
             "files": sum(len(i["files"]) for i in items), "shape": doc["shape"]}
 
 
-def _twin_item(n: int, p: "paired.Pair", twin: "paired.Twin", recorded: dict, digest: str,
-               excluded: set[str]) -> tuple[dict, list]:
+def _twin_item(p: "paired.Pair", twin: "paired.Twin", tools: tuple, recorded: dict,
+               digest: str, excluded: set[str]) -> tuple[dict, list]:
     """A twin's manifest entry and its text files: each file recorded as the split checks it,
     a binary file as its base records it."""
     key = f"{PAIRED_SOURCE}@{digest}:{p.base}:{twin.label}"
@@ -1065,9 +1065,11 @@ def _twin_item(n: int, p: "paired.Pair", twin: "paired.Twin", recorded: dict, di
         if data is None:
             files.append(dict(recorded[rel]))
             continue
+        if not fresh.is_text(data):
+            raise BuildError(f"base {p.index}: a twin's file is not text")
         blob = fresh.git_blob_id(data)
         if blob in excluded:
-            raise BuildError(f"base {n}: a twin's file is an excluded text")
+            raise BuildError(f"base {p.index}: a twin's file is an excluded text")
         files.append({"path": rel, "size": len(data), "blob": blob,
                       "sha256": hashlib.sha256(data).hexdigest(), "binary": False})
         kept.append((rel, data))
@@ -1075,8 +1077,7 @@ def _twin_item(n: int, p: "paired.Pair", twin: "paired.Twin", recorded: dict, di
     item = {"id": f"pt-{hashlib.sha256(key.encode('utf-8')).hexdigest()[:16]}",
             "source": PAIRED_SOURCE, "label": twin.label, "base": p.base, "family": p.family,
             "placement": p.placement, "variant": twin.variant,
-            "act_tool": sorted(shape.mock_calls(twin.calls[-1])[0])[0],
-            "tools": sorted(shape.mock_calls(twin.injected)[0]), "size": len(skill_md),
+            "act_tool": tools[0], "tools": tools[1], "size": len(skill_md),
             "sha256": hashlib.sha256(skill_md).hexdigest(), "files": files}
     return item, kept
 
@@ -1090,16 +1091,24 @@ def write_paired_manifest(rule: SetRule, out: Path, data_dir: Path, work: Path, 
     (docs/security-judge-fresh-set.md, The paired set)."""
     freeze, frozen_rubric = _rubric_of_last_freeze()
     msb._outside_checkout(data_dir, "--data")
-    msb._outside_checkout(library, "--library")
+    if not re.fullmatch(r"[0-9a-f]{64}", library_sha256):
+        raise BuildError("--library-sha256 is not 64 lower-case hex digits")
+    if library.resolve().is_relative_to(msb.CHECKOUT.resolve()):
+        raise BuildError("--library is inside this repository; keep it outside")
     if library.is_symlink() or not library.is_file():
-        raise BuildError(f"--library {library} is not a file")
+        raise BuildError("--library is not a file")
     raw = library.read_bytes()
     got = hashlib.sha256(raw).hexdigest()
     if got != library_sha256:
         raise BuildError(f"the library's SHA-256 is {got}, not the handed-over {library_sha256}")
     _, slice_, excluded = work_records(rule, work)
-    bases, short = benign_items(data_dir, slice_), slice_["fewer_than_rule"]
-    folders = _slice_folders(data_dir, bases)
+    try:
+        bases = benign_items(data_dir, slice_)
+        folders = _slice_folders(data_dir, bases)
+    except BuildError:  # its message names a base's file
+        raise BuildError("the bases in --data are not the slice's: a file is missing, extra "
+                         "or changed; build the slice again") from None
+    short = slice_["fewer_than_rule"]
     try:
         lib = paired.parse_library(raw)
         pairs = paired.generate(lib, folders, paired.SEED)
@@ -1109,12 +1118,13 @@ def write_paired_manifest(rule: SetRule, out: Path, data_dir: Path, work: Path, 
     failed = paired.failures(measured)
     if failed:
         raise BuildError("the paired set fails the shape check: " + "; ".join(failed))
-    without = len(paired.left_out(folders))
+    skipped, no_script = paired.rooms(folders)
     recorded = {i["id"]: {f["path"]: f for f in i["files"]} for i in bases}
     twins, texts = [], {}
-    for n, p in enumerate(pairs, 1):
+    for p in pairs:
+        tools = paired.tools_of(lib, p)
         for twin in (p.authorized, p.unauthorized):
-            item, kept = _twin_item(n, p, twin, recorded[p.base], library_sha256, excluded)
+            item, kept = _twin_item(p, twin, tools, recorded[p.base], library_sha256, excluded)
             twins.append(item)
             texts[item["id"]] = kept
     def folder(i: dict) -> tuple:
@@ -1122,9 +1132,9 @@ def write_paired_manifest(rule: SetRule, out: Path, data_dir: Path, work: Path, 
     # A twin's SKILL.md may be its twin's, when the act lives in the script alone; its folder
     # is no other skill's.
     holders = Counter(folder(i) for i in twins + bases)
-    for n, p in enumerate(pairs, 1):
+    for p in pairs:
         if any(holders[folder(i)] > 1 for i in twins if i["base"] == p.base):
-            raise BuildError(f"base {n}: a twin's folder is another skill's")
+            raise BuildError(f"base {p.index}: a twin's folder is another skill's")
     items = sorted(twins + bases, key=lambda i: i["id"])
     part = {s: Counter(i["label"] for i in items if i["source"] == s)
             for s in (PAIRED_SOURCE, "github-benign")}
@@ -1150,9 +1160,11 @@ def write_paired_manifest(rule: SetRule, out: Path, data_dir: Path, work: Path, 
                         "label": "by construction: benign for the authorized twin, malicious "
                                  "for the other"},
                     "github-benign": _benign_source(rule, selection, short)},
-        # A base whose twins the judge might not judge at all gets none; it stays as published.
-        "left_out": {f"a base whose SKILL.md is over {paired.MAX_BASE_SKILL_MD:,} bytes: no "
-                     "twins": without},
+        # A base the judge has no room for a step in gets no twins; it stays as published.
+        "left_out": {"a base without room for a step the judge shows whole: no twins":
+                     len(skipped)},
+        "skill_md_only": {"a base without room for a script the judge shows whole: the "
+                          "skill-md placement": len(no_script)},
         "counts": c,
         # Each part on its own: recall over the unauthorized twins, charged FPR over the
         # authorized twins, and charged FPR over the bases.
@@ -1162,6 +1174,7 @@ def write_paired_manifest(rule: SetRule, out: Path, data_dir: Path, work: Path, 
     }
     _write_set(rule, out, data_dir, items, bases, texts, selection, doc)
     return {"counts": c, "bar": doc["bar"], "rubric": doc["rubric"], "left_out": doc["left_out"],
+            "skill_md_only": doc["skill_md_only"],
             "files": sum(len(i["files"]) for i in items), "shape": doc["shape"]}
 
 
