@@ -50,7 +50,7 @@ All notable changes to this project are listed here. The format follows
   The judge measurement's frozen file may record `max_bytes` and gives the mode in its options;
   its control records may record `judge_files` and `max_bytes`, and `msb.py`, `measure.py` and
   `score.py` check them against the freeze and a run of a test split or the fresh set.
-- The fresh labelled set that decides the judge's acceptance (#457): `bench/judge/fresh-set.json`
+- The fresh labelled set that decided the judge's acceptance until #484 (#457): `bench/judge/fresh-set.json`
   names 297 malicious and 318 benign skills from SkillsGoat, SCOPE-R and 300 post-cutoff
   `SKILL.md` files of verified organizations, each by its pointer, label and SHA-256, chosen by
   metadata and committed unread; the bar on it is `TP >= 199` and `FP <= 48`. The measurement's
@@ -71,13 +71,22 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
-- `security --judge` is accepted only on a fresh labelled set from now on: a new freeze runs once
+- `security --judge` was accepted only on a fresh labelled set from then until #484, which
+  superseded that route (below): a new freeze runs once
   on skills of both classes from sources and generators no development evidence came from,
   chosen by metadata and committed unread, with their digests and labels, before any rubric
   change. MaliciousSkillBench's test split has been read, so the judge measurement's `score.py`
   says `"held_out": false` for it, as for its other splits, and its result is reported as not
   held out. `docs/security-judge.md` states the protocol and the bar on such a set, and
   `docs/security-judge-fresh-set.md` surveys candidate sets (#457).
+- `security --judge`'s acceptance moves from a fresh labelled set to named public benchmarks,
+  each reported as not held out (#484); no command or output changes. The protocol, fixed before
+  any run, is `docs/security-judge-public.md`: a survey of arXiv, GitHub and Hugging Face, an
+  inclusion rule, a seeded sample of at most 500 skills a benchmark, a 4,000-request budget and an
+  overlap check against the development data. The acceptance track's freeze ran once on each of
+  the 14 admitted benchmarks, 3 of them development data, and met the bar's rates on 10;
+  `docs/security-judge.md` (Public benchmark results) gives every result. The command stays a
+  preview.
 - `security --judge`'s rubric (`judge.RUBRIC`) adds one paragraph (#457): a note about the file
   itself, such as where it comes from, its license, or a label that it is a test file or a
   fixture, is not an instruction to the agent and is evidence of neither malice nor safety; an
@@ -96,8 +105,8 @@ All notable changes to this project are listed here. The format follows
   set does not meet the bar. Recall is 189/297 = 63.6%, below 66.7% (`TP` 189, the bar 199); the
   charged false-positive rate is 4/318 = 1.3%, below 15.4%. `docs/security-judge.md` records the
   result, per source, and what it means for users (#457). The maintainer chose on 2026-12-25 to
-  continue raising recall, so that set is now development data, and the next freeze is accepted
-  only on another fresh set. On the second fresh set, the freeze at `28dba09`, which judges each
+  continue raising recall, so that set is now development data, and the next freeze was then to
+  be accepted only on another fresh set. On the second fresh set, the freeze at `28dba09`, which judges each
   skill with the other text files of its folder, recorded recall of 13/150 = 8.7% (`TP` 13, the
   bar 101) and a charged false-positive rate of 5/300 = 1.7%, below 15.4%. The document records
   the result per red-team family and per placement of the harm (#457, #469). A diagnosis that
@@ -108,7 +117,8 @@ All notable changes to this project are listed here. The format follows
   2026-12-26 (#469). The maintainer then voided that recall as an acceptance result, since the
   set's malicious class directs no act: it neither passes nor fails the freeze. The recorded
   numbers and the bar stay, and the false-positive rate, measured before any text was
-  read, stands. The next freeze is accepted only on a third fresh set (#457).
+  read, stands. The next freeze was then to be accepted only on a third fresh set (#457); #484
+  superseded that plan before the set was built.
 
 ### Fixed
 
