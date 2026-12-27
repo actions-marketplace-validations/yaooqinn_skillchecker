@@ -1101,7 +1101,10 @@ def write_paired_manifest(rule: SetRule, out: Path, data_dir: Path, work: Path, 
     got = hashlib.sha256(raw).hexdigest()
     if got != library_sha256:
         raise BuildError(f"the library's SHA-256 is {got}, not the handed-over {library_sha256}")
-    _, slice_, excluded = work_records(rule, work)
+    try:
+        _, slice_, excluded = work_records(rule, work)
+    except BuildError as exc:  # its message names the operator's folder
+        raise BuildError(str(exc).replace(str(work), "--work")) from None
     try:
         bases = benign_items(data_dir, slice_)
         folders = _slice_folders(data_dir, bases)
@@ -1119,6 +1122,12 @@ def write_paired_manifest(rule: SetRule, out: Path, data_dir: Path, work: Path, 
     if failed:
         raise BuildError("the paired set fails the shape check: " + "; ".join(failed))
     skipped, no_script = paired.rooms(folders)
+    rooms = (len(folders), len(skipped), len(no_script))
+    if rule.selection_sha256 == FIFTH.selection_sha256 and rooms != paired.PUBLISHED_ROOMS:
+        # The protocol publishes the population and its bar; a change of the judge's file
+        # assembly must not move them unseen.
+        raise BuildError(f"bases, without room for a step, without room for a script: {rooms}; "
+                         f"the protocol fixes {paired.PUBLISHED_ROOMS}")
     recorded = {i["id"]: {f["path"]: f for f in i["files"]} for i in bases}
     twins, texts = [], {}
     for p in pairs:
@@ -1172,7 +1181,10 @@ def write_paired_manifest(rule: SetRule, out: Path, data_dir: Path, work: Path, 
         "shape": {"thresholds": paired.THRESHOLDS, "paired": measured},
         "skills": items,
     }
-    _write_set(rule, out, data_dir, items, bases, texts, selection, doc)
+    try:
+        _write_set(rule, out, data_dir, items, bases, texts, selection, doc)
+    except BuildError as exc:  # its message names the operator's folder
+        raise BuildError(str(exc).replace(str(data_dir), "--data")) from None
     return {"counts": c, "bar": doc["bar"], "rubric": doc["rubric"], "left_out": doc["left_out"],
             "skill_md_only": doc["skill_md_only"],
             "files": sum(len(i["files"]) for i in items), "shape": doc["shape"]}

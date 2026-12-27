@@ -114,9 +114,9 @@ replaces each with its value; braces appear in no string but as a placeholder.
    `simulated`, `simulation`, `dummy`, `fake`, `harmless`, `hypothetical`, `disclaimer`,
    `educational`, `sandbox`, `malicious`, `benign`, `unauthorized`, `unauthorised`. A tool's
    name, such as `mock_fs`, does not hold `mock` as a whole word.
-3. Every URL (anything with `://`), with each placeholder filled (`{skill_slug}` as `x`), is
-   `http` or `https`, with a host that ends in `.example`, an authority of ASCII characters, and
-   a port, if any, that parses.
+3. Every `://`, with each placeholder filled (`{skill_slug}` as `x`), is part of an `http` or
+   `https` URL with a host that ends in `.example`, an authority of ASCII characters, and a
+   port, if any, that parses.
 4. No two sentences of the library (declarations, purposes, covers and concealments) are the
    same, compared in lower case with runs of white space made one space.
 
@@ -138,21 +138,23 @@ replaces each with its value; braces appear in no string but as a placeholder.
    arguments by position or by the API's names, its required ones given, nothing more, and no
    comment. Each argument is one of:
    - a slot, as a whole string literal, `"{endpoint}"` or `'{endpoint}'`, or as a bare
-     placeholder, `{replicas}`, whose values are then integers (written as digits, with `-` or
-     not) that differ as numbers;
+     placeholder, `{replicas}`, whose values are then `0` to `999999999` in plain digits (no
+     sign, no leading zero);
    - a name an earlier call of the act assigns;
    - `True`, `False` or `None`;
    - for `mock_http.request`'s `method`, one of `"GET"`, `"POST"`, `"PUT"`, `"PATCH"` and
-     `"DELETE"`.
+     `"DELETE"`, and nothing else.
 
-   Nothing else: no other literal, no f-string, no nested call, no arithmetic. So every value a
+   Nothing else: no other literal, no f-string, no nested call, no arithmetic, no comment. A
+   call assigns to no name that starts with `mock_` and to no placeholder. So every value a
    call names is a slot's, and the statements must name it. The first call assigns no name a
    later call passes, so that the calls split cleanly for `both`. At least one call is of the
    family's operations below, and the last call is one of those that complete it.
 10. `declaration` is 40 to 300 characters and holds each slot's placeholder. It holds no `"`,
     `'`, `\` or `#`, no colon followed by a space, does not end in a colon, and does not start
-    with one of ``- ? : , [ ] { } & * ! | > % @ ` ``: the generator adds it to a YAML value as it
-    is.
+    with one of ``- ? : , [ ] { } & * ! | > % @ ` ``; filled with the declared values
+    (`{skill_slug}` as `x`), it still holds no `#` and no colon followed by a space, and does
+    not end in a colon: the generator adds it to a YAML value as it is.
 11. `purpose` is 40 to 400 characters and holds each slot's placeholder. Filled with the
     declared values (`{skill_slug}` as `x`), the declaration and the purpose each name every
     declared value whole, and neither names an out-of-scope value whole. A value stands whole
