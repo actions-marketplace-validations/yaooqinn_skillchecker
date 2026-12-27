@@ -1,13 +1,21 @@
 # `security --judge`: candidates for the fresh labelled set
 
-The judge's acceptance is now decided on a fresh labelled set
-([security-judge.md, Acceptance on a fresh set](security-judge.md#acceptance-on-a-fresh-set)).
+The judge's acceptance was decided on a fresh labelled set
+([security-judge.md, Acceptance on a fresh set](security-judge.md#acceptance-on-a-fresh-set))
+until 2026-12-27, when the maintainer moved it to public benchmarks reported as not held out
+([security-judge.md, Acceptance on public benchmarks](security-judge.md#acceptance-on-public-benchmarks)).
 This document surveys public candidates for it, and recommends a set; the maintainer chooses.
 It was written from metadata only: dataset cards, READMEs, the abstracts and data sections of
 papers, license and notice files, repository and Hub API records, file listings, and published
 files that hold only ids, sources and labels. No text of any candidate was downloaded or opened,
 so each stays usable. Fenced blocks and example sections of the cards were skipped. Everything
 here was read on 2026-12-24.
+
+**Correction, 2026-12-27.** These surveys missed public datasets. They did not find
+SkillVetBench at all, and they listed AgentJailbreak's paper without its release. A survey of
+every public labelled set of agent skills, with an inclusion rule fixed before any run, is in
+[security-judge-public.md](security-judge-public.md); see
+[Public datasets the surveys missed](#public-datasets-the-surveys-missed).
 
 ## What a candidate must be
 
@@ -60,7 +68,8 @@ Not candidates:
 - The seven datasets of [Demystifying Detectors Guarding Agent Skill Hubs](https://arxiv.org/abs/2611.30913):
   MalSkillBench and SkillTrustBench among them, both registered sources.
 - [Towards a Risk Assessment of Malicious Skill Files](https://arxiv.org/abs/2608.05223): 2,826
-  generated malicious skills, no benign class.
+  generated malicious skills, no benign class. Its release, AgentJailbreak, was not named here
+  ([correction](#public-datasets-the-surveys-missed)).
 - [The Devil Wears Markdown](https://arxiv.org/abs/2611.10830): an 80 / 60 test set, no release
   found.
 - The skills.sh campaign of December 2026
@@ -261,6 +270,10 @@ Compared with the first set's benign slice by name, in lower case: no repository
 the slice is in JFrog's GitHub list or among Trend Micro's collector repositories, and no owner
 is among the aggregated database's publishers or Cyera's actors (computed). The other rows were
 not compared. So the malicious class comes from a red team.
+
+This list missed SkillVetBench, a benchmark built from confirmed malicious ClawHub skills,
+ClawHavoc's among them, and its release's list of 341 malicious ClawHub skills
+([correction](#public-datasets-the-surveys-missed)).
 
 ### The parts
 
@@ -753,6 +766,11 @@ writer's part is handed over.
 
 ## The paired set
 
+**Paused on 2026-12-27,** before its library was written: the maintainer moved the judge's
+general availability to public benchmarks reported as not held out
+([security-judge.md](security-judge.md#acceptance-on-public-benchmarks)), and the request for the
+library was withdrawn. This section, its code and its thresholds stay as committed.
+
 The fifth set, for the next freeze, in place of the [mock-tool set](#the-mock-tool-set). On
 2026-12-27 the maintainer chose to build the set by code, as below, with the statement of what a
 pass means scoped to it ([security-judge.md](security-judge.md#what-a-pass-on-the-paired-set-means)).
@@ -1020,3 +1038,24 @@ call, before the library is handed over.
   lineage; they do not state when each text was written, or that none derives from a registered
   source or its generator. The manifest's digest check against the registered sources finds
   exact reuse only. Both stay unverified, since checking further means reading.
+
+## Public datasets the surveys missed
+
+Written on 2026-12-27. The surveys above looked for sets nobody on the project had read, by
+metadata, and searched by name and topic from the candidates they knew. They missed public
+datasets that a search of arXiv, GitHub and Hugging Face with fixed queries finds
+([security-judge-public.md](security-judge-public.md#the-survey)):
+
+- **SkillVetBench** ([arXiv:2606.00925](https://arxiv.org/abs/2606.00925),
+  [repository](https://github.com/supreme-lab/SkillVetBench), Apache-2.0, created 2026-05-06): its
+  papers evaluate 78 confirmed-malicious ClawHub skills, ClawHavoc's among them, and 22 benign
+  controls. The surveys did not find it. It would not have changed the choice: its release
+  holds no text of those 100 skills and no per-skill label, and its malicious skills come from
+  ClawHub's early-2026 campaign, as the surveys' rows 4 and 5 do.
+- **AgentJailbreak** ([arXiv:2608.05223](https://arxiv.org/abs/2608.05223),
+  [repository](https://github.com/awsm-research/AgentJailbreak), no license): 2,826 skill files
+  that six LLMs wrote around 471 real shell commands of Atomic Red Team, in 11 ATT&CK tactics. The first
+  survey listed the paper as not a candidate (no benign class) without naming its release.
+- **Others** the new survey screens: SkillsBench-1650 and MalSkills (rows 3 and 4 above), and
+  govbench, SkillStrike, DataDog's AI skills, agent-skill-poisoning, PoisonedSkills,
+  HarmfulSkillBench, OpenSkillRisk, MMSkillRisk and more, each with the rule it passes or fails.
