@@ -2,7 +2,7 @@
 each set written for the judge under the acceptance track's freeze.
 
     python bench/judge/fresh.py fetch DATA
-    python bench/judge/fresh.py split [--set 1|2|3|4] --data DATA --tmp TMP --frozen FROZEN.json
+    python bench/judge/fresh.py split [--set 1|2|3|4|5] --data DATA --tmp TMP --frozen FROZEN.json
 
 The first set's manifest, bench/judge/fresh-set.json, names each skill by its id, source,
 label, pointer (a repository, a revision and a path) and the SHA-256 of its SKILL.md;
@@ -11,11 +11,11 @@ terms, so none is committed: `fetch` downloads each pointer into DATA, outside t
 as DATA/<id>, and keeps a file only when its SHA-256 is the manifest's. It prints counts, never
 a text.
 
-The second, third and fourth sets' manifests, bench/judge/fresh-set-2.json to fresh-set-4.json,
+The second to fifth sets' manifests, bench/judge/fresh-set-2.json to fresh-set-5.json,
 name each skill's whole folder, each file by its path in the folder and SHA-256, and whether it
 is binary; fresh2.py wrote each and the text files of each folder into DATA/<id>/<path>. Their
-constructed parts are not published, so there is no `fetch` for them: `split --set 2` (3 or 4)
-takes DATA as fresh2.py left it, checks every file against the manifest, and writes a
+constructed parts are not published, so there is no `fetch` for them: `split --set 2` (3, 4 or
+5) takes DATA as fresh2.py left it, checks every file against the manifest, and writes a
 placeholder for each binary file, whose bytes are not kept.
 """
 import argparse
@@ -60,7 +60,11 @@ FOURTH = FreshSet("bench/judge/fresh-set-4.json", "fresh-4", 2,
                   "bench/judge/fresh-set-4-selection.json",
                   (("mock-writer", "malicious"), ("mock-writer", "benign"),
                    ("github-benign", "benign")))
-SETS = {"1": FIRST, "2": SECOND, "3": THIRD, "4": FOURTH}
+# The paired set: the unauthorized and authorized twins, and their bases as published.
+FIFTH = FreshSet("bench/judge/fresh-set-5.json", "fresh-5", 2,
+                 "bench/judge/fresh-set-5-selection.json",
+                 (("paired", "malicious"), ("paired", "benign"), ("github-benign", "benign")))
+SETS = {"1": FIRST, "2": SECOND, "3": THIRD, "4": FOURTH, "5": FIFTH}
 BY_SPLIT = {s.split: s for s in SETS.values()}
 # The first set's manifest, which fresh_build.py wrote.
 MANIFEST = FIRST.manifest
@@ -145,7 +149,7 @@ def expected(data: Path, fs: FreshSet = FIRST) -> Mapping[str, msb.Skill]:
 
 
 # The ids fresh2.py gives a whole-folder set's skills: a source's prefix and 16 hex digits.
-_FOLDER_ID = re.compile(r"(?:rt|gh|mw)-[0-9a-f]{16}")
+_FOLDER_ID = re.compile(r"(?:rt|gh|mw|pt)-[0-9a-f]{16}")
 # What the split writes in place of a binary file, whose bytes are not kept: the judge names
 # a file that is not text in the judged text and shows none of it, so the text it sends for
 # the folder is the one the published folder gives.
@@ -445,8 +449,8 @@ def main(argv: list[str]) -> int:
     f.add_argument("data", type=Path)
     s = sub.add_parser("split", help="write the set and its measurement manifest")
     s.add_argument("--set", choices=sorted(SETS), default="1",
-                   help="the first set (default), or the second, third or fourth, whose DATA "
-                        "fresh2.py wrote")
+                   help="the first set (default), or the second to fifth, whose DATA fresh2.py "
+                        "wrote")
     s.add_argument("--data", type=Path, required=True)
     s.add_argument("--tmp", type=Path, required=True, help="outside this repository")
     s.add_argument("--frozen", type=Path, required=True,

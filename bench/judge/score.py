@@ -405,8 +405,10 @@ def _score(loaded: Run, ids=None) -> dict:
         bar["met_on_point_estimates"] = all(parts.values())
         meta = {s["id"]: s for s in fresh.committed(fs)[0]["skills"]}
         breakdown["per_part"] = {k: group(ids) for k, ids in ids_of.items()}
-        for key in ("family", "placement"):
+        for key in ("family", "placement", "variant"):
             values = sorted({meta[i][key] for i in labels if key in meta.get(i, {})})
+            if not values:  # a set whose manifest has no such key
+                continue
             breakdown[f"per_{key}"] = {
                 v: group([i for i in labels if meta.get(i, {}).get(key) == v]) for v in values}
     return {
