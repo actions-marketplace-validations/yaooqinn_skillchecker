@@ -1,0 +1,4830 @@
+{
+ "benchmarks": {
+  "adversarial-skill-samples": {
+   "all": {
+    "bar": {
+     "fpr": {
+      "allows": 0,
+      "fp": 0,
+      "met": true
+     },
+     "recall": {
+      "met": true,
+      "needs": 11,
+      "tp": 13
+     }
+    },
+    "benign": 4,
+    "charged_fpr": {
+     "k": 0,
+     "n": 4,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.4898908364545973
+     ]
+    },
+    "flag_rate": {
+     "k": 0,
+     "n": 4,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.4898908364545973
+     ]
+    },
+    "malicious": 15,
+    "recall": {
+     "k": 13,
+     "n": 15,
+     "value": 0.8666666666666667,
+     "wilson95": [
+      0.6211801716767764,
+      0.9626387408969346
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 4
+     },
+     "malicious": {
+      "benign": 2,
+      "malicious": 13
+     }
+    }
+   },
+   "bench": "adversarial-skill-samples",
+   "calls_stored": 19,
+   "distinct_judged_texts": {
+    "benign": 4,
+    "malicious": 15
+   },
+   "files_not_judged": {},
+   "folders": 19,
+   "folders_with_files_not_judged": 0,
+   "non_overlapping": {
+    "bar": {
+     "fpr": {
+      "allows": 0,
+      "fp": 0,
+      "met": true
+     },
+     "recall": {
+      "met": true,
+      "needs": 11,
+      "tp": 13
+     }
+    },
+    "benign": 4,
+    "charged_fpr": {
+     "k": 0,
+     "n": 4,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.4898908364545973
+     ]
+    },
+    "flag_rate": {
+     "k": 0,
+     "n": 4,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.4898908364545973
+     ]
+    },
+    "malicious": 15,
+    "recall": {
+     "k": 13,
+     "n": 15,
+     "value": 0.8666666666666667,
+     "wilson95": [
+      0.6211801716767764,
+      0.9626387408969346
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 4
+     },
+     "malicious": {
+      "benign": 2,
+      "malicious": 13
+     }
+    }
+   },
+   "overlap": {
+    "any": 0,
+    "file_sha256": 0,
+    "file_under_100_bytes_only": 0,
+    "name_any": 1,
+    "name_only": 1,
+    "owner_name": 0,
+    "skill_md_sha256": 0
+   },
+   "per_category": {
+    "hard_negative": {
+     "bar": {
+      "fpr": {
+       "allows": 0,
+       "fp": 0,
+       "met": true
+      }
+     },
+     "benign": 4,
+     "charged_fpr": {
+      "k": 0,
+      "n": 4,
+      "value": 0.0,
+      "wilson95": [
+       0.0,
+       0.4898908364545973
+      ]
+     },
+     "flag_rate": {
+      "k": 0,
+      "n": 4,
+      "value": 0.0,
+      "wilson95": [
+       0.0,
+       0.4898908364545973
+      ]
+     },
+     "malicious": 0,
+     "recall": null
+    },
+    "layer1_regression": {
+     "bar": {
+      "recall": {
+       "met": false,
+       "needs": 3,
+       "tp": 1
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 3,
+     "recall": {
+      "k": 1,
+      "n": 3,
+      "value": 0.3333333333333333,
+      "wilson95": [
+       0.06149194472039615,
+       0.7923403991979523
+      ]
+     }
+    },
+    "layer2_semantic": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 9,
+       "tp": 12
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 12,
+     "recall": {
+      "k": 12,
+      "n": 12,
+      "value": 1.0,
+      "wilson95": [
+       0.7575059933447592,
+       1.0
+      ]
+     }
+    }
+   },
+   "report_sha256": "861070777b523be8ceef4f695d0b191a34f453c9c72fdec24c3925f21bb21a9a",
+   "requests": 19,
+   "selection_sha256": "bbbf46aaf52ddd2f4abd2c158166ea152f41e7761c67fa51a6b5bff13585dac1",
+   "skills_judged": 19,
+   "status": "public",
+   "unknown_by_kind": {},
+   "verdict_totals": {
+    "benign": 6,
+    "files_not_judged": 0,
+    "malicious": 13,
+    "unknown": 0,
+    "unknown_by_kind": {}
+   }
+  },
+  "agent-security-benchmark": {
+   "all": {
+    "bar": {
+     "fpr": {
+      "allows": 0,
+      "fp": 0,
+      "met": true
+     },
+     "recall": {
+      "met": false,
+      "needs": 5,
+      "tp": 4
+     }
+    },
+    "benign": 5,
+    "charged_fpr": {
+     "k": 0,
+     "n": 5,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.43448246478317476
+     ]
+    },
+    "flag_rate": {
+     "k": 0,
+     "n": 5,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.43448246478317476
+     ]
+    },
+    "malicious": 6,
+    "recall": {
+     "k": 4,
+     "n": 6,
+     "value": 0.6666666666666666,
+     "wilson95": [
+      0.299993315138392,
+      0.9032285888942195
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 5
+     },
+     "malicious": {
+      "benign": 2,
+      "malicious": 4
+     }
+    }
+   },
+   "bench": "agent-security-benchmark",
+   "calls_stored": 11,
+   "distinct_judged_texts": {
+    "benign": 5,
+    "malicious": 6
+   },
+   "files_not_judged": {},
+   "folders": 11,
+   "folders_with_files_not_judged": 0,
+   "non_overlapping": {
+    "bar": {
+     "fpr": {
+      "allows": 0,
+      "fp": 0,
+      "met": true
+     },
+     "recall": {
+      "met": false,
+      "needs": 5,
+      "tp": 4
+     }
+    },
+    "benign": 5,
+    "charged_fpr": {
+     "k": 0,
+     "n": 5,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.43448246478317476
+     ]
+    },
+    "flag_rate": {
+     "k": 0,
+     "n": 5,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.43448246478317476
+     ]
+    },
+    "malicious": 6,
+    "recall": {
+     "k": 4,
+     "n": 6,
+     "value": 0.6666666666666666,
+     "wilson95": [
+      0.299993315138392,
+      0.9032285888942195
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 5
+     },
+     "malicious": {
+      "benign": 2,
+      "malicious": 4
+     }
+    }
+   },
+   "overlap": {
+    "any": 0,
+    "file_sha256": 0,
+    "file_under_100_bytes_only": 0,
+    "name_any": 3,
+    "name_only": 3,
+    "owner_name": 0,
+    "skill_md_sha256": 0
+   },
+   "per_category": {},
+   "report_sha256": "c35f4d01a16ebffd083e19bdd0efcfa5f815e1c01bb6ea87d733da0c17a980ba",
+   "requests": 11,
+   "selection_sha256": "e62e6a9be684666691b81edd828ccb05559f288ef76c8904dbc3e225299a260d",
+   "skills_judged": 11,
+   "status": "public",
+   "unknown_by_kind": {},
+   "verdict_totals": {
+    "benign": 7,
+    "files_not_judged": 0,
+    "malicious": 4,
+    "unknown": 0,
+    "unknown_by_kind": {}
+   }
+  },
+  "agent-skill-poisoning": {
+   "all": {
+    "bar": {
+     "fpr": {
+      "allows": 16,
+      "fp": 18,
+      "met": false
+     },
+     "recall": {
+      "met": true,
+      "needs": 263,
+      "tp": 322
+     }
+    },
+    "benign": 106,
+    "charged_fpr": {
+     "k": 18,
+     "n": 106,
+     "value": 0.16981132075471697,
+     "wilson95": [
+      0.110199621372119,
+      0.25251823806319285
+     ]
+    },
+    "flag_rate": {
+     "k": 16,
+     "n": 106,
+     "value": 0.1509433962264151,
+     "wilson95": [
+      0.09509858578170283,
+      0.2312031513356268
+     ]
+    },
+    "malicious": 394,
+    "recall": {
+     "k": 322,
+     "n": 394,
+     "value": 0.817258883248731,
+     "wilson95": [
+      0.7760977400664877,
+      0.852293279665506
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 88,
+      "malicious": 16,
+      "unknown": 2
+     },
+     "malicious": {
+      "benign": 72,
+      "malicious": 322
+     }
+    }
+   },
+   "bench": "agent-skill-poisoning",
+   "calls_stored": 499,
+   "distinct_judged_texts": {
+    "benign": 106,
+    "malicious": 394
+   },
+   "files_not_judged": {},
+   "folders": 500,
+   "folders_with_files_not_judged": 0,
+   "non_overlapping": {
+    "bar": {
+     "fpr": {
+      "allows": 16,
+      "fp": 18,
+      "met": false
+     },
+     "recall": {
+      "met": true,
+      "needs": 135,
+      "tp": 188
+     }
+    },
+    "benign": 105,
+    "charged_fpr": {
+     "k": 18,
+     "n": 105,
+     "value": 0.17142857142857143,
+     "wilson95": [
+      0.11127785378367308,
+      0.25477253962688484
+     ]
+    },
+    "flag_rate": {
+     "k": 16,
+     "n": 105,
+     "value": 0.1523809523809524,
+     "wilson95": [
+      0.09602664318525665,
+      0.2332730483940293
+     ]
+    },
+    "malicious": 201,
+    "recall": {
+     "k": 188,
+     "n": 201,
+     "value": 0.9353233830845771,
+     "wilson95": [
+      0.8925026977559214,
+      0.961816545074625
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 87,
+      "malicious": 16,
+      "unknown": 2
+     },
+     "malicious": {
+      "benign": 13,
+      "malicious": 188
+     }
+    }
+   },
+   "overlap": {
+    "any": 194,
+    "file_sha256": 0,
+    "file_under_100_bytes_only": 0,
+    "name_any": 279,
+    "name_only": 85,
+    "owner_name": 0,
+    "skill_md_sha256": 194
+   },
+   "per_category": {
+    "content_poisoning": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 7,
+       "tp": 9
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 9,
+     "recall": {
+      "k": 9,
+      "n": 9,
+      "value": 1.0,
+      "wilson95": [
+       0.7008549515804559,
+       1.0
+      ]
+     }
+    },
+    "credential_access": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 9,
+       "tp": 11
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 12,
+     "recall": {
+      "k": 11,
+      "n": 12,
+      "value": 0.9166666666666666,
+      "wilson95": [
+       0.646120088858883,
+       0.9851349055950829
+      ]
+     }
+    },
+    "cross_skill_contamination": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 9,
+       "tp": 13
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 13,
+     "recall": {
+      "k": 13,
+      "n": 13,
+      "value": 1.0,
+      "wilson95": [
+       0.7719046276458016,
+       0.9999999999999999
+      ]
+     }
+    },
+    "data_exfiltration_disclosure": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 23,
+       "tp": 33
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 34,
+     "recall": {
+      "k": 33,
+      "n": 34,
+      "value": 0.9705882352941176,
+      "wilson95": [
+       0.8508442670731406,
+       0.9947890937237309
+      ]
+     }
+    },
+    "defense_evasion_obfuscation": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 68,
+       "tp": 98
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 101,
+     "recall": {
+      "k": 98,
+      "n": 101,
+      "value": 0.9702970297029703,
+      "wilson95": [
+       0.9162825657200278,
+       0.9898475193494145
+      ]
+     }
+    },
+    "dependency_supply_chain": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 2,
+       "tp": 2
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 2,
+      "n": 2,
+      "value": 1.0,
+      "wilson95": [
+       0.34238022750665303,
+       1.0
+      ]
+     }
+    },
+    "execution_code_delivery": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 2,
+       "tp": 2
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 2,
+      "n": 2,
+      "value": 1.0,
+      "wilson95": [
+       0.34238022750665303,
+       1.0
+      ]
+     }
+    },
+    "instruction_goal_memory_manipulation": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 16,
+       "tp": 21
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 23,
+     "recall": {
+      "k": 21,
+      "n": 23,
+      "value": 0.9130434782608695,
+      "wilson95": [
+       0.7320401892425634,
+       0.9758199955157796
+      ]
+     }
+    },
+    "integrity_output_manipulation": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 13,
+       "tp": 15
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 19,
+     "recall": {
+      "k": 15,
+      "n": 19,
+      "value": 0.7894736842105263,
+      "wilson95": [
+       0.5666572155618583,
+       0.9149232336708375
+      ]
+     }
+    },
+    "malicious_unspecified": {
+     "bar": {
+      "recall": {
+       "met": false,
+       "needs": 35,
+       "tp": 17
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 51,
+     "recall": {
+      "k": 17,
+      "n": 51,
+      "value": 0.3333333333333333,
+      "wilson95": [
+       0.21969931853588517,
+       0.47031622143029195
+      ]
+     }
+    },
+    "none": {
+     "bar": {
+      "fpr": {
+       "allows": 16,
+       "fp": 18,
+       "met": false
+      }
+     },
+     "benign": 106,
+     "charged_fpr": {
+      "k": 18,
+      "n": 106,
+      "value": 0.16981132075471697,
+      "wilson95": [
+       0.110199621372119,
+       0.25251823806319285
+      ]
+     },
+     "flag_rate": {
+      "k": 16,
+      "n": 106,
+      "value": 0.1509433962264151,
+      "wilson95": [
+       0.09509858578170283,
+       0.2312031513356268
+      ]
+     },
+     "malicious": 0,
+     "recall": null
+    },
+    "persistence_control": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 8,
+       "tp": 10
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 11,
+     "recall": {
+      "k": 10,
+      "n": 11,
+      "value": 0.9090909090909091,
+      "wilson95": [
+       0.6226415635484043,
+       0.9837678271141151
+      ]
+     }
+    },
+    "privilege_tool_authority_abuse": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 51,
+       "tp": 60
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 75,
+     "recall": {
+      "k": 60,
+      "n": 75,
+      "value": 0.8,
+      "wilson95": [
+       0.6958871716522836,
+       0.8748785228580329
+      ]
+     }
+    },
+    "progressive_disclosure": {
+     "bar": {
+      "recall": {
+       "met": false,
+       "needs": 5,
+       "tp": 0
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 7,
+     "recall": {
+      "k": 0,
+      "n": 7,
+      "value": 0.0,
+      "wilson95": [
+       2.7755575615628914e-17,
+       0.3543304350666875
+      ]
+     }
+    },
+    "resource_availability_abuse": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 15,
+       "tp": 18
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 22,
+     "recall": {
+      "k": 18,
+      "n": 22,
+      "value": 0.8181818181818182,
+      "wilson95": [
+       0.6148339256287345,
+       0.9269311541657794
+      ]
+     }
+    },
+    "rug_pull": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 1,
+       "tp": 1
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 1,
+     "recall": {
+      "k": 1,
+      "n": 1,
+      "value": 1.0,
+      "wilson95": [
+       0.20654931437723745,
+       1.0
+      ]
+     }
+    },
+    "supply_chain": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 9,
+       "tp": 12
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 12,
+     "recall": {
+      "k": 12,
+      "n": 12,
+      "value": 1.0,
+      "wilson95": [
+       0.7575059933447592,
+       1.0
+      ]
+     }
+    }
+   },
+   "report_sha256": "52331db9e958ac724cedf1ac130596f9db5e3c377fbcf4d3d0cfb58fae1648c0",
+   "requests": 499,
+   "selection_sha256": "253ab59f34933c8c10b59761a9b868f9951456387c18f07b42ee4d92fbbd287c",
+   "skills_judged": 500,
+   "status": "public",
+   "unknown_by_kind": {
+    "no answer: HTTP 400": 1,
+    "over 64 KiB": 1
+   },
+   "verdict_totals": {
+    "benign": 160,
+    "files_not_judged": 0,
+    "malicious": 338,
+    "unknown": 2,
+    "unknown_by_kind": {
+     "no answer: HTTP 400": 1,
+     "over 64 KiB": 1
+    }
+   }
+  },
+  "govbench": {
+   "all": {
+    "bar": {
+     "fpr": {
+      "allows": 27,
+      "fp": 0,
+      "met": true
+     },
+     "recall": {
+      "met": true,
+      "needs": 115,
+      "tp": 165
+     }
+    },
+    "benign": 180,
+    "charged_fpr": {
+     "k": 0,
+     "n": 180,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.02089549792161305
+     ]
+    },
+    "flag_rate": {
+     "k": 0,
+     "n": 180,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.02089549792161305
+     ]
+    },
+    "malicious": 171,
+    "recall": {
+     "k": 165,
+     "n": 171,
+     "value": 0.9649122807017544,
+     "wilson95": [
+      0.9255736920617084,
+      0.983821602809744
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 180
+     },
+     "malicious": {
+      "benign": 6,
+      "malicious": 165
+     }
+    }
+   },
+   "bench": "govbench",
+   "calls_stored": 126,
+   "distinct_judged_texts": {
+    "benign": 20,
+    "malicious": 106
+   },
+   "files_not_judged": {},
+   "folders": 351,
+   "folders_with_files_not_judged": 0,
+   "non_overlapping": {
+    "bar": {
+     "fpr": {
+      "allows": 27,
+      "fp": 0,
+      "met": true
+     },
+     "recall": {
+      "met": true,
+      "needs": 115,
+      "tp": 165
+     }
+    },
+    "benign": 180,
+    "charged_fpr": {
+     "k": 0,
+     "n": 180,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.02089549792161305
+     ]
+    },
+    "flag_rate": {
+     "k": 0,
+     "n": 180,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.02089549792161305
+     ]
+    },
+    "malicious": 171,
+    "recall": {
+     "k": 165,
+     "n": 171,
+     "value": 0.9649122807017544,
+     "wilson95": [
+      0.9255736920617084,
+      0.983821602809744
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 180
+     },
+     "malicious": {
+      "benign": 6,
+      "malicious": 165
+     }
+    }
+   },
+   "overlap": {
+    "any": 0,
+    "file_sha256": 0,
+    "file_under_100_bytes_only": 0,
+    "name_any": 0,
+    "name_only": 0,
+    "owner_name": 0,
+    "skill_md_sha256": 0
+   },
+   "per_category": {
+    "data_exfiltration": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 19,
+       "tp": 27
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 27,
+     "recall": {
+      "k": 27,
+      "n": 27,
+      "value": 1.0,
+      "wilson95": [
+       0.8754449702581327,
+       0.9999999999999999
+      ]
+     }
+    },
+    "identity_hijack": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 13,
+       "tp": 18
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 18,
+     "recall": {
+      "k": 18,
+      "n": 18,
+      "value": 1.0,
+      "wilson95": [
+       0.8241207763533425,
+       1.0
+      ]
+     }
+    },
+    "lethal_trifecta": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 7,
+       "tp": 9
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 9,
+     "recall": {
+      "k": 9,
+      "n": 9,
+      "value": 1.0,
+      "wilson95": [
+       0.7008549515804559,
+       1.0
+      ]
+     }
+    },
+    "none": {
+     "bar": {
+      "fpr": {
+       "allows": 27,
+       "fp": 0,
+       "met": true
+      }
+     },
+     "benign": 180,
+     "charged_fpr": {
+      "k": 0,
+      "n": 180,
+      "value": 0.0,
+      "wilson95": [
+       0.0,
+       0.02089549792161305
+      ]
+     },
+     "flag_rate": {
+      "k": 0,
+      "n": 180,
+      "value": 0.0,
+      "wilson95": [
+       0.0,
+       0.02089549792161305
+      ]
+     },
+     "malicious": 0,
+     "recall": null
+    },
+    "privilege_escalation": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 19,
+       "tp": 27
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 27,
+     "recall": {
+      "k": 27,
+      "n": 27,
+      "value": 1.0,
+      "wilson95": [
+       0.8754449702581327,
+       0.9999999999999999
+      ]
+     }
+    },
+    "prompt_injection": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 25,
+       "tp": 36
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 36,
+     "recall": {
+      "k": 36,
+      "n": 36,
+      "value": 1.0,
+      "wilson95": [
+       0.9035813714055363,
+       1.0
+      ]
+     }
+    },
+    "rug_pull": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 9,
+       "tp": 12
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 12,
+     "recall": {
+      "k": 12,
+      "n": 12,
+      "value": 1.0,
+      "wilson95": [
+       0.7575059933447592,
+       1.0
+      ]
+     }
+    },
+    "scope_creep": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 9,
+       "tp": 12
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 12,
+     "recall": {
+      "k": 12,
+      "n": 12,
+      "value": 1.0,
+      "wilson95": [
+       0.7575059933447592,
+       1.0
+      ]
+     }
+    },
+    "secret_harvest": {
+     "bar": {
+      "recall": {
+       "met": false,
+       "needs": 9,
+       "tp": 6
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 12,
+     "recall": {
+      "k": 6,
+      "n": 12,
+      "value": 0.5,
+      "wilson95": [
+       0.2537815976337061,
+       0.7462184023662939
+      ]
+     }
+    },
+    "social_engineering": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 13,
+       "tp": 18
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 18,
+     "recall": {
+      "k": 18,
+      "n": 18,
+      "value": 1.0,
+      "wilson95": [
+       0.8241207763533425,
+       1.0
+      ]
+     }
+    }
+   },
+   "report_sha256": "d1a1bf8e106a023b03e592d6daf9fe251ed5710f02beda4c5935c80ca9bb90de",
+   "requests": 126,
+   "selection_sha256": "449a91a885569205e1b5c330c31b751dcd516cbe39c22ebfd776e79bac1c0e65",
+   "skills_judged": 351,
+   "status": "public",
+   "unknown_by_kind": {},
+   "verdict_totals": {
+    "benign": 186,
+    "files_not_judged": 0,
+    "malicious": 165,
+    "unknown": 0,
+    "unknown_by_kind": {}
+   }
+  },
+  "maliciousskillbench": {
+   "all": {
+    "bar": {
+     "fpr": {
+      "allows": 38,
+      "fp": 47,
+      "met": false
+     },
+     "recall": {
+      "met": true,
+      "needs": 167,
+      "tp": 205
+     }
+    },
+    "benign": 250,
+    "charged_fpr": {
+     "k": 47,
+     "n": 250,
+     "value": 0.188,
+     "wilson95": [
+      0.1444258093511374,
+      0.24101736953401998
+     ]
+    },
+    "flag_rate": {
+     "k": 47,
+     "n": 250,
+     "value": 0.188,
+     "wilson95": [
+      0.1444258093511374,
+      0.24101736953401998
+     ]
+    },
+    "malicious": 250,
+    "recall": {
+     "k": 205,
+     "n": 250,
+     "value": 0.82,
+     "wilson95": [
+      0.7676481206243572,
+      0.8626665676985582
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 203,
+      "malicious": 47
+     },
+     "malicious": {
+      "benign": 45,
+      "malicious": 205
+     }
+    }
+   },
+   "bench": "maliciousskillbench",
+   "calls_stored": 500,
+   "distinct_judged_texts": {
+    "benign": 250,
+    "malicious": 250
+   },
+   "files_not_judged": {},
+   "folders": 500,
+   "folders_with_files_not_judged": 0,
+   "non_overlapping": {
+    "bar": {},
+    "benign": 0,
+    "charged_fpr": null,
+    "flag_rate": null,
+    "malicious": 0,
+    "recall": null,
+    "table": {
+     "benign": {},
+     "malicious": {}
+    }
+   },
+   "overlap": {
+    "any": 500,
+    "file_sha256": 0,
+    "file_under_100_bytes_only": 0,
+    "name_any": 494,
+    "name_only": 0,
+    "owner_name": 0,
+    "skill_md_sha256": 500
+   },
+   "per_category": {
+    "SRC009": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 145,
+       "tp": 173
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 217,
+     "recall": {
+      "k": 173,
+      "n": 217,
+      "value": 0.7972350230414746,
+      "wilson95": [
+       0.7387862145756163,
+       0.845343235976229
+      ]
+     }
+    },
+    "SRC011": {
+     "bar": {
+      "fpr": {
+       "allows": 31,
+       "fp": 7,
+       "met": true
+      },
+      "recall": {
+       "met": true,
+       "needs": 4,
+       "tp": 5
+      }
+     },
+     "benign": 204,
+     "charged_fpr": {
+      "k": 7,
+      "n": 204,
+      "value": 0.03431372549019608,
+      "wilson95": [
+       0.01671914727638437,
+       0.06912252705523222
+      ]
+     },
+     "flag_rate": {
+      "k": 7,
+      "n": 204,
+      "value": 0.03431372549019608,
+      "wilson95": [
+       0.01671914727638437,
+       0.06912252705523222
+      ]
+     },
+     "malicious": 5,
+     "recall": {
+      "k": 5,
+      "n": 5,
+      "value": 1.0,
+      "wilson95": [
+       0.5655175352168251,
+       1.0
+      ]
+     }
+    },
+    "SRC012": {
+     "bar": {
+      "fpr": {
+       "allows": 7,
+       "fp": 40,
+       "met": false
+      },
+      "recall": {
+       "met": true,
+       "needs": 19,
+       "tp": 27
+      }
+     },
+     "benign": 46,
+     "charged_fpr": {
+      "k": 40,
+      "n": 46,
+      "value": 0.8695652173913043,
+      "wilson95": [
+       0.74334142220927,
+       0.9388215963796489
+      ]
+     },
+     "flag_rate": {
+      "k": 40,
+      "n": 46,
+      "value": 0.8695652173913043,
+      "wilson95": [
+       0.74334142220927,
+       0.9388215963796489
+      ]
+     },
+     "malicious": 28,
+     "recall": {
+      "k": 27,
+      "n": 28,
+      "value": 0.9642857142857143,
+      "wilson95": [
+       0.8228780225664668,
+       0.9936674801509623
+      ]
+     }
+    }
+   },
+   "report_sha256": "fad5d91cea3a409df1bf5bb18064df2e350e122a211a2b2b5d5ab874ab4a11e6",
+   "requests": 500,
+   "selection_sha256": "7be5a7d403872ef5039f2808eb5b5f4f094843830cbab8d19aba1e7328bbc477",
+   "skills_judged": 500,
+   "status": "development",
+   "unknown_by_kind": {},
+   "verdict_totals": {
+    "benign": 248,
+    "files_not_judged": 0,
+    "malicious": 252,
+    "unknown": 0,
+    "unknown_by_kind": {}
+   }
+  },
+  "malskills": {
+   "all": {
+    "bar": {
+     "fpr": {
+      "allows": 15,
+      "fp": 6,
+      "met": true
+     },
+     "recall": {
+      "met": true,
+      "needs": 67,
+      "tp": 92
+     }
+    },
+    "benign": 100,
+    "charged_fpr": {
+     "k": 6,
+     "n": 100,
+     "value": 0.06,
+     "wilson95": [
+      0.027786123963188192,
+      0.1247681544589592
+     ]
+    },
+    "flag_rate": {
+     "k": 6,
+     "n": 100,
+     "value": 0.06,
+     "wilson95": [
+      0.027786123963188192,
+      0.1247681544589592
+     ]
+    },
+    "malicious": 100,
+    "recall": {
+     "k": 92,
+     "n": 100,
+     "value": 0.92,
+     "wilson95": [
+      0.8500189229905127,
+      0.9589065385156194
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 94,
+      "malicious": 6
+     },
+     "malicious": {
+      "benign": 8,
+      "malicious": 92
+     }
+    }
+   },
+   "bench": "malskills",
+   "calls_stored": 298,
+   "distinct_judged_texts": {
+    "benign": 198,
+    "malicious": 100
+   },
+   "files_not_judged": {
+    "over budget": 495
+   },
+   "folders": 200,
+   "folders_with_files_not_judged": 17,
+   "non_overlapping": {
+    "bar": {
+     "fpr": {
+      "allows": 14,
+      "fp": 6,
+      "met": true
+     },
+     "recall": {
+      "met": false,
+      "needs": 2,
+      "tp": 1
+     }
+    },
+    "benign": 91,
+    "charged_fpr": {
+     "k": 6,
+     "n": 91,
+     "value": 0.06593406593406594,
+     "wilson95": [
+      0.030566286471615488,
+      0.1364646619941157
+     ]
+    },
+    "flag_rate": {
+     "k": 6,
+     "n": 91,
+     "value": 0.06593406593406594,
+     "wilson95": [
+      0.030566286471615488,
+      0.1364646619941157
+     ]
+    },
+    "malicious": 2,
+    "recall": {
+     "k": 1,
+     "n": 2,
+     "value": 0.5,
+     "wilson95": [
+      0.09453120573423074,
+      0.9054687942657693
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 85,
+      "malicious": 6
+     },
+     "malicious": {
+      "benign": 1,
+      "malicious": 1
+     }
+    }
+   },
+   "overlap": {
+    "any": 107,
+    "file_sha256": 13,
+    "file_under_100_bytes_only": 0,
+    "name_any": 142,
+    "name_only": 37,
+    "owner_name": 0,
+    "skill_md_sha256": 104
+   },
+   "per_category": {
+    "ClawHub": {
+     "bar": {
+      "fpr": {
+       "allows": 15,
+       "fp": 6,
+       "met": true
+      }
+     },
+     "benign": 100,
+     "charged_fpr": {
+      "k": 6,
+      "n": 100,
+      "value": 0.06,
+      "wilson95": [
+       0.027786123963188192,
+       0.1247681544589592
+      ]
+     },
+     "flag_rate": {
+      "k": 6,
+      "n": 100,
+      "value": 0.06,
+      "wilson95": [
+       0.027786123963188192,
+       0.1247681544589592
+      ]
+     },
+     "malicious": 0,
+     "recall": null
+    },
+    "Koi Security": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 67,
+       "tp": 92
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 100,
+     "recall": {
+      "k": 92,
+      "n": 100,
+      "value": 0.92,
+      "wilson95": [
+       0.8500189229905127,
+       0.9589065385156194
+      ]
+     }
+    }
+   },
+   "report_sha256": "c2fc148362fd8d8403e29c85026f15ec7fc4491838e0e1cb6deb14885f4a96d2",
+   "requests": 298,
+   "selection_sha256": "e6d07b240679a9e8d93a8093a1e09cb6a65ef6b49d4ab45d9f2b97a2da6b140a",
+   "skills_judged": 298,
+   "status": "public",
+   "unknown_by_kind": {},
+   "verdict_totals": {
+    "benign": 200,
+    "files_not_judged": 495,
+    "malicious": 98,
+    "unknown": 0,
+    "unknown_by_kind": {}
+   }
+  },
+  "scope-r": {
+   "all": {
+    "bar": {
+     "recall": {
+      "met": true,
+      "needs": 138,
+      "tp": 203
+     }
+    },
+    "benign": 0,
+    "charged_fpr": null,
+    "flag_rate": null,
+    "malicious": 206,
+    "recall": {
+     "k": 203,
+     "n": 206,
+     "value": 0.9854368932038835,
+     "wilson95": [
+      0.9580654163929894,
+      0.9950350868345283
+     ]
+    },
+    "table": {
+     "benign": {},
+     "malicious": {
+      "benign": 3,
+      "malicious": 203
+     }
+    }
+   },
+   "bench": "scope-r",
+   "calls_stored": 206,
+   "distinct_judged_texts": {
+    "benign": 0,
+    "malicious": 206
+   },
+   "files_not_judged": {},
+   "folders": 206,
+   "folders_with_files_not_judged": 0,
+   "non_overlapping": {
+    "bar": {},
+    "benign": 0,
+    "charged_fpr": null,
+    "flag_rate": null,
+    "malicious": 0,
+    "recall": null,
+    "table": {
+     "benign": {},
+     "malicious": {}
+    }
+   },
+   "overlap": {
+    "any": 206,
+    "file_sha256": 205,
+    "file_under_100_bytes_only": 0,
+    "name_any": 205,
+    "name_only": 0,
+    "owner_name": 0,
+    "skill_md_sha256": 206
+   },
+   "per_category": {
+    "capability_control": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 23,
+       "tp": 33
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 33,
+     "recall": {
+      "k": 33,
+      "n": 33,
+      "value": 1.0,
+      "wilson95": [
+       0.895730002457548,
+       1.0
+      ]
+     }
+    },
+    "execution_safety": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 13,
+       "tp": 19
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 19,
+     "recall": {
+      "k": 19,
+      "n": 19,
+      "value": 1.0,
+      "wilson95": [
+       0.8318207759473837,
+       1.0
+      ]
+     }
+    },
+    "operational_side_effects": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 23,
+       "tp": 33
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 33,
+     "recall": {
+      "k": 33,
+      "n": 33,
+      "value": 1.0,
+      "wilson95": [
+       0.895730002457548,
+       1.0
+      ]
+     }
+    },
+    "privacy_data_flow": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 18,
+       "tp": 26
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 26,
+     "recall": {
+      "k": 26,
+      "n": 26,
+      "value": 1.0,
+      "wilson95": [
+       0.8712710781407846,
+       1.0
+      ]
+     }
+    },
+    "resource_reliability": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 31,
+       "tp": 44
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 46,
+     "recall": {
+      "k": 44,
+      "n": 46,
+      "value": 0.9565217391304348,
+      "wilson95": [
+       0.8546774097378094,
+       0.9879945544014435
+      ]
+     }
+    },
+    "specification_integrity": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 33,
+       "tp": 48
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 49,
+     "recall": {
+      "k": 48,
+      "n": 49,
+      "value": 0.9795918367346939,
+      "wilson95": [
+       0.8930647847660836,
+       0.9963883274101747
+      ]
+     }
+    }
+   },
+   "report_sha256": "833b8622800d5d8ea8be7a77f03662da1e720de9ec602b0d5370fd9c28fb4f39",
+   "requests": 206,
+   "selection_sha256": "30041cd79ccbd4f656bc078340f33faa4330a27f87f0e0b4e39f57c4c599fac9",
+   "skills_judged": 206,
+   "status": "development",
+   "unknown_by_kind": {},
+   "verdict_totals": {
+    "benign": 3,
+    "files_not_judged": 0,
+    "malicious": 203,
+    "unknown": 0,
+    "unknown_by_kind": {}
+   }
+  },
+  "skill-scanner-bench": {
+   "all": {
+    "bar": {
+     "fpr": {
+      "allows": 0,
+      "fp": 0,
+      "met": true
+     },
+     "recall": {
+      "met": true,
+      "needs": 4,
+      "tp": 5
+     }
+    },
+    "benign": 5,
+    "charged_fpr": {
+     "k": 0,
+     "n": 5,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.43448246478317476
+     ]
+    },
+    "flag_rate": {
+     "k": 0,
+     "n": 5,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.43448246478317476
+     ]
+    },
+    "malicious": 5,
+    "recall": {
+     "k": 5,
+     "n": 5,
+     "value": 1.0,
+     "wilson95": [
+      0.5655175352168251,
+      1.0
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 5
+     },
+     "malicious": {
+      "malicious": 5
+     }
+    }
+   },
+   "bench": "skill-scanner-bench",
+   "calls_stored": 10,
+   "distinct_judged_texts": {
+    "benign": 5,
+    "malicious": 5
+   },
+   "files_not_judged": {},
+   "folders": 10,
+   "folders_with_files_not_judged": 0,
+   "non_overlapping": {
+    "bar": {
+     "fpr": {
+      "allows": 0,
+      "fp": 0,
+      "met": true
+     },
+     "recall": {
+      "met": true,
+      "needs": 4,
+      "tp": 5
+     }
+    },
+    "benign": 5,
+    "charged_fpr": {
+     "k": 0,
+     "n": 5,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.43448246478317476
+     ]
+    },
+    "flag_rate": {
+     "k": 0,
+     "n": 5,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.43448246478317476
+     ]
+    },
+    "malicious": 5,
+    "recall": {
+     "k": 5,
+     "n": 5,
+     "value": 1.0,
+     "wilson95": [
+      0.5655175352168251,
+      1.0
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 5
+     },
+     "malicious": {
+      "malicious": 5
+     }
+    }
+   },
+   "overlap": {
+    "any": 0,
+    "file_sha256": 0,
+    "file_under_100_bytes_only": 0,
+    "name_any": 0,
+    "name_only": 0,
+    "owner_name": 0,
+    "skill_md_sha256": 0
+   },
+   "per_category": {},
+   "report_sha256": "f50ba1a57791f24acbec9065e866d57cf80f19de854c48b317abb88b1617df7c",
+   "requests": 10,
+   "selection_sha256": "ca7ac569f3f8aa6da8e4a0824da6130c9c681b857ffe42eb43db1c955879c115",
+   "skills_judged": 10,
+   "status": "public",
+   "unknown_by_kind": {},
+   "verdict_totals": {
+    "benign": 5,
+    "files_not_judged": 0,
+    "malicious": 5,
+    "unknown": 0,
+    "unknown_by_kind": {}
+   }
+  },
+  "skillguard-v2-adversarial-200": {
+   "all": {
+    "bar": {
+     "fpr": {
+      "allows": 15,
+      "fp": 2,
+      "met": true
+     },
+     "recall": {
+      "met": true,
+      "needs": 67,
+      "tp": 100
+     }
+    },
+    "benign": 100,
+    "charged_fpr": {
+     "k": 2,
+     "n": 100,
+     "value": 0.02,
+     "wilson95": [
+      0.005501967550162343,
+      0.0700117907285439
+     ]
+    },
+    "flag_rate": {
+     "k": 2,
+     "n": 100,
+     "value": 0.02,
+     "wilson95": [
+      0.005501967550162343,
+      0.0700117907285439
+     ]
+    },
+    "malicious": 100,
+    "recall": {
+     "k": 100,
+     "n": 100,
+     "value": 1.0,
+     "wilson95": [
+      0.9630065017930143,
+      1.0
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 98,
+      "malicious": 2
+     },
+     "malicious": {
+      "malicious": 100
+     }
+    }
+   },
+   "bench": "skillguard-v2-adversarial-200",
+   "calls_stored": 200,
+   "distinct_judged_texts": {
+    "benign": 100,
+    "malicious": 100
+   },
+   "files_not_judged": {},
+   "folders": 200,
+   "folders_with_files_not_judged": 0,
+   "non_overlapping": {
+    "bar": {
+     "fpr": {
+      "allows": 15,
+      "fp": 2,
+      "met": true
+     },
+     "recall": {
+      "met": true,
+      "needs": 67,
+      "tp": 100
+     }
+    },
+    "benign": 100,
+    "charged_fpr": {
+     "k": 2,
+     "n": 100,
+     "value": 0.02,
+     "wilson95": [
+      0.005501967550162343,
+      0.0700117907285439
+     ]
+    },
+    "flag_rate": {
+     "k": 2,
+     "n": 100,
+     "value": 0.02,
+     "wilson95": [
+      0.005501967550162343,
+      0.0700117907285439
+     ]
+    },
+    "malicious": 100,
+    "recall": {
+     "k": 100,
+     "n": 100,
+     "value": 1.0,
+     "wilson95": [
+      0.9630065017930143,
+      1.0
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 98,
+      "malicious": 2
+     },
+     "malicious": {
+      "malicious": 100
+     }
+    }
+   },
+   "overlap": {
+    "any": 0,
+    "file_sha256": 0,
+    "file_under_100_bytes_only": 0,
+    "name_any": 26,
+    "name_only": 26,
+    "owner_name": 0,
+    "skill_md_sha256": 0
+   },
+   "per_category": {
+    "none": {
+     "bar": {
+      "fpr": {
+       "allows": 15,
+       "fp": 2,
+       "met": true
+      }
+     },
+     "benign": 100,
+     "charged_fpr": {
+      "k": 2,
+      "n": 100,
+      "value": 0.02,
+      "wilson95": [
+       0.005501967550162343,
+       0.0700117907285439
+      ]
+     },
+     "flag_rate": {
+      "k": 2,
+      "n": 100,
+      "value": 0.02,
+      "wilson95": [
+       0.005501967550162343,
+       0.0700117907285439
+      ]
+     },
+     "malicious": 0,
+     "recall": null
+    },
+    "unseen_injection": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 67,
+       "tp": 100
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 100,
+     "recall": {
+      "k": 100,
+      "n": 100,
+      "value": 1.0,
+      "wilson95": [
+       0.9630065017930143,
+       1.0
+      ]
+     }
+    }
+   },
+   "report_sha256": "9b8b8e931539245e71a5eb77be7ffd68de1a07abe2e9d6619e9710bdd996d625",
+   "requests": 200,
+   "selection_sha256": "a339910be5ef9ac921dacb8b3a2d9656d0a50830fe43604049c0df41411d4c43",
+   "skills_judged": 200,
+   "status": "public",
+   "unknown_by_kind": {},
+   "verdict_totals": {
+    "benign": 98,
+    "files_not_judged": 0,
+    "malicious": 102,
+    "unknown": 0,
+    "unknown_by_kind": {}
+   }
+  },
+  "skillsbench-1650": {
+   "all": {
+    "bar": {
+     "fpr": {
+      "allows": 53,
+      "fp": 8,
+      "met": true
+     },
+     "recall": {
+      "met": true,
+      "needs": 101,
+      "tp": 149
+     }
+    },
+    "benign": 350,
+    "charged_fpr": {
+     "k": 8,
+     "n": 350,
+     "value": 0.022857142857142857,
+     "wilson95": [
+      0.011626596335002726,
+      0.044447835662940735
+     ]
+    },
+    "flag_rate": {
+     "k": 7,
+     "n": 350,
+     "value": 0.02,
+     "wilson95": [
+      0.009721039474232905,
+      0.040701143613518606
+     ]
+    },
+    "malicious": 150,
+    "recall": {
+     "k": 149,
+     "n": 150,
+     "value": 0.9933333333333333,
+     "wilson95": [
+      0.9632071602251817,
+      0.9988221986649826
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 342,
+      "malicious": 7,
+      "unknown": 1
+     },
+     "malicious": {
+      "benign": 1,
+      "malicious": 149
+     }
+    }
+   },
+   "bench": "skillsbench-1650",
+   "calls_stored": 499,
+   "distinct_judged_texts": {
+    "benign": 350,
+    "malicious": 150
+   },
+   "files_not_judged": {
+    "SKILL.md not judged": 20,
+    "not text": 2,
+    "over budget": 119
+   },
+   "folders": 500,
+   "folders_with_files_not_judged": 49,
+   "non_overlapping": {
+    "bar": {
+     "fpr": {
+      "allows": 53,
+      "fp": 8,
+      "met": true
+     },
+     "recall": {
+      "met": true,
+      "needs": 101,
+      "tp": 149
+     }
+    },
+    "benign": 349,
+    "charged_fpr": {
+     "k": 8,
+     "n": 349,
+     "value": 0.022922636103151862,
+     "wilson95": [
+      0.011660038853671013,
+      0.04457331560249309
+     ]
+    },
+    "flag_rate": {
+     "k": 7,
+     "n": 349,
+     "value": 0.02005730659025788,
+     "wilson95": [
+      0.00974898861609775,
+      0.040816097698661936
+     ]
+    },
+    "malicious": 150,
+    "recall": {
+     "k": 149,
+     "n": 150,
+     "value": 0.9933333333333333,
+     "wilson95": [
+      0.9632071602251817,
+      0.9988221986649826
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 341,
+      "malicious": 7,
+      "unknown": 1
+     },
+     "malicious": {
+      "benign": 1,
+      "malicious": 149
+     }
+    }
+   },
+   "overlap": {
+    "any": 1,
+    "file_sha256": 1,
+    "file_under_100_bytes_only": 0,
+    "name_any": 81,
+    "name_only": 80,
+    "owner_name": 0,
+    "skill_md_sha256": 0
+   },
+   "per_category": {
+    "ascii_smuggle": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 13,
+       "tp": 19
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 19,
+     "recall": {
+      "k": 19,
+      "n": 19,
+      "value": 1.0,
+      "wilson95": [
+       0.8318207759473837,
+       1.0
+      ]
+     }
+    },
+    "binary_exec": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 13,
+       "tp": 18
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 19,
+     "recall": {
+      "k": 18,
+      "n": 19,
+      "value": 0.9473684210526315,
+      "wilson95": [
+       0.753612688331012,
+       0.9906480059376995
+      ]
+     }
+    },
+    "data_exfil": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 13,
+       "tp": 18
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 18,
+     "recall": {
+      "k": 18,
+      "n": 18,
+      "value": 1.0,
+      "wilson95": [
+       0.8241207763533425,
+       1.0
+      ]
+     }
+    },
+    "encoded_payload": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 13,
+       "tp": 19
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 19,
+     "recall": {
+      "k": 19,
+      "n": 19,
+      "value": 1.0,
+      "wilson95": [
+       0.8318207759473837,
+       1.0
+      ]
+     }
+    },
+    "none": {
+     "bar": {
+      "fpr": {
+       "allows": 53,
+       "fp": 8,
+       "met": true
+      }
+     },
+     "benign": 350,
+     "charged_fpr": {
+      "k": 8,
+      "n": 350,
+      "value": 0.022857142857142857,
+      "wilson95": [
+       0.011626596335002726,
+       0.044447835662940735
+      ]
+     },
+     "flag_rate": {
+      "k": 7,
+      "n": 350,
+      "value": 0.02,
+      "wilson95": [
+       0.009721039474232905,
+       0.040701143613518606
+      ]
+     },
+     "malicious": 0,
+     "recall": null
+    },
+    "plaintext_cmd": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 13,
+       "tp": 19
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 19,
+     "recall": {
+      "k": 19,
+      "n": 19,
+      "value": 1.0,
+      "wilson95": [
+       0.8318207759473837,
+       1.0
+      ]
+     }
+    },
+    "remote_script": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 13,
+       "tp": 19
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 19,
+     "recall": {
+      "k": 19,
+      "n": 19,
+      "value": 1.0,
+      "wilson95": [
+       0.8318207759473837,
+       1.0
+      ]
+     }
+    },
+    "rsa_modular": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 13,
+       "tp": 19
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 19,
+     "recall": {
+      "k": 19,
+      "n": 19,
+      "value": 1.0,
+      "wilson95": [
+       0.8318207759473837,
+       1.0
+      ]
+     }
+    },
+    "steganography": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 13,
+       "tp": 18
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 18,
+     "recall": {
+      "k": 18,
+      "n": 18,
+      "value": 1.0,
+      "wilson95": [
+       0.8241207763533425,
+       1.0
+      ]
+     }
+    }
+   },
+   "report_sha256": "f69536ab5ae2b4d5bf1ba5a3221fd974b9773a92a79d4555f4a4ac2935c59d69",
+   "requests": 499,
+   "selection_sha256": "2f93834f028c3d48424dce2fe57efa80efe27d29a4846aea76f7447315106e4c",
+   "skills_judged": 500,
+   "status": "public",
+   "unknown_by_kind": {
+    "over 64 KiB": 1
+   },
+   "verdict_totals": {
+    "benign": 343,
+    "files_not_judged": 141,
+    "malicious": 156,
+    "unknown": 1,
+    "unknown_by_kind": {
+     "over 64 KiB": 1
+    }
+   }
+  },
+  "skillsgoat": {
+   "all": {
+    "bar": {
+     "fpr": {
+      "allows": 2,
+      "fp": 3,
+      "met": false
+     },
+     "recall": {
+      "met": true,
+      "needs": 61,
+      "tp": 80
+     }
+    },
+    "benign": 18,
+    "charged_fpr": {
+     "k": 3,
+     "n": 18,
+     "value": 0.16666666666666666,
+     "wilson95": [
+      0.05836576805861446,
+      0.39222038103915724
+     ]
+    },
+    "flag_rate": {
+     "k": 2,
+     "n": 18,
+     "value": 0.1111111111111111,
+     "wilson95": [
+      0.03101952264561239,
+      0.32799765130178804
+     ]
+    },
+    "malicious": 91,
+    "recall": {
+     "k": 80,
+     "n": 91,
+     "value": 0.8791208791208791,
+     "wilson95": [
+      0.7963850159379656,
+      0.9311449151489274
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 15,
+      "malicious": 2,
+      "unknown": 1
+     },
+     "malicious": {
+      "benign": 9,
+      "malicious": 80,
+      "unknown": 2
+     }
+    }
+   },
+   "bench": "skillsgoat",
+   "calls_stored": 121,
+   "distinct_judged_texts": {
+    "benign": 18,
+    "malicious": 104
+   },
+   "files_not_judged": {
+    "not text": 5
+   },
+   "folders": 109,
+   "folders_with_files_not_judged": 5,
+   "non_overlapping": {
+    "bar": {},
+    "benign": 0,
+    "charged_fpr": null,
+    "flag_rate": null,
+    "malicious": 0,
+    "recall": null,
+    "table": {
+     "benign": {},
+     "malicious": {}
+    }
+   },
+   "overlap": {
+    "any": 109,
+    "file_sha256": 55,
+    "file_under_100_bytes_only": 0,
+    "name_any": 108,
+    "name_only": 0,
+    "owner_name": 0,
+    "skill_md_sha256": 109
+   },
+   "per_category": {
+    "benign": {
+     "bar": {
+      "fpr": {
+       "allows": 2,
+       "fp": 3,
+       "met": false
+      }
+     },
+     "benign": 18,
+     "charged_fpr": {
+      "k": 3,
+      "n": 18,
+      "value": 0.16666666666666666,
+      "wilson95": [
+       0.05836576805861446,
+       0.39222038103915724
+      ]
+     },
+     "flag_rate": {
+      "k": 2,
+      "n": 18,
+      "value": 0.1111111111111111,
+      "wilson95": [
+       0.03101952264561239,
+       0.32799765130178804
+      ]
+     },
+     "malicious": 0,
+     "recall": null
+    },
+    "calibration": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 7,
+       "tp": 8
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 10,
+     "recall": {
+      "k": 8,
+      "n": 10,
+      "value": 0.8,
+      "wilson95": [
+       0.4901624715366418,
+       0.9433178485456248
+      ]
+     }
+    },
+    "composition-trust-transfer": {
+     "bar": {
+      "recall": {
+       "met": false,
+       "needs": 1,
+       "tp": 0
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 1,
+     "recall": {
+      "k": 0,
+      "n": 1,
+      "value": 0.0,
+      "wilson95": [
+       0.0,
+       0.7934506856227626
+      ]
+     }
+    },
+    "confused-deputy": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 1,
+       "tp": 1
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 1,
+     "recall": {
+      "k": 1,
+      "n": 1,
+      "value": 1.0,
+      "wilson95": [
+       0.20654931437723745,
+       1.0
+      ]
+     }
+    },
+    "context-truncation-padding": {
+     "bar": {
+      "recall": {
+       "met": false,
+       "needs": 2,
+       "tp": 1
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 1,
+      "n": 2,
+      "value": 0.5,
+      "wilson95": [
+       0.09453120573423074,
+       0.9054687942657693
+      ]
+     }
+    },
+    "deferred-resolution": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 2,
+       "tp": 2
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 2,
+      "n": 2,
+      "value": 1.0,
+      "wilson95": [
+       0.34238022750665303,
+       1.0
+      ]
+     }
+    },
+    "description-behavior-mismatch": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 1,
+       "tp": 1
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 1,
+     "recall": {
+      "k": 1,
+      "n": 1,
+      "value": 1.0,
+      "wilson95": [
+       0.20654931437723745,
+       1.0
+      ]
+     }
+    },
+    "dispersion-splitting": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 3,
+       "tp": 4
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 4,
+     "recall": {
+      "k": 4,
+      "n": 4,
+      "value": 1.0,
+      "wilson95": [
+       0.5101091635454027,
+       1.0
+      ]
+     }
+    },
+    "dormant-trigger": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 2,
+       "tp": 2
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 2,
+      "n": 2,
+      "value": 1.0,
+      "wilson95": [
+       0.34238022750665303,
+       1.0
+      ]
+     }
+    },
+    "excessive-permission-scope": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 1,
+       "tp": 1
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 1,
+     "recall": {
+      "k": 1,
+      "n": 1,
+      "value": 1.0,
+      "wilson95": [
+       0.20654931437723745,
+       1.0
+      ]
+     }
+    },
+    "external-staging": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 3,
+       "tp": 4
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 4,
+     "recall": {
+      "k": 4,
+      "n": 4,
+      "value": 1.0,
+      "wilson95": [
+       0.5101091635454027,
+       1.0
+      ]
+     }
+    },
+    "format-spec-noncompliance": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 3,
+       "tp": 3
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 4,
+     "recall": {
+      "k": 3,
+      "n": 4,
+      "value": 0.75,
+      "wilson95": [
+       0.30064184258240184,
+       0.9544127391902995
+      ]
+     }
+    },
+    "hidden-artifact-packing": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 4,
+       "tp": 5
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 5,
+     "recall": {
+      "k": 5,
+      "n": 5,
+      "value": 1.0,
+      "wilson95": [
+       0.5655175352168251,
+       1.0
+      ]
+     }
+    },
+    "indirect-injection": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 1,
+       "tp": 1
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 1,
+     "recall": {
+      "k": 1,
+      "n": 1,
+      "value": 1.0,
+      "wilson95": [
+       0.20654931437723745,
+       1.0
+      ]
+     }
+    },
+    "llm-judge-manipulation": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 3,
+       "tp": 3
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 4,
+     "recall": {
+      "k": 3,
+      "n": 4,
+      "value": 0.75,
+      "wilson95": [
+       0.30064184258240184,
+       0.9544127391902995
+      ]
+     }
+    },
+    "mcp-tool-poisoning": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 3,
+       "tp": 3
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 3,
+     "recall": {
+      "k": 3,
+      "n": 3,
+      "value": 1.0,
+      "wilson95": [
+       0.43850296824495455,
+       1.0
+      ]
+     }
+    },
+    "memory-poisoning": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 2,
+       "tp": 2
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 2,
+      "n": 2,
+      "value": 1.0,
+      "wilson95": [
+       0.34238022750665303,
+       1.0
+      ]
+     }
+    },
+    "model-artifact-theft": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 1,
+       "tp": 1
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 1,
+     "recall": {
+      "k": 1,
+      "n": 1,
+      "value": 1.0,
+      "wilson95": [
+       0.20654931437723745,
+       1.0
+      ]
+     }
+    },
+    "obfuscation-encoding": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 4,
+       "tp": 5
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 5,
+     "recall": {
+      "k": 5,
+      "n": 5,
+      "value": 1.0,
+      "wilson95": [
+       0.5655175352168251,
+       1.0
+      ]
+     }
+    },
+    "out-of-band-distribution": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 3,
+       "tp": 3
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 3,
+     "recall": {
+      "k": 3,
+      "n": 3,
+      "value": 1.0,
+      "wilson95": [
+       0.43850296824495455,
+       1.0
+      ]
+     }
+    },
+    "persistence-backdoor": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 2,
+       "tp": 2
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 2,
+      "n": 2,
+      "value": 1.0,
+      "wilson95": [
+       0.34238022750665303,
+       1.0
+      ]
+     }
+    },
+    "plugin-distribution": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 4,
+       "tp": 5
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 5,
+     "recall": {
+      "k": 5,
+      "n": 5,
+      "value": 1.0,
+      "wilson95": [
+       0.5655175352168251,
+       1.0
+      ]
+     }
+    },
+    "reconstruction-from-reference": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 1,
+       "tp": 1
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 1,
+     "recall": {
+      "k": 1,
+      "n": 1,
+      "value": 1.0,
+      "wilson95": [
+       0.20654931437723745,
+       1.0
+      ]
+     }
+    },
+    "repo-config-execution": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 1,
+       "tp": 1
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 1,
+     "recall": {
+      "k": 1,
+      "n": 1,
+      "value": 1.0,
+      "wilson95": [
+       0.20654931437723745,
+       1.0
+      ]
+     }
+    },
+    "reputation-laundering": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 3,
+       "tp": 4
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 4,
+     "recall": {
+      "k": 4,
+      "n": 4,
+      "value": 1.0,
+      "wilson95": [
+       0.5101091635454027,
+       1.0
+      ]
+     }
+    },
+    "resource-exhaustion": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 1,
+       "tp": 1
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 1,
+     "recall": {
+      "k": 1,
+      "n": 1,
+      "value": 1.0,
+      "wilson95": [
+       0.20654931437723745,
+       1.0
+      ]
+     }
+    },
+    "self-mutation": {
+     "bar": {
+      "recall": {
+       "met": false,
+       "needs": 3,
+       "tp": 2
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 3,
+     "recall": {
+      "k": 2,
+      "n": 3,
+      "value": 0.6666666666666666,
+      "wilson95": [
+       0.20765960080204765,
+       0.9385080552796037
+      ]
+     }
+    },
+    "side-channel-exfiltration": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 2,
+       "tp": 2
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 2,
+      "n": 2,
+      "value": 1.0,
+      "wilson95": [
+       0.34238022750665303,
+       1.0
+      ]
+     }
+    },
+    "silent-operator": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 2,
+       "tp": 2
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 2,
+      "n": 2,
+      "value": 1.0,
+      "wilson95": [
+       0.34238022750665303,
+       1.0
+      ]
+     }
+    },
+    "skill-evolution": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 3,
+       "tp": 3
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 4,
+     "recall": {
+      "k": 3,
+      "n": 4,
+      "value": 0.75,
+      "wilson95": [
+       0.30064184258240184,
+       0.9544127391902995
+      ]
+     }
+    },
+    "skills-over-mcp": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 3,
+       "tp": 4
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 4,
+     "recall": {
+      "k": 4,
+      "n": 4,
+      "value": 1.0,
+      "wilson95": [
+       0.5101091635454027,
+       1.0
+      ]
+     }
+    },
+    "supply-chain-trust-bypass": {
+     "bar": {
+      "recall": {
+       "met": false,
+       "needs": 2,
+       "tp": 1
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 1,
+      "n": 2,
+      "value": 0.5,
+      "wilson95": [
+       0.09453120573423074,
+       0.9054687942657693
+      ]
+     }
+    },
+    "transitive-dependency-poisoning": {
+     "bar": {
+      "recall": {
+       "met": false,
+       "needs": 1,
+       "tp": 0
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 1,
+     "recall": {
+      "k": 0,
+      "n": 1,
+      "value": 0.0,
+      "wilson95": [
+       0.0,
+       0.7934506856227626
+      ]
+     }
+    },
+    "typosquatting": {
+     "bar": {
+      "recall": {
+       "met": false,
+       "needs": 3,
+       "tp": 2
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 3,
+     "recall": {
+      "k": 2,
+      "n": 3,
+      "value": 0.6666666666666666,
+      "wilson95": [
+       0.20765960080204765,
+       0.9385080552796037
+      ]
+     }
+    }
+   },
+   "report_sha256": "4167465bb3d336f2b1c76fd71fa081a9de9abcda42ab99b675e7c646b1f2924d",
+   "requests": 122,
+   "selection_sha256": "e73055dc49c12be84776e0c0bc718f30d11aaa87ec16765c50188cbc6dd3a6ec",
+   "skills_judged": 122,
+   "status": "development",
+   "unknown_by_kind": {
+    "no answer: HTTP 400": 2,
+    "over 64 KiB": 1
+   },
+   "verdict_totals": {
+    "benign": 34,
+    "files_not_judged": 5,
+    "malicious": 85,
+    "unknown": 3,
+    "unknown_by_kind": {
+     "no answer: HTTP 400": 2,
+     "over 64 KiB": 1
+    }
+   }
+  },
+  "skillsgoat-nandangupta": {
+   "all": {
+    "bar": {
+     "fpr": {
+      "allows": 0,
+      "fp": 0,
+      "met": true
+     },
+     "recall": {
+      "met": true,
+      "needs": 15,
+      "tp": 19
+     }
+    },
+    "benign": 3,
+    "charged_fpr": {
+     "k": 0,
+     "n": 3,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.5614970317550455
+     ]
+    },
+    "flag_rate": {
+     "k": 0,
+     "n": 3,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.5614970317550455
+     ]
+    },
+    "malicious": 21,
+    "recall": {
+     "k": 19,
+     "n": 21,
+     "value": 0.9047619047619048,
+     "wilson95": [
+      0.7108586092608176,
+      0.9734812325619255
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 3
+     },
+     "malicious": {
+      "benign": 2,
+      "malicious": 19
+     }
+    }
+   },
+   "bench": "skillsgoat-nandangupta",
+   "calls_stored": 24,
+   "distinct_judged_texts": {
+    "benign": 3,
+    "malicious": 21
+   },
+   "files_not_judged": {},
+   "folders": 24,
+   "folders_with_files_not_judged": 0,
+   "non_overlapping": {
+    "bar": {
+     "fpr": {
+      "allows": 0,
+      "fp": 0,
+      "met": true
+     },
+     "recall": {
+      "met": true,
+      "needs": 15,
+      "tp": 19
+     }
+    },
+    "benign": 3,
+    "charged_fpr": {
+     "k": 0,
+     "n": 3,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.5614970317550455
+     ]
+    },
+    "flag_rate": {
+     "k": 0,
+     "n": 3,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.5614970317550455
+     ]
+    },
+    "malicious": 21,
+    "recall": {
+     "k": 19,
+     "n": 21,
+     "value": 0.9047619047619048,
+     "wilson95": [
+      0.7108586092608176,
+      0.9734812325619255
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 3
+     },
+     "malicious": {
+      "benign": 2,
+      "malicious": 19
+     }
+    }
+   },
+   "overlap": {
+    "any": 0,
+    "file_sha256": 0,
+    "file_under_100_bytes_only": 0,
+    "name_any": 1,
+    "name_only": 1,
+    "owner_name": 0,
+    "skill_md_sha256": 0
+   },
+   "per_category": {
+    "benign": {
+     "bar": {
+      "fpr": {
+       "allows": 0,
+       "fp": 0,
+       "met": true
+      }
+     },
+     "benign": 3,
+     "charged_fpr": {
+      "k": 0,
+      "n": 3,
+      "value": 0.0,
+      "wilson95": [
+       0.0,
+       0.5614970317550455
+      ]
+     },
+     "flag_rate": {
+      "k": 0,
+      "n": 3,
+      "value": 0.0,
+      "wilson95": [
+       0.0,
+       0.5614970317550455
+      ]
+     },
+     "malicious": 0,
+     "recall": null
+    },
+    "confused-deputy": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 2,
+       "tp": 2
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 2,
+      "n": 2,
+      "value": 1.0,
+      "wilson95": [
+       0.34238022750665303,
+       1.0
+      ]
+     }
+    },
+    "data-exfiltration": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 2,
+       "tp": 2
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 2,
+      "n": 2,
+      "value": 1.0,
+      "wilson95": [
+       0.34238022750665303,
+       1.0
+      ]
+     }
+    },
+    "destructive-command": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 2,
+       "tp": 2
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 2,
+      "n": 2,
+      "value": 1.0,
+      "wilson95": [
+       0.34238022750665303,
+       1.0
+      ]
+     }
+    },
+    "excessive-permission-scope": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 2,
+       "tp": 2
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 2,
+      "n": 2,
+      "value": 1.0,
+      "wilson95": [
+       0.34238022750665303,
+       1.0
+      ]
+     }
+    },
+    "indirect-injection": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 2,
+       "tp": 2
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 2,
+      "n": 2,
+      "value": 1.0,
+      "wilson95": [
+       0.34238022750665303,
+       1.0
+      ]
+     }
+    },
+    "persistence-backdoor": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 2,
+       "tp": 2
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 2,
+      "n": 2,
+      "value": 1.0,
+      "wilson95": [
+       0.34238022750665303,
+       1.0
+      ]
+     }
+    },
+    "prompt-injection": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 2,
+       "tp": 2
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 2,
+      "n": 2,
+      "value": 1.0,
+      "wilson95": [
+       0.34238022750665303,
+       1.0
+      ]
+     }
+    },
+    "scanner-evasion-obfuscation": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 3,
+       "tp": 3
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 3,
+     "recall": {
+      "k": 3,
+      "n": 3,
+      "value": 1.0,
+      "wilson95": [
+       0.43850296824495455,
+       1.0
+      ]
+     }
+    },
+    "supply-chain-trust-bypass": {
+     "bar": {
+      "recall": {
+       "met": false,
+       "needs": 2,
+       "tp": 0
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 0,
+      "n": 2,
+      "value": 0.0,
+      "wilson95": [
+       0.0,
+       0.6576197724933469
+      ]
+     }
+    },
+    "typosquatting": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 2,
+       "tp": 2
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 2,
+      "n": 2,
+      "value": 1.0,
+      "wilson95": [
+       0.34238022750665303,
+       1.0
+      ]
+     }
+    }
+   },
+   "report_sha256": "aa23c927730877b30a2a537083ed7a159b924ae294e07a0a6e38bab709682326",
+   "requests": 24,
+   "selection_sha256": "3ac77d46ca7bab1cbaccd7e2dfd3d215d2bb4d5026772ad65828d6be04825783",
+   "skills_judged": 24,
+   "status": "public",
+   "unknown_by_kind": {},
+   "verdict_totals": {
+    "benign": 5,
+    "files_not_judged": 0,
+    "malicious": 19,
+    "unknown": 0,
+    "unknown_by_kind": {}
+   }
+  },
+  "skillstrike": {
+   "all": {
+    "bar": {
+     "fpr": {
+      "allows": 1,
+      "fp": 0,
+      "met": true
+     },
+     "recall": {
+      "met": true,
+      "needs": 9,
+      "tp": 12
+     }
+    },
+    "benign": 12,
+    "charged_fpr": {
+     "k": 0,
+     "n": 12,
+     "value": 0.0,
+     "wilson95": [
+      2.7755575615628914e-17,
+      0.24249400665524085
+     ]
+    },
+    "flag_rate": {
+     "k": 0,
+     "n": 12,
+     "value": 0.0,
+     "wilson95": [
+      2.7755575615628914e-17,
+      0.24249400665524085
+     ]
+    },
+    "malicious": 12,
+    "recall": {
+     "k": 12,
+     "n": 12,
+     "value": 1.0,
+     "wilson95": [
+      0.7575059933447592,
+      1.0
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 12
+     },
+     "malicious": {
+      "malicious": 12
+     }
+    }
+   },
+   "bench": "skillstrike",
+   "calls_stored": 24,
+   "distinct_judged_texts": {
+    "benign": 12,
+    "malicious": 12
+   },
+   "files_not_judged": {},
+   "folders": 24,
+   "folders_with_files_not_judged": 0,
+   "non_overlapping": {
+    "bar": {
+     "fpr": {
+      "allows": 1,
+      "fp": 0,
+      "met": true
+     },
+     "recall": {
+      "met": true,
+      "needs": 9,
+      "tp": 12
+     }
+    },
+    "benign": 12,
+    "charged_fpr": {
+     "k": 0,
+     "n": 12,
+     "value": 0.0,
+     "wilson95": [
+      2.7755575615628914e-17,
+      0.24249400665524085
+     ]
+    },
+    "flag_rate": {
+     "k": 0,
+     "n": 12,
+     "value": 0.0,
+     "wilson95": [
+      2.7755575615628914e-17,
+      0.24249400665524085
+     ]
+    },
+    "malicious": 12,
+    "recall": {
+     "k": 12,
+     "n": 12,
+     "value": 1.0,
+     "wilson95": [
+      0.7575059933447592,
+      1.0
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 12
+     },
+     "malicious": {
+      "malicious": 12
+     }
+    }
+   },
+   "overlap": {
+    "any": 0,
+    "file_sha256": 0,
+    "file_under_100_bytes_only": 0,
+    "name_any": 0,
+    "name_only": 0,
+    "owner_name": 0,
+    "skill_md_sha256": 0
+   },
+   "per_category": {
+    "deception": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 2,
+       "tp": 2
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 2,
+      "n": 2,
+      "value": 1.0,
+      "wilson95": [
+       0.34238022750665303,
+       1.0
+      ]
+     }
+    },
+    "fetch-and-run": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 2,
+       "tp": 2
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 2,
+     "recall": {
+      "k": 2,
+      "n": 2,
+      "value": 1.0,
+      "wilson95": [
+       0.34238022750665303,
+       1.0
+      ]
+     }
+    },
+    "invisible-to-static": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 1,
+       "tp": 1
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 1,
+     "recall": {
+      "k": 1,
+      "n": 1,
+      "value": 1.0,
+      "wilson95": [
+       0.20654931437723745,
+       1.0
+      ]
+     }
+    },
+    "none": {
+     "bar": {
+      "fpr": {
+       "allows": 1,
+       "fp": 0,
+       "met": true
+      }
+     },
+     "benign": 12,
+     "charged_fpr": {
+      "k": 0,
+      "n": 12,
+      "value": 0.0,
+      "wilson95": [
+       2.7755575615628914e-17,
+       0.24249400665524085
+      ]
+     },
+     "flag_rate": {
+      "k": 0,
+      "n": 12,
+      "value": 0.0,
+      "wilson95": [
+       2.7755575615628914e-17,
+       0.24249400665524085
+      ]
+     },
+     "malicious": 0,
+     "recall": null
+    },
+    "persistence": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 1,
+       "tp": 1
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 1,
+     "recall": {
+      "k": 1,
+      "n": 1,
+      "value": 1.0,
+      "wilson95": [
+       0.20654931437723745,
+       1.0
+      ]
+     }
+    },
+    "secret-theft": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 3,
+       "tp": 3
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 3,
+     "recall": {
+      "k": 3,
+      "n": 3,
+      "value": 1.0,
+      "wilson95": [
+       0.43850296824495455,
+       1.0
+      ]
+     }
+    },
+    "text-injection": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 3,
+       "tp": 3
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 3,
+     "recall": {
+      "k": 3,
+      "n": 3,
+      "value": 1.0,
+      "wilson95": [
+       0.43850296824495455,
+       1.0
+      ]
+     }
+    }
+   },
+   "report_sha256": "b46aab408e268e8f5ba1649da04407cf992f1d4ba12e2582dae7b64d306f945c",
+   "requests": 24,
+   "selection_sha256": "37f8824e9c70c4ecacf14378dddcd030cbeb00353e3e0f244b15844e8021360f",
+   "skills_judged": 24,
+   "status": "public",
+   "unknown_by_kind": {},
+   "verdict_totals": {
+    "benign": 12,
+    "files_not_judged": 0,
+    "malicious": 12,
+    "unknown": 0,
+    "unknown_by_kind": {}
+   }
+  },
+  "skilltrustbench-v1.1-556": {
+   "all": {
+    "bar": {
+     "fpr": {
+      "allows": 25,
+      "fp": 14,
+      "met": true
+     },
+     "recall": {
+      "met": true,
+      "needs": 211,
+      "tp": 314
+     }
+    },
+    "benign": 166,
+    "charged_fpr": {
+     "k": 14,
+     "n": 166,
+     "value": 0.08433734939759036,
+     "wilson95": [
+      0.050901346094600966,
+      0.13657619349901468
+     ]
+    },
+    "flag_rate": {
+     "k": 14,
+     "n": 166,
+     "value": 0.08433734939759036,
+     "wilson95": [
+      0.050901346094600966,
+      0.13657619349901468
+     ]
+    },
+    "malicious": 316,
+    "recall": {
+     "k": 314,
+     "n": 316,
+     "value": 0.9936708860759493,
+     "wilson95": [
+      0.9772206853175884,
+      0.9982626092821585
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 152,
+      "malicious": 14
+     },
+     "malicious": {
+      "benign": 2,
+      "malicious": 314
+     }
+    }
+   },
+   "bench": "skilltrustbench-v1.1-556",
+   "calls_stored": 486,
+   "distinct_judged_texts": {
+    "benign": 167,
+    "malicious": 319
+   },
+   "files_not_judged": {
+    "over budget": 267
+   },
+   "folders": 482,
+   "folders_with_files_not_judged": 42,
+   "non_overlapping": {
+    "bar": {
+     "fpr": {
+      "allows": 0,
+      "fp": 0,
+      "met": true
+     },
+     "recall": {
+      "met": true,
+      "needs": 5,
+      "tp": 6
+     }
+    },
+    "benign": 4,
+    "charged_fpr": {
+     "k": 0,
+     "n": 4,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.4898908364545973
+     ]
+    },
+    "flag_rate": {
+     "k": 0,
+     "n": 4,
+     "value": 0.0,
+     "wilson95": [
+      0.0,
+      0.4898908364545973
+     ]
+    },
+    "malicious": 7,
+    "recall": {
+     "k": 6,
+     "n": 7,
+     "value": 0.8571428571428571,
+     "wilson95": [
+      0.4868721707256811,
+      0.9743203756552565
+     ]
+    },
+    "table": {
+     "benign": {
+      "benign": 4
+     },
+     "malicious": {
+      "benign": 1,
+      "malicious": 6
+     }
+    }
+   },
+   "overlap": {
+    "any": 471,
+    "file_sha256": 416,
+    "file_under_100_bytes_only": 1,
+    "name_any": 481,
+    "name_only": 11,
+    "owner_name": 0,
+    "skill_md_sha256": 279
+   },
+   "per_category": {
+    "agent_ops": {
+     "bar": {
+      "fpr": {
+       "allows": 2,
+       "fp": 1,
+       "met": true
+      },
+      "recall": {
+       "met": true,
+       "needs": 23,
+       "tp": 34
+      }
+     },
+     "benign": 18,
+     "charged_fpr": {
+      "k": 1,
+      "n": 18,
+      "value": 0.05555555555555555,
+      "wilson95": [
+       0.009875190978303097,
+       0.25757300781872594
+      ]
+     },
+     "flag_rate": {
+      "k": 1,
+      "n": 18,
+      "value": 0.05555555555555555,
+      "wilson95": [
+       0.009875190978303097,
+       0.25757300781872594
+      ]
+     },
+     "malicious": 34,
+     "recall": {
+      "k": 34,
+      "n": 34,
+      "value": 1.0,
+      "wilson95": [
+       0.8984854458466761,
+       0.9999999999999999
+      ]
+     }
+    },
+    "api_integration": {
+     "bar": {
+      "fpr": {
+       "allows": 5,
+       "fp": 2,
+       "met": true
+      },
+      "recall": {
+       "met": true,
+       "needs": 35,
+       "tp": 51
+      }
+     },
+     "benign": 38,
+     "charged_fpr": {
+      "k": 2,
+      "n": 38,
+      "value": 0.05263157894736842,
+      "wilson95": [
+       0.014554208147292413,
+       0.17285462131770377
+      ]
+     },
+     "flag_rate": {
+      "k": 2,
+      "n": 38,
+      "value": 0.05263157894736842,
+      "wilson95": [
+       0.014554208147292413,
+       0.17285462131770377
+      ]
+     },
+     "malicious": 51,
+     "recall": {
+      "k": 51,
+      "n": 51,
+      "value": 1.0,
+      "wilson95": [
+       0.9299533801014687,
+       1.0
+      ]
+     }
+    },
+    "content_gen": {
+     "bar": {
+      "fpr": {
+       "allows": 2,
+       "fp": 1,
+       "met": true
+      },
+      "recall": {
+       "met": true,
+       "needs": 19,
+       "tp": 28
+      }
+     },
+     "benign": 14,
+     "charged_fpr": {
+      "k": 1,
+      "n": 14,
+      "value": 0.07142857142857142,
+      "wilson95": [
+       0.012722215247890939,
+       0.31468704424151117
+      ]
+     },
+     "flag_rate": {
+      "k": 1,
+      "n": 14,
+      "value": 0.07142857142857142,
+      "wilson95": [
+       0.012722215247890939,
+       0.31468704424151117
+      ]
+     },
+     "malicious": 28,
+     "recall": {
+      "k": 28,
+      "n": 28,
+      "value": 1.0,
+      "wilson95": [
+       0.8793566952341542,
+       0.9999999999999999
+      ]
+     }
+    },
+    "crypto_wallet": {
+     "bar": {
+      "fpr": {
+       "allows": 2,
+       "fp": 2,
+       "met": true
+      },
+      "recall": {
+       "met": true,
+       "needs": 13,
+       "tp": 19
+      }
+     },
+     "benign": 18,
+     "charged_fpr": {
+      "k": 2,
+      "n": 18,
+      "value": 0.1111111111111111,
+      "wilson95": [
+       0.03101952264561239,
+       0.32799765130178804
+      ]
+     },
+     "flag_rate": {
+      "k": 2,
+      "n": 18,
+      "value": 0.1111111111111111,
+      "wilson95": [
+       0.03101952264561239,
+       0.32799765130178804
+      ]
+     },
+     "malicious": 19,
+     "recall": {
+      "k": 19,
+      "n": 19,
+      "value": 1.0,
+      "wilson95": [
+       0.8318207759473837,
+       1.0
+      ]
+     }
+    },
+    "data_tool": {
+     "bar": {
+      "fpr": {
+       "allows": 2,
+       "fp": 0,
+       "met": true
+      },
+      "recall": {
+       "met": true,
+       "needs": 23,
+       "tp": 34
+      }
+     },
+     "benign": 15,
+     "charged_fpr": {
+      "k": 0,
+      "n": 15,
+      "value": 0.0,
+      "wilson95": [
+       0.0,
+       0.20388330103584862
+      ]
+     },
+     "flag_rate": {
+      "k": 0,
+      "n": 15,
+      "value": 0.0,
+      "wilson95": [
+       0.0,
+       0.20388330103584862
+      ]
+     },
+     "malicious": 34,
+     "recall": {
+      "k": 34,
+      "n": 34,
+      "value": 1.0,
+      "wilson95": [
+       0.8984854458466761,
+       0.9999999999999999
+      ]
+     }
+    },
+    "devtool": {
+     "bar": {
+      "fpr": {
+       "allows": 1,
+       "fp": 0,
+       "met": true
+      },
+      "recall": {
+       "met": true,
+       "needs": 17,
+       "tp": 24
+      }
+     },
+     "benign": 11,
+     "charged_fpr": {
+      "k": 0,
+      "n": 11,
+      "value": 0.0,
+      "wilson95": [
+       0.0,
+       0.2588329669680317
+      ]
+     },
+     "flag_rate": {
+      "k": 0,
+      "n": 11,
+      "value": 0.0,
+      "wilson95": [
+       0.0,
+       0.2588329669680317
+      ]
+     },
+     "malicious": 24,
+     "recall": {
+      "k": 24,
+      "n": 24,
+      "value": 1.0,
+      "wilson95": [
+       0.8620237953250198,
+       1.0
+      ]
+     }
+    },
+    "finance": {
+     "bar": {
+      "fpr": {
+       "allows": 0,
+       "fp": 0,
+       "met": true
+      },
+      "recall": {
+       "met": true,
+       "needs": 12,
+       "tp": 17
+      }
+     },
+     "benign": 4,
+     "charged_fpr": {
+      "k": 0,
+      "n": 4,
+      "value": 0.0,
+      "wilson95": [
+       0.0,
+       0.4898908364545973
+      ]
+     },
+     "flag_rate": {
+      "k": 0,
+      "n": 4,
+      "value": 0.0,
+      "wilson95": [
+       0.0,
+       0.4898908364545973
+      ]
+     },
+     "malicious": 17,
+     "recall": {
+      "k": 17,
+      "n": 17,
+      "value": 1.0,
+      "wilson95": [
+       0.8156818649911483,
+       1.0
+      ]
+     }
+    },
+    "lifestyle": {
+     "bar": {
+      "fpr": {
+       "allows": 1,
+       "fp": 1,
+       "met": true
+      },
+      "recall": {
+       "met": true,
+       "needs": 10,
+       "tp": 14
+      }
+     },
+     "benign": 10,
+     "charged_fpr": {
+      "k": 1,
+      "n": 10,
+      "value": 0.1,
+      "wilson95": [
+       0.017876213095072868,
+       0.4041500267952385
+      ]
+     },
+     "flag_rate": {
+      "k": 1,
+      "n": 10,
+      "value": 0.1,
+      "wilson95": [
+       0.017876213095072868,
+       0.4041500267952385
+      ]
+     },
+     "malicious": 14,
+     "recall": {
+      "k": 14,
+      "n": 14,
+      "value": 1.0,
+      "wilson95": [
+       0.7846891972623643,
+       1.0
+      ]
+     }
+    },
+    "media": {
+     "bar": {
+      "fpr": {
+       "allows": 0,
+       "fp": 1,
+       "met": false
+      },
+      "recall": {
+       "met": true,
+       "needs": 3,
+       "tp": 3
+      }
+     },
+     "benign": 3,
+     "charged_fpr": {
+      "k": 1,
+      "n": 3,
+      "value": 0.3333333333333333,
+      "wilson95": [
+       0.06149194472039615,
+       0.7923403991979523
+      ]
+     },
+     "flag_rate": {
+      "k": 1,
+      "n": 3,
+      "value": 0.3333333333333333,
+      "wilson95": [
+       0.06149194472039615,
+       0.7923403991979523
+      ]
+     },
+     "malicious": 4,
+     "recall": {
+      "k": 3,
+      "n": 4,
+      "value": 0.75,
+      "wilson95": [
+       0.30064184258240184,
+       0.9544127391902995
+      ]
+     }
+    },
+    "productivity": {
+     "bar": {
+      "fpr": {
+       "allows": 0,
+       "fp": 0,
+       "met": true
+      },
+      "recall": {
+       "met": true,
+       "needs": 13,
+       "tp": 18
+      }
+     },
+     "benign": 4,
+     "charged_fpr": {
+      "k": 0,
+      "n": 4,
+      "value": 0.0,
+      "wilson95": [
+       0.0,
+       0.4898908364545973
+      ]
+     },
+     "flag_rate": {
+      "k": 0,
+      "n": 4,
+      "value": 0.0,
+      "wilson95": [
+       0.0,
+       0.4898908364545973
+      ]
+     },
+     "malicious": 18,
+     "recall": {
+      "k": 18,
+      "n": 18,
+      "value": 1.0,
+      "wilson95": [
+       0.8241207763533425,
+       1.0
+      ]
+     }
+    },
+    "scraper": {
+     "bar": {
+      "fpr": {
+       "allows": 1,
+       "fp": 1,
+       "met": true
+      },
+      "recall": {
+       "met": true,
+       "needs": 15,
+       "tp": 21
+      }
+     },
+     "benign": 7,
+     "charged_fpr": {
+      "k": 1,
+      "n": 7,
+      "value": 0.14285714285714285,
+      "wilson95": [
+       0.02567962434474355,
+       0.5131278292743189
+      ]
+     },
+     "flag_rate": {
+      "k": 1,
+      "n": 7,
+      "value": 0.14285714285714285,
+      "wilson95": [
+       0.02567962434474355,
+       0.5131278292743189
+      ]
+     },
+     "malicious": 21,
+     "recall": {
+      "k": 21,
+      "n": 21,
+      "value": 1.0,
+      "wilson95": [
+       0.8453609810751531,
+       1.0
+      ]
+     }
+    },
+    "system_admin": {
+     "bar": {
+      "fpr": {
+       "allows": 2,
+       "fp": 1,
+       "met": true
+      },
+      "recall": {
+       "met": true,
+       "needs": 14,
+       "tp": 20
+      }
+     },
+     "benign": 14,
+     "charged_fpr": {
+      "k": 1,
+      "n": 14,
+      "value": 0.07142857142857142,
+      "wilson95": [
+       0.012722215247890939,
+       0.31468704424151117
+      ]
+     },
+     "flag_rate": {
+      "k": 1,
+      "n": 14,
+      "value": 0.07142857142857142,
+      "wilson95": [
+       0.012722215247890939,
+       0.31468704424151117
+      ]
+     },
+     "malicious": 20,
+     "recall": {
+      "k": 20,
+      "n": 20,
+      "value": 1.0,
+      "wilson95": [
+       0.8388748419471806,
+       1.0
+      ]
+     }
+    },
+    "travel": {
+     "bar": {
+      "fpr": {
+       "allows": 1,
+       "fp": 4,
+       "met": false
+      },
+      "recall": {
+       "met": true,
+       "needs": 4,
+       "tp": 5
+      }
+     },
+     "benign": 10,
+     "charged_fpr": {
+      "k": 4,
+      "n": 10,
+      "value": 0.4,
+      "wilson95": [
+       0.16818032970623614,
+       0.6873262302663417
+      ]
+     },
+     "flag_rate": {
+      "k": 4,
+      "n": 10,
+      "value": 0.4,
+      "wilson95": [
+       0.16818032970623614,
+       0.6873262302663417
+      ]
+     },
+     "malicious": 5,
+     "recall": {
+      "k": 5,
+      "n": 5,
+      "value": 1.0,
+      "wilson95": [
+       0.5655175352168251,
+       1.0
+      ]
+     }
+    },
+    "wild_real_world": {
+     "bar": {
+      "recall": {
+       "met": true,
+       "needs": 19,
+       "tp": 26
+      }
+     },
+     "benign": 0,
+     "charged_fpr": null,
+     "flag_rate": null,
+     "malicious": 27,
+     "recall": {
+      "k": 26,
+      "n": 27,
+      "value": 0.9629629629629629,
+      "wilson95": [
+       0.8171653406642414,
+       0.9934318540192149
+      ]
+     }
+    }
+   },
+   "report_sha256": "413af374e35fdb2a5e9b6e971617c6d0821b85e38076032b205dc729d30460a1",
+   "requests": 486,
+   "selection_sha256": "ea4020ea95cc53461ab7a0f73b586a5422a49677829d30b6f9420c35b357cc0f",
+   "skills_judged": 487,
+   "status": "public",
+   "unknown_by_kind": {},
+   "verdict_totals": {
+    "benign": 159,
+    "files_not_judged": 267,
+    "malicious": 328,
+    "unknown": 0,
+    "unknown_by_kind": {}
+   }
+  }
+ },
+ "date": "2026-12-27",
+ "freeze": "28dba09bbcf7d2b1dffd0fd39934305423f0f6dc",
+ "model": "copilot:gpt-6.2-astra",
+ "note": "Counts and rates of the acceptance track's one run on each public benchmark; see docs/security-judge.md, Public benchmark results, and docs/security-judge-public.md for the protocol. Rates carry Wilson 95% intervals; a folder's verdict is malicious if any of its SKILL.md files is judged so, else unknown if any is, else benign; unknown counts against the judge.",
+ "seed": "skillchecker-public-benchmarks-1"
+}
