@@ -6,6 +6,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-28
+
 ### Upgrading from 0.22.0
 
 - **`security --judge` is generally available (#457):** its report, `security-judge.json` and
@@ -22,7 +24,8 @@ All notable changes to this project are listed here. The format follows
   default every one, with the reason `skill-md only`), where it was a count; the totals keep the
   count. Each row and each manifest skill also holds `text_sha256`, the SHA-256 of the text
   sent, and the manifest `judge_files`. A reader of `files_not_judged` as a number needs a
-  change. With the default the text sent and the stored calls' names are as before; a
+  change. With the default the text sent is as before, and so is the way a stored call is named,
+  from the judge, the text and the rubric, but the rubric change above renames every call; a
   `--resume` of a run directory 0.22.0 wrote exits `2` with zero calls, as its manifest differs.
   A file name in a skill folder that holds a loaded key now exits `2` before any call, as the
   report names it.
@@ -3344,7 +3347,8 @@ First preview release.
 - A GitHub Action that prints findings as annotations and sets an `exit-code` output.
 - Runs on Linux and macOS with Python 3.10 or later. Windows is not supported.
 
-[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/yaooqinn/skillchecker/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/yaooqinn/skillchecker/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/yaooqinn/skillchecker/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/yaooqinn/skillchecker/compare/v0.19.0...v0.20.0
