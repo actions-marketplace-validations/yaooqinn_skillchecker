@@ -73,6 +73,7 @@ def guarded_judge_child(monkeypatch) -> str:
 
 
 def test_the_judge_child_of_a_test_has_the_network_guard(guarded_judge_child):
+    assert measure._RUN.startswith(guarded_judge_child)
     done = subprocess.run([sys.executable, "-I", "-c", guarded_judge_child
                            + "import socket\nsocket.getaddrinfo('example.com', 443)\n"],
                           capture_output=True, text=True)
@@ -1222,15 +1223,18 @@ def test_a_run_judges_with_the_skillchecker_it_checked_from_any_directory(
     assert "the key variable is not set" in err and code == 2
 
 
-def test_a_judge_file_that_no_longer_holds_the_checked_rubric_is_refused(tmp_path, monkeypatch):
+@pytest.mark.parametrize("change", ["RUBRIC = RUBRIC + 'another rule'",
+                                    "MAX_BYTES = MAX_BYTES + 1"])
+def test_a_judge_file_that_no_longer_holds_the_checked_rubric_is_refused(tmp_path, monkeypatch,
+                                                                         change):
     # As when the checkout is updated after this process imported the judge: the file at the
-    # checked path holds another rubric than the one checked here.
+    # checked path holds another rubric or size limit than the one checked here.
     data, manifest = small_split(tmp_path, monkeypatch)
     checked = tmp_path / "checked" / "skillchecker"
     shutil.copytree(Path(judge.__file__).parents[1], checked,
                     ignore=shutil.ignore_patterns("__pycache__"))
     with (checked / "llm" / "judge.py").open("a", encoding="utf-8") as module:
-        module.write("\nRUBRIC = RUBRIC + 'another rule'\n")
+        module.write(f"\n{change}\n")
     monkeypatch.setattr(measure, "_JUDGE", str(checked / "llm" / "judge.py"))
     ran = recorded_runs(monkeypatch)
     with pytest.raises(measure.MeasureError, match="does not hold the rubric and size limit"):
