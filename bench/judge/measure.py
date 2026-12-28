@@ -19,9 +19,10 @@ report it left, and the path of the first call not stored. The same command cont
 run: skillchecker then sends only the calls not yet stored. A check before the calls that fails
 writes no line; one after them writes its error, and the run cannot continue.
 
-skillchecker runs isolated from the working directory, PYTHONPATH and the user's site-packages,
-with the directory this script imported the checked judge from first on its path; it stops
-before any call unless the judge it imports is the file checked here.
+skillchecker runs isolated (`python -I`: the working directory, PYTHONPATH and the user's
+site-packages are not on its path), with the directory this script imported the checked judge
+from put first on its path, wherever that is. A child that does not import the judge file checked
+here is refused before any check line is written, so it is no failed call.
 
 Refused before any call: a test split whose freeze is not this checkout's (checked before the
 split is read), another track, judge, rubric, output cap, options or identity than the frozen
@@ -187,15 +188,27 @@ def _history(checks: Path, out: Path, digest: str, identity: dict, serial: bool)
 # first on its path, and stops unless it imports that file: a startup file can import another
 # skillchecker before the path counts.
 _JUDGE = judge.__file__
-_RUN = """import os, sys
+_IMPORT = """import os, sys
 checked = sys.argv.pop(1)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(checked))))
 from skillchecker.llm import judge
 if os.path.realpath(judge.__file__) != os.path.realpath(checked):
-    sys.exit(f"measure.py: {judge.__file__} is not the judge checked, {checked}")
-from skillchecker.cli import main
+    sys.exit(f"{judge.__file__} is not the judge checked, {checked}")
+"""
+_RUN = _IMPORT + """from skillchecker.cli import main
 sys.exit(main())
 """
+
+
+def check_child() -> None:
+    """The child imports the judge checked here. Checked in a child of its own before any check
+    line is written: a child that cannot sends no call, so it is a refusal, not a failed call
+    that the local track's rule on a call failing twice would count."""
+    done = subprocess.run([sys.executable, "-I", "-c", _IMPORT, _JUDGE], capture_output=True,
+                          text=True)
+    if done.returncode != 0:
+        lines = done.stderr.strip().splitlines()
+        raise MeasureError(lines[-1] if lines else f"the judge's import exited {done.returncode}")
 
 
 def command(track: Track, endpoint: str, tmp: Path, judge_dir: Path, tree: Path,
@@ -253,6 +266,7 @@ def run(track: Track, data: Path, manifest_path: Path, out: Path,
     checks = out / "checks.jsonl"
     digest = msb.sha256_file(manifest_path)
     history = _history(checks, out, digest, identity, serial=isinstance(track, Local))
+    check_child()
 
     out.mkdir(parents=True, exist_ok=True)
     _append(checks, {"event": "resume" if history else "start", "manifest_sha256": digest,

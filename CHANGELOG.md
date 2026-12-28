@@ -13,7 +13,9 @@ All notable changes to this project are listed here. The format follows
   the working directory first, such as another checkout's `src/`, so a run could pass the
   check of the rubric, output cap and options and then judge with another rubric. It now runs
   skillchecker isolated (`python -I`), with the directory it imported the checked judge from
-  first on the path, and the run stops before any call unless it imports that judge's file.
+  first on the path, and refuses the run before any call unless it imports that judge's file; a
+  refusal records no failed call, so it does not count toward the local track's stop after a
+  call fails twice.
 
 ## [0.23.0] - 2026-12-28
 

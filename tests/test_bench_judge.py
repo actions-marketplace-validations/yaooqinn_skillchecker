@@ -1054,7 +1054,7 @@ def test_the_committed_freeze_is_what_this_checkout_runs_and_the_design_records(
                           measure._endpoint(f"http://{llama.HOST}:8080"), '"$TMP"',
                           '"$RUNS/validation/judge"', '"$TMP/validation"',
                           frozen["max_output_tokens"], resume=False)
-    assert commands(record) == [server, ["python", "-m", "skillchecker", *run]]
+    assert commands(record) == [server, ["skillchecker", *run]]
 
 
 def test_the_hosted_freeze_is_what_this_checkout_runs_and_the_design_records():
@@ -1084,7 +1084,7 @@ def test_the_hosted_freeze_is_what_this_checkout_runs_and_the_design_records():
     run = measure.command(measure.Hosted(), measure.HOSTED_ENDPOINT, '"$TMP"',
                           '"$RUNS/test/judge"', '"$TMP/test"', frozen["max_output_tokens"],
                           resume=False)
-    assert commands(record) == [["python", "-m", "skillchecker", *run]]
+    assert commands(record) == [["skillchecker", *run]]
 
 
 def test_the_hosted_identity_is_the_endpoint_the_report_records(tmp_path, monkeypatch):
@@ -1127,19 +1127,25 @@ def small_split(tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
 
 
 def recorded_runs(monkeypatch) -> list:
-    """The skillchecker commands measure.py runs, recorded, not run."""
-    ran = []
-    monkeypatch.setattr(measure.subprocess, "run", lambda argv, **kw: ran.append(argv)
-                        or subprocess.CompletedProcess(argv, 0))
+    """The skillchecker commands measure.py runs, recorded, not run; every other command still
+    runs (subprocess.run is one function for all): its check that the child imports the
+    checked judge, and git, which the freeze's checks run."""
+    ran, real = [], subprocess.run
+
+    def run(argv, **kw):
+        if argv[1:4] != ["-I", "-c", measure._RUN]:
+            return real(argv, **kw)
+        ran.append(argv)
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(measure.subprocess, "run", run)
     return ran
 
 
 def test_a_hosted_run_checks_its_identity_around_the_command_it_runs(tmp_path, monkeypatch):
     # No request leaves: the command is recorded, not run.
     data, manifest = small_split(tmp_path, monkeypatch)
-    ran = []
-    monkeypatch.setattr(measure.subprocess, "run", lambda argv, **kw: ran.append(argv)
-                        or subprocess.CompletedProcess(argv, 0))
+    ran = recorded_runs(monkeypatch)
     runs = tmp_path / "runs" / "validation"
     assert measure.run(measure.Hosted(), data, manifest, runs) == 0
     [argv] = ran
@@ -1157,8 +1163,10 @@ def test_a_hosted_run_resumes_after_failed_invocations(tmp_path, monkeypatch):
     # Four calls at once: the first call not stored need not be the one that failed, so the
     # rule that stops a run after one call fails twice is the local track's, which runs one.
     data, manifest = small_split(tmp_path, monkeypatch)
-    monkeypatch.setattr(measure.subprocess, "run",
-                        lambda argv, **kw: subprocess.CompletedProcess(argv, 2))
+    real = subprocess.run
+    monkeypatch.setattr(measure.subprocess, "run", lambda argv, **kw: real(argv, **kw)
+                        if argv[1:4] != ["-I", "-c", measure._RUN]
+                        else subprocess.CompletedProcess(argv, 2))
     runs = tmp_path / "runs" / "validation"
     for _ in range(3):
         assert measure.run(measure.Hosted(), data, manifest, runs) == 2
@@ -1168,8 +1176,14 @@ def test_a_hosted_run_resumes_after_failed_invocations(tmp_path, monkeypatch):
 def test_a_run_judges_with_the_skillchecker_it_checked_from_any_directory(
         tmp_path, monkeypatch, capfd):
     # Started from a directory that holds another skillchecker, as another checkout's src/
-    # does. Without the key the judge stops before its first call, so no request leaves.
+    # does. Without the key the judge stops before its first call, so no request leaves. The
+    # checked judge is a copy outside every default import path, so only a child that imports
+    # from the checked judge's directory reaches the key check.
     data, manifest = small_split(tmp_path, monkeypatch)
+    checked = tmp_path / "checked" / "skillchecker"
+    shutil.copytree(Path(judge.__file__).parents[1], checked,
+                    ignore=shutil.ignore_patterns("__pycache__"))
+    monkeypatch.setattr(measure, "_JUDGE", str(checked / "llm" / "judge.py"))
     other = tmp_path / "other" / "skillchecker"
     other.mkdir(parents=True)
     (other / "__init__.py").write_text("raise SystemExit('the other skillchecker ran')\n",
@@ -1190,10 +1204,32 @@ def test_a_run_whose_judge_is_not_the_one_checked_stops_before_any_call(
     monkeypatch.setattr(measure, "_JUDGE", str(tmp_path / "other" / "skillchecker" / "llm"
                                                / "judge.py"))
     monkeypatch.delenv("COPILOT_TOKEN", raising=False)
-    code = measure.run(measure.Hosted(), data, manifest, tmp_path / "runs" / "validation")
-    err = capfd.readouterr().err
-    assert "the key variable is not set" not in err
-    assert "not the judge checked" in err and code == 1
+    with pytest.raises(measure.MeasureError, match="is not the judge checked"):
+        measure.run(measure.Hosted(), data, manifest, tmp_path / "runs" / "validation")
+    assert "the key variable is not set" not in capfd.readouterr().err
+    assert not (tmp_path / "runs").exists()  # refused before any check line, as no call left
+
+
+@needs_linux
+@needs_pyarrow
+def test_a_judge_refused_twice_is_no_failed_call_and_the_checked_judge_then_runs(
+        data, server, tmp_path, monkeypatch, capsys):
+    # The local track stops a run whose call failed in each of the last two invocations; a
+    # child that imports another judge sends no call, so it must not count as one.
+    manifest = msb.write_split(data, tmp_path / "tmp", "validation")
+    runs = tmp_path / "runs" / "validation"
+    argv = ["--server", str(server), "--data", str(data), "--manifest", str(manifest), "--out",
+            str(runs)]
+    checked = measure._JUDGE
+    monkeypatch.setattr(measure, "_JUDGE", str(tmp_path / "other" / "skillchecker" / "llm"
+                                               / "judge.py"))
+    for _ in range(2):
+        assert measure.main(argv) == 2
+        err = capsys.readouterr().err
+        assert "is not the judge checked" in err and "run the same command" not in err
+    monkeypatch.setattr(measure, "_JUDGE", checked)
+    assert measure.main(argv) == 0
+    assert events(runs) == ["start", "after"]
 
 
 def test_a_run_judges_only_the_split_the_pinned_data_gives_its_manifest(tmp_path, monkeypatch):
@@ -2629,27 +2665,12 @@ def name_fresh_set_for_this_judge(frozen: Path, of: "fresh.FreshSet | None" = No
     name_fresh_set(frozen, of, identity=FRESH_IDENTITY, rubric_sha256=judge.rubric_sha256())
 
 
-def recorded_judge_runs(monkeypatch) -> list:
-    """The skillchecker commands measure.py runs, recorded, not run; git, which the freeze's
-    checks run, still runs (subprocess.run is one function for both)."""
-    ran, real = [], subprocess.run
-
-    def run(argv, **kw):
-        if argv[1:4] != ["-I", "-c", measure._RUN]:
-            return real(argv, **kw)
-        ran.append(argv)
-        return subprocess.CompletedProcess(argv, 0)
-
-    monkeypatch.setattr(measure.subprocess, "run", run)
-    return ran
-
-
 def test_a_fresh_run_judges_the_set_under_the_freeze_that_names_it(fresh_set, tmp_path,
                                                                   monkeypatch):
     frozen, data = fresh_set
     name_fresh_set_for_this_judge(frozen)
     manifest = fresh.write_split(data, tmp_path / "tmp", frozen)
-    ran = recorded_judge_runs(monkeypatch)
+    ran = recorded_runs(monkeypatch)
     runs = tmp_path / "runs" / "fresh"
     assert measure.run(fresh_track(monkeypatch), data, manifest, runs) == 0
     [argv] = ran
@@ -2671,7 +2692,7 @@ def test_a_fresh_run_judges_only_the_skills_of_the_committed_manifest(
     name_fresh_set_for_this_judge(frozen)
     manifest = fresh.write_split(data, tmp_path / "tmp", frozen)
     edit_manifest(manifest, change)
-    ran = recorded_judge_runs(monkeypatch)
+    ran = recorded_runs(monkeypatch)
     with pytest.raises(error, match=message):
         measure.run(fresh_track(monkeypatch), data, manifest, tmp_path / "runs" / "fresh")
     assert ran == [] and not (tmp_path / "runs").exists()
@@ -3868,7 +3889,7 @@ def test_a_run_of_the_second_set_judges_its_folders(fresh_set_2, tmp_path, monke
     frozen, data = fresh_set_2
     name_fresh_set_for_this_judge(frozen, fresh.SECOND)
     manifest = fresh.write_split(data, tmp_path / "tmp", frozen, fresh.SECOND)
-    ran = recorded_judge_runs(monkeypatch)
+    ran = recorded_runs(monkeypatch)
     runs = tmp_path / "runs" / "fresh-2"
     assert measure.run(fresh_track(monkeypatch), data, manifest, runs) == 0
     [argv] = ran
@@ -3892,7 +3913,7 @@ def test_a_run_of_the_second_set_judges_only_the_folders_of_its_manifest(
     name_fresh_set_for_this_judge(frozen, fresh.SECOND)
     manifest = fresh.write_split(data, tmp_path / "tmp", frozen, fresh.SECOND)
     change(manifest, tmp_path / "tmp" / "fresh-2")
-    ran = recorded_judge_runs(monkeypatch)
+    ran = recorded_runs(monkeypatch)
     with pytest.raises(error, match=message):
         measure.run(fresh_track(monkeypatch), data, manifest, tmp_path / "runs" / "fresh-2")
     assert ran == [] and not (tmp_path / "runs").exists()
@@ -4046,7 +4067,7 @@ def test_a_run_of_the_second_set_refuses_a_tree_it_did_not_write(fresh_set_2, tm
     name_fresh_set_for_this_judge(frozen, fresh.SECOND)
     manifest = fresh.write_split(data, tmp_path / "tmp", frozen, fresh.SECOND)
     change(manifest, tmp_path / "tmp" / "fresh-2")
-    ran = recorded_judge_runs(monkeypatch)
+    ran = recorded_runs(monkeypatch)
     with pytest.raises(error, match=message):
         measure.run(fresh_track(monkeypatch), data, manifest, tmp_path / "runs" / "fresh-2")
     assert ran == [] and not (tmp_path / "runs").exists()
