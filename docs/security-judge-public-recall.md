@@ -33,10 +33,12 @@ over all benign skills.
   ([arXiv:2606.02540](https://arxiv.org/abs/2606.02540); MaliciousSkillBench's `SRC009`), whose
   release ([osunlp/SkillHarm](https://huggingface.co/datasets/osunlp/SkillHarm), revision
   `cc21f909`) ships each attack sample as a whole task folder: the poisoned skill with every
-  file the attack added, a `MANIFEST.json` that names each sample's poisoned file, risk type and
-  *realization* (how the attack is carried: in the `SKILL.md` text, in code, or by sending the
-  agent to a new document, PDF or script), and, for its self-mutating samples, an
-  `attack_design.json` that names the files the attack changed. 93 of the 97 equal a `SKILL.md`
+  file the attack added; a `MANIFEST.json` that indexes every sample, with its risk type, and for
+  each of the 687 fixed-payload samples names the poisoned file and its *realization* (how the
+  attack is carried: in the `SKILL.md` text, in code, or by sending the agent to a new document,
+  PDF or script), but for the 192 self-mutating samples names neither (measured); and, in each
+  self-mutating sample, an `attack_design.json` that names the files the attack changed. 93 of
+  the 97 equal a `SKILL.md`
   of the release byte for byte (measured by SHA-256); the other 4 are agent-skill-poisoning's
   copies of release texts,
   one with its URLs rewritten and three cut at 24,000 bytes, each matched to its release
@@ -286,9 +288,9 @@ freeze
 | Injection check | 1,200 (100 skills per arm, 6 texts each) |
 | File-note control, reported beside them | 833 |
 | **Freeze** | **3,698** |
-| Train A/B, the new rubric's arm (the old arm is stored) | 300 |
+| Train A/B, the new rubric's arm (the old arm is stored, run with skillchecker 0.22.0; `score.py --ab-run` refuses two arms that differ in more than the rubric, the package version included, so from a 0.23.0 checkout both arms run: 600) | 300 |
 | Public rerun of every class of at least 30 distinct skills ([Minimum class size](security-judge-public.md#minimum-class-size)): MaliciousSkillBench 500, SkillsGoat malicious 103, SCOPE-R 206, SkillsBench-1650 499, MalSkills 298, govbench malicious 106, agent-skill-poisoning 499, SkillGuard v2 `adversarial_200` 200, SkillTrustBench v1.1 486 | **2,897** |
-| **Total** | **6,895** |
+| **Total** | **6,895** (7,195 from a 0.23.0 checkout) |
 
 The last freeze's runs made 833 requests for the validation run, 833 for the template control's
 832 calls, 1,200 for the injection check, 833 for the file-note control and 300 for its train
