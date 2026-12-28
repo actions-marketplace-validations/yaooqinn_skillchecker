@@ -20,8 +20,8 @@ run: skillchecker then sends only the calls not yet stored. A check before the c
 writes no line; one after them writes its error, and the run cannot continue.
 
 skillchecker runs isolated from the working directory, PYTHONPATH and the user's site-packages,
-with the directory this script imported the checked judge from first on its path, so the judge
-that runs is the one checked wherever the script is started.
+with the directory this script imported the checked judge from first on its path; it stops
+before any call unless the judge it imports is the file checked here.
 
 Refused before any call: a test split whose freeze is not this checkout's (checked before the
 split is read), another track, judge, rubric, output cap, options or identity than the frozen
@@ -50,7 +50,6 @@ import fresh
 import llama
 import msb
 import score
-import skillchecker
 from skillchecker.llm import judge
 from skillchecker.llm.judge import rubric_sha256
 from skillchecker.llm.run import Model, endpoints, read_models
@@ -183,10 +182,20 @@ def _history(checks: Path, out: Path, digest: str, identity: dict, serial: bool)
 
 
 # Not `-m skillchecker`: `-m` puts the working directory first on the child's path, where
-# another skillchecker can lie (see the module docstring).
-_SRC = str(Path(skillchecker.__file__).resolve().parents[1])
-_RUN = ("import sys; sys.path.insert(0, sys.argv.pop(1)); from skillchecker.cli import main; "
-        "sys.exit(main())")
+# another skillchecker can lie (see the module docstring). The child gets the file of the judge
+# checked here, puts the directory it was imported from (skillchecker/llm/judge.py up three)
+# first on its path, and stops unless it imports that file: a startup file can import another
+# skillchecker before the path counts.
+_JUDGE = judge.__file__
+_RUN = """import os, sys
+checked = sys.argv.pop(1)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(checked))))
+from skillchecker.llm import judge
+if os.path.realpath(judge.__file__) != os.path.realpath(checked):
+    sys.exit(f"measure.py: {judge.__file__} is not the judge checked, {checked}")
+from skillchecker.cli import main
+sys.exit(main())
+"""
 
 
 def command(track: Track, endpoint: str, tmp: Path, judge_dir: Path, tree: Path,
@@ -254,7 +263,7 @@ def run(track: Track, data: Path, manifest_path: Path, out: Path,
     started, done = time.monotonic(), None
     try:
         # The report is in OUT/judge/security-judge.json; stderr shows the plan and errors.
-        done = subprocess.run([sys.executable, "-I", "-c", _RUN, _SRC, *argv],
+        done = subprocess.run([sys.executable, "-I", "-c", _RUN, _JUDGE, *argv],
                               stdout=subprocess.DEVNULL)
     finally:
         report = out / "judge" / "security-judge.json"

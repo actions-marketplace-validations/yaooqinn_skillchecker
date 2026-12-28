@@ -1182,6 +1182,20 @@ def test_a_run_judges_with_the_skillchecker_it_checked_from_any_directory(
     assert "the key variable is not set" in err and code == 2
 
 
+def test_a_run_whose_judge_is_not_the_one_checked_stops_before_any_call(
+        tmp_path, monkeypatch, capfd):
+    # As when a startup file imports another skillchecker before the child's own path counts:
+    # the child is told the checked judge is a file it does not import.
+    data, manifest = small_split(tmp_path, monkeypatch)
+    monkeypatch.setattr(measure, "_JUDGE", str(tmp_path / "other" / "skillchecker" / "llm"
+                                               / "judge.py"))
+    monkeypatch.delenv("COPILOT_TOKEN", raising=False)
+    code = measure.run(measure.Hosted(), data, manifest, tmp_path / "runs" / "validation")
+    err = capfd.readouterr().err
+    assert "the key variable is not set" not in err
+    assert "not the judge checked" in err and code == 1
+
+
 def test_a_run_judges_only_the_split_the_pinned_data_gives_its_manifest(tmp_path, monkeypatch):
     # A test text in a manifest that names validation, as msb.py would write none: before any
     # freeze, so frozen_of does not stop it.
