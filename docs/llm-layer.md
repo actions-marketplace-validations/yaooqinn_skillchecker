@@ -1176,8 +1176,8 @@ Each item needs its own design change before it ships.
   [published results](https://github.com/cisco-ai-defense/skill-scanner/blob/863c097d63e23f487390ee707b674cfc59caa606/docs/reference/measured-results.md)
   on MaliciousSkillBench's source-disjoint split (839 malicious, 545 benign) are a reference
   for a different system: "Rules + judge, `balanced`" at "66.7% / 15.4%" and "Judge alone" at
-  "65.9% / 12.5%" (MEDIUM+ recall / false-positive rate). A preview of the command now ships;
-  [security-judge.md](security-judge.md) holds its design and the measurement it awaits.
+  "65.9% / 12.5%" (MEDIUM+ recall / false-positive rate). The command now ships, generally
+  available from 0.23.0; [security-judge.md](security-judge.md) holds its design and measurement.
 - **Azure OpenAI** (v1 with a fixed auth mode per endpoint, and classic deployment routes),
   Amazon Bedrock, Google Vertex AI.
 

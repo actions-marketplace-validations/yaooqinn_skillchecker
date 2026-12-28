@@ -38,7 +38,7 @@ arms. The texts it wrote are also written to a cache file of mode `0600` under
 `$XDG_CACHE_HOME/skillchecker/copilot/` or `~/.cache/skillchecker/copilot/`, which must be
 outside `--trusted-root` and `--out` and not be the `--log` file.
 
-`skillchecker security --judge` (preview) reads each `SKILL.md` under its path and the key
+`skillchecker security --judge` reads each `SKILL.md` under its path and the key
 variable of the judge's endpoint, and sends each `SKILL.md` whole to that endpoint. With
 `--judge-files all` it also reads the other files of each skill folder, up to 64 KiB and one byte
 each, and sends those that are text and fit, such as scripts and configs, with the `SKILL.md`,

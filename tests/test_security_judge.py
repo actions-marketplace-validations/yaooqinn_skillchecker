@@ -107,6 +107,7 @@ def test_a_run_with_a_malicious_verdict_exits_0_and_writes_the_report(ws, capsys
     doc = json.loads(out)
     assert doc == report(ws)
     assert doc["complete"] is True
+    assert "preview" not in doc
     assert doc["judged"] == judge.SCOPE
     assert verdicts(doc) == {"pr/skills/evil/SKILL.md": ("malicious", None),
                              "pr/skills/good/SKILL.md": ("benign", None)}
@@ -136,7 +137,7 @@ def test_the_text_report_lists_malicious_then_unknown_then_benign(ws, capsys):
         code, out, err = run(capsys, ws.argv(server.url))
     assert code == 0, err
     lines = out.splitlines()
-    assert lines[0] == f"security --judge (preview): {judge.SCOPE}"
+    assert lines[0] == f"security --judge: {judge.SCOPE}"
     assert lines[1:4] == [
         "malicious pr/skills/evil/SKILL.md (2 other files not judged)",
         "unknown pr/skills/odd/SKILL.md: no answer: parse (0 other files not judged)",
@@ -877,6 +878,13 @@ def test_the_help_says_what_each_mode_sends(capsys):
     text = " ".join(out.split())
     assert "--judge-files {skill-md,all}" in text
     assert "scripts and configs" in text
+
+
+@pytest.mark.parametrize("argv", [["security", "--help"], ["--help"]])
+def test_the_help_carries_no_preview_label(capsys, argv):
+    code, out, _ = run(capsys, argv)
+    assert code == 0
+    assert "preview" not in out.lower()
 
 
 @pytest.mark.parametrize("change", ["file", "mode"])

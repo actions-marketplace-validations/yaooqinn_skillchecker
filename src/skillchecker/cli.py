@@ -277,8 +277,8 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("eval", help="evaluate skills with a model; see skillchecker eval "
                                      "trigger --help")
-    commands.add_parser("security", help="ask a model whether each SKILL.md is malicious "
-                                         "(preview); see skillchecker security --help")
+    commands.add_parser("security", help="ask a model whether each SKILL.md is malicious; see "
+                                         "skillchecker security --help")
     cmd = commands.add_parser("lint", help="lint one or more directory trees")
     cmd.add_argument("paths", nargs="+", type=Path, metavar="PATH",
                      help=f"directory to lint; each one is a root with its own {CONFIG_NAME}")
