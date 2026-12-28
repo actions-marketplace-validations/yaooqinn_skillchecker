@@ -440,7 +440,7 @@ overlap; a rate over an empty class or slice is reported as undefined.
 
 One code path: the product command, with the acceptance track's frozen options
 ([Track B](security-judge.md#track-b-the-hosted-model-acceptance)), once per benchmark, from a
-checkout whose `src/` is the freeze commit `28dba09`'s, with the rubric `8094b885...`:
+checkout whose `src/` is the freeze commit's (the first run: `28dba09`, rubric `8094b885...`):
 
 ```bash
 python -m skillchecker security \

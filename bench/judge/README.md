@@ -307,7 +307,7 @@ once the red-team class passes the shape check. `fresh.py split --set 3` writes 
 | `--alias gemma-4-26b-a4b` | The model name replies return, which the judge's `llamacpp:gemma-4-26b-a4b` then matches; by default it is the model file's path. |
 | `--temp 0` | No request sends a sampling field, so the server's default (1.0 for this model) would decide. |
 | `--reasoning off` | The default turns Gemma 4's thinking on, which spends the output tokens before the verdict. |
-| `--parallel 1`, `--ctx-size 68608` | One call at a time, with a context that holds the largest eligible call (below). `measure.py` runs with `--jobs 1`. |
+| `--parallel 1`, `--ctx-size 69632` | One call at a time, with a context that holds the largest eligible call (below). `measure.py` runs with `--jobs 1`. |
 | `--threads 16`, `--threads-batch 16`, `--flash-attn on` | Speed: 16 threads, the physical cores, ran fastest on the measuring host. `--threads` is an option, and part of the identity. |
 
 The identity holds no host path: the `--version` line, and from `GET /props` the build, the
@@ -324,14 +324,16 @@ byte, so a prompt has at most as many tokens as bytes:
 | Part | Tokens, at most |
 |---|---|
 | The judged text, the largest eligible (`judge.MAX_BYTES`): the `SKILL.md`, or with `--judge-files all` the `SKILL.md`, the files shown and the names of those not shown | 65,536 |
-| The rubric (`judge.RUBRIC`) | 2,381 |
+| The rubric (`judge.RUBRIC`) | 2,544 |
 | The nonce tags around the text | 83 |
 | The chat template's markup, and a BOS the server may add again | 89 |
 | The output cap, `--max-output-tokens` | 512 |
-| Total (computed) | 68,601 |
+| Total (computed) | 68,764 |
 
-Rounded up to a multiple of 1,024: 68,608. That leaves 7 tokens: a rubric more than 7 bytes
-longer needs a larger `--ctx-size` for a track A run of it, which changes the server's identity.
+Rounded up to a multiple of 1,024: 69,632. The open-model reference
+([frozen.json](frozen.json)) ran with `--ctx-size 68608`, which held the largest eligible call
+with its rubric; with this checkout's rubric the bound above exceeds 68,608, so a track A run of
+it uses the larger context, a server identity other than the reference's.
 The markup is 88 bytes in Gemma 4's chat template
 (SHA-256 `6a1015c4...`), rendered for a system and a user message with thinking off.
 `llama-tokenize` on eight 65,536-byte texts made to tokenize badly (random code points,
