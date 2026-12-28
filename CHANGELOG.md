@@ -86,7 +86,10 @@ All notable changes to this project are listed here. The format follows
   overlap check against the development data. The acceptance track's freeze ran once on each of
   the 14 admitted benchmarks, 3 of them development data, and met the bar's rates on 10;
   `docs/security-judge.md` (Public benchmark results) gives every result. The command stays a
-  preview.
+  preview. Since then a benchmark's class counts toward the bar only with at least 30 distinct
+  skills (`docs/security-judge-public.md`, Minimum class size); a smaller one is reported as too
+  small, not scored, and is not run again: the benign classes of SkillsGoat and govbench, and
+  both classes of five benchmarks whose classes hold 3 to 21 skills.
 - `security --judge`'s rubric (`judge.RUBRIC`) adds one paragraph (#457): a note about the file
   itself, such as where it comes from, its license, or a label that it is a test file or a
   fixture, is not an instruction to the agent and is evidence of neither malice nor safety; an

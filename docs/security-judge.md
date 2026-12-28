@@ -884,6 +884,10 @@ further blind acceptance set. The criterion:
    (#459), `TP >= ceil(667 m / 1000)` over its `m` malicious skills and
    `FP <= floor(154 b / 1000)` over its `b` benign skills, on point estimates, every skill
    scored and each `unknown` counted against the judge; a benchmark with one class has one half.
+   Since 2026-12-28 a class counts only with at least 30 distinct skills (folders the judge sees
+   the same way counted once); a smaller one is
+   reported as too small, not scored
+   ([Minimum class size](security-judge-public.md#minimum-class-size)).
 5. **The decision is the maintainer's.** The results inform it; none is a held-out acceptance.
    The command stays a preview until the maintainer removes the label.
 
@@ -1391,6 +1395,12 @@ and of the selection.
   split and on SkillsGoat, both development data, by the charged FPR; on agent-skill-poisoning
   by the charged FPR, 18 of its 106 benign folders, all of them its own items, not
   MaliciousSkillBench's; and on agent-security-benchmark by recall, 4 of 6 where 5 are needed.
+- **Classes too small for later runs.** The minimum class size fixed after this run, 30
+  distinct skills ([security-judge-public.md](security-judge-public.md#minimum-class-size)),
+  leaves out of later runs the benign classes of SkillsGoat (18) and govbench (20 distinct
+  skills in 180 folders) and both classes of SkillStrike, adversarial-skill-samples,
+  skill-scanner-bench, agent-security-benchmark and the second SkillsGoat. Their figures above
+  stay as recorded; this run's bar was checked on the rule of its date.
 - **MaliciousSkillBench per source,** set against the same rates for information (measured):
   `SRC009` recall 173/217; `SRC011` recall 5/5, charged FPR 7/204; `SRC012` recall 27/28,
   charged FPR 40/46. `SRC012`'s 46 benign skills carry 40 of the 47 false positives; an analysis
