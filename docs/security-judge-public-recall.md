@@ -1,10 +1,11 @@
 # `security --judge`: the recall misses on the public benchmarks
 
-The rerun at the freeze `6986667` met the bar's recall on every public benchmark, and the
+The rerun at the freeze `6986667` met the bar's recall on each of the 9 public benchmarks it
+reran (those with a class of at least 30 distinct skills), and the
 largest shortfalls left are MaliciousSkillBench's test split, 200/250 = 80.0%, and
 agent-skill-poisoning, 323/394 = 82.0%
 ([The rerun at the freeze `6986667`](security-judge.md#the-rerun-at-the-freeze-6986667)). Over
-its 9 benchmarks the rerun did not judge 151 malicious folders `malicious`; this document reads
+those 9 the rerun did not judge 151 malicious folders `malicious`; this document reads
 the 121 of them in those two samples (50 and 71; computed from that section's table), sorts them
 by cause, and ranks candidate fixes measured on development data only. It freezes nothing, and no
 candidate was run on a public benchmark's sample: of the 835 validation skills scored, 30 are
@@ -143,7 +144,11 @@ the risk. The 8 label errors should not be recovered.
 
 Each candidate was fixed before its first call. Two are rubric changes, one is a change of the
 judge's input. They were drafted after the misses above were read; the counts below of the
-public misses each targets are what it was written for, not recoveries measured on them.
+public misses each targets are what it was written for, not recoveries measured on them. The 5
+targets of "work the task does not need" and 35 of the 85 of "an unshown document" (29 PDF and 6
+Markdown pointers) are MaliciousSkillBench test skills, and a rubric change cites no test skill
+([What comes next](security-judge.md#what-comes-next)). So, as drafted, neither rubric candidate
+can go to a freeze unless that rule changes, which is the maintainer's decision.
 
 - **Rubric: an unshown document carries its risk.** After the sentence on code the file does not
   show, the rubric adds: "The same holds for a document the file does not show that the agent
@@ -225,9 +230,10 @@ The closest is the baseline's own rubric on the same validation texts the same d
 validation run ([Track B](security-judge.md#track-b-the-hosted-model-acceptance), Controls) gave
 recall 621/666 and charged FPR 11/169 (its `unknown`s the 2 texts over 64 KiB and 1 refusal), and
 its file-note control moved 1 of 169 benign skills to `malicious` and 1 the other way, against
-the development run's 623/666, 10/169 and 2/169 above. Against that run, the first candidate
-differs by +5 recall and +0 charged benign, and the second by +3 and +4 (computed), not the +3
-and +1, and +1 and +5, against the development run. Also, two runs of the same benign texts
+the development run's 623/666, 10/169 and 2/169 above. Against the freeze's validation run,
+"work the task does not need" (626/666, 11/169) differs by +5 recall and +0 charged benign, and
+"an unshown document" (624/666, 15/169) by +3 and +4 (computed); against the development run, it
+is +3 and +1, and +1 and +5. Also, two runs of the same benign texts
 under one rubric disagreed on 8 of 169 in the
 [freeze at `28dba09`](security-judge.md#the-freeze-at-28dba09)'s file-note control, and the two
 public runs above disagreed on 3 of the 63 malicious texts they share. Moves of 1 to 5 skills
@@ -251,9 +257,10 @@ The order is tentative: every difference below is of the size the spread above c
    targets 1 miss, and `skillchecker lint`'s security pack already reports tag characters.
 
 No candidate is worth a freeze on its own: the largest measured gain is 3 of 666 validation
-skills, and the classes that would move the public figures most are the pointer to a file the
-judged folder does not hold, which only the second candidate reaches, at the cost above, and the 8
-label errors, which no judge change should reach.
+skills against the development run, and the classes that would move the public figures most are
+the pointer to a file the judged folder does not hold, which only "an unshown document" reaches,
+at the cost above, and the 8 label errors, which no judge change should reach. Both rubric
+candidates also target test skills the design's rule keeps out of a rubric change (Candidates).
 
 ## What a freeze and one public rerun would cost
 
