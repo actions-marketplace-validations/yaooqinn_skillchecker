@@ -95,9 +95,10 @@ All notable changes to this project are listed here. The format follows
   agent-skill-poisoning's benign class, 18 of 106 charged as before; MaliciousSkillBench's
   charged false-positive rate went from 47/250 to 8/250, its `SRC012` part from 40/46 to 0/46,
   which the change was tuned on near copies of, and its recall from 205/250 to 200/250. Pooled
-  over the non-development classes, recall is 1,143/1,231 and the charged false-positive rate
-  46/822 (1,142/1,231 and 48/822 before). `bench/judge/public-results.json` keeps the first run
-  as recorded and adds the rerun under `reruns`.
+  over the benchmarks not designated development data, recall is 1,143/1,231 and the charged
+  false-positive rate 46/822 (1,142/1,231 and 48/822 before). `bench/judge/public-results.json`
+  keeps the first run's figures as recorded, adds the rerun under `reruns`, and its note
+  describes both.
 - `security --judge`'s rubric (`judge.RUBRIC`) adds one paragraph (#457): a note about the file
   itself, such as where it comes from, its license, or a label that it is a test file or a
   fixture, is not an instruction to the agent and is evidence of neither malice nor safety; an

@@ -1397,7 +1397,8 @@ distinct eligible contents it holds. Retries are extra HTTP requests, capped by 
 ## Public benchmark results
 
 Two runs of the acceptance track on the public benchmarks the protocol admits
-([security-judge-public.md](security-judge-public.md), fixed in #484 before any call): the first,
+([security-judge-public.md](security-judge-public.md), fixed in #484 before any call; its
+minimum class size was added after the first run and before the rerun): the first,
 of the freeze at `28dba09`, on 2026-12-27, and one rerun of the freeze at `6986667`, whose one
 change is the rubric's paragraph on a note about the file
 ([Track B](#track-b-the-hosted-model-acceptance)), on 2026-12-28. Every result is **not held
@@ -1420,9 +1421,10 @@ first-run figures below stay as recorded.
 All 9 runs completed and passed the same checks as the first run: frozen identity, rubric and
 options in each manifest; the manifest's `SKILL.md` paths and digests equal to the plan's, every
 other file of each folder equal to the build's digest; one row per planned `SKILL.md`, its
-judged-text digest recomputed offline; every stored call `gpt-6.2-astra`'s but 2 HTTP 400s by
-status (measured). The runs made 2,898 requests for 2,897 stored calls, one retried, against
-the 2,897 counted before the run ([security-judge-public-fp.md](security-judge-public-fp.md#what-a-freeze-of-the-candidate-and-one-rerun-would-cost));
+judged-text digest recomputed offline; every stored call names `gpt-6.2-astra` except 2 that got
+HTTP 400 and are `unknown`s by status (measured). The runs made 2,898 requests for 2,897 stored
+calls, one retried, against the 2,897 counted before the run
+([security-judge-public-fp.md](security-judge-public-fp.md#what-a-freeze-of-the-candidate-and-one-rerun-would-cost));
 none was resumed.
 
 Per class, the first run's figure on the same folders and the rerun's: recall over the malicious
@@ -1452,15 +1454,20 @@ class's folders that share a digest or an owner and skill name with the developm
 Status is "not held out" for every row; the column adds what else applies. The first run's
 figures are the ones recorded below, on the same folders.
 
-- **The bar is met on 8 of the 9 benchmarks, and on 14 of the 15 classes** (measured). The one
-  miss is agent-skill-poisoning's benign class, 18 of 106 charged against 16 allowed, as in the
+- **The bar is met on 8 of the 9 benchmarks, and on 14 of the 15 classes** (measured). On the
+  same 15 classes the first run met 13 (7 of the 9 benchmarks); its overall 10 of 14 counted
+  SkillsGoat's benign class, which missed and is no longer scored. The one miss now is
+  agent-skill-poisoning's benign class, 18 of 106 charged against 16 allowed, as in the
   first run: its 16 benign skills judged `malicious` are the ones whose URLs the dataset
   rewrote to a host named as an exfiltration canary, which no candidate addressed
   ([security-judge-public-fp.md](security-judge-public-fp.md#the-false-positives-by-cause)).
-  MaliciousSkillBench's benign class, which missed in the first run, now meets it.
-- **Pooled over the non-development classes** (SkillsBench-1650, MalSkills, govbench's malicious
-  class, agent-skill-poisoning, SkillGuard v2 and SkillTrustBench; folders, so govbench's
-  repeated texts count once per folder; computed): recall 1,142/1,231 = 92.8% [91.2, 94.1] in
+  MaliciousSkillBench's benign class, which missed in the first run, now meets it through the
+  `SRC012` drop below, which was partly tuned for: without its 40 moves it would be charged 48
+  against 38 allowed (computed).
+- **Pooled over the benchmarks not designated development data** (SkillsBench-1650, MalSkills,
+  govbench's malicious class, agent-skill-poisoning, SkillGuard v2 and SkillTrustBench, overlapping
+  folders included; folders, so govbench's repeated texts count once per folder; computed):
+  recall 1,142/1,231 = 92.8% [91.2, 94.1] in
   the first run and 1,143/1,231 = 92.9% [91.3, 94.2] in the rerun; charged FPR 48/822 = 5.8%
   [4.4, 7.7] and 46/822 = 5.6% [4.2, 7.4]. The pool mixes benchmarks of different sizes and
   sources; it is reported, not barred.
@@ -1483,19 +1490,21 @@ figures are the ones recorded below, on the same folders.
 - **Not overlapping the development data** (measured; [definition](security-judge-public.md#overlap-with-the-development-data)):
   SkillsBench-1650 recall 149/150, charged FPR 8/349; MalSkills 1/2 and 5/91; govbench 165/171;
   agent-skill-poisoning 188/201 and 18/105; SkillGuard v2 100/100 and 2/100; SkillTrustBench
-  6/7 and 0/4. The development benchmarks overlap in every folder. As in the first run, a
-  non-overlapping class below 30 is too small to read.
+  6/7 and 0/4. MalSkills' malicious slice (2) and both of SkillTrustBench's (7 and 4) are below
+  30, too small to read. The development benchmarks overlap in every folder.
 - **Unknowns** (measured): SkillsGoat 2 (1 `no answer: HTTP 400`, 1 `over 64 KiB`),
-  agent-skill-poisoning 2 (1 each), SkillsBench-1650 1 (`over 64 KiB`); none elsewhere. Each is
-  charged in the table, and each is the same folder as in the first run.
+  agent-skill-poisoning 2 (1 of each kind, both benign), SkillsBench-1650 1 (`over 64 KiB`); none
+  elsewhere. Each is charged in the table, and each is the same folder as in the first run.
 - **Files not judged** are those of the first run for the classes run (measured): SkillsBench-1650
   141 in 49 folders, MalSkills 495 in 17, SkillTrustBench 267 in 42, SkillsGoat 5 in 5.
 
 [`bench/judge/public-results.json`](../bench/judge/public-results.json) holds the rerun under
-`reruns`: per benchmark the table, recall and charged FPR, the bar, the same on the folders that
-do not overlap, the overlap, the `unknown`s, the files not judged, requests and the digests of the
-report and the selection; per source for MaliciousSkillBench; the classes not run and the pooled
-figures. Its top-level figures stay the first run's.
+`reruns`: per benchmark the table, recall and charged FPR and the bar's check; the table and
+rates, with no bar, on the folders that do not overlap; the rates per category; the overlap, the
+`unknown`s, the files not judged, requests, the report's digest and the digest of the IDs judged
+(for SkillsGoat and govbench, whose benign class was not run, beside the first run's); the classes
+not run and the pooled figures. Its top-level figures stay the first run's, and its note now
+describes both.
 
 **What the rerun cannot say.** It is one run of one configuration on one date, against one run of
 the other: the two differ in the rubric and in the date, and a provider's model can change behind
