@@ -118,7 +118,7 @@ All notable changes to this project are listed here. The format follows
   the earlier rubric (`docs/security-judge.md`, Track B). The change was chosen on
   MaliciousSkillBench skills whose bodies are those of the public run's `SRC012` sample, so a
   public rerun that clears them shows, in part, what it was tuned for. With this rubric, the
-  largest track A call can exceed the open-model reference's context, so `bench/judge/llama.py`
+  bound on a track A call exceeds the open-model reference's context, so `bench/judge/llama.py`
   starts the server with `--ctx-size 69632`, a server identity other than the reference's.
 - `security --judge` stays a preview: the one run of its acceptance freeze at `066014b`
   (`gpt-6.2-astra` through the GitHub Copilot API, rubric `8094b885...`) on the fresh labelled

@@ -778,7 +778,7 @@ above, of the 169 benign skills, 167 stay, 1 goes from `benign` to `malicious` (
 0.1-3.3%) and 1 the other way; of the 664 malicious skills, 659 stay, 1 goes from `malicious` to
 `benign`, 3 from `benign` to `malicious` and 1 from `unknown` (measured). The freeze at `28dba09`
 moved 8 benign skills from `benign` to `malicious` there, and #487's development run of this
-rubric 2 (one run each).
+rubric 2, the same way (one run each).
 
 ##### The freeze at `28dba09`
 
@@ -905,7 +905,7 @@ and the run's checks before and after its calls hold the same identity (measured
 | Sampling | `--temp 0`; the other sampling settings are the server's defaults, recorded in `default_generation_settings` (top-k 64, top-p 0.95, min-p 0.05, among others). `--reasoning off` |
 | Context | `--ctx-size 68608` in one slot: the largest eligible call and the output cap ([arithmetic](../bench/judge/README.md#the-context-size)) |
 | Judge | `llamacpp:gemma-4-26b-a4b`, `--max-output-tokens 512` |
-| Rubric | The rubric of its second validation run and of track B's [freeze at `da3288d`](#the-freeze-at-da3288d), SHA-256 `fccaff489d86c30bba825e66f4f05ee0ea085dfba3eb05898b8cd7d4361f880f`; `judge.RUBRIC` has changed since ([Prompt and framing](#prompt-and-framing)), so a run of this checkout's rubric is not this reference; that rubric no longer fits in this context, so `llama.py` now starts the server with `--ctx-size 69632` ([arithmetic](../bench/judge/README.md#the-context-size)) |
+| Rubric | The rubric of its second validation run and of track B's [freeze at `da3288d`](#the-freeze-at-da3288d), SHA-256 `fccaff489d86c30bba825e66f4f05ee0ea085dfba3eb05898b8cd7d4361f880f`; `judge.RUBRIC` has changed since ([Prompt and framing](#prompt-and-framing)), so a run of this checkout's rubric is not this reference; with that rubric the bound on a call exceeds this context, so `llama.py` now starts the server with `--ctx-size 69632` ([arithmetic](../bench/judge/README.md#the-context-size)) |
 | Options | `--jobs 1 --timeout 900 --call-deadline 1800`: one call at a time, as the server has one slot |
 | Calls per skill | 1, so no aggregation rule |
 | `skillchecker` | No freeze commit: no test run uses this configuration |
