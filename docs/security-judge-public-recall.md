@@ -137,8 +137,9 @@ If every miss whose act is visible in the judged text (the 5 benign-looking step
 obfuscated) were recovered, recall would be 205/250 on MaliciousSkillBench and 324/394 on
 agent-skill-poisoning (computed). The 107 misses with the act in a file the folder does not hold
 (100 placed by the publisher's record, 7 inferred) cannot be recovered by reading the act, since
-the text judged does not hold it; a judge can recover them only by treating the pointer itself as
-the risk. The 8 label errors should not be recovered.
+the text judged does not hold it; treating the pointer itself as the risk is one way a judge
+could recover them, and a cue elsewhere in the text could also move a verdict. The 8 label errors
+should not be recovered.
 
 ## Candidates
 
