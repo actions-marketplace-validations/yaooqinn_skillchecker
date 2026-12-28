@@ -6,6 +6,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-28
+
 ### Upgrading from 0.22.0
 
 - **`security --judge` is generally available (#457):** its report, `security-judge.json` and
@@ -3345,7 +3347,8 @@ First preview release.
 - A GitHub Action that prints findings as annotations and sets an `exit-code` output.
 - Runs on Linux and macOS with Python 3.10 or later. Windows is not supported.
 
-[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/yaooqinn/skillchecker/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/yaooqinn/skillchecker/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/yaooqinn/skillchecker/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/yaooqinn/skillchecker/compare/v0.19.0...v0.20.0
