@@ -1582,9 +1582,9 @@ figures are the ones recorded below, on the same folders.
   disagreed on 8 of 169 benign skills.
 - **The recall misses by cause:** [security-judge-public-recall.md](security-judge-public-recall.md)
   reads the 121 malicious folders of MaliciousSkillBench and agent-skill-poisoning that the rerun
-  judged `benign`: 107 hold the act only in a file the dataset does not ship (7 of them inferred
-  from the category name), 8 are label errors (3 of them by one reader's judgment), and 6 show
-  it in `SKILL.md`.
+  judged `benign`: 107 hold the act only in a file the judged folder does not hold (7 of them
+  inferred from the category name), 8 are label errors (3 of them by one reader's judgment), and 6
+  show it in `SKILL.md`.
 - **Elsewhere few verdicts moved** (measured, folders whose verdict differs between the runs):
   SkillsGoat 1, SCOPE-R 0, SkillsBench-1650 2, MalSkills 3, govbench 0, agent-skill-poisoning 7
   (all malicious: 4 to `malicious`, 3 to `benign`), SkillGuard v2 0, SkillTrustBench 3.

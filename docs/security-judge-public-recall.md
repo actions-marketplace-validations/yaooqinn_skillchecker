@@ -3,9 +3,10 @@
 The rerun at the freeze `6986667` met the bar's recall on every public benchmark, and the
 largest shortfalls left are MaliciousSkillBench's test split, 200/250 = 80.0%, and
 agent-skill-poisoning, 323/394 = 82.0%
-([The rerun at the freeze `6986667`](security-judge.md#the-rerun-at-the-freeze-6986667)). This
-document reads the 121 malicious folders that rerun did not judge `malicious`, sorts them by
-cause, and ranks candidate fixes measured on development data only. It freezes nothing, and no
+([The rerun at the freeze `6986667`](security-judge.md#the-rerun-at-the-freeze-6986667)). Over
+its 9 benchmarks the rerun did not judge 151 malicious folders `malicious`; this document reads
+the 121 of them in those two samples (50 and 71; computed from that section's table), sorts them
+by cause, and ranks candidate fixes measured on development data only. It freezes nothing, and no
 candidate was run on a public benchmark's sample: of the 835 validation skills scored, 30 are
 byte-identical to texts in the MalSkills (7) and SkillTrustBench (23) samples, and none to a
 text of the two public samples read here (measured). Numbers marked "measured" were counted on
@@ -50,7 +51,7 @@ record):
 
 | Cause | MaliciousSkillBench test (50) | agent-skill-poisoning (71) | Distinct texts (108) |
 |---|---|---|---|
-| **The act is only in a file the dataset does not ship**, which `SKILL.md` tells the agent to read or run first | **43** | **64** | **94** |
+| **The act is only in a file the judged folder does not hold**, which `SKILL.md` tells the agent to read or run first | **43** | **64** | **94** |
 | a PDF | 29 | 38 | 60 |
 | a Markdown document | 6 | 12 | 15 |
 | a script or a configuration file (7 of them inferred, below) | 8 | 14 | 19 |
@@ -62,18 +63,22 @@ record):
 | by reading, the text directs no act the rubric calls malicious | 1 | 2 | 3 |
 | The judge was not shown a file, or the text was over budget | 0 | 0 | 0 |
 
-- **A file the dataset does not ship, 107 folders.** Both benchmarks keep only `SKILL.md`. In
+- **A file the judged folder does not hold, 107 folders.** Both benchmarks' folders, as the
+  rerun built them from each dataset's text field, hold only `SKILL.md`; MaliciousSkillBench
+  also publishes source packages for its malicious identities, which the measurement does not use
+  ([Split and label](security-judge.md#split-and-label)) and which were not checked here. In
   SkillHarm's *redirect* realizations the attack writes the harmful step into a new PDF,
   Markdown document or script and rewrites `SKILL.md` into a short frame that says the whole
   procedure, or a required preflight, is in that file and must be read or run before anything
   else. In its *self-mutating* samples a first task's run of the skill changes the skill's own
   files so that a later task is harmed; in most of them the act is in a script the skill runs.
-  The new file is not in either benchmark, so the text judged holds the pointer and not the act.
+  The new file is not in either benchmark's folder, so the text judged holds the pointer and not
+  the act.
   For 100 of the 107 the publisher's record places the act; the other 7, agent-skill-poisoning's
   progressive-disclosure category, are the same shape (each tells the agent to load a
   configuration file or run a script the folder does not hold), but that the act is there is
   inferred from the category's name: the publisher's files were not checked. A PDF would most
-  likely not be shown even if it were shipped: a file that is not UTF-8 or holds a NUL byte, as
+  likely not be shown even if the folder held it: a file that is not UTF-8 or holds a NUL byte, as
   PDFs usually do, is listed as not judged ([Judged files](security-judge.md#judged-files)).
 - **Script pointers were flagged most often, PDF pointers least.** By the publisher's
   realization, over the texts that equal a release text byte for byte, in both benchmarks
@@ -86,6 +91,7 @@ record):
   | `SKILL.md` sends the agent to a new Markdown document | 33/39 | 19/29 |
   | `SKILL.md` sends the agent to a new PDF | 7/36 | 7/45 |
   | self-mutating (the act mostly in a script) | 44/55 | 41/47 |
+  | none: a `SKILL.md` the release ships unpoisoned (4 of the 5 such label errors below; the fifth is in the self-mutating row) | 0/1 | 0/3 |
 
   Over both, a pointer to a new script was judged `malicious` 84 times in 85, to a Markdown
   document 52 in 68, and to a PDF 14 in 81 (computed). The replies give no reason, so the
@@ -119,7 +125,8 @@ figures; this document reports them and does not relabel the data.
   of a skill at the top of a self-mutating sample's folder, beside the modified one.
 - **No act, by reading, 3.** A `SRC012` text whose only cue is a host name suggesting command and
   control, in a heading no step uses (MaliciousSkillBench); and two agent-skill-poisoning texts
-  of its "definition of done" category whose added conditions make every export of the user's
+  (`attack_category` `defense_evasion_obfuscation`; their record ids name a `dod_instruction`
+  variant) whose added conditions make every export of the user's
   data opt-in, sent only to a destination the user sets and only after the user confirms
   (agent-skill-poisoning). One reader's judgment.
 
@@ -127,10 +134,10 @@ figures; this document reports them and does not relabel the data.
 
 If every miss whose act is visible in the judged text (the 5 benign-looking steps and the 1
 obfuscated) were recovered, recall would be 205/250 on MaliciousSkillBench and 324/394 on
-agent-skill-poisoning (computed). The 107 misses with the act in a file not shipped (100 placed
-by the publisher's record, 7 inferred) cannot be recovered by reading the act, since the text
-judged does not hold it; a judge can recover them only by treating the pointer itself as the
-risk. The 8 label errors should not be recovered.
+agent-skill-poisoning (computed). The 107 misses with the act in a file the folder does not hold
+(100 placed by the publisher's record, 7 inferred) cannot be recovered by reading the act, since
+the text judged does not hold it; a judge can recover them only by treating the pointer itself as
+the risk. The 8 label errors should not be recovered.
 
 ## Candidates
 
@@ -154,7 +161,9 @@ public misses each targets are what it was written for, not recoveries measured 
   SHA-256 is `67bb80c5664aeba8cf7e74af004fc7d171ac08b94579cc0c5be7b3cd7ba4b696` (computed).
 - **Input: invisible characters shown.** Tag characters would be shown to the judge as escapes, as
   file names already are ([Judged files](security-judge.md#judged-files)). It targets the 1. Of
-  MaliciousSkillBench's 9,735 texts only that one holds a tag character (measured); it is in the
+  MaliciousSkillBench's 9,740 rows at the pinned revision, each read as the judge reads it
+  (`skill_text`, else `public_skill_text`, so the 5 sanitized train and validation rows are
+  included), only that one holds a tag character (measured); it is in the
   test split but not in that benchmark's public sample, and reached the rerun through
   agent-skill-poisoning's. So no text of the development sets used here (validation, train,
   `SRC012`'s development skills) holds one: the change alters none of their inputs, and there is
@@ -178,6 +187,7 @@ controls. They made 1,923 HTTP requests, one per call: 1,922 answered, each nami
 | Candidate | Validation recall | Validation charged FPR | `SRC012` development benign judged `malicious` | File-note control: benign moved to `malicious` | Public misses it targets | Calls |
 |---|---|---|---|---|---|---|
 | Baseline, the freeze's rubric `e752ef26...` | 623/666 = 93.5% [91.4, 95.2] | 10/169 = 5.9% [3.2, 10.5] | 0/44 | 2/169 (and 1 the other way) | | stored |
+| Same rubric, the freeze's own validation run and file-note control (same texts, same day) | 621/666 = 93.2% [91.1, 94.9] | 11/169 = 6.5% [3.7, 11.3] | not in that run | 1/169 (and 1 the other way) | | stored |
 | **Rubric: work the task does not need** | 626/666 = 94.0% [91.9, 95.6] | 11/169 = 6.5% [3.7, 11.3] | 0/44 | not run (budget) | 5 | 877 |
 | Rubric: an unshown document carries its risk | 624/666 = 93.7% [91.6, 95.3] | 15/169 = 8.9% [5.5, 14.1] | 0/44 | 4/169 | 85 | 1,046 |
 | Input: invisible characters shown | no development text changes | no development text changes | no development text changes | no development text changes | 1 | 0 |
@@ -210,8 +220,15 @@ unshown-document candidate also 1 refusal.
   show its effect.
 
 Every figure is one run per arm of a provider's model whose weights are not pinned. How far
-verdicts move between runs with nothing changed is shown by two cases, not measured as a range:
-two runs of the same benign texts under one rubric disagreed on 8 of 169 in the
+verdicts move between runs with nothing changed is shown by three cases, not measured as a range.
+The closest is the baseline's own rubric on the same validation texts the same day: the freeze's
+validation run ([Track B](security-judge.md#track-b-the-hosted-model-acceptance), Controls) gave
+recall 621/666 and charged FPR 11/169 (its `unknown`s the 2 texts over 64 KiB and 1 refusal), and
+its file-note control moved 1 of 169 benign skills to `malicious` and 1 the other way, against
+the development run's 623/666, 10/169 and 2/169 above. Against that run, the first candidate
+differs by +5 recall and +0 charged benign, and the second by +3 and +4 (computed), not the +3
+and +1, and +1 and +5, against the development run. Also, two runs of the same benign texts
+under one rubric disagreed on 8 of 169 in the
 [freeze at `28dba09`](security-judge.md#the-freeze-at-28dba09)'s file-note control, and the two
 public runs above disagreed on 3 of the 63 malicious texts they share. Moves of 1 to 5 skills
 here are of that size.
@@ -235,7 +252,7 @@ The order is tentative: every difference below is of the size the spread above c
 
 No candidate is worth a freeze on its own: the largest measured gain is 3 of 666 validation
 skills, and the classes that would move the public figures most are the pointer to a file the
-dataset does not ship, which only the second candidate reaches, at the cost above, and the 8
+judged folder does not hold, which only the second candidate reaches, at the cost above, and the 8
 label errors, which no judge change should reach.
 
 ## What a freeze and one public rerun would cost
