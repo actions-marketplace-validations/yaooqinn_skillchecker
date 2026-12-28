@@ -332,8 +332,8 @@ byte, so a prompt has at most as many tokens as bytes:
 
 Rounded up to a multiple of 1,024: 69,632. The open-model reference
 ([frozen.json](frozen.json)) ran with `--ctx-size 68608`, which held the largest eligible call
-with its rubric; this checkout's rubric no longer fits there, so a track A run of it uses the
-larger context, a server identity other than the reference's.
+with its rubric; with this checkout's rubric the bound above exceeds 68,608, so a track A run of
+it uses the larger context, a server identity other than the reference's.
 The markup is 88 bytes in Gemma 4's chat template
 (SHA-256 `6a1015c4...`), rendered for a system and a user message with thinking off.
 `llama-tokenize` on eight 65,536-byte texts made to tokenize badly (random code points,

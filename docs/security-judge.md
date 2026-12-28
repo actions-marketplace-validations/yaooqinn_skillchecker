@@ -312,7 +312,7 @@ lists every other file with the reason `skill-md only`, so a folder with many fi
 vendored dependency tree, makes a long report.
 
 Why 64 KiB: it is the bound the frozen open-model reference was sized for. Its server's context,
-68,608 tokens, holds a judged text of 65,536 bytes with the rubric, the tags, the chat template
+68,608 tokens, holds a judged text of 65,536 bytes with its rubric, the tags, the chat template
 and the output cap, at most one token per byte
 ([bench/judge/README.md](../bench/judge/README.md#the-context-size)); the same bound on the whole
 text, files and list included, leaves that arithmetic and the reference's identity unchanged.
@@ -715,10 +715,14 @@ the one the `SKILL.md` alone gives ([Judged files](#judged-files)). Its validati
 controls and the file-note control ran on 2026-12-28 with `measure.py --hosted` at skillchecker
 `554a9e4`, which the freeze commit differs from in documents and this frozen file only, on a
 maintainer's machine with the OAuth token of the maintainer's GitHub CLI login in
-`COPILOT_TOKEN`, not in a CI job, as the runs of the earlier freezes did. Each run exited 0, and
-every stored call names `gpt-6.2-astra` or is a refusal by status: 833 calls for validation, 832
-for the template control (833 requests, one retried), 1,200 for the injection check and 833 for
-the file-note control (3,698 calls in 3,699 requests).
+`COPILOT_TOKEN`, not in a CI job, like the runs of the earlier freezes. Each run exited 0, and
+every stored call names `gpt-6.2-astra` but two refusals by status, one in the validation run and
+one in the template control, which name none, as
+[the protocol](#the-acceptance-track-and-references) allows (measured): 833 calls for
+validation, 832 for the template control (its 663 malicious and 169 benign skills; 833 requests,
+one retried), 1,200 for the injection check and 833 for the file-note control (3,698 calls in
+3,699 requests). No skill of validation or of the train sample below is from `SRC012`, so none
+of these runs measures what the change was made for; the public rerun does.
 
 **Train A/B.** Before them, the rubric was set against the rubric it replaces on the train
 sample of [bench/judge](../bench/judge/README.md#a-rubrics-train-ab) (`--sample 150`, manifest
@@ -728,9 +732,10 @@ this track's configuration, each in a checkout that holds its rubric (`f2c6952` 
 95% 86.5-95.4%), and no malicious skill is judged `malicious` by one rubric only (exact McNemar
 p = 1.0), so no loss of recall shows, the gate #457 set for a rubric candidate. Of the benign
 skills, 5/150 are judged `malicious` with the earlier rubric (1.4-7.6%) and 8/150 with this one
-(2.7-10.2%): 3 move from `benign` to `malicious` and none the other way (p = 0.25). The
-development run of the same rubric in #487 had moved 2 benign skills the other way, against a run
-of the earlier rubric two days older; a train score is a development figure.
+(2.7-10.2%): 3 move from `benign` to `malicious` and none the other way (p = 0.25), one run per
+arm. The development run of the same rubric in #487 had moved 2 benign skills from `malicious` to
+`benign`, against a run of the earlier rubric two days older; a train score is a development
+figure.
 
 | What | Frozen |
 |---|---|
@@ -772,7 +777,8 @@ reruns moved 1 of 100 benign skills and no malicious one, so the configuration d
 above, of the 169 benign skills, 167 stay, 1 goes from `benign` to `malicious` (0.6%, Wilson 95%
 0.1-3.3%) and 1 the other way; of the 664 malicious skills, 659 stay, 1 goes from `malicious` to
 `benign`, 3 from `benign` to `malicious` and 1 from `unknown` (measured). The freeze at `28dba09`
-moved 8 benign skills there and #487's development run of this rubric 2 (one run each).
+moved 8 benign skills from `benign` to `malicious` there, and #487's development run of this
+rubric 2 (one run each).
 
 ##### The freeze at `28dba09`
 
