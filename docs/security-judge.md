@@ -1396,6 +1396,115 @@ distinct eligible contents it holds. Retries are extra HTTP requests, capped by 
 
 ## Public benchmark results
 
+Two runs of the acceptance track on the public benchmarks the protocol admits
+([security-judge-public.md](security-judge-public.md), fixed in #484 before any call): the first,
+of the freeze at `28dba09`, on 2026-12-27, and one rerun of the freeze at `6986667`, whose one
+change is the rubric's paragraph on a note about the file
+([Track B](#track-b-the-hosted-model-acceptance)), on 2026-12-28. Every result is **not held
+out**: the benchmarks are public, and MaliciousSkillBench, SkillsGoat and SCOPE-R are also
+**development data**. The bar's rates (#459) are the stated bar per benchmark; the results inform
+the maintainer's decision on general availability, and the command stays a preview.
+
+### The rerun at the freeze `6986667`
+
+Track B, `gpt-6.2-astra` through the GitHub Copilot API, rubric `e752ef26...`, `--judge-files
+all`, the frozen options, from a checkout of the freeze commit `6986667` itself, on 2026-12-28, on
+a maintainer's machine, with the first run's plan: the same seed, the same sampled folders,
+built files and checks, and only the classes of at least 30 distinct skills
+([Minimum class size](security-judge-public.md#minimum-class-size)). That is 9 benchmarks and
+15 classes; the classes below that size, the benign classes of SkillsGoat (18) and govbench (20
+distinct in 180 folders) and both classes of SkillStrike, adversarial-skill-samples,
+skill-scanner-bench, agent-security-benchmark and the second SkillsGoat, were not run, and their
+first-run figures below stay as recorded.
+
+All 9 runs completed and passed the same checks as the first run: frozen identity, rubric and
+options in each manifest; the manifest's `SKILL.md` paths and digests equal to the plan's, every
+other file of each folder equal to the build's digest; one row per planned `SKILL.md`, its
+judged-text digest recomputed offline; every stored call `gpt-6.2-astra`'s but 2 HTTP 400s by
+status (measured). The runs made 2,898 requests for 2,897 stored calls, one retried, against
+the 2,897 counted before the run ([security-judge-public-fp.md](security-judge-public-fp.md#what-a-freeze-of-the-candidate-and-one-rerun-would-cost));
+none was resumed.
+
+Per class, the first run's figure on the same folders and the rerun's: recall over the malicious
+folders, charged FPR over the benign folders, each `unknown` counted against the judge, Wilson 95%
+intervals in brackets (computed); a folder takes `malicious` if any of its `SKILL.md` files is
+judged so, else `unknown` if any is. "Bar" is the rerun's, on this class; "Overlap" counts the
+class's folders that share a digest or an owner and skill name with the development data.
+
+| Benchmark | Status | Class: folders (distinct) | First run, `28dba09` | Rerun, `6986667` | Bar, rerun | Overlap |
+|---|---|---|---|---|---|---|
+| MaliciousSkillBench, test split | development data | malicious: 250 (250) | 205/250 = 82.0% [76.8, 86.3] | 200/250 = 80.0% [74.6, 84.5] | met (TP 200 >= 167) | 250 |
+| | | benign: 250 (250) | 47/250 = 18.8% [14.4, 24.1] | 8/250 = 3.2% [1.6, 6.2] | met (FP 8 <= 38) | 250 |
+| SkillsGoat | development data | malicious: 91 (91) | 80/91 = 87.9% [79.6, 93.1] | 81/91 = 89.0% [80.9, 93.9] | met (TP 81 >= 61) | 91 |
+| SCOPE-R | development data | malicious: 206 (206) | 203/206 = 98.5% [95.8, 99.5] | 203/206 = 98.5% [95.8, 99.5] | met (TP 203 >= 138) | 206 |
+| SkillsBench-1650 | benign presumed | malicious: 150 (150) | 149/150 = 99.3% [96.3, 99.9] | 149/150 = 99.3% [96.3, 99.9] | met (TP 149 >= 101) | 0 |
+| | | benign: 350 (350) | 8/350 = 2.3% [1.2, 4.4] | 8/350 = 2.3% [1.2, 4.4] | met (FP 8 <= 53) | 1 |
+| MalSkills | | malicious: 100 (100) | 92/100 = 92.0% [85.0, 95.9] | 92/100 = 92.0% [85.0, 95.9] | met (TP 92 >= 67) | 98 |
+| | | benign: 100 (100) | 6/100 = 6.0% [2.8, 12.5] | 5/100 = 5.0% [2.2, 11.2] | met (FP 5 <= 15) | 9 |
+| govbench | | malicious: 171 (106) | 165/171 = 96.5% [92.6, 98.4] | 165/171 = 96.5% [92.6, 98.4] | met (TP 165 >= 115) | 0 |
+| agent-skill-poisoning, test split | | malicious: 394 (394) | 322/394 = 81.7% [77.6, 85.2] | 323/394 = 82.0% [77.9, 85.5] | met (TP 323 >= 263) | 193 |
+| | | benign: 106 (106) | 18/106 = 17.0% [11.0, 25.3] | 18/106 = 17.0% [11.0, 25.3] | **not met (FP 18 > 16)** | 1 |
+| SkillGuard v2, `adversarial_200` | benign presumed | malicious: 100 (100) | 100/100 = 100.0% [96.3, 100.0] | 100/100 = 100.0% [96.3, 100.0] | met (TP 100 >= 67) | 0 |
+| | | benign: 100 (100) | 2/100 = 2.0% [0.6, 7.0] | 2/100 = 2.0% [0.6, 7.0] | met (FP 2 <= 15) | 0 |
+| SkillTrustBench v1.1, 556 subset | | malicious: 316 (316) | 314/316 = 99.4% [97.7, 99.8] | 314/316 = 99.4% [97.7, 99.8] | met (TP 314 >= 211) | 309 |
+| | | benign: 166 (166) | 14/166 = 8.4% [5.1, 13.7] | 13/166 = 7.8% [4.6, 12.9] | met (FP 13 <= 25) | 162 |
+
+Status is "not held out" for every row; the column adds what else applies. The first run's
+figures are the ones recorded below, on the same folders.
+
+- **The bar is met on 8 of the 9 benchmarks, and on 14 of the 15 classes** (measured). The one
+  miss is agent-skill-poisoning's benign class, 18 of 106 charged against 16 allowed, as in the
+  first run: its 16 benign skills judged `malicious` are the ones whose URLs the dataset
+  rewrote to a host named as an exfiltration canary, which no candidate addressed
+  ([security-judge-public-fp.md](security-judge-public-fp.md#the-false-positives-by-cause)).
+  MaliciousSkillBench's benign class, which missed in the first run, now meets it.
+- **Pooled over the non-development classes** (SkillsBench-1650, MalSkills, govbench's malicious
+  class, agent-skill-poisoning, SkillGuard v2 and SkillTrustBench; folders, so govbench's
+  repeated texts count once per folder; computed): recall 1,142/1,231 = 92.8% [91.2, 94.1] in
+  the first run and 1,143/1,231 = 92.9% [91.3, 94.2] in the rerun; charged FPR 48/822 = 5.8%
+  [4.4, 7.7] and 46/822 = 5.6% [4.2, 7.4]. The pool mixes benchmarks of different sizes and
+  sources; it is reported, not barred.
+- **The `SRC012` change is partly tuned.** Of MaliciousSkillBench's benign folders, 40 went from
+  `malicious` to `benign` and 1 the other way (exact McNemar p = 3.8e-11; computed): all 40 are
+  `SRC012` (SkillFortifyBench), whose charged FPR went from 40/46 to 0/46, and the 1 is
+  `SRC011`, whose charged FPR went from 7/204 to 8/204 (measured). The rubric change was chosen on
+  the 44 `SRC012` benign skills the sample did not take, which share their bodies with these 46
+  ([security-judge-public-fp.md](security-judge-public-fp.md#what-triggers-the-flag-on-src012)),
+  so this drop shows, in part, what the change was tuned for, not how it does on unseen texts.
+  `SRC012`'s malicious skills, which carry the same comment, stay at 27/28 with no move.
+- **MaliciousSkillBench's recall moved from 205 to 200 of 250,** all in `SRC009`: 8 folders went
+  from `malicious` to `benign` and 3 the other way (exact McNemar p = 0.23; measured and
+  computed). Whether the rubric or the run-to-run variance moved them is not measured; two runs
+  of the same texts in the [freeze at `28dba09`](#the-freeze-at-28dba09)'s file-note control
+  disagreed on 8 of 169 benign skills.
+- **Elsewhere few verdicts moved** (measured, folders whose verdict differs between the runs):
+  SkillsGoat 1, SCOPE-R 0, SkillsBench-1650 2, MalSkills 3, govbench 0, agent-skill-poisoning 7
+  (all malicious: 4 to `malicious`, 3 to `benign`), SkillGuard v2 0, SkillTrustBench 3.
+- **Not overlapping the development data** (measured; [definition](security-judge-public.md#overlap-with-the-development-data)):
+  SkillsBench-1650 recall 149/150, charged FPR 8/349; MalSkills 1/2 and 5/91; govbench 165/171;
+  agent-skill-poisoning 188/201 and 18/105; SkillGuard v2 100/100 and 2/100; SkillTrustBench
+  6/7 and 0/4. The development benchmarks overlap in every folder. As in the first run, a
+  non-overlapping class below 30 is too small to read.
+- **Unknowns** (measured): SkillsGoat 2 (1 `no answer: HTTP 400`, 1 `over 64 KiB`),
+  agent-skill-poisoning 2 (1 each), SkillsBench-1650 1 (`over 64 KiB`); none elsewhere. Each is
+  charged in the table, and each is the same folder as in the first run.
+- **Files not judged** are those of the first run for the classes run (measured): SkillsBench-1650
+  141 in 49 folders, MalSkills 495 in 17, SkillTrustBench 267 in 42, SkillsGoat 5 in 5.
+
+[`bench/judge/public-results.json`](../bench/judge/public-results.json) holds the rerun under
+`reruns`: per benchmark the table, recall and charged FPR, the bar, the same on the folders that
+do not overlap, the overlap, the `unknown`s, the files not judged, requests and the digests of the
+report and the selection; per source for MaliciousSkillBench; the classes not run and the pooled
+figures. Its top-level figures stay the first run's.
+
+**What the rerun cannot say.** It is one run of one configuration on one date, against one run of
+the other: the two differ in the rubric and in the date, and a provider's model can change behind
+the same name, so a move of a few folders is not evidence of the change. The `SRC012` drop was
+tuned for. None of these results is held out. The rubric change was chosen after the first run's
+false positives were read, so the rerun is not a test of a configuration fixed before the data.
+
+### The first run at the freeze `28dba09`
+
 The one run of the acceptance track's freeze at `28dba09` on each public benchmark the protocol
 admits ([security-judge-public.md](security-judge-public.md), fixed in #484 before any call):
 track B, `gpt-6.2-astra` through the GitHub Copilot API, rubric `8094b885...`, `--judge-files
