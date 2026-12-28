@@ -57,6 +57,26 @@ needs_pyarrow = pytest.mark.skipif(not HAS_PYARROW and os.environ.get(REQUIRE_PY
                                    reason="writing a split reads Parquet, which needs pyarrow")
 needs_linux = pytest.mark.skipif(not sys.platform.startswith("linux"),
                                  reason="the launcher reads /proc and runs a script as the server")
+NETGUARD = Path(__file__).resolve().parent / "netguard" / "sitecustomize.py"
+
+
+@pytest.fixture(autouse=True)
+def guarded_judge_child(monkeypatch) -> str:
+    """measure.py starts its judge with `python -I`, which skips the PYTHONPATH that gives every
+    other child of a test the network guard (conftest.py), so the guard goes into that child's
+    code here; the code it puts first is returned."""
+    guard = ("import importlib.util as _u\n"
+             f"_s = _u.spec_from_file_location('netguard', {str(NETGUARD)!r})\n"
+             "_m = _u.module_from_spec(_s)\n_s.loader.exec_module(_m)\n_m.install()\n")
+    monkeypatch.setattr(measure, "_RUN", guard + measure._RUN)
+    return guard
+
+
+def test_the_judge_child_of_a_test_has_the_network_guard(guarded_judge_child):
+    done = subprocess.run([sys.executable, "-I", "-c", guarded_judge_child
+                           + "import socket\nsocket.getaddrinfo('example.com', 443)\n"],
+                          capture_output=True, text=True)
+    assert done.returncode != 0 and "test guard: no lookup of example.com" in done.stderr
 
 
 def sha256(data: bytes) -> str:
@@ -1126,17 +1146,21 @@ def small_split(tmp_path: Path, monkeypatch) -> tuple[Path, Path]:
                           "validation", ["S1", "S3"])
 
 
-def recorded_runs(monkeypatch) -> list:
-    """The skillchecker commands measure.py runs, recorded, not run; every other command still
-    runs (subprocess.run is one function for all): its check that the child imports the
-    checked judge, and git, which the freeze's checks run."""
+def recorded_runs(monkeypatch, code: int = 0) -> list:
+    """The skillchecker commands measure.py runs, recorded, not run, each exiting `code`. The
+    checks it runs before them still run: its check that the child imports the checked judge,
+    the freeze's git commands and fresh.py's rubric probe. Any other command fails the test, so
+    a launch the recorder does not know cannot reach a real endpoint."""
     ran, real = [], subprocess.run
+    checks = (measure._IMPORT, fresh._RUBRIC_PROBE)
 
     def run(argv, **kw):
-        if argv[1:4] != ["-I", "-c", measure._RUN]:
+        if argv[1:4] == ["-I", "-c", measure._RUN]:
+            ran.append(argv)
+            return subprocess.CompletedProcess(argv, code)
+        if argv[0] == "git" or argv[1:3] == ["-I", "-c"] and argv[3] in checks:
             return real(argv, **kw)
-        ran.append(argv)
-        return subprocess.CompletedProcess(argv, 0)
+        raise AssertionError(f"measure.py ran a command the test does not know: {argv[:4]}")
 
     monkeypatch.setattr(measure.subprocess, "run", run)
     return ran
@@ -1163,10 +1187,7 @@ def test_a_hosted_run_resumes_after_failed_invocations(tmp_path, monkeypatch):
     # Four calls at once: the first call not stored need not be the one that failed, so the
     # rule that stops a run after one call fails twice is the local track's, which runs one.
     data, manifest = small_split(tmp_path, monkeypatch)
-    real = subprocess.run
-    monkeypatch.setattr(measure.subprocess, "run", lambda argv, **kw: real(argv, **kw)
-                        if argv[1:4] != ["-I", "-c", measure._RUN]
-                        else subprocess.CompletedProcess(argv, 2))
+    recorded_runs(monkeypatch, code=2)
     runs = tmp_path / "runs" / "validation"
     for _ in range(3):
         assert measure.run(measure.Hosted(), data, manifest, runs) == 2
@@ -1183,6 +1204,11 @@ def test_a_run_judges_with_the_skillchecker_it_checked_from_any_directory(
     checked = tmp_path / "checked" / "skillchecker"
     shutil.copytree(Path(judge.__file__).parents[1], checked,
                     ignore=shutil.ignore_patterns("__pycache__"))
+    # Only the copy's CLI says it ran, so the judge child, not only the check, used the copy.
+    with (checked / "cli.py").open("a", encoding="utf-8") as cli:
+        cli.write("\n_main = main\n\n\ndef main(*args, **kwargs):\n"
+                  "    print('the checked copy ran', file=sys.stderr)\n"
+                  "    return _main(*args, **kwargs)\n")
     monkeypatch.setattr(measure, "_JUDGE", str(checked / "llm" / "judge.py"))
     other = tmp_path / "other" / "skillchecker"
     other.mkdir(parents=True)
@@ -1192,8 +1218,24 @@ def test_a_run_judges_with_the_skillchecker_it_checked_from_any_directory(
     monkeypatch.delenv("COPILOT_TOKEN", raising=False)
     code = measure.run(measure.Hosted(), data, manifest, tmp_path / "runs" / "validation")
     err = capfd.readouterr().err
-    assert "the other skillchecker ran" not in err
+    assert "the other skillchecker ran" not in err and "the checked copy ran" in err
     assert "the key variable is not set" in err and code == 2
+
+
+def test_a_judge_file_that_no_longer_holds_the_checked_rubric_is_refused(tmp_path, monkeypatch):
+    # As when the checkout is updated after this process imported the judge: the file at the
+    # checked path holds another rubric than the one checked here.
+    data, manifest = small_split(tmp_path, monkeypatch)
+    checked = tmp_path / "checked" / "skillchecker"
+    shutil.copytree(Path(judge.__file__).parents[1], checked,
+                    ignore=shutil.ignore_patterns("__pycache__"))
+    with (checked / "llm" / "judge.py").open("a", encoding="utf-8") as module:
+        module.write("\nRUBRIC = RUBRIC + 'another rule'\n")
+    monkeypatch.setattr(measure, "_JUDGE", str(checked / "llm" / "judge.py"))
+    ran = recorded_runs(monkeypatch)
+    with pytest.raises(measure.MeasureError, match="does not hold the rubric and size limit"):
+        measure.run(measure.Hosted(), data, manifest, tmp_path / "runs" / "validation")
+    assert ran == [] and not (tmp_path / "runs").exists()
 
 
 def test_a_run_whose_judge_is_not_the_one_checked_stops_before_any_call(
@@ -1221,8 +1263,8 @@ def test_a_judge_refused_twice_is_no_failed_call_and_the_checked_judge_then_runs
     argv = ["--server", str(server), "--data", str(data), "--manifest", str(manifest), "--out",
             str(runs)]
     checked = measure._JUDGE
-    monkeypatch.setattr(measure, "_JUDGE", str(tmp_path / "other" / "skillchecker" / "llm"
-                                               / "judge.py"))
+    other = str(tmp_path / "other" / "skillchecker" / "llm" / "judge.py")
+    monkeypatch.setattr(measure, "_JUDGE", other)
     for _ in range(2):
         assert measure.main(argv) == 2
         err = capsys.readouterr().err
@@ -1230,6 +1272,11 @@ def test_a_judge_refused_twice_is_no_failed_call_and_the_checked_judge_then_runs
     monkeypatch.setattr(measure, "_JUDGE", checked)
     assert measure.main(argv) == 0
     assert events(runs) == ["start", "after"]
+    # A resume is checked the same way, and its refusal leaves the run's checks as they were.
+    before = (runs / "checks.jsonl").read_bytes()
+    monkeypatch.setattr(measure, "_JUDGE", other)
+    assert measure.main(argv) == 2
+    assert (runs / "checks.jsonl").read_bytes() == before
 
 
 def test_a_run_judges_only_the_split_the_pinned_data_gives_its_manifest(tmp_path, monkeypatch):

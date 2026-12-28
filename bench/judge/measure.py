@@ -22,7 +22,8 @@ writes no line; one after them writes its error, and the run cannot continue.
 skillchecker runs isolated (`python -I`: the working directory, PYTHONPATH and the user's
 site-packages are not on its path), with the directory this script imported the checked judge
 from put first on its path, wherever that is. A child that does not import the judge file checked
-here is refused before any check line is written, so it is no failed call.
+here, with the rubric and size limit checked here, is refused before any check line is written,
+so it is no failed call.
 
 Refused before any call: a test split whose freeze is not this checkout's (checked before the
 split is read), another track, judge, rubric, output cap, options or identity than the frozen
@@ -185,27 +186,36 @@ def _history(checks: Path, out: Path, digest: str, identity: dict, serial: bool)
 # Not `-m skillchecker`: `-m` puts the working directory first on the child's path, where
 # another skillchecker can lie (see the module docstring). The child gets the file of the judge
 # checked here, puts the directory it was imported from (skillchecker/llm/judge.py up three)
-# first on its path, and stops unless it imports that file: a startup file can import another
-# skillchecker before the path counts.
+# first on its path, and stops unless it imports that file (a startup file can import another
+# skillchecker before the path counts) with the rubric and size limit checked here (the file can
+# change on disk after this process imported it).
 _JUDGE = judge.__file__
 _IMPORT = """import os, sys
-checked = sys.argv.pop(1)
+checked, rubric, max_bytes = sys.argv[1:4]
+del sys.argv[1:4]
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(checked))))
 from skillchecker.llm import judge
 if os.path.realpath(judge.__file__) != os.path.realpath(checked):
     sys.exit(f"{judge.__file__} is not the judge checked, {checked}")
+if judge.rubric_sha256() != rubric or str(judge.MAX_BYTES) != max_bytes:
+    sys.exit(f"{judge.__file__} does not hold the rubric and size limit checked")
+from skillchecker.cli import main
 """
-_RUN = _IMPORT + """from skillchecker.cli import main
-sys.exit(main())
-"""
+_RUN = _IMPORT + "sys.exit(main())\n"
+
+
+def _checked() -> list[str]:
+    """The child's arguments that name the judge checked here."""
+    return [_JUDGE, rubric_sha256(), str(judge.MAX_BYTES)]
 
 
 def check_child() -> None:
-    """The child imports the judge checked here. Checked in a child of its own before any check
-    line is written: a child that cannot sends no call, so it is a refusal, not a failed call
-    that the local track's rule on a call failing twice would count."""
-    done = subprocess.run([sys.executable, "-I", "-c", _IMPORT, _JUDGE], capture_output=True,
-                          text=True)
+    """The child imports the judge checked here, and all it imports before it runs. Checked in a
+    child of its own before any check line is written: a child that cannot sends no call, so it
+    is a refusal, not a failed call that the local track's rule on a call failing twice would
+    count."""
+    done = subprocess.run([sys.executable, "-I", "-c", _IMPORT, *_checked()],
+                          capture_output=True, text=True)
     if done.returncode != 0:
         lines = done.stderr.strip().splitlines()
         raise MeasureError(lines[-1] if lines else f"the judge's import exited {done.returncode}")
@@ -277,7 +287,7 @@ def run(track: Track, data: Path, manifest_path: Path, out: Path,
     started, done = time.monotonic(), None
     try:
         # The report is in OUT/judge/security-judge.json; stderr shows the plan and errors.
-        done = subprocess.run([sys.executable, "-I", "-c", _RUN, _JUDGE, *argv],
+        done = subprocess.run([sys.executable, "-I", "-c", _RUN, *_checked(), *argv],
                               stdout=subprocess.DEVNULL)
     finally:
         report = out / "judge" / "security-judge.json"
