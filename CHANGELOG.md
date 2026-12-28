@@ -73,12 +73,13 @@ All notable changes to this project are listed here. The format follows
   `measure.py` and `score.py` take it like a validation split. `score.py --ab-run` scores two
   runs of one manifest that differ in the rubric only: the paired verdicts per class and the
   exact McNemar test.
-- The judge measurement's code for acceptance sets that decided nothing (#480 to #483):
-  `bench/judge/shape.py` checks the shape of a third fresh set, which was not built, and of a
-  mock-tool set, whose protocol is `docs/mock-tool-api.md` and which was superseded before it
-  was written; `bench/judge/fresh2.py` builds, splits and scores such a set; and
-  `bench/judge/paired.py` builds, checks and scores a paired set from real skills and a library
-  of mock tool acts (`docs/paired-library.md`), paused since #484 with no library written. No
+- The judge measurement's code for acceptance sets that decided nothing (#480 to #483): a
+  third fresh set, which was not built; a mock-tool set, whose protocol is
+  `docs/mock-tool-api.md` and which was superseded before it was written; and a paired set
+  built from real skills and a library of mock tool acts (`docs/paired-library.md`), paused
+  since #484 with no library written. `bench/judge/fresh2.py manifest --set 3`, `--set 4` and
+  `--set 5` write their manifests, `shape.py` checks the shape of the first two and `paired.py`
+  makes and checks the paired set's twins; `fresh.py split` and `score.py` take each. No
   command or output of the package changes.
 
 ### Changed
@@ -92,8 +93,9 @@ All notable changes to this project are listed here. The format follows
   rate of 46/822 pooled over the benchmarks not designated development data. It also states what
   this does not mean: no result is held out; each is one run of a model whose weights are not
   pinned; MaliciousSkillBench's `SRC012` gain is partly tuned; agent-skill-poisoning's benign
-  class misses, 18/106 charged against 16 allowed, through the canary host the dataset rewrote
-  its URLs to; encoded and obfuscated attacks are measured only where a benchmark labels them so;
+  class misses, 18/106 charged against 16 allowed, all among the 26 benign texts whose URLs the
+  dataset rewrote to a host named as an exfiltration canary; encoded and obfuscated attacks are
+  measured only where a benchmark labels them so;
   no MaliciousSkillBench test run was made at this freeze; and the default `--judge-files
   skill-md` and other models were not run on these benchmarks. The default stays `skill-md`, so
   that an upgrade sends no more of a user's files to a provider without the user's action; pass

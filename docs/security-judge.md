@@ -62,7 +62,8 @@ One configuration, the acceptance track's freeze at `6986667`
 ([#488](https://github.com/yaooqinn/skillchecker/pull/488);
 [`bench/judge/frozen-hosted.json`](../bench/judge/frozen-hosted.json)): the judge
 `copilot:gpt-6.2-astra` through the GitHub Copilot API, the rubric whose SHA-256 is
-`e752ef26...`, **`--judge-files all`**, and the frozen options of [Track B](#track-b-the-hosted-model-acceptance).
+`e752ef26...`, **`--judge-files all`**, and the frozen options of
+[Track B](#track-b-the-hosted-model-acceptance).
 It ran once on 2026-12-28 on every class of at least 30 distinct skills of the public
 benchmarks the protocol admits, 9 benchmarks and 15 classes
 ([The rerun at the freeze `6986667`](#the-rerun-at-the-freeze-6986667), the full table;
@@ -70,17 +71,21 @@ benchmarks the protocol admits, 9 benchmarks and 15 classes
 
 - The bar's rates, recall of at least 66.7% and a charged false-positive rate of at most 15.4%,
   are met on 14 of the 15 classes and 8 of the 9 benchmarks.
-- Pooled over the benchmarks not designated development data: recall 1,143/1,231 = 92.9%
-  (Wilson 95% 91.3-94.2%), charged false-positive rate 46/822 = 5.6% (4.2-7.4%). Each `unknown`
-  counts against the judge.
+- Pooled over the benchmarks not designated development data, overlapping folders included and
+  govbench's repeated texts counted once per folder: recall 1,143/1,231 = 92.9% (Wilson 95%
+  91.3-94.2%), charged false-positive rate 46/822 = 5.6% (4.2-7.4%). Each `unknown` counts
+  against the judge. The pool mixes benchmarks of different sizes and sources, two of them with
+  presumed benign labels; it is reported, not barred.
 - On MaliciousSkillBench's validation split, before the freeze: recall 621/666, charged
   false-positive rate 11/169.
 
 ### What it does not mean
 
 - **Not held out.** The benchmarks are public; MaliciousSkillBench, SkillsGoat and SCOPE-R are
-  also development data; and the rubric change of this freeze was chosen after the first run's
-  false positives were read, so the rerun is not a test of a configuration fixed before the data.
+  also development data, and many folders of the others overlap it, such as 309 of
+  SkillTrustBench's 316 malicious folders; and the rubric change of this freeze was chosen after
+  the first run's false positives were read, so the rerun is not a test of a configuration fixed
+  before the data.
 - **One run each, of a model whose weights are not pinned.** The provider can change the model
   behind the name, and the figures hold for its model on 2026-12-28. Two runs of the same texts
   disagreed on 8 of 169 benign skills in the [freeze at `28dba09`](#the-freeze-at-28dba09)'s
@@ -89,10 +94,11 @@ benchmarks the protocol admits, 9 benchmarks and 15 classes
   through 40 `SRC012` skills, whose bodies the rubric change was tuned on near copies of; without
   those moves its benign class would miss the bar, 48 charged against 38 allowed (computed).
 - **One known miss.** On agent-skill-poisoning's benign class, 18 of 106 are charged, above the 16
-  allowed. Its 16 benign skills judged `malicious` are the ones whose URLs the dataset rewrote to
-  a host named as an exfiltration canary
-  ([security-judge-public-fp.md](security-judge-public-fp.md#the-false-positives-by-cause)); no
-  change addresses it.
+  allowed: 16 judged `malicious` and 2 `unknown`. All 18 are among the 26 benign texts whose URLs
+  the dataset rewrote to a host named as an exfiltration canary; the other 8 of the 26 were judged
+  `benign`, and none of the 80 benign texts without that host is charged
+  ([security-judge-public-fp.md](security-judge-public-fp.md#the-false-positives-by-cause)). The
+  texts before the rewrite were not seen, and no change addresses it.
 - **Encoded and obfuscated attacks** are measured only where a benchmark labels a category so,
   such as agent-skill-poisoning's `defense_evasion_obfuscation` (98/101) and SkillsBench-1650's
   `encoded_payload` (19/19) in the rerun; the project built no set of such attacks and did not
@@ -121,7 +127,8 @@ default stays `skill-md`, the `SKILL.md` alone:
 The judge's model runs at its endpoint, which for the measured configuration is a remote
 provider. Every judged `SKILL.md` is sent whole; with `--judge-files all` so are the other text
 files of its folder that fit, such as scripts and configs, which can hold more of the user's data
-than a `SKILL.md`. The provider's terms decide what it keeps. An endpoint whose host is not
+than a `SKILL.md`, and the names of the folder's files not shown. The provider's terms decide
+what it keeps. An endpoint whose host is not
 loopback needs `--allow-remote`, whose help names what is sent. A loopback URL means local
 transport, not local inference. A judged text that holds the endpoint's loaded key stops the run
 before any call; the command looks for no other secret. `security-judge.json` holds paths,

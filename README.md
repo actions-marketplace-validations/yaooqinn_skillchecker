@@ -204,15 +204,17 @@ It is generally available from 0.23.0, on these measurements and within these li
 - **What was measured:** one configuration, the freeze at `6986667`: `copilot:gpt-6.2-astra`
   through the GitHub Copilot API, its frozen rubric, and `--judge-files all`. On the public
   skill-security benchmarks the project's protocol admits, it met the stated bar (recall of at
-  least 66.7%, a false-positive rate of at most 15.4%) on 14 of the 15 classes large enough to
-  score. Pooled over the benchmarks not used in development, recall was 1,143/1,231 (92.9%) and
-  the false-positive rate 46/822 (5.6%)
+  least 66.7%, a charged false-positive rate of at most 15.4%, each `unknown` counted against the
+  judge) on 14 of the 15 classes large enough to score. Pooled over the benchmarks not designated
+  development data, overlapping folders included, recall was 1,143/1,231 (92.9%) and the charged
+  false-positive rate 46/822 (5.6%)
   ([results](docs/security-judge.md#the-rerun-at-the-freeze-6986667)).
-- **What it does not mean:** no result is held out, and three of the benchmarks were used in
-  development; each is one run of a hosted model whose weights are not pinned; part of one
-  benchmark's gain was tuned for. The one miss: 18 of 106 benign skills of agent-skill-poisoning
-  judged malicious, above the 16 allowed, mostly skills whose URLs the dataset rewrote to a host
-  named as an exfiltration canary. Encoded or obfuscated attacks are measured only where a
+- **What it does not mean:** no result is held out; three of the benchmarks were used in
+  development, and many folders of the others overlap the development data; each is one run of a
+  hosted model whose weights are not pinned; part of one benchmark's gain was tuned for. The one
+  miss: 18 of agent-skill-poisoning's 106 benign skills charged, above the 16 allowed (16 judged
+  malicious, 2 `unknown`), all among the 26 whose URLs the dataset rewrote to a host named as an
+  exfiltration canary. Encoded or obfuscated attacks are measured only where a
   benchmark labels them so, and a payload outside the judged text, such as a binary or content
   fetched when the skill runs, is never seen. Another model, and the default `--judge-files
   skill-md`, were not measured on these benchmarks.
@@ -229,8 +231,9 @@ skillchecker security --judge ollama:llama3:8b --trusted-root . --out ../judge-r
 ```
 
 Every judged `SKILL.md` is sent whole to the judge's endpoint, and with `--judge-files all` so
-are the other text files of its folder, such as scripts and configs, which can hold more of
-your data than a `SKILL.md`; the provider's terms decide what it keeps. An endpoint whose host
+are the other text files of its folder that fit, such as scripts and configs, which can hold
+more of your data than a `SKILL.md`, and the names of the files not shown; the provider's terms
+decide what it keeps. An endpoint whose host
 is not loopback needs `--allow-remote`. A loopback URL
 means local transport, not local inference: a local server can pass the text on to a hosted
 model. For skills that must not leave the machine, run a server you control that runs the
