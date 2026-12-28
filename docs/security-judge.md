@@ -104,9 +104,10 @@ benchmarks the protocol admits, 9 benchmarks and 15 classes
   `encoded_payload` (19/19) in the rerun; the project built no set of such attacks and did not
   check those labels. A payload outside the judged text, such as a binary file, a file over the
   64 KiB budget or content fetched when the skill runs, is never shown to the judge.
-- **No test run at this freeze.** The one MaliciousSkillBench test run per freeze
-  ([Freeze](#freeze), step 4) was not made for `6986667`; the last one, at an earlier freeze,
-  missed the bar ([Test result](#test-result)).
+- **No full test run at this freeze.** The one full MaliciousSkillBench test run per freeze
+  ([Freeze](#freeze), step 4) is not recorded for `6986667`; its rerun judged a sample of that
+  split, 250 malicious and 250 benign skills. The last recorded full run, at `da3288d`, missed
+  the bar ([Test result](#test-result)).
 - **Another mode or model is not measured.** The figures are for `--judge-files all` with
   `gpt-6.2-astra`. The default, `--judge-files skill-md`, and any other model were not run on
   these benchmarks.

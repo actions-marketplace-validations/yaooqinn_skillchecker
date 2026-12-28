@@ -95,8 +95,8 @@ All notable changes to this project are listed here. The format follows
   pinned; MaliciousSkillBench's `SRC012` gain is partly tuned; agent-skill-poisoning's benign
   class misses, 18/106 charged against 16 allowed, all among the 26 benign texts whose URLs the
   dataset rewrote to a host named as an exfiltration canary; encoded and obfuscated attacks are
-  measured only where a benchmark labels them so;
-  no MaliciousSkillBench test run was made at this freeze; and the default `--judge-files
+  measured only where a benchmark labels them so; no full MaliciousSkillBench test run is
+  recorded for this freeze; and the default `--judge-files
   skill-md` and other models were not run on these benchmarks. The default stays `skill-md`, so
   that an upgrade sends no more of a user's files to a provider without the user's action; pass
   `--judge-files all` to run the measured mode.
