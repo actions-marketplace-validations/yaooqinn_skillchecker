@@ -35,7 +35,9 @@ HOST = "127.0.0.1"
 # The context holds the largest eligible call, so the server refuses none for its size: at most
 # one token per byte of the prompt (Gemma's tokenizer falls back to bytes), and the output cap.
 # README.md, "The context size", has the arithmetic; measure.py checks it before each run.
-CTX_SIZE = 68608
+# The open-model reference (frozen.json) ran with 68608, which held its rubric; this checkout's
+# rubric needs more, so a run of it is not the reference.
+CTX_SIZE = 69632
 # The chat template's markup around the system and user text, 88 bytes in Gemma 4's template
 # (SHA-256 6a1015c47ccfcfa67c3b772385bccee357a4d37c3cda37bd202e9047f391ab82), and one token for a
 # BOS the server may add again.

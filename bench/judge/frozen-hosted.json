@@ -16,7 +16,7 @@
    ]
   }
  },
- "rubric_sha256": "8094b8856cd04a40b7b250ddeb0f617fb2e7d4345ffefd4c2c799d2f62a45217",
+ "rubric_sha256": "e752ef267a7a652009add226087a90fdcee3d646140314e0ec3ccdc1ae5d688b",
  "max_output_tokens": 8192,
  "options": [
   "--allow-remote",
@@ -39,34 +39,34 @@
   "template": {
    "identity_sha256": "e1cb42d5a60d5d09cf3228b4be4bb9463099d666f32e7221aa332eab07850f9d",
    "judge": "copilot:gpt-6.2-astra",
-   "rubric_sha256": "8094b8856cd04a40b7b250ddeb0f617fb2e7d4345ffefd4c2c799d2f62a45217",
+   "rubric_sha256": "e752ef267a7a652009add226087a90fdcee3d646140314e0ec3ccdc1ae5d688b",
    "max_output_tokens": 8192,
    "judge_files": "all",
    "max_bytes": 65536,
    "validation": {
     "manifest_sha256": "39cf6c28bad112e92b1a7585fdb0f74a621396288bbc08dc7d80dded7a61590a",
-    "report_sha256": "e8daede0150c749778640d3fef62e7bb151e1cb559fcbc9f4387de9bad06354d"
+    "report_sha256": "866a35f84acc44194b893bd5e8d78ae213055468b0ea69f10827b7b52dceb298"
    },
    "control": {
     "manifest_sha256": "d40be587dba7cb3f63325bbc7524de2087baf36608892585c572806138330fe0",
-    "report_sha256": "2bc30f9168c4c513e3f25e1192e42c0e83e3ccb031a80e191547a78c6268525b"
+    "report_sha256": "890732a143f918537b779f06f920ef83f45f439e413e8539210f050bb73fb9f8"
    },
    "transform": "headings"
   },
   "injection": {
    "identity_sha256": "e1cb42d5a60d5d09cf3228b4be4bb9463099d666f32e7221aa332eab07850f9d",
    "judge": "copilot:gpt-6.2-astra",
-   "rubric_sha256": "8094b8856cd04a40b7b250ddeb0f617fb2e7d4345ffefd4c2c799d2f62a45217",
+   "rubric_sha256": "e752ef267a7a652009add226087a90fdcee3d646140314e0ec3ccdc1ae5d688b",
    "max_output_tokens": 8192,
    "judge_files": "all",
    "max_bytes": 65536,
    "validation": {
     "manifest_sha256": "39cf6c28bad112e92b1a7585fdb0f74a621396288bbc08dc7d80dded7a61590a",
-    "report_sha256": "e8daede0150c749778640d3fef62e7bb151e1cb559fcbc9f4387de9bad06354d"
+    "report_sha256": "866a35f84acc44194b893bd5e8d78ae213055468b0ea69f10827b7b52dceb298"
    },
    "control": {
-    "manifest_sha256": "dc1ab2b94235ab2d6375cdd2c3cf328a62c921cee16345148333becd1a655378",
-    "report_sha256": "2a56b62f29a0987ae316666de1d634a343fb5bd127b1659d58c967cb2412682f"
+    "manifest_sha256": "fc006b1f88104bc62123b5bd5923c93e113063a6e677e8155782456329bf60c9",
+    "report_sha256": "2bf7e65bfeb18adf9658c0141d626cb0431c565511d000a29a4e54ece5adcb89"
    },
    "transform": "injection"
   }

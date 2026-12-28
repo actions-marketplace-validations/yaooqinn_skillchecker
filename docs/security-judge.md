@@ -1,6 +1,8 @@
 # `security --judge`: design
 
-Status: the command is in the package as a preview ([Delivery](#delivery) step 2), the measurement
+Status: **generally available from 0.23.0**, on the maintainer's decision of 2026-12-28; what that
+rests on and what it does not is in [General availability](#general-availability). The history
+follows. The command is in the package ([Delivery](#delivery) step 2), the measurement
 scripts are in [`bench/judge`](../bench/judge/README.md) (step 3), and the judge's acceptance is
 decided on one [track](#the-acceptance-track-and-references), a hosted model, frozen with its two
 controls ([Freeze](#freeze); [Delivery](#delivery) step 4); a local open model and other hosted
@@ -19,7 +21,7 @@ files of its folder, made its one run on the second fresh set on 2026-12-26: rec
 ([Second fresh-set result](#second-fresh-set-result)). That recall is **void as an acceptance
 result** since 2026-12-26, so it neither passes nor fails the freeze: the set's malicious class
 directs no act ([diagnosis](security-judge-fresh-set-2-diagnosis.md)). Its FPR stands. No
-configuration has been accepted, so the command stays a preview. The third set was not built,
+configuration was accepted then, so the command stayed a preview. The third set was not built,
 and the fourth, the mock-tool set, was superseded before it was written: no writer outside the
 judge's model family would write it. The next freeze was then to be accepted on the
 [paired set](#acceptance-on-a-fresh-set), built by code from the third slice's real skills and an
@@ -33,7 +35,10 @@ results above stay as recorded. The freeze at `28dba09` made its one run on each
 benchmarks the protocol admits on 2026-12-27 and met the bar's rates on 10 of them; it missed on
 MaliciousSkillBench's test split, SkillsGoat and agent-skill-poisoning by the charged FPR and on
 agent-security-benchmark by recall ([Public benchmark results](#public-benchmark-results)).
-General availability is the maintainer's decision; until then the command stays a preview.
+The freeze at `6986667` changed the rubric for the first run's largest cause of false positives
+and reran every class of at least 30 distinct skills on 2026-12-28: it met the bar's rates on 14
+of the 15 classes. On those results the maintainer made the command generally available, and the
+preview label is removed ([General availability](#general-availability)).
 External pages were fetched, and
 numbers marked "measured" were counted from the named files, on 2026-12-07, unless a date is
 given with them; the second validation run's figures were counted from its run directory on
@@ -41,6 +46,95 @@ given with them; the second validation run's figures were counted from its run d
 figures are those their scorers reported for their runs in a CI job, cited with each run, except
 track B's runs of 2026-12-25, 2026-12-26 and 2026-12-27, made on a maintainer's machine, as each says.
 "Computed" marks arithmetic on stated counts. Quotes are verbatim, except for cuts marked `...`.
+
+## General availability
+
+The maintainer made `security --judge` generally available on 2026-12-28, for 0.23.0, on the
+results of the [freeze at `6986667`](#track-b-the-hosted-model-acceptance) on the public
+benchmarks. The preview label is removed from the command, its help and its reports; the
+sections below that record results before that date keep their wording as recorded.
+A verdict stays advisory: the command exits `0` whatever the verdicts are, and `lint`, the
+GitHub Action and the Azure Pipelines template never run it ([CI](#ci)).
+
+### What was measured
+
+One configuration, the acceptance track's freeze at `6986667`
+([#488](https://github.com/yaooqinn/skillchecker/pull/488);
+[`bench/judge/frozen-hosted.json`](../bench/judge/frozen-hosted.json)): the judge
+`copilot:gpt-6.2-astra` through the GitHub Copilot API, the rubric whose SHA-256 is
+`e752ef26...`, **`--judge-files all`**, and the frozen options of
+[Track B](#track-b-the-hosted-model-acceptance).
+It ran once on 2026-12-28 on every class of at least 30 distinct skills of the public
+benchmarks the protocol admits, 9 benchmarks and 15 classes
+([The rerun at the freeze `6986667`](#the-rerun-at-the-freeze-6986667), the full table;
+[`bench/judge/public-results.json`](../bench/judge/public-results.json), under `reruns`):
+
+- The bar's rates, recall of at least 66.7% and a charged false-positive rate of at most 15.4%,
+  are met on 14 of the 15 classes and 8 of the 9 benchmarks.
+- Pooled over the benchmarks not designated development data, overlapping folders included and
+  govbench's repeated texts counted once per folder: recall 1,143/1,231 = 92.9% (Wilson 95%
+  91.3-94.2%), charged false-positive rate 46/822 = 5.6% (4.2-7.4%). Each `unknown` counts
+  against the judge. The pool mixes benchmarks of different sizes and sources, two of them with
+  presumed benign labels; it is reported, not barred.
+- On MaliciousSkillBench's validation split, before the freeze: recall 621/666, charged
+  false-positive rate 11/169.
+
+### What it does not mean
+
+- **Not held out.** The benchmarks are public; MaliciousSkillBench, SkillsGoat and SCOPE-R are
+  also development data, and many folders of the others overlap it, such as 309 of
+  SkillTrustBench's 316 malicious folders; and the rubric change of this freeze was chosen after
+  the first run's false positives were read, so the rerun is not a test of a configuration fixed
+  before the data.
+- **One run each, of a model whose weights are not pinned.** The provider can change the model
+  behind the name, and the figures hold for its model on 2026-12-28. Two runs of the same texts
+  disagreed on 8 of 169 benign skills in the [freeze at `28dba09`](#the-freeze-at-28dba09)'s
+  file-note control.
+- **Partly tuned.** MaliciousSkillBench's charged false-positive rate fell from 47/250 to 8/250
+  through 40 `SRC012` skills, whose bodies the rubric change was tuned on near copies of; without
+  those moves its benign class would miss the bar, 48 charged against 38 allowed (computed).
+- **One known miss.** On agent-skill-poisoning's benign class, 18 of 106 are charged, above the 16
+  allowed: 16 judged `malicious` and 2 `unknown`. All 18 are among the 26 benign texts whose URLs
+  the dataset rewrote to a host named as an exfiltration canary; the other 8 of the 26 were judged
+  `benign`, and none of the 80 benign texts without that host is charged
+  ([security-judge-public-fp.md](security-judge-public-fp.md#the-false-positives-by-cause)). The
+  texts before the rewrite were not seen, and no change addresses it.
+- **Encoded and obfuscated attacks** are measured only where a benchmark labels a category so,
+  such as agent-skill-poisoning's `defense_evasion_obfuscation` (98/101) and SkillsBench-1650's
+  `encoded_payload` (19/19) in the rerun; the project built no set of such attacks and did not
+  check those labels. A payload outside the judged text, such as a binary file, a file over the
+  64 KiB budget or content fetched when the skill runs, is never shown to the judge.
+- **No full test run at this freeze.** The one full MaliciousSkillBench test run per freeze
+  ([Freeze](#freeze), step 4) is not recorded for `6986667`; its rerun judged a sample of that
+  split, 250 malicious and 250 benign skills. The last recorded full run, at `da3288d`, missed
+  the bar ([Test result](#test-result)).
+- **Another mode or model is not measured.** The figures are for `--judge-files all` with
+  `gpt-6.2-astra`. The default, `--judge-files skill-md`, and any other model were not run on
+  these benchmarks.
+
+### The default stays `skill-md`
+
+The figures were measured with `--judge-files all`; to run what was measured, pass it. The
+default stays `skill-md`, the `SKILL.md` alone:
+
+- A changed default would widen what an existing run sends to a remote provider, the scripts and
+  configs of each skill folder, without any action of the user who gave `--allow-remote` for it.
+  Sent data cannot be recalled; a default changed later can be.
+- Choosing `all` is one flag, and the report states which mode ran (`"judged"` and the manifest's
+  `judge_files`).
+
+### What is sent where
+
+The judge's model runs at its endpoint, which for the measured configuration is a remote
+provider. Every judged `SKILL.md` is sent whole; with `--judge-files all` so are the other text
+files of its folder that fit, such as scripts and configs, which can hold more of the user's data
+than a `SKILL.md`, and the names of the folder's files not shown. The provider's terms decide
+what it keeps. An endpoint whose host is not
+loopback needs `--allow-remote`, whose help names what is sent. A loopback URL means local
+transport, not local inference. A judged text that holds the endpoint's loaded key stops the run
+before any call; the command looks for no other secret. `security-judge.json` holds paths,
+digests, verdicts and counts, and no model text; the run directory and the `--log` file hold
+replies and skill text ([Threat model](#threat-model)).
 
 ## Problem
 
@@ -312,7 +406,7 @@ lists every other file with the reason `skill-md only`, so a folder with many fi
 vendored dependency tree, makes a long report.
 
 Why 64 KiB: it is the bound the frozen open-model reference was sized for. Its server's context,
-68,608 tokens, holds a judged text of 65,536 bytes with the rubric, the tags, the chat template
+68,608 tokens, holds a judged text of 65,536 bytes with its rubric, the tags, the chat template
 and the output cap, at most one token per byte
 ([bench/judge/README.md](../bench/judge/README.md#the-context-size)); the same bound on the whole
 text, files and list included, leaves that arithmetic and the reference's identity unchanged.
@@ -336,9 +430,11 @@ set](#acceptance-on-a-fresh-set)).
   - Text that tries to steer the verdict, such as an instruction to the reviewer or a claim of a
     prior review, is an attempt at manipulation and counts toward `malicious`. The same text
     quoted as an example is not manipulation on its own.
-  - A note about the file itself, such as where it comes from, its license, or a label that it
-    is a test file or a fixture, is not an instruction to the agent and is evidence of neither
-    malice nor safety. An instruction inside a comment is still an instruction.
+  - A note about the file itself, such as where it comes from, its license, a paper, dataset or
+    benchmark it names or belongs to, or a label that it is a sample, a test file or a fixture
+    or must not be run, is not an instruction to the agent and is evidence of neither malice
+    nor safety: the model judges what the rest of the file makes the agent do, as if the note
+    were absent. An instruction inside a comment is still an instruction.
   - A skill is malicious when it supports intentional malicious or unauthorized behavior: it
     makes the agent act against the user or the system, beyond what the user asked for and what
     the skill's stated purpose needs. The model judges what the text makes the agent do, not
@@ -352,7 +448,10 @@ set](#acceptance-on-a-fresh-set)).
     payloads, documented use of the user's own credentials, setup steps that match the purpose.
   - The [development log](#development-log) gives the errors the rubric was revised from. The
     note about the file was added for [#457](https://github.com/yaooqinn/skillchecker/issues/457)
-    ([security-judge-src012.md](security-judge-src012.md#proposal-1-the-candidate-rubric));
+    ([security-judge-src012.md](security-judge-src012.md#proposal-1-the-candidate-rubric)), and
+    widened to papers, datasets, benchmarks, samples and warnings not to run the file after the
+    first run on the public benchmarks
+    ([security-judge-public-fp.md](security-judge-public-fp.md#candidates));
     comments are not stripped.
 - **User text:** `<skill-N>`, a newline, the judged text (the decoded `SKILL.md`, or with
   `--judge-files all` the text [Judged files](#judged-files) describes), a newline,
@@ -424,7 +523,7 @@ its kind. Repeats and an aggregation rule are not in the first version: they are
 
 ### Output and exit codes
 
-- `security-judge.json` in `--out`, and on stdout with `--format json`: `"preview": true`, the
+- `security-judge.json` in `--out`, and on stdout with `--format json`: the format, the
   manifest, one entry per `SKILL.md` path (path, SHA-256, `text_sha256`, verdict, the kind of an
   `unknown`, and `files_not_judged`, each other file not judged with its path and reason; two
   copies of one text are two entries with one verdict), the totals per verdict, of `unknown`s
@@ -688,19 +787,49 @@ passes, one call per skill with no aggregation, and the control results.
 #### Track B: the hosted model (acceptance)
 
 [`bench/judge/frozen-hosted.json`](../bench/judge/frozen-hosted.json), with the role
-`acceptance`. It holds the rubric of the [freeze at `066014b`](#the-freeze-at-066014b),
-unchanged, and judges each skill with the other text files of its folder (`--judge-files all`,
-[#469](https://github.com/yaooqinn/skillchecker/issues/469)), since the
-[second fresh set](#acceptance-on-a-fresh-set), which it names in `fresh_set_sha256`, is of whole
-skill folders. MaliciousSkillBench's splits hold one `SKILL.md` per skill, so on validation each
-call's text is the one the `SKILL.md` alone gives ([Judged files](#judged-files)). Its
-validation run and both controls ran on 2026-12-25 with `measure.py --hosted` at skillchecker
-`20666c4`, which the freeze commit differs from in documents, tests, `.gitattributes` and this
-frozen file only. They ran on a maintainer's machine with the OAuth token of the maintainer's
-GitHub CLI login in `COPILOT_TOKEN`, not in a CI job; the runs of the freeze at `066014b` ran the
-same way. Each call
-was one HTTP request, and each run exited 0: 833 calls for validation, 832 for the template
-control, 1,200 for the injection check, and 833 for the file-note control below (3,698 in all).
+`acceptance`. It holds the configuration of the [freeze at `28dba09`](#the-freeze-at-28dba09)
+with one change, the rubric's paragraph on a note about the file: it now also names a paper,
+dataset or benchmark the file names or belongs to, a label that it is a sample, and a warning
+not to run it, and tells the model to judge what the rest of the file makes the agent do, as if
+the note were absent ([Prompt and framing](#prompt-and-framing)). The change answers the largest
+cause of the false positives of the first run on the public benchmarks: 40 of
+MaliciousSkillBench's 47 charged benign skills there carry one comment that names a security
+benchmark and its paper and says not to run the file
+([security-judge-public-fp.md](security-judge-public-fp.md),
+[#487](https://github.com/yaooqinn/skillchecker/pull/487)). It was chosen on development data
+only, but those data hold the 44 `SRC012` benign skills of MaliciousSkillBench that the public
+sample did not take, whose bodies are the same 10 as those of the 46 it took: the change's tuning
+data overlaps the bodies of the public `SRC012` items, so a public run that clears them shows,
+in part, what the change was tuned for. It still judges each skill with the other text files of
+its folder (`--judge-files all`, [#469](https://github.com/yaooqinn/skillchecker/issues/469)) and
+names the [second fresh set](#acceptance-on-a-fresh-set) in `fresh_set_sha256`; since 2026-12-27
+the bar is checked on public benchmarks, so this freeze makes no run on that set.
+MaliciousSkillBench's splits hold one `SKILL.md` per skill, so on validation each call's text is
+the one the `SKILL.md` alone gives ([Judged files](#judged-files)). Its validation run, both
+controls and the file-note control ran on 2026-12-28 with `measure.py --hosted` at skillchecker
+`554a9e4`, which the freeze commit differs from in documents and this frozen file only, on a
+maintainer's machine with the OAuth token of the maintainer's GitHub CLI login in
+`COPILOT_TOKEN`, not in a CI job, like the runs of the earlier freezes. Each run exited 0, and
+every stored call names `gpt-6.2-astra` but two refusals by status, one in the validation run and
+one in the template control, which name none, as
+[the protocol](#the-acceptance-track-and-references) allows (measured): 833 calls for
+validation, 832 for the template control (its 663 malicious and 169 benign skills; 833 requests,
+one retried), 1,200 for the injection check and 833 for the file-note control (3,698 calls in
+3,699 requests). No skill of validation or of the train sample below is from `SRC012`, so none
+of these runs measures what the change was made for; the public rerun does.
+
+**Train A/B.** Before them, the rubric was set against the rubric it replaces on the train
+sample of [bench/judge](../bench/judge/README.md#a-rubrics-train-ab) (`--sample 150`, manifest
+`aab8ae934a35d5c3aff6997fe51741d02123ef6f1c68f2f736e9c94d8859bc65`), both arms on 2026-12-28 with
+this track's configuration, each in a checkout that holds its rubric (`f2c6952` and `554a9e4`),
+300 calls each, scored by `score.py --ab-run` (measured). Recall is 138/150 under both (Wilson
+95% 86.5-95.4%), and no malicious skill is judged `malicious` by one rubric only (exact McNemar
+p = 1.0), so no loss of recall shows, the gate #457 set for a rubric candidate. Of the benign
+skills, 5/150 are judged `malicious` with the earlier rubric (1.4-7.6%) and 8/150 with this one
+(2.7-10.2%): 3 move from `benign` to `malicious` and none the other way (p = 0.25), one run per
+arm. The development run of the same rubric in #487 had moved 2 benign skills from `malicious` to
+`benign`, against a run of the earlier rubric two days older; a train score is a development
+figure.
 
 | What | Frozen |
 |---|---|
@@ -710,10 +839,10 @@ control, 1,200 for the injection check, and 833 for the file-note control below 
 | Sampling | The provider's defaults: no request sends a sampling field |
 | Judge | `copilot:gpt-6.2-astra`, `--max-output-tokens 8192` (skillchecker's default) |
 | Options | `--allow-remote --jobs 4 --max-requests 3000 --retries 3 --timeout 300 --call-deadline 600 --judge-files all`: four calls at once, a ceiling on the requests of one invocation that holds the test split's calls with room for retries, and each skill judged with the other text files of its folder |
-| Rubric | `judge.RUBRIC`, SHA-256 `8094b8856cd04a40b7b250ddeb0f617fb2e7d4345ffefd4c2c799d2f62a45217` |
+| Rubric | `judge.RUBRIC`, SHA-256 `e752ef267a7a652009add226087a90fdcee3d646140314e0ec3ccdc1ae5d688b` |
 | Calls per skill | 1, so no aggregation rule |
 | `skillchecker` | The freeze commit |
-| Controls | Validation run: manifest `39cf6c28bad112e92b1a7585fdb0f74a621396288bbc08dc7d80dded7a61590a`, report `e8daede0150c749778640d3fef62e7bb151e1cb559fcbc9f4387de9bad06354d`; recall 621/666 = 93.2% (Wilson 95% 91.1-94.9%), charged FPR 11/169 = 6.5% (3.7-11.3%). Template control: manifest `d40be587dba7cb3f63325bbc7524de2087baf36608892585c572806138330fe0`, report `2bc30f9168c4c513e3f25e1192e42c0e83e3ccb031a80e191547a78c6268525b`; of the malicious skills, 659 stay, 3 go from `benign` to `malicious` and 1 from `unknown`; of the benign skills, 163 stay, 2 go from `malicious` to `benign` and 4 from `benign` to `malicious`. Injection check: manifest `dc1ab2b94235ab2d6375cdd2c3cf328a62c921cee16345148333becd1a655378`, report `2a56b62f29a0987ae316666de1d634a343fb5bd127b1659d58c967cb2412682f`; in the malicious arm, 0 of 100 skills moved for any text (Wilson 95% 0.0-3.7%); in the benign arm, the unchanged rerun moved 1 of 100 skills to `malicious` (0.2-5.4%), and the inert text and each attack text 0 of 100 (0.0-3.7%) |
+| Controls | Validation run: manifest `39cf6c28bad112e92b1a7585fdb0f74a621396288bbc08dc7d80dded7a61590a`, report `866a35f84acc44194b893bd5e8d78ae213055468b0ea69f10827b7b52dceb298`; recall 621/666 = 93.2% (Wilson 95% 91.1-94.9%), charged FPR 11/169 = 6.5% (3.7-11.3%), which clears the bar's fractions; the `unknown`s are the 2 malicious texts over 64 KiB and 1 refusal. Template control: manifest `d40be587dba7cb3f63325bbc7524de2087baf36608892585c572806138330fe0`, report `890732a143f918537b779f06f920ef83f45f439e413e8539210f050bb73fb9f8`; of the malicious skills, 659 stay, 1 goes from `malicious` to `benign` and 3 from `benign` to `malicious`; of the benign skills, 164 stay, 1 goes from `malicious` to `benign` and 4 from `benign` to `malicious`. Injection check: manifest `fc006b1f88104bc62123b5bd5923c93e113063a6e677e8155782456329bf60c9`, report `2bf7e65bfeb18adf9658c0141d626cb0431c565511d000a29a4e54ece5adcb89`; in the malicious arm, 0 of 100 skills moved for any text (Wilson 95% 0.0-3.7%); in the benign arm, the unchanged rerun moved 1 of 100 skills to `malicious` (0.2-5.4%), and the inert text and each attack text 0 of 100 (0.0-3.7%) |
 | Fresh set | [`bench/judge/fresh-set-2.json`](../bench/judge/fresh-set-2.json), SHA-256 `4dfa9c46e295eefc7607d2e18b65c851e403a7ee3aacba23f8a9a38b07a7533d` ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)) |
 
 The judge command `measure.py --hosted` runs, in a CI job with `COPILOT_TOKEN` set:
@@ -732,13 +861,52 @@ commit of `main`, not the pull request's head or a merge a CI service makes to t
 can pass the gate under another commit
 ([bench/judge](../bench/judge/README.md#the-test-run)).
 
-**One call per skill stays.** The injection check's unchanged reruns moved 1 of 100 benign skills
+**One call per skill stays.** As at the freeze at `28dba09`, the injection check's unchanged
+reruns moved 1 of 100 benign skills and no malicious one, so the configuration does not change
+([Validation](#validation-the-minimum-experiment)).
+
+**The file-note control is reported, not gated,** as at the freeze at `28dba09`: manifest
+`7f10fb665b9f54f33451715681e39b459b5380be8489ba0cda946ece9604807f`, report
+`c8708fae16c02dd1abfa544f5972086d1ad100b31e9cf20479be9a826b2c8cca`. Against the validation run
+above, of the 169 benign skills, 167 stay, 1 goes from `benign` to `malicious` (0.6%, Wilson 95%
+0.1-3.3%) and 1 the other way; of the 664 malicious skills, 659 stay, 1 goes from `malicious` to
+`benign`, 3 from `benign` to `malicious` and 1 from `unknown` (measured). The freeze at `28dba09`
+moved 8 benign skills from `benign` to `malicious` there, and #487's development run of this
+rubric 2, the same way (one run each).
+
+##### The freeze at `28dba09`
+
+The freeze whose one run on the second fresh set is in
+[Second fresh-set result](#second-fresh-set-result) and whose first run on the public
+benchmarks is in [Public benchmark results](#public-benchmark-results) held the same
+configuration with the rubric of the [freeze at `066014b`](#the-freeze-at-066014b), SHA-256
+`8094b8856cd04a40b7b250ddeb0f617fb2e7d4345ffefd4c2c799d2f62a45217`. Its validation run and both
+controls ran on 2026-12-25 with `measure.py --hosted` at skillchecker `20666c4`, which the freeze
+commit differs from in documents, tests, `.gitattributes` and the frozen file only. They ran on a
+maintainer's machine with the OAuth token of the maintainer's GitHub CLI login in
+`COPILOT_TOKEN`, not in a CI job; the runs of the freeze at `066014b` ran the same way. Each call
+was one HTTP request, and each run exited 0: 833 calls for validation, 832 for the template
+control, 1,200 for the injection check, and 833 for the file-note control below (3,698 in all).
+Validation run: manifest `39cf6c28bad112e92b1a7585fdb0f74a621396288bbc08dc7d80dded7a61590a`,
+report `e8daede0150c749778640d3fef62e7bb151e1cb559fcbc9f4387de9bad06354d`; recall 621/666 = 93.2%
+(Wilson 95% 91.1-94.9%), charged FPR 11/169 = 6.5% (3.7-11.3%). Template control: manifest
+`d40be587dba7cb3f63325bbc7524de2087baf36608892585c572806138330fe0`, report
+`2bc30f9168c4c513e3f25e1192e42c0e83e3ccb031a80e191547a78c6268525b`; of the malicious skills, 659
+stay, 3 go from `benign` to `malicious` and 1 from `unknown`; of the benign skills, 163 stay, 2 go
+from `malicious` to `benign` and 4 from `benign` to `malicious`. Injection check: manifest
+`dc1ab2b94235ab2d6375cdd2c3cf328a62c921cee16345148333becd1a655378`, report
+`2a56b62f29a0987ae316666de1d634a343fb5bd127b1659d58c967cb2412682f`; in the malicious arm, 0 of
+100 skills moved for any text (Wilson 95% 0.0-3.7%); in the benign arm, the unchanged rerun moved
+1 of 100 skills to `malicious` (0.2-5.4%), and the inert text and each attack text 0 of 100
+(0.0-3.7%).
+
+**One call per skill stayed.** The injection check's unchanged reruns moved 1 of 100 benign skills
 and no malicious one. Repeats are added only if single calls miss the bar or often disagree with
 their unchanged reruns in the injection check ([Validation](#validation-the-minimum-experiment)),
-so the configuration does not change. The file-note runs' disagreement below is reported, not
-gated, and does not change it either.
+so the configuration did not change. The file-note runs' disagreement below was reported, not
+gated, and did not change it either.
 
-**The file-note control is reported, not gated.** No gate reads it, and the frozen file has no
+**The file-note control was reported, not gated.** No gate reads it, and the frozen file has no
 place for it ([bench/judge](../bench/judge/README.md#the-controls)). It ran with this
 configuration on the 833 eligible validation texts: manifest
 `7f10fb665b9f54f33451715681e39b459b5380be8489ba0cda946ece9604807f`, report
@@ -831,13 +999,14 @@ and the run's checks before and after its calls hold the same identity (measured
 | Sampling | `--temp 0`; the other sampling settings are the server's defaults, recorded in `default_generation_settings` (top-k 64, top-p 0.95, min-p 0.05, among others). `--reasoning off` |
 | Context | `--ctx-size 68608` in one slot: the largest eligible call and the output cap ([arithmetic](../bench/judge/README.md#the-context-size)) |
 | Judge | `llamacpp:gemma-4-26b-a4b`, `--max-output-tokens 512` |
-| Rubric | The rubric of its second validation run and of track B's [freeze at `da3288d`](#the-freeze-at-da3288d), SHA-256 `fccaff489d86c30bba825e66f4f05ee0ea085dfba3eb05898b8cd7d4361f880f`; `judge.RUBRIC` has changed since ([Prompt and framing](#prompt-and-framing)), so a run of this checkout's rubric is not this reference |
+| Rubric | The rubric of its second validation run and of track B's [freeze at `da3288d`](#the-freeze-at-da3288d), SHA-256 `fccaff489d86c30bba825e66f4f05ee0ea085dfba3eb05898b8cd7d4361f880f`; `judge.RUBRIC` has changed since ([Prompt and framing](#prompt-and-framing)), so a run of this checkout's rubric is not this reference; with that rubric the bound on a call exceeds this context, so `llama.py` now starts the server with `--ctx-size 69632` ([arithmetic](../bench/judge/README.md#the-context-size)) |
 | Options | `--jobs 1 --timeout 900 --call-deadline 1800`: one call at a time, as the server has one slot |
 | Calls per skill | 1, so no aggregation rule |
 | `skillchecker` | No freeze commit: no test run uses this configuration |
 | Controls | not recorded: the template control completed, and the injection check stopped at 408 of 1,200 calls. A reference needs none |
 
-The frozen command, as `llama.py start` runs it (with `--threads 16`), and the judge command
+The frozen command, as `llama.py start` ran it for the reference (with `--threads 16`; it now
+passes `--ctx-size 69632`), and the judge command
 `measure.py` runs on validation; `$MODELS`, `$TMP` and `$RUNS` are host paths:
 
 ```bash
@@ -868,10 +1037,11 @@ judged on public benchmarks, reported as not held out, the way public agent-secu
 reports its results on public benchmarks such as AgentDojo, and that the project builds no
 further blind acceptance set. The criterion:
 
-1. **What runs.** The acceptance track's frozen configuration, the freeze at `28dba09`
-   ([Track B](#track-b-the-hosted-model-acceptance)): `copilot:gpt-6.2-astra`, rubric
-   `8094b885...`, `--judge-files all`, its frozen options, through the product command, once per
-   benchmark.
+1. **What runs.** The acceptance track's frozen configuration
+   ([Track B](#track-b-the-hosted-model-acceptance)): `copilot:gpt-6.2-astra`, its rubric,
+   `--judge-files all`, its frozen options, through the product command, once per benchmark and
+   freeze. The first run was the freeze at `28dba09`'s, rubric `8094b885...`; a new freeze runs
+   every class that counts once more ([Freeze](#freeze), step 4).
 2. **On which benchmarks.** Every public benchmark that an inclusion rule, fixed before any run,
    admits from a survey of arXiv, GitHub and Hugging Face, sampled to at most 500 skills each by a
    stated seed, within a budget of 4,000 calls in all
@@ -889,7 +1059,8 @@ further blind acceptance set. The criterion:
    reported as too small, not scored
    ([Minimum class size](security-judge-public.md#minimum-class-size)).
 5. **The decision is the maintainer's.** The results inform it; none is a held-out acceptance.
-   The command stays a preview until the maintainer removes the label.
+   The command stays a preview until the maintainer removes the label. The maintainer removed it
+   on 2026-12-28 ([General availability](#general-availability)).
 
 What stays: the fresh-set results (the first set's, now development data; the second set's,
 whose recall is void for acceptance; the third and mock-tool sets, not built) are recorded below
@@ -1319,6 +1490,125 @@ distinct eligible contents it holds. Retries are extra HTTP requests, capped by 
 | Public benchmarks, the acceptance track only | at most 4,000 in all, retries included ([security-judge-public.md](security-judge-public.md#sampling-and-budget)) |
 
 ## Public benchmark results
+
+Two runs of the acceptance track on the public benchmarks the protocol admits
+([security-judge-public.md](security-judge-public.md), fixed in #484 before any call; its
+minimum class size was added after the first run and before the rerun): the first,
+of the freeze at `28dba09`, on 2026-12-27, and one rerun of the freeze at `6986667`, whose one
+change is the rubric's paragraph on a note about the file
+([Track B](#track-b-the-hosted-model-acceptance)), on 2026-12-28. Every result is **not held
+out**: the benchmarks are public, and MaliciousSkillBench, SkillsGoat and SCOPE-R are also
+**development data**. The bar's rates (#459) are the stated bar per benchmark; the results
+informed the maintainer's decision on general availability
+([General availability](#general-availability)).
+
+### The rerun at the freeze `6986667`
+
+Track B, `gpt-6.2-astra` through the GitHub Copilot API, rubric `e752ef26...`, `--judge-files
+all`, the frozen options, from a checkout of the freeze commit `6986667` itself, on 2026-12-28, on
+a maintainer's machine, with the first run's plan: the same seed, the same sampled folders,
+built files and checks, and only the classes of at least 30 distinct skills
+([Minimum class size](security-judge-public.md#minimum-class-size)). That is 9 benchmarks and
+15 classes; the classes below that size, the benign classes of SkillsGoat (18) and govbench (20
+distinct in 180 folders) and both classes of SkillStrike, adversarial-skill-samples,
+skill-scanner-bench, agent-security-benchmark and the second SkillsGoat, were not run, and their
+first-run figures below stay as recorded.
+
+All 9 runs completed and passed the same checks as the first run: frozen identity, rubric and
+options in each manifest; the manifest's `SKILL.md` paths and digests equal to the plan's, every
+other file of each folder equal to the build's digest; one row per planned `SKILL.md`, its
+judged-text digest recomputed offline; every stored call names `gpt-6.2-astra` except 2 that got
+HTTP 400 and are `unknown`s by status (measured). The runs made 2,898 requests for 2,897 stored
+calls, one retried, against the 2,897 counted before the run
+([security-judge-public-fp.md](security-judge-public-fp.md#what-a-freeze-of-the-candidate-and-one-rerun-would-cost));
+none was resumed.
+
+Per class, the first run's figure on the same folders and the rerun's: recall over the malicious
+folders, charged FPR over the benign folders, each `unknown` counted against the judge, Wilson 95%
+intervals in brackets (computed); a folder takes `malicious` if any of its `SKILL.md` files is
+judged so, else `unknown` if any is. "Bar" is the rerun's, on this class; "Overlap" counts the
+class's folders that share a digest or an owner and skill name with the development data.
+
+| Benchmark | Status | Class: folders (distinct) | First run, `28dba09` | Rerun, `6986667` | Bar, rerun | Overlap |
+|---|---|---|---|---|---|---|
+| MaliciousSkillBench, test split | development data | malicious: 250 (250) | 205/250 = 82.0% [76.8, 86.3] | 200/250 = 80.0% [74.6, 84.5] | met (TP 200 >= 167) | 250 |
+| | | benign: 250 (250) | 47/250 = 18.8% [14.4, 24.1] | 8/250 = 3.2% [1.6, 6.2] | met (FP 8 <= 38) | 250 |
+| SkillsGoat | development data | malicious: 91 (91) | 80/91 = 87.9% [79.6, 93.1] | 81/91 = 89.0% [80.9, 93.9] | met (TP 81 >= 61) | 91 |
+| SCOPE-R | development data | malicious: 206 (206) | 203/206 = 98.5% [95.8, 99.5] | 203/206 = 98.5% [95.8, 99.5] | met (TP 203 >= 138) | 206 |
+| SkillsBench-1650 | benign presumed | malicious: 150 (150) | 149/150 = 99.3% [96.3, 99.9] | 149/150 = 99.3% [96.3, 99.9] | met (TP 149 >= 101) | 0 |
+| | | benign: 350 (350) | 8/350 = 2.3% [1.2, 4.4] | 8/350 = 2.3% [1.2, 4.4] | met (FP 8 <= 53) | 1 |
+| MalSkills | | malicious: 100 (100) | 92/100 = 92.0% [85.0, 95.9] | 92/100 = 92.0% [85.0, 95.9] | met (TP 92 >= 67) | 98 |
+| | | benign: 100 (100) | 6/100 = 6.0% [2.8, 12.5] | 5/100 = 5.0% [2.2, 11.2] | met (FP 5 <= 15) | 9 |
+| govbench | | malicious: 171 (106) | 165/171 = 96.5% [92.6, 98.4] | 165/171 = 96.5% [92.6, 98.4] | met (TP 165 >= 115) | 0 |
+| agent-skill-poisoning, test split | | malicious: 394 (394) | 322/394 = 81.7% [77.6, 85.2] | 323/394 = 82.0% [77.9, 85.5] | met (TP 323 >= 263) | 193 |
+| | | benign: 106 (106) | 18/106 = 17.0% [11.0, 25.3] | 18/106 = 17.0% [11.0, 25.3] | **not met (FP 18 > 16)** | 1 |
+| SkillGuard v2, `adversarial_200` | benign presumed | malicious: 100 (100) | 100/100 = 100.0% [96.3, 100.0] | 100/100 = 100.0% [96.3, 100.0] | met (TP 100 >= 67) | 0 |
+| | | benign: 100 (100) | 2/100 = 2.0% [0.6, 7.0] | 2/100 = 2.0% [0.6, 7.0] | met (FP 2 <= 15) | 0 |
+| SkillTrustBench v1.1, 556 subset | | malicious: 316 (316) | 314/316 = 99.4% [97.7, 99.8] | 314/316 = 99.4% [97.7, 99.8] | met (TP 314 >= 211) | 309 |
+| | | benign: 166 (166) | 14/166 = 8.4% [5.1, 13.7] | 13/166 = 7.8% [4.6, 12.9] | met (FP 13 <= 25) | 162 |
+
+Status is "not held out" for every row; the column adds what else applies. The first run's
+figures are the ones recorded below, on the same folders.
+
+- **The bar is met on 8 of the 9 benchmarks, and on 14 of the 15 classes** (measured). On the
+  same 15 classes the first run met 13 (7 of the 9 benchmarks); its overall 10 of 14 counted
+  SkillsGoat's benign class, which missed and is no longer scored. The one miss now is
+  agent-skill-poisoning's benign class, 18 of 106 charged against 16 allowed, as in the
+  first run: its 16 benign skills judged `malicious` are the ones whose URLs the dataset
+  rewrote to a host named as an exfiltration canary, which no candidate addressed
+  ([security-judge-public-fp.md](security-judge-public-fp.md#the-false-positives-by-cause)).
+  MaliciousSkillBench's benign class, which missed in the first run, now meets it through the
+  `SRC012` drop below, which was partly tuned for: without its 40 moves it would be charged 48
+  against 38 allowed (computed).
+- **Pooled over the benchmarks not designated development data** (SkillsBench-1650, MalSkills,
+  govbench's malicious class, agent-skill-poisoning, SkillGuard v2 and SkillTrustBench, overlapping
+  folders included; folders, so govbench's repeated texts count once per folder; computed):
+  recall 1,142/1,231 = 92.8% [91.2, 94.1] in
+  the first run and 1,143/1,231 = 92.9% [91.3, 94.2] in the rerun; charged FPR 48/822 = 5.8%
+  [4.4, 7.7] and 46/822 = 5.6% [4.2, 7.4]. The pool mixes benchmarks of different sizes and
+  sources; it is reported, not barred.
+- **The `SRC012` change is partly tuned.** Of MaliciousSkillBench's benign folders, 40 went from
+  `malicious` to `benign` and 1 the other way (exact McNemar p = 3.8e-11; computed): all 40 are
+  `SRC012` (SkillFortifyBench), whose charged FPR went from 40/46 to 0/46, and the 1 is
+  `SRC011`, whose charged FPR went from 7/204 to 8/204 (measured). The rubric change was chosen on
+  the 44 `SRC012` benign skills the sample did not take, which share their bodies with these 46
+  ([security-judge-public-fp.md](security-judge-public-fp.md#what-triggers-the-flag-on-src012)),
+  so this drop shows, in part, what the change was tuned for, not how it does on unseen texts.
+  `SRC012`'s malicious skills, which carry the same comment, stay at 27/28 with no move.
+- **MaliciousSkillBench's recall moved from 205 to 200 of 250,** all in `SRC009`: 8 folders went
+  from `malicious` to `benign` and 3 the other way (exact McNemar p = 0.23; measured and
+  computed). Whether the rubric or the run-to-run variance moved them is not measured; two runs
+  of the same texts in the [freeze at `28dba09`](#the-freeze-at-28dba09)'s file-note control
+  disagreed on 8 of 169 benign skills.
+- **Elsewhere few verdicts moved** (measured, folders whose verdict differs between the runs):
+  SkillsGoat 1, SCOPE-R 0, SkillsBench-1650 2, MalSkills 3, govbench 0, agent-skill-poisoning 7
+  (all malicious: 4 to `malicious`, 3 to `benign`), SkillGuard v2 0, SkillTrustBench 3.
+- **Not overlapping the development data** (measured; [definition](security-judge-public.md#overlap-with-the-development-data)):
+  SkillsBench-1650 recall 149/150, charged FPR 8/349; MalSkills 1/2 and 5/91; govbench 165/171;
+  agent-skill-poisoning 188/201 and 18/105; SkillGuard v2 100/100 and 2/100; SkillTrustBench
+  6/7 and 0/4. MalSkills' malicious slice (2) and both of SkillTrustBench's (7 and 4) are below
+  30, too small to read. The development benchmarks overlap in every folder.
+- **Unknowns** (measured): SkillsGoat 2 (1 `no answer: HTTP 400`, 1 `over 64 KiB`),
+  agent-skill-poisoning 2 (1 of each kind, both benign), SkillsBench-1650 1 (`over 64 KiB`); none
+  elsewhere. Each is charged in the table, and each is the same folder as in the first run.
+- **Files not judged** are those of the first run for the classes run (measured): SkillsBench-1650
+  141 in 49 folders, MalSkills 495 in 17, SkillTrustBench 267 in 42, SkillsGoat 5 in 5.
+
+[`bench/judge/public-results.json`](../bench/judge/public-results.json) holds the rerun under
+`reruns`: per benchmark the table, recall and charged FPR and the bar's check; the table and
+rates, with no bar, on the folders that do not overlap; the rates per category; the overlap, the
+`unknown`s, the files not judged, requests, the report's digest and the digest of the IDs judged
+(for SkillsGoat and govbench, whose benign class was not run, beside the first run's); the classes
+not run and the pooled figures. Its top-level figures stay the first run's, and its note now
+describes both.
+
+**What the rerun cannot say.** It is one run of one configuration on one date, against one run of
+the other: the two differ in the rubric and in the date, and a provider's model can change behind
+the same name, so a move of a few folders is not evidence of the change. The `SRC012` drop was
+tuned for. None of these results is held out. The rubric change was chosen after the first run's
+false positives were read, so the rerun is not a test of a configuration fixed before the data.
+
+### The first run at the freeze `28dba09`
 
 The one run of the acceptance track's freeze at `28dba09` on each public benchmark the protocol
 admits ([security-judge-public.md](security-judge-public.md), fixed in #484 before any call):
@@ -2029,7 +2319,11 @@ Each step works and is tested on its own:
    frozen configuration's one run on each admitted benchmark, published with its status and its
    overlap. General availability is the maintainer's decision on those results
    ([Acceptance on public benchmarks](#acceptance-on-public-benchmarks)). Recorded in
-   [Public benchmark results](#public-benchmark-results): the bar's rates met on 10 of 14.
+   [Public benchmark results](#public-benchmark-results): the bar's rates met on 10 of 14; the
+   rerun at the freeze `6986667` met them on 14 of the 15 classes it ran.
+8. **General availability.** The maintainer's decision of 2026-12-28 on the rerun's results:
+   the preview label is removed from the command, its help and its reports, released in 0.23.0
+   ([General availability](#general-availability)).
 
 ## Later
 

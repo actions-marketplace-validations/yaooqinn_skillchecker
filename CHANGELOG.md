@@ -8,6 +8,11 @@ All notable changes to this project are listed here. The format follows
 
 ### Upgrading from 0.22.0
 
+- **`security --judge` is generally available (#457):** its report, `security-judge.json` and
+  `--format json`, no longer holds `"preview": true`, and the first line of `--format text` is
+  `security --judge: ...` where it was `security --judge (preview): ...`. A reader that checks
+  either needs a change. No verdict, call, exit code or default changes with it.
+
 - **`security --judge`'s rubric changed (#457):** a `--resume` of a run directory 0.22.0 wrote
   exits `2` with zero calls, since the rubric's SHA-256 names each stored call; keep that run as
   it is and start a new one in an empty `--out`. A verdict can change either way; a changed
@@ -42,8 +47,8 @@ All notable changes to this project are listed here. The format follows
   (`not text`, `not a regular file`, `over budget`, or `SKILL.md not judged`; by default every
   other file, as `skill-md only`); a skill whose text is over 64 KiB even so, as when its
   `SKILL.md` and file names are, is `unknown` as `over 64 KiB`. A skill with no other file is
-  judged as before. The default stays `skill-md`, the `SKILL.md` alone, until a freeze accepts
-  the files on a fresh set, since `all` sends more of the user's files to the provider;
+  judged as before. The default stays `skill-md`, the `SKILL.md` alone, since `all` sends more of
+  the user's files to the provider;
   `--allow-remote`'s help and its error without it name the scripts and configs that are sent.
   With `all`, the whole judged
   text is checked for a loaded key, and a file of a judged skill that cannot be read exits `2`.
@@ -68,9 +73,33 @@ All notable changes to this project are listed here. The format follows
   `measure.py` and `score.py` take it like a validation split. `score.py --ab-run` scores two
   runs of one manifest that differ in the rubric only: the paired verdicts per class and the
   exact McNemar test.
+- The judge measurement's code for acceptance sets that decided nothing (#480 to #483): a
+  third fresh set, which was not built; a mock-tool set, whose protocol is
+  `docs/mock-tool-api.md` and which was superseded before it was written; and a paired set
+  built from real skills and a library of mock tool acts (`docs/paired-library.md`), paused
+  since #484 with no library written. `bench/judge/fresh2.py manifest --set 3`, `--set 4` and
+  `--set 5` write their manifests, `shape.py` checks the shape of the first two and `paired.py`
+  makes and checks the paired set's twins; `fresh.py split` and `score.py` take each. No
+  command or output of the package changes.
 
 ### Changed
 
+- `security --judge` is generally available (#457): the preview label is removed from its help,
+  from `skillchecker --help`, from its reports and from the README, `SECURITY.md` and the docs'
+  status. `docs/security-judge.md` (General availability) states what it rests on: one
+  configuration, the freeze at `6986667` (`copilot:gpt-6.2-astra`, rubric `e752ef26...`,
+  `--judge-files all`), whose one run on the public benchmarks met the bar's rates on 14 of the
+  15 classes of at least 30 distinct skills, with recall 1,143/1,231 and a charged false-positive
+  rate of 46/822 pooled over the benchmarks not designated development data. It also states what
+  this does not mean: no result is held out; each is one run of a model whose weights are not
+  pinned; MaliciousSkillBench's `SRC012` gain is partly tuned; agent-skill-poisoning's benign
+  class misses, 18/106 charged against 16 allowed, all among the 26 benign texts whose URLs the
+  dataset rewrote to a host named as an exfiltration canary; encoded and obfuscated attacks are
+  measured only where a benchmark labels them so; no full MaliciousSkillBench test run is
+  recorded for this freeze; and the default `--judge-files
+  skill-md` and other models were not run on these benchmarks. The default stays `skill-md`, so
+  that an upgrade sends no more of a user's files to a provider without the user's action; pass
+  `--judge-files all` to run the measured mode.
 - `security --judge` was accepted only on a fresh labelled set from then until #484, which
   superseded that route (below): a new freeze runs once
   on skills of both classes from sources and generators no development evidence came from,
@@ -85,11 +114,20 @@ All notable changes to this project are listed here. The format follows
   inclusion rule, a seeded sample of at most 500 skills a benchmark, a 4,000-request budget and an
   overlap check against the development data. The acceptance track's freeze ran once on each of
   the 14 admitted benchmarks, 3 of them development data, and met the bar's rates on 10;
-  `docs/security-judge.md` (Public benchmark results) gives every result. The command stays a
-  preview. Since then a benchmark's class counts toward the bar only with at least 30 distinct
+  `docs/security-judge.md` (Public benchmark results) gives every result. Since then a
+  benchmark's class counts toward the bar only with at least 30 distinct
   skills (`docs/security-judge-public.md`, Minimum class size); a smaller one is reported as too
   small, not scored, and is not run again: the benign classes of SkillsGoat and govbench, and
-  both classes of five benchmarks whose classes hold 3 to 21 skills.
+  both classes of five benchmarks whose classes hold 3 to 21 skills. The freeze at `6986667`,
+  with the rubric change below, reran every class of at least 30 once on 2026-12-28, with the
+  first run's sample: the bar's rates are met on 8 of the 9 benchmarks, and missed on
+  agent-skill-poisoning's benign class, 18 of 106 charged as before; MaliciousSkillBench's
+  charged false-positive rate went from 47/250 to 8/250, its `SRC012` part from 40/46 to 0/46,
+  which the change was tuned on near copies of, and its recall from 205/250 to 200/250. Pooled
+  over the benchmarks not designated development data, recall is 1,143/1,231 and the charged
+  false-positive rate 46/822 (1,142/1,231 and 48/822 before). `bench/judge/public-results.json`
+  keeps the first run's figures as recorded, adds the rerun under `reruns`, and its note
+  describes both.
 - `security --judge`'s rubric (`judge.RUBRIC`) adds one paragraph (#457): a note about the file
   itself, such as where it comes from, its license, or a label that it is a test file or a
   fixture, is not an instruction to the agent and is evidence of neither malice nor safety; an
@@ -103,9 +141,26 @@ All notable changes to this project are listed here. The format follows
   template control and injection check, run with that configuration on validation, so its fresh
   set can be written at its freeze commit. The open-model reference, `frozen.json`, keeps the
   rubric its figures were measured with.
-- `security --judge` stays a preview: the one run of its acceptance freeze at `066014b`
-  (`gpt-6.2-astra` through the GitHub Copilot API, rubric `8094b885...`) on the fresh labelled
-  set does not meet the bar. Recall is 189/297 = 63.6%, below 66.7% (`TP` 189, the bar 199); the
+- `security --judge`'s rubric widens that paragraph (#457, #487): a note that names a paper,
+  dataset or benchmark the file belongs to, labels it a sample, or says not to run it, is also
+  evidence of neither malice nor safety, and the model judges what the rest of the file makes
+  the agent do, as if the note were absent. In the first run on the public benchmarks, 40 of
+  MaliciousSkillBench's 47 charged benign skills carried one such comment
+  (`docs/security-judge-public-fp.md`). The rubric's SHA-256 is now `e752ef26...`, so `--resume`
+  of a run directory written with the earlier rubric exits `2` with zero calls. The judge
+  measurement's acceptance track, `bench/judge/frozen-hosted.json`, holds the new rubric and the
+  records of its template control and injection check, run with it on validation on 2026-12-28
+  after a train A/B that showed no loss of recall (138/150 under both rubrics), while benign
+  train skills judged malicious went from 5/150 to 8/150 (3 moved, none back, p = 0.25; one run
+  per arm); its validation recall is 621/666 and its charged false-positive rate 11/169, as with
+  the earlier rubric (`docs/security-judge.md`, Track B). The change was chosen on
+  MaliciousSkillBench skills whose bodies are those of the public run's `SRC012` sample, so a
+  public rerun that clears them shows, in part, what it was tuned for. With this rubric, the
+  bound on a track A call exceeds the open-model reference's context, so `bench/judge/llama.py`
+  starts the server with `--ctx-size 69632`, a server identity other than the reference's.
+- `security --judge`'s acceptance freeze at `066014b` (`gpt-6.2-astra` through the GitHub
+  Copilot API, rubric `8094b885...`), in its one run on the fresh labelled set, does not meet
+  the bar. Recall is 189/297 = 63.6%, below 66.7% (`TP` 189, the bar 199); the
   charged false-positive rate is 4/318 = 1.3%, below 15.4%. `docs/security-judge.md` records the
   result, per source, and what it means for users (#457). The maintainer chose on 2026-12-25 to
   continue raising recall, so that set is now development data, and the next freeze was then to

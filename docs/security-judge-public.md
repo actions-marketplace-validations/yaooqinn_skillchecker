@@ -31,7 +31,9 @@ Everything here was searched, fetched and counted on 2026-12-27, unless a date i
   half of the bar is not checked. The figures on the
   skills that do not overlap the development data are reported beside it, not barred. The
   results inform the maintainer's decision on general availability; they establish no held-out
-  acceptance, and the preview label stays until the maintainer removes it.
+  acceptance, and the preview label stays until the maintainer removes it. The maintainer removed
+  it on 2026-12-28, on the rerun's results
+  ([security-judge.md](security-judge.md#general-availability)).
 - **One run per benchmark,** with the acceptance track's frozen configuration, published
   whatever it scores. No benchmark result informs a change before all are published.
 
@@ -440,7 +442,7 @@ overlap; a rate over an empty class or slice is reported as undefined.
 
 One code path: the product command, with the acceptance track's frozen options
 ([Track B](security-judge.md#track-b-the-hosted-model-acceptance)), once per benchmark, from a
-checkout whose `src/` is the freeze commit `28dba09`'s, with the rubric `8094b885...`:
+checkout whose `src/` is the freeze commit's (the first run: `28dba09`, rubric `8094b885...`):
 
 ```bash
 python -m skillchecker security \
