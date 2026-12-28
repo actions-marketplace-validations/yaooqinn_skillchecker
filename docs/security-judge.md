@@ -1406,6 +1406,10 @@ and of the selection.
   charged FPR 40/46. `SRC012`'s 46 benign skills carry 40 of the 47 false positives; an analysis
   of `SRC012`'s false positives in the earlier full test run, not this one, is
   [security-judge-src012.md](security-judge-src012.md).
+- **The false positives by cause:** [security-judge-public-fp.md](security-judge-public-fp.md)
+  reads the 68 charged benign folders of the three benchmarks that missed the charged FPR, counts
+  them by cause (40 from one comment in `SRC012`'s texts, 16 from a dataset's rewritten URLs, 3
+  label errors) and ranks candidate fixes measured on development data only.
 - **Unknowns** (measured): SkillsGoat 3 (2 `no answer: HTTP 400`, 1 `over 64 KiB`),
   agent-skill-poisoning 2 (1 each), SkillsBench-1650 1 (`over 64 KiB`); none elsewhere. Each is
   charged in the table.
