@@ -1004,13 +1004,19 @@ def test_the_committed_freeze_is_what_this_checkout_runs_and_the_design_records(
     assert frozen["max_output_tokens"] == measure.MAX_OUTPUT_TOKENS
     assert frozen["options"] == measure.OPTIONS
     identity = frozen["identity"]
-    assert identity["default_generation_settings"]["n_ctx"] == llama.CTX_SIZE
+    reference_ctx = identity["settings"][identity["settings"].index("--ctx-size") + 1]
+    assert identity["default_generation_settings"]["n_ctx"] == int(reference_ctx)
     assert identity["total_slots"] == 1
+    # This checkout's rubric outgrew the reference's context, so its server command is the
+    # reference's but for a larger --ctx-size: a run of it is not the reference.
+    ours, i = llama.settings(16), llama.settings(16).index("--ctx-size") + 1
+    assert ours[:i] + ours[i + 1:] == identity["settings"][:i] + identity["settings"][i + 1:]
+    assert llama.CTX_SIZE > int(reference_ctx)
     # The identity llama.py would record for a server that reports these values and was started
-    # with the frozen command: the same fields and settings, or measure.py refuses the server.
+    # with the reference's command: the same fields and settings, or measure.py refuses it.
     model = f"/models/{identity['model_file']}"
     argv = ["llama-server", "--model", model, "--host", llama.HOST, "--port", "8080",
-            *llama.settings(16)]
+            *identity["settings"]]
     props = {"model_path": model, "chat_template": "",
              **{k: identity[k] for k in ("build_info", "model_ftype",
                                          "default_generation_settings", "total_slots")}}
@@ -1036,7 +1042,7 @@ def test_the_committed_freeze_is_what_this_checkout_runs_and_the_design_records(
         ("Sampling", ["`--temp 0`", f"`--reasoning {setting('--reasoning')}`",
                       f"top-k {params['top_k']}", f"top-p {round(params['top_p'], 2)}",
                       f"min-p {round(params['min_p'], 2)}"]),
-        ("Context", [f"`--ctx-size {llama.CTX_SIZE}`"]),
+        ("Context", [f"`--ctx-size {reference_ctx}`"]),
         ("Judge", [frozen["judge"], f"--max-output-tokens {frozen['max_output_tokens']}"]),
         ("Options", [" ".join(frozen["options"])]),
         ("Rubric", [frozen["rubric_sha256"]]),

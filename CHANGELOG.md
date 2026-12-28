@@ -103,6 +103,17 @@ All notable changes to this project are listed here. The format follows
   template control and injection check, run with that configuration on validation, so its fresh
   set can be written at its freeze commit. The open-model reference, `frozen.json`, keeps the
   rubric its figures were measured with.
+- `security --judge`'s rubric widens that paragraph (#457, #487): a note that names a paper,
+  dataset or benchmark the file belongs to, labels it a sample, or says not to run it, is also
+  evidence of neither malice nor safety, and the model judges what the rest of the file makes
+  the agent do, as if the note were absent. The first run on the public benchmarks flagged 40 of
+  MaliciousSkillBench's 47 charged benign skills for one such comment
+  (`docs/security-judge-public-fp.md`). The rubric's SHA-256 is now `e752ef26...`, so `--resume`
+  of a run directory written with the earlier rubric exits `2` with zero calls. The judge
+  measurement's acceptance track, `bench/judge/frozen-hosted.json`, holds the new rubric with
+  its controls `null` until they are recorded. The rubric no longer fits the open-model
+  reference's context, so `bench/judge/llama.py` starts the server with `--ctx-size 69632`, a
+  server identity other than the reference's.
 - `security --judge` stays a preview: the one run of its acceptance freeze at `066014b`
   (`gpt-6.2-astra` through the GitHub Copilot API, rubric `8094b885...`) on the fresh labelled
   set does not meet the bar. Recall is 189/297 = 63.6%, below 66.7% (`TP` 189, the bar 199); the
