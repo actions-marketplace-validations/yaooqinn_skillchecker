@@ -150,7 +150,8 @@ folders the three candidates target are MaliciousSkillBench test skills: the 5 o
 does not need" and 35 of the 85 of "an unshown document" in its sample; the other 50 of the 85 and
 the 1 of "invisible characters shown", agent-skill-poisoning folders whose ids are its test ids
 (measured against the split file). A new freeze may not be tuned on that split, and a rubric
-change cites no test skill ([What comes next](security-judge.md#what-comes-next)). So, as drafted,
+change cites no test skill, the `SRC012` analysis apart, which none of these targets is from
+([What comes next](security-judge.md#what-comes-next)). So, as drafted,
 no candidate can go to a freeze unless that rule changes, which is the maintainer's decision.
 
 - **Rubric: an unshown document carries its risk.** After the sentence on code the file does not
@@ -245,7 +246,8 @@ disagreed on 8 of 169; and the two public runs above disagreed on 3 of the 63 ma
 they share. Most paired moves here, 1 to 3 skills, are of that size. The 5 benign skills "an unshown
 document" moved to `malicious`, none back, are more than either repeat of unchanged validation
 texts shows (a net 1 of 169 between the two runs of the baseline rubric, 0 of 169 under the
-earlier one), so they may be the change's own cost.
+earlier one), so they may be the change's own cost; the 8 of 169 of the file-note repeat above
+also all went one way, from `benign` to `malicious`, so one direction alone does not show it.
 
 ### Ranking
 
