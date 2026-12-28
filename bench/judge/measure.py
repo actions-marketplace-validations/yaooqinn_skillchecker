@@ -19,6 +19,10 @@ report it left, and the path of the first call not stored. The same command cont
 run: skillchecker then sends only the calls not yet stored. A check before the calls that fails
 writes no line; one after them writes its error, and the run cannot continue.
 
+skillchecker runs isolated from the working directory, PYTHONPATH and the user's site-packages,
+with the directory this script imported the checked judge from first on its path, so the judge
+that runs is the one checked wherever the script is started.
+
 Refused before any call: a test split whose freeze is not this checkout's (checked before the
 split is read), another track, judge, rubric, output cap, options or identity than the frozen
 ones, a server whose context cannot hold the largest eligible prompt and the output cap, a
@@ -46,6 +50,7 @@ import fresh
 import llama
 import msb
 import score
+import skillchecker
 from skillchecker.llm import judge
 from skillchecker.llm.judge import rubric_sha256
 from skillchecker.llm.run import Model, endpoints, read_models
@@ -177,12 +182,18 @@ def _history(checks: Path, out: Path, digest: str, identity: dict, serial: bool)
     return history
 
 
+# Not `-m skillchecker`: `-m` puts the working directory first on the child's path, where
+# another skillchecker can lie (see the module docstring).
+_SRC = str(Path(skillchecker.__file__).resolve().parents[1])
+_RUN = ("import sys; sys.path.insert(0, sys.argv.pop(1)); from skillchecker.cli import main; "
+        "sys.exit(main())")
+
+
 def command(track: Track, endpoint: str, tmp: Path, judge_dir: Path, tree: Path,
             max_output_tokens: int, resume: bool) -> list[str]:
-    """The skillchecker invocation of one run of `track`: TREE judged under the trusted root
+    """The skillchecker arguments of one run of `track`: TREE judged under the trusted root
     TMP into JUDGE_DIR."""
-    return [sys.executable, "-m", "skillchecker", "security",
-            "--endpoint", endpoint, "--judge", track.judge,
+    return ["security", "--endpoint", endpoint, "--judge", track.judge,
             "--trusted-root", str(tmp), "--out", str(judge_dir), *track.options,
             "--max-output-tokens", str(max_output_tokens), "--format", "json",
             *(["--resume"] if resume else []), str(tree)]
@@ -243,7 +254,8 @@ def run(track: Track, data: Path, manifest_path: Path, out: Path,
     started, done = time.monotonic(), None
     try:
         # The report is in OUT/judge/security-judge.json; stderr shows the plan and errors.
-        done = subprocess.run(argv, stdout=subprocess.DEVNULL)
+        done = subprocess.run([sys.executable, "-I", "-c", _RUN, _SRC, *argv],
+                              stdout=subprocess.DEVNULL)
     finally:
         report = out / "judge" / "security-judge.json"
         after = {"event": "after", "manifest_sha256": digest, "identity": None,

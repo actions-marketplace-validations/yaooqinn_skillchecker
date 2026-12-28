@@ -1050,11 +1050,11 @@ def test_the_committed_freeze_is_what_this_checkout_runs_and_the_design_records(
         ("Controls", controls_row(frozen))))
     server = ["llama-server", "--model", f'"$MODELS/{identity["model_file"]}"',
               "--host", llama.HOST, "--port", "8080", *identity["settings"]]
-    _, *run = measure.command(measure.Local(Path()),
-                              measure._endpoint(f"http://{llama.HOST}:8080"), '"$TMP"',
-                              '"$RUNS/validation/judge"', '"$TMP/validation"',
-                              frozen["max_output_tokens"], resume=False)
-    assert commands(record) == [server, ["python", *run]]
+    run = measure.command(measure.Local(Path()),
+                          measure._endpoint(f"http://{llama.HOST}:8080"), '"$TMP"',
+                          '"$RUNS/validation/judge"', '"$TMP/validation"',
+                          frozen["max_output_tokens"], resume=False)
+    assert commands(record) == [server, ["python", "-m", "skillchecker", *run]]
 
 
 def test_the_hosted_freeze_is_what_this_checkout_runs_and_the_design_records():
@@ -1081,10 +1081,10 @@ def test_the_hosted_freeze_is_what_this_checkout_runs_and_the_design_records():
         ("Calls per skill", [f"{frozen['calls_per_skill']}, so no aggregation"]),
         ("Controls", controls_row(frozen)),
         ("Fresh set", [frozen["fresh_set_sha256"]])))
-    _, *run = measure.command(measure.Hosted(), measure.HOSTED_ENDPOINT, '"$TMP"',
-                              '"$RUNS/test/judge"', '"$TMP/test"', frozen["max_output_tokens"],
-                              resume=False)
-    assert commands(record) == [["python", *run]]
+    run = measure.command(measure.Hosted(), measure.HOSTED_ENDPOINT, '"$TMP"',
+                          '"$RUNS/test/judge"', '"$TMP/test"', frozen["max_output_tokens"],
+                          resume=False)
+    assert commands(record) == [["python", "-m", "skillchecker", *run]]
 
 
 def test_the_hosted_identity_is_the_endpoint_the_report_records(tmp_path, monkeypatch):
@@ -1163,6 +1163,23 @@ def test_a_hosted_run_resumes_after_failed_invocations(tmp_path, monkeypatch):
     for _ in range(3):
         assert measure.run(measure.Hosted(), data, manifest, runs) == 2
     assert [c["event"] for c in read_checks(runs)] == ["start", "after"] + ["resume", "after"] * 2
+
+
+def test_a_run_judges_with_the_skillchecker_it_checked_from_any_directory(
+        tmp_path, monkeypatch, capfd):
+    # Started from a directory that holds another skillchecker, as another checkout's src/
+    # does. Without the key the judge stops before its first call, so no request leaves.
+    data, manifest = small_split(tmp_path, monkeypatch)
+    other = tmp_path / "other" / "skillchecker"
+    other.mkdir(parents=True)
+    (other / "__init__.py").write_text("raise SystemExit('the other skillchecker ran')\n",
+                                       encoding="utf-8")
+    monkeypatch.chdir(other.parent)
+    monkeypatch.delenv("COPILOT_TOKEN", raising=False)
+    code = measure.run(measure.Hosted(), data, manifest, tmp_path / "runs" / "validation")
+    err = capfd.readouterr().err
+    assert "the other skillchecker ran" not in err
+    assert "the key variable is not set" in err and code == 2
 
 
 def test_a_run_judges_only_the_split_the_pinned_data_gives_its_manifest(tmp_path, monkeypatch):
@@ -2604,7 +2621,7 @@ def recorded_judge_runs(monkeypatch) -> list:
     ran, real = [], subprocess.run
 
     def run(argv, **kw):
-        if argv[1:3] != ["-m", "skillchecker"]:
+        if argv[1:4] != ["-I", "-c", measure._RUN]:
             return real(argv, **kw)
         ran.append(argv)
         return subprocess.CompletedProcess(argv, 0)

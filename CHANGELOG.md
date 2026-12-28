@@ -6,6 +6,15 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The judge measurement's `measure.py` (`bench/judge`, not part of the package) runs the judge
+  it checks (#461). It ran `python -m skillchecker`, which imports a `skillchecker` package in
+  the working directory first, such as another checkout's `src/`, so a run could pass the
+  check of the rubric, output cap and options and then judge with another rubric. It now runs
+  skillchecker isolated (`python -I`), with the directory it imported the checked judge from
+  first on the path.
+
 ## [0.23.0] - 2026-12-28
 
 ### Upgrading from 0.22.0
