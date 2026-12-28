@@ -31,7 +31,9 @@ Everything here was searched, fetched and counted on 2026-12-27, unless a date i
   half of the bar is not checked. The figures on the
   skills that do not overlap the development data are reported beside it, not barred. The
   results inform the maintainer's decision on general availability; they establish no held-out
-  acceptance, and the preview label stays until the maintainer removes it.
+  acceptance, and the preview label stays until the maintainer removes it. The maintainer removed
+  it on 2026-12-28, on the rerun's results
+  ([security-judge.md](security-judge.md#general-availability)).
 - **One run per benchmark,** with the acceptance track's frozen configuration, published
   whatever it scores. No benchmark result informs a change before all are published.
 

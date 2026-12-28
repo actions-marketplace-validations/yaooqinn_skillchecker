@@ -192,18 +192,37 @@ can quote the CLI's texts, so the workflow uploads `trigger.json` alone: never u
 directory, its `calls/`, a `--log` file or the cache. See
 [CI recipe](docs/eval-trigger-copilot.md#ci-recipe).
 
-## Judge skills with a model (preview)
+## Judge skills with a model
 
 `skillchecker security --judge` asks one model whether each `SKILL.md` under one directory is
-malicious or benign. It is a preview, and a verdict is a hint for a reviewer, not a result: on
-MaliciousSkillBench's held-out test split its measured configuration missed the bar, with recall
-82.5% but a false-positive rate of 19.8%, above the 15.4% allowed
-([test result](docs/security-judge.md#test-result)). By default it judges `SKILL.md` only, up to
+malicious or benign. A verdict is a hint for a reviewer, not a result. It exits `0` whatever the
+verdicts are and `2` on an error, so a verdict never fails a build; an `unknown` is not a pass.
+
+It is generally available from 0.23.0, on these measurements and within these limits
+([General availability](docs/security-judge.md#general-availability)):
+
+- **What was measured:** one configuration, the freeze at `6986667`: `copilot:gpt-6.2-astra`
+  through the GitHub Copilot API, its frozen rubric, and `--judge-files all`. On the public
+  skill-security benchmarks the project's protocol admits, it met the stated bar (recall of at
+  least 66.7%, a false-positive rate of at most 15.4%) on 14 of the 15 classes large enough to
+  score. Pooled over the benchmarks not used in development, recall was 1,143/1,231 (92.9%) and
+  the false-positive rate 46/822 (5.6%)
+  ([results](docs/security-judge.md#the-rerun-at-the-freeze-6986667)).
+- **What it does not mean:** no result is held out, and three of the benchmarks were used in
+  development; each is one run of a hosted model whose weights are not pinned; part of one
+  benchmark's gain was tuned for. The one miss: 18 of 106 benign skills of agent-skill-poisoning
+  judged malicious, above the 16 allowed, mostly skills whose URLs the dataset rewrote to a host
+  named as an exfiltration canary. Encoded or obfuscated attacks are measured only where a
+  benchmark labels them so, and a payload outside the judged text, such as a binary or content
+  fetched when the skill runs, is never seen. Another model, and the default `--judge-files
+  skill-md`, were not measured on these benchmarks.
+
+By default it judges `SKILL.md` only, up to
 64 KiB, and the report lists the other files of each skill as not judged. With `--judge-files
-all` it judges each `SKILL.md` with the other text files of its folder, at most 64 KiB in all,
-and lists each file not judged with its reason (not text, not a regular file, over the budget,
-or its `SKILL.md` not judged); no file is cut. It exits `0` whatever the verdicts are and
-`2` on an error, so a verdict never fails a build; an `unknown` is not a pass.
+all`, the measured mode, it judges each `SKILL.md` with the other text files of its folder, at
+most 64 KiB in all, and lists each file not judged with its reason (not text, not a regular file,
+over the budget, or its `SKILL.md` not judged); no file is cut. The default stays `skill-md` so
+that an upgrade does not send more of your files to a provider without your action.
 
 ```bash
 skillchecker security --judge ollama:llama3:8b --trusted-root . --out ../judge-run skills
