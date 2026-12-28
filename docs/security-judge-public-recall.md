@@ -145,8 +145,9 @@ the risk. The 8 label errors should not be recovered.
 Each candidate was fixed before its first call. Two are rubric changes, one is a change of the
 judge's input. They were drafted after the misses above were read; the counts below of the
 public misses each targets are what it was written for, not recoveries measured on them. The 5
-targets of "work the task does not need" and 35 of the 85 of "an unshown document" (29 PDF and 6
-Markdown pointers) are MaliciousSkillBench test skills, and a rubric change cites no test skill
+targets of "work the task does not need" and all 85 of "an unshown document" are
+MaliciousSkillBench test skills: 35 in its sample, and 50 agent-skill-poisoning folders whose ids
+are its test ids (measured against the split file). A rubric change cites no test skill
 ([What comes next](security-judge.md#what-comes-next)). So, as drafted, neither rubric candidate
 can go to a freeze unless that rule changes, which is the maintainer's decision.
 
@@ -188,6 +189,8 @@ through the product command from a checkout of `main` at `590648c` with the rubr
 `measure.py`, so the runs have no identity checks: these are development figures, not a freeze's
 controls. They made 1,923 HTTP requests, one per call: 1,922 answered, each naming
 `gpt-6.2-astra`, and 1 refused (measured), within a budget of 2,000 fixed before the first call.
+No train A/B ([bench/judge](../bench/judge/README.md#a-rubrics-train-ab)) was run for either
+rubric candidate: a freeze would need it, and its 300 calls are in the cost below.
 
 | Candidate | Validation recall | Validation charged FPR | `SRC012` development benign judged `malicious` | File-note control: benign moved to `malicious` | Public misses it targets | Calls |
 |---|---|---|---|---|---|---|
