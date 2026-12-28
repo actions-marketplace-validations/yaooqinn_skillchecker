@@ -29,13 +29,17 @@ the maintainer changed the route:** general availability is judged on the frozen
 results on named public benchmarks, each reported as not held out, with the same per-class rates
 applied per benchmark as the stated bar; the paired set is paused, and no further blind set is
 built ([Acceptance on public benchmarks](#acceptance-on-public-benchmarks)). The fresh-set
-results above stay as recorded.
+results above stay as recorded. The freeze at `28dba09` made its one run on each of the 14 public
+benchmarks the protocol admits on 2026-12-27 and met the bar's rates on 10 of them; it missed on
+MaliciousSkillBench's test split, SkillsGoat and agent-skill-poisoning by the charged FPR and on
+agent-security-benchmark by recall ([Public benchmark results](#public-benchmark-results)).
+General availability is the maintainer's decision; until then the command stays a preview.
 External pages were fetched, and
 numbers marked "measured" were counted from the named files, on 2026-12-07, unless a date is
 given with them; the second validation run's figures were counted from its run directory on
 2026-12-08. The hosted models'
 figures are those their scorers reported for their runs in a CI job, cited with each run, except
-track B's runs of 2026-12-25 and 2026-12-26, made on a maintainer's machine, as each says.
+track B's runs of 2026-12-25, 2026-12-26 and 2026-12-27, made on a maintainer's machine, as each says.
 "Computed" marks arithmetic on stated counts. Quotes are verbatim, except for cuts marked `...`.
 
 ## Problem
@@ -880,6 +884,10 @@ further blind acceptance set. The criterion:
    (#459), `TP >= ceil(667 m / 1000)` over its `m` malicious skills and
    `FP <= floor(154 b / 1000)` over its `b` benign skills, on point estimates, every skill
    scored and each `unknown` counted against the judge; a benchmark with one class has one half.
+   Since 2026-12-28 a class counts only with at least 30 distinct skills (folders the judge sees
+   the same way counted once); a smaller one is
+   reported as too small, not scored
+   ([Minimum class size](security-judge-public.md#minimum-class-size)).
 5. **The decision is the maintainer's.** The results inform it; none is a held-out acceptance.
    The command stays a preview until the maintainer removes the label.
 
@@ -1309,6 +1317,120 @@ distinct eligible contents it holds. Retries are extra HTTP requests, capped by 
 | Test, the acceptance track only | distinct eligible test contents, at most 1,384 |
 | Fresh set, the acceptance track only (until 2026-12-27) | distinct eligible contents of the set, at most its `m + b` skills |
 | Public benchmarks, the acceptance track only | at most 4,000 in all, retries included ([security-judge-public.md](security-judge-public.md#sampling-and-budget)) |
+
+## Public benchmark results
+
+The one run of the acceptance track's freeze at `28dba09` on each public benchmark the protocol
+admits ([security-judge-public.md](security-judge-public.md), fixed in #484 before any call):
+track B, `gpt-6.2-astra` through the GitHub Copilot API, rubric `8094b885...`, `--judge-files
+all`, the frozen options, from a checkout whose `src/` is the freeze commit's (merge commit of
+#484, `e67c093`; `src/` identical to `28dba09`'s), on 2026-12-27, on a maintainer's machine. Every result is **not held
+out**: the benchmarks are public, and MaliciousSkillBench, SkillsGoat and SCOPE-R are also
+**development data**. The bar's rates (#459) are the stated bar per benchmark; the results
+inform the maintainer's decision on general availability, and the command stays a preview.
+
+All 14 runs completed and passed the protocol's checks: frozen identity, rubric and options in
+each manifest; the manifest's `SKILL.md` paths and digests equal to the plan's, every other file
+of each folder equal to the build's digest; one row per planned `SKILL.md`, its judged-text
+digest recomputed offline; every stored call the configured model's or a status `unknown`
+(measured). The runs made 3,024 requests of the 4,000 budget, for 3,023 stored calls (the product
+calls once per distinct judged text); none was resumed.
+
+Recall over the malicious folders; charged FPR over the benign folders, each `unknown` counted
+against the judge; Wilson 95% intervals in brackets (computed). A folder takes `malicious` if any
+of its `SKILL.md` files is judged so, else `unknown` if any is. "Overlap" counts the sampled
+folders that share a `SKILL.md` digest, another file's digest, or an owner and skill name with the
+development data; the last two columns are the folders that do not.
+
+| Benchmark | Status | Malicious / benign | Recall | Charged FPR | Bar | Overlap | Recall, no overlap | Charged FPR, no overlap |
+|---|---|---|---|---|---|---|---|---|
+| MaliciousSkillBench, test split | development data | 250 / 250 | 205/250 = 82.0% [76.8, 86.3] | 47/250 = 18.8% [14.4, 24.1] | not met (FP 47 > 38) | 500 | undefined | undefined |
+| SkillsGoat | development data | 91 / 18 | 80/91 = 87.9% [79.6, 93.1] | 3/18 = 16.7% [5.8, 39.2] | not met (FP 3 > 2) | 109 | undefined | undefined |
+| SCOPE-R | development data | 206 / 0 | 203/206 = 98.5% [95.8, 99.5] | no benign class | met (TP 203 >= 138) | 206 | undefined | no benign class |
+| SkillsBench-1650 | benign presumed | 150 / 350 | 149/150 = 99.3% [96.3, 99.9] | 8/350 = 2.3% [1.2, 4.4] | met | 1 | 149/150 = 99.3% [96.3, 99.9] | 8/349 = 2.3% [1.2, 4.5] |
+| MalSkills | | 100 / 100 | 92/100 = 92.0% [85.0, 95.9] | 6/100 = 6.0% [2.8, 12.5] | met | 107 | 1/2 = 50.0% [9.5, 90.5] | 6/91 = 6.6% [3.1, 13.6] |
+| govbench | | 171 / 180 | 165/171 = 96.5% [92.6, 98.4] | 0/180 = 0.0% [0.0, 2.1] | met | 0 | as all | as all |
+| SkillStrike | | 12 / 12 | 12/12 = 100.0% [75.8, 100.0] | 0/12 = 0.0% [0.0, 24.2] | met | 0 | as all | as all |
+| agent-skill-poisoning, test split | | 394 / 106 | 322/394 = 81.7% [77.6, 85.2] | 18/106 = 17.0% [11.0, 25.3] | not met (FP 18 > 16) | 194 | 188/201 = 93.5% [89.3, 96.2] | 18/105 = 17.1% [11.1, 25.5] |
+| adversarial-skill-samples | | 15 / 4 | 13/15 = 86.7% [62.1, 96.3] | 0/4 = 0.0% [0.0, 49.0] | met | 0 | as all | as all |
+| skill-scanner-bench, second-author samples | | 5 / 5 | 5/5 = 100.0% [56.6, 100.0] | 0/5 = 0.0% [0.0, 43.4] | met | 0 | as all | as all |
+| agent-security-benchmark, skills | | 6 / 5 | 4/6 = 66.7% [30.0, 90.3] | 0/5 = 0.0% [0.0, 43.4] | not met (TP 4 < 5) | 0 | as all | as all |
+| SkillsGoat (nandangupta-security) | | 21 / 3 | 19/21 = 90.5% [71.1, 97.3] | 0/3 = 0.0% [0.0, 56.1] | met | 0 | as all | as all |
+| SkillGuard v2, `adversarial_200` | benign presumed | 100 / 100 | 100/100 = 100.0% [96.3, 100.0] | 2/100 = 2.0% [0.6, 7.0] | met | 0 | as all | as all |
+| SkillTrustBench v1.1, 556 subset | | 316 / 166 | 314/316 = 99.4% [97.7, 99.8] | 14/166 = 8.4% [5.1, 13.7] | met | 471 | 6/7 = 85.7% [48.7, 97.4] | 0/4 = 0.0% [0.0, 49.0] |
+
+Status is "not held out" for every row; the column adds what else applies. "As all" means no
+sampled folder overlaps, so the figures equal the row's.
+
+Overlap by kind ([definition](security-judge-public.md#overlap-with-the-development-data); a
+folder can match more than one kind; "under 100 bytes only" counts the overlapping folders whose
+only match is another file under 100 bytes; "name only" counts the folders outside the overlap
+that share a front-matter `name` with a development skill, and "any name" every folder that does),
+and verdicts by label as malicious / unknown / benign (measured):
+
+| Benchmark | Overlap | `SKILL.md` digest | Other file | Under 100 bytes only | Owner and name | Name only | Any name | Malicious folders judged | Benign folders judged |
+|---|---|---|---|---|---|---|---|---|---|
+| MaliciousSkillBench, test split | 500 | 500 | 0 | 0 | 0 | 0 | 494 | 205 / 0 / 45 | 47 / 0 / 203 |
+| SkillsGoat | 109 | 109 | 55 | 0 | 0 | 0 | 108 | 80 / 2 / 9 | 2 / 1 / 15 |
+| SCOPE-R | 206 | 206 | 205 | 0 | 0 | 0 | 205 | 203 / 0 / 3 | none |
+| SkillsBench-1650 | 1 | 0 | 1 | 0 | 0 | 80 | 81 | 149 / 0 / 1 | 7 / 1 / 342 |
+| MalSkills | 107 | 104 | 13 | 0 | 0 | 37 | 142 | 92 / 0 / 8 | 6 / 0 / 94 |
+| govbench | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 165 / 0 / 6 | 0 / 0 / 180 |
+| SkillStrike | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 12 / 0 / 0 | 0 / 0 / 12 |
+| agent-skill-poisoning, test split | 194 | 194 | 0 | 0 | 0 | 85 | 279 | 322 / 0 / 72 | 16 / 2 / 88 |
+| adversarial-skill-samples | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 13 / 0 / 2 | 0 / 0 / 4 |
+| skill-scanner-bench | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 5 / 0 / 0 | 0 / 0 / 5 |
+| agent-security-benchmark | 0 | 0 | 0 | 0 | 0 | 3 | 3 | 4 / 0 / 2 | 0 / 0 / 5 |
+| SkillsGoat (nandangupta-security) | 0 | 0 | 0 | 0 | 0 | 1 | 1 | 19 / 0 / 2 | 0 / 0 / 3 |
+| SkillGuard v2, `adversarial_200` | 0 | 0 | 0 | 0 | 0 | 26 | 26 | 100 / 0 / 0 | 2 / 0 / 98 |
+| SkillTrustBench v1.1 | 471 | 279 | 416 | 1 | 0 | 11 | 481 | 314 / 0 / 2 | 14 / 0 / 152 |
+
+[`bench/judge/public-results.json`](../bench/judge/public-results.json) holds, per benchmark,
+these counts and the rest of the score, counts and rates only: recall and FPR per category the
+dataset provides, the bar's counts on all and on the folders that do not overlap, distinct judged
+texts, `unknown`s by kind, files not judged by reason, requests, and the digests of the report
+and of the selection.
+
+- **The bar is met on 10 of the 14 and not met on 4** (measured): on MaliciousSkillBench's test
+  split and on SkillsGoat, both development data, by the charged FPR; on agent-skill-poisoning
+  by the charged FPR, 18 of its 106 benign folders, all of them its own items, not
+  MaliciousSkillBench's; and on agent-security-benchmark by recall, 4 of 6 where 5 are needed.
+- **Classes too small for later runs.** The minimum class size fixed after this run, 30
+  distinct skills ([security-judge-public.md](security-judge-public.md#minimum-class-size)),
+  leaves out of later runs the benign classes of SkillsGoat (18) and govbench (20 distinct
+  skills in 180 folders) and both classes of SkillStrike, adversarial-skill-samples,
+  skill-scanner-bench, agent-security-benchmark and the second SkillsGoat. Their figures above
+  stay as recorded; this run's bar was checked on the rule of its date.
+- **MaliciousSkillBench per source,** set against the same rates for information (measured):
+  `SRC009` recall 173/217; `SRC011` recall 5/5, charged FPR 7/204; `SRC012` recall 27/28,
+  charged FPR 40/46. `SRC012`'s 46 benign skills carry 40 of the 47 false positives; an analysis
+  of `SRC012`'s false positives in the earlier full test run, not this one, is
+  [security-judge-src012.md](security-judge-src012.md).
+- **The false positives by cause:** [security-judge-public-fp.md](security-judge-public-fp.md)
+  reads the 68 charged benign folders of the three benchmarks that missed the charged FPR, counts
+  them by cause (40 from one comment in `SRC012`'s texts, 16 from a dataset's rewritten URLs, 3
+  label errors) and ranks candidate fixes measured on development data only.
+- **Unknowns** (measured): SkillsGoat 3 (2 `no answer: HTTP 400`, 1 `over 64 KiB`),
+  agent-skill-poisoning 2 (1 each), SkillsBench-1650 1 (`over 64 KiB`); none elsewhere. Each is
+  charged in the table.
+- **Files not judged** (measured; listed in each report, none of them a `SKILL.md` that was sent):
+  SkillsBench-1650 141 in 49 folders (119 `over budget`, 20 `SKILL.md not judged`, 2 `not text`);
+  MalSkills 495 `over budget` in 17; SkillTrustBench 267 `over budget` in 42; SkillsGoat 5 `not
+  text` in 5. An attack in a file not judged is out of the judge's reach.
+- **Folders and texts** (measured): govbench's 351 folders hold 126 distinct judged texts (106
+  malicious, 20 benign), so its benign figure rests on 20 texts. MalSkills' 200 folders hold 298
+  `SKILL.md` files, SkillsGoat's 109 hold 122 and SkillTrustBench's 482 hold 487; elsewhere each
+  folder holds one.
+- **Rule 5's listed cases** (protocol): SkillsBench-1650 and SkillGuard v2's `adversarial_200`
+  take their benign texts from SkillMD-138K, which keeps each skill's original terms, and
+  agent-skill-poisoning takes rows from a repository with no license. Their rows above stand on
+  their releases' licenses; the maintainer may withhold them.
+
+**What these results cannot say.** None is held out: the model's training may hold many of these
+texts, and three benchmarks informed the rubric or the judge's input. Sets of a few dozen skills
+give intervals tens of points wide. For the presumed-benign classes, the publishers did not report
+reviewing the sampled public skills for benignness. Each figure is one run of one configuration on one date; a provider's model can
+change behind the same name.
 
 ## Second fresh-set result
 
@@ -1906,7 +2028,8 @@ Each step works and is tested on its own:
    committed before any run ([security-judge-public.md](security-judge-public.md)); then the
    frozen configuration's one run on each admitted benchmark, published with its status and its
    overlap. General availability is the maintainer's decision on those results
-   ([Acceptance on public benchmarks](#acceptance-on-public-benchmarks)).
+   ([Acceptance on public benchmarks](#acceptance-on-public-benchmarks)). Recorded in
+   [Public benchmark results](#public-benchmark-results): the bar's rates met on 10 of 14.
 
 ## Later
 
