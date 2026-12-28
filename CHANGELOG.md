@@ -110,8 +110,11 @@ All notable changes to this project are listed here. The format follows
   MaliciousSkillBench's 47 charged benign skills for one such comment
   (`docs/security-judge-public-fp.md`). The rubric's SHA-256 is now `e752ef26...`, so `--resume`
   of a run directory written with the earlier rubric exits `2` with zero calls. The judge
-  measurement's acceptance track, `bench/judge/frozen-hosted.json`, holds the new rubric with
-  its controls `null` until they are recorded. The rubric no longer fits the open-model
+  measurement's acceptance track, `bench/judge/frozen-hosted.json`, holds the new rubric and the
+  records of its template control and injection check, run with it on validation on 2026-12-28
+  after a train A/B that showed no loss of recall (138/150 under both rubrics); its validation
+  recall is 621/666 and its charged false-positive rate 11/169, as with the earlier rubric
+  (`docs/security-judge.md`, Track B). The rubric no longer fits the open-model
   reference's context, so `bench/judge/llama.py` starts the server with `--ctx-size 69632`, a
   server identity other than the reference's.
 - `security --judge` stays a preview: the one run of its acceptance freeze at `066014b`
