@@ -2336,7 +2336,8 @@ def _mcp_servers(ctx: Context, keys: tuple[str, ...], pack: bool, loaded: bool =
     manifest names is read in the bare format. A file read as TOML, Codex's config.toml,
     declares its servers under `mcp_servers` only, and only with `pack`: Copilot CLI reads no
     TOML. Without `loaded`, each server the file writes, whether or not a host loads it: under
-    each of `keys`, every definition of a name, and the servers a host leaves out or replaces
+    each of `keys`, every definition of a name in a manifest's list (of a key a JSON object
+    repeats, the parser keeps the last value), and the servers a host leaves out or replaces
     (an Agent Plugins manifest's, those before a path in a manifest's list, and those of a
     `.mcp.json` its plugin's manifest declares again)."""
     top = ctx.doc.frontmatter
@@ -2654,16 +2655,18 @@ def _basic(token: str) -> bool:
 
 def _credential(header: str | None, value: str) -> str | None:
     """What credential `value` holds as written in the file, or None; `header` is the
-    lower-case name of the header it is sent in, None for an environment variable. A reference
-    with no default reads as `$`, which no credential holds, so the text on its two sides is
-    not read as one."""
+    lower-case name of the header it is sent in, None for an environment variable, whose value
+    is read as an Authorization header's after the scheme `Bearer` or `Basic`, as mcp-remote
+    passes one. A reference with no default reads as `$`, which no credential holds, so the
+    text on its two sides is not read as one."""
     written = _REFERENCE.sub(
         lambda ref: ref[1].partition(":-")[2] if ref[1] and ":-" in ref[1] else "$", value)
     for label, shape in _CREDENTIAL_SHAPES:
         if any(_random(match[1]) for match in shape.finditer(written)):
             return label
-    match = _AUTHORIZATION.fullmatch(written.strip()) if header == "authorization" else None
-    if match is None:
+    match = _AUTHORIZATION.fullmatch(written.strip())
+    if match is None or header != "authorization" and (
+            header is not None or (match[1] or "").lower() not in ("bearer", "basic")):
         return None
     if (match[1] or "").lower() == "basic":
         return "credentials" if _basic(match[2]) else None
@@ -2671,12 +2674,14 @@ def _credential(header: str | None, value: str) -> str | None:
 
 
 def _shown(text: object) -> str:
-    """A server name or a key as a finding shows it: redacted when it holds a credential's
-    shape, Basic credentials, or 16 or more letters and digits in a row holding both, as a
-    bearer token does. A name such as `CONTEXT7_API_KEY` is shown."""
+    """A server name or a key as a finding shows it: redacted when a word of it, between
+    characters a token68 does not hold, would be reported as an Authorization header's
+    credentials (a credential's shape among them) or is Basic credentials. So a name that is
+    also a credential, such as a UUID bearer token, is never shown, and neither is a name such
+    as `CONTEXT7_API_KEY`, whose 8-character run passes as a bearer token's random part."""
     name = str(text)
-    secret = (_credential(None, name) or _basic(name)
-              or any(_random(run) for run in re.findall(r"[A-Za-z0-9]{16,}", name)))
+    secret = any(_credential("authorization", word) or _basic(word)
+                 for word in re.findall(r"[A-Za-z0-9._~+/-]+=*", name))
     return redact(name) if secret else repr(text)
 
 

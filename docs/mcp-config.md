@@ -369,7 +369,9 @@ as written:
   (section 11.2), the whole header, spaces at its ends aside. After `Basic`, the `token68` is
   base64 of text with a `:`, a user-id and a password as RFC 7617 (section 2) writes them, of
   any length; after any other scheme, or none, it is 16 or more characters and holds a random
-  part.
+  part. An `env` value that is the scheme `Bearer` or `Basic` and a `token68` is read the same
+  way: mcp-remote's README passes an `Authorization` header through `env` as
+  `"AUTH_HEADER": "Bearer <auth-token>"`.
 
 A random part is what a placeholder lacks: a run of 8 or more letters and digits, between other
 characters or the ends, that holds both a letter and a digit. A version in a prefix, such as
@@ -379,7 +381,8 @@ is too short to be one.
 A reference holds no credential: before the shapes are read, each of the hosts' references
 ([Variable references](#variable-references)), `${VAR}`, `${env:NAME}`, `${input:id}` and
 `$VAR`, is read as a `$`, which no credential holds, so the text on its two sides is not read
-as one; `${VAR:-default}` is read as its default, which is written in the file. So
+as one; `${VAR:-default}` is read as its default, which is written in the file, also when
+`VAR` is `env` or `input`, as Claude Code reads `${input:-...}`. So
 `Bearer ${TOKEN}` is not reported, nor `${input:<id>}` whatever the id, and a credential in a
 default is.
 
@@ -391,10 +394,13 @@ shape, as in a test fixture, is reported: its text does not tell it from a real 
 
 The finding is on the line of the key, and names the server, the field, the key and the shape,
 never the value, nor a part of it: `server 'api': headers 'Authorization', credentials`, or
-`server 'gh': env 'GITHUB_TOKEN', a GitHub token`. A server name or a key that itself holds a
-credential's shape, Basic credentials, or 16 or more letters and digits in a row holding both,
-as a bearer token does, is shown redacted, as `redact` shows a credential elsewhere: its first 4
-characters and its length.
+`server 'gh': env 'GITHUB_TOKEN', a GitHub token`. A server name or a key with a word, between
+characters a `token68` does not hold, that would be reported as an `Authorization` header's
+credentials (a credential's shape among them) or is Basic credentials, such as a UUID bearer
+token, is shown redacted, as `redact` shows a credential elsewhere: its first 4 characters and
+its length. That also redacts a name such as `CONTEXT7_API_KEY`, whose 8-character run
+`CONTEXT7` passes as a random part: a name shown redacted costs a reader the name, which the
+line gives; a credential shown in full is leaked.
 
 #### Measured on literal credentials
 

@@ -14,12 +14,14 @@ All notable changes to this project are listed here. The format follows
   the file writes, also one a host replaces or leaves out. A value is a credential when it
   holds a GitHub token, an AWS access key ID, a Slack token, an `sk-` API key, a Supabase
   access token or a Context7 API key by its documented prefix, with a random part (8 or more
-  letters and digits in a row, both), or, in an `Authorization` header, credentials as RFC
+  letters and digits in a row, both), or, in an `Authorization` header or after `Bearer` or
+  `Basic` in `env`, credentials as RFC
   9110 writes them: an optional scheme, then 16 or more characters that hold a random part,
   or, after `Basic`, base64 of a user-id, `:` and a password (RFC 7617). So a placeholder such
   as `Bearer YOUR_TOKEN` or `sk-or-v1-your-key` is not reported. `${VAR}`, `$VAR`,
   `${env:NAME}` and `${input:id}` are read as no credential, `${VAR:-default}` as its default.
-  The finding names the server, the field and the key, never the value or a part of it. On the
+  The finding names the server, the field and the key, never the value or a part of it, and
+  shows a name or a key that would pass as credentials redacted. On the
   32 repositories of the release trials it reports none; on 2,090 public `.codex/config.toml`,
   `.mcp.json` and `.vscode/mcp.json` files it reports 25, each a credential written in the file
   ([docs/mcp-config.md](docs/mcp-config.md#a-credential-in-env-or-headers)). Not read: a

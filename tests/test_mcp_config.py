@@ -663,7 +663,9 @@ def _env_and_headers(env=None, headers=None, path=".mcp.json"):
     ("env", "OPENAI_API_KEY", SK, "env 'OPENAI_API_KEY', an sk- API key"),
     ("env", "ANTHROPIC_API_KEY", ANTHROPIC, "env 'ANTHROPIC_API_KEY', an sk- API key"),
     ("env", "SUPABASE_ACCESS_TOKEN", SUPABASE, "env 'SUPABASE_ACCESS_TOKEN', a Supabase access token"),
-    ("headers", "CONTEXT7_API_KEY", CONTEXT7, "headers 'CONTEXT7_API_KEY', a Context7 API key"),
+    # A key that would pass as a bearer token, as this one with its 8-character run does, is
+    # shown redacted.
+    ("headers", "CONTEXT7_API_KEY", CONTEXT7, "headers 'CONT***' (16 characters), a Context7 API key"),
     # The shape, whatever the name.
     ("env", "SETTINGS", GITHUB, "env 'SETTINGS', a GitHub token"),
     ("headers", "X-Api-Key", SK, "headers 'X-Api-Key', an sk- API key"),
@@ -671,6 +673,12 @@ def _env_and_headers(env=None, headers=None, path=".mcp.json"):
     ("env", "GITHUB_TOKEN", "${GITHUB_TOKEN:-" + GITHUB + "}", "env 'GITHUB_TOKEN', a GitHub token"),
     ("headers", "Authorization", "Bearer ${API_TOKEN:-" + "a1B2" * 8 + "}",
      "headers 'Authorization', credentials"),
+    # Also under the name input or env, as Claude Code reads `${input:-...}`.
+    ("headers", "Authorization", "Bearer ${input:-" + "a1B2" * 4 + "}",
+     "headers 'Authorization', credentials"),
+    # An env value with a scheme, as mcp-remote passes an Authorization header through env.
+    ("env", "AUTH_HEADER", BEARER, "env 'AUTH_HEADER', credentials"),
+    ("env", "AUTH_HEADER", BASIC, "env 'AUTH_HEADER', credentials"),
     # An Authorization header's credentials (RFC 9110), with or without a scheme, from 16
     # characters.
     ("headers", "Authorization", BEARER, "headers 'Authorization', credentials"),
@@ -685,6 +693,8 @@ def _env_and_headers(env=None, headers=None, path=".mcp.json"):
     # GitHub's, AWS's and Slack's other prefixes.
     ("env", "T", "gho" + "_" + "a1B2" * 9, "env 'T', a GitHub token"),
     ("env", "T", "ghs" + "_" + "a1B2" * 9, "env 'T', a GitHub token"),
+    ("env", "T", "ghu" + "_" + "a1B2" * 9, "env 'T', a GitHub token"),
+    ("env", "T", "ghr" + "_" + "a1B2" * 9, "env 'T', a GitHub token"),
     ("env", "T", "ASIA" + "Q7" * 8, "env 'T', an AWS access key ID"),
     ("env", "T", "xwfp" + "-" + "a1B2" * 6, "env 'T', a Slack token"),
     # Basic credentials of any length, padded or not.
@@ -709,6 +719,9 @@ def test_a_literal_credential_in_env_or_headers_is_reported(tree, field, key, va
     ("headers", "Authorization", "Bearer ${API_TOKEN}"),
     ("headers", "Authorization", "Bearer ${input:api-token}"),
     ("headers", "Authorization", "Bearer $API_TOKEN"),
+    ("env", "AUTH_HEADER", "Bearer ${API_TOKEN}"),
+    # In env, a value is read as an Authorization header's credentials only after a scheme.
+    ("env", "T", "a1B2" * 8),
     # The text around a reference is not joined across it.
     ("headers", "Authorization", "Bearer ${ORG}" + "a1B2" * 4),
     # Placeholders: a credential's random part with no digit, or no letter.
@@ -809,6 +822,16 @@ def test_a_credential_is_reported_in_a_server_no_host_loads(tree, files, path, n
         (path, f"server '{name}': env 'T', a GitHub token") for name in names]
 
 
+def test_each_credential_of_one_server_is_a_finding_on_its_own_line(tree):
+    root = tree(_env_and_headers(env={"GITHUB_TOKEN": GITHUB, "OPENAI_API_KEY": SK},
+                                 headers={"Authorization": BEARER}))
+    findings = _credentials(root)
+    assert [detail for *_, detail in findings] == [
+        "server 's': env 'GITHUB_TOKEN', a GitHub token", "server 's': env 'OPENAI_API_KEY', an sk- API key",
+        "server 's': headers 'Authorization', credentials"]
+    assert len({line for _, line, _ in findings}) == 3
+
+
 def test_two_definitions_on_one_line_are_two_findings(tree):
     other = "ghp" + "_" + "c3D4" * 9
     servers = [{"s": {"command": "n", "env": {"T": GITHUB}}}, {"s": {"command": "n", "env": {"T": other}}}]
@@ -825,15 +848,21 @@ def test_a_credential_in_a_server_name_or_a_key_is_not_shown(tree, capsys):
     assert CREDENTIAL in out and GITHUB not in out and SK not in out
 
 
-@pytest.mark.parametrize("secret", ["a1B2" * 8, base64.b64encode(b"user:secretpass").decode()])
+UUID = "123e4567-e89b-12d3-a456-426614174000"
+
+
+@pytest.mark.parametrize("secret", ["a1B2" * 8, base64.b64encode(b"user:secretpass").decode(), UUID,
+                                    "api " + UUID])
 def test_credentials_of_no_shape_in_a_server_name_or_a_key_are_not_shown(tree, capsys, secret):
     # Credentials as an Authorization header holds them, generic or Basic, are shown redacted
-    # wherever the finding would name them.
-    root = tree({".mcp.json": _servers(**{secret: {"command": "n", "env": {secret: GITHUB}}}),
+    # wherever the finding would name them, also as a word of a longer name.
+    root = tree({".mcp.json": _servers(**{secret: {"url": "https://mcp.example.test",
+                                                   "env": {secret: GITHUB},
+                                                   "headers": {"Authorization": "Bearer " + UUID}}}),
                  ".skillchecker.yaml": PACK})
     assert main(["lint", str(root), "--hosts", "spec", "--format", "json", "--fail-on", "never"]) == 0
     out = capsys.readouterr().out
-    assert CREDENTIAL in out and secret not in out
+    assert out.count(CREDENTIAL) == 2 and secret.split()[-1] not in out and UUID not in out
 
 
 def test_an_unclosed_reference_run_is_read_in_linear_time(tree):
