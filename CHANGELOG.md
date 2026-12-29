@@ -6,7 +6,38 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.23.0
+
+- **A regex that `re` cannot compile fails as one it refuses with `re.error` does (#450):** in
+  a `schema` check, of a repository rule or of a host profile, a string under `format: regex`
+  that Python's `re` refuses with an `OverflowError` or a `ValueError`, such as
+  `a{4294967296}`, now fails the format, where lint stopped with a traceback (exit `1`); one it
+  refuses with a `RecursionError`, such as 500 nested groups, now fails it too, where the file
+  got `repo.not-checked` (`the schema check stopped: nests too deeply`). Where that fails the
+  schema, the rule's finding comes at its line, such as `invalid: model (format)`; under `not`
+  or in one branch of `anyOf`, the schema can pass. No shipped host schema uses the format, so
+  only repository rules and `host-dirs` profiles that do are affected. A run that stopped now
+  finishes, and passes where no finding of a severity at or above `--fail-on` comes. The
+  findings are new, with fingerprints of their own, and a baseline entry for a
+  `repo.not-checked` that goes no longer matches: one with a reason is reported unused
+  (`repo.baseline-unused`, `info`), which fails a run with `--fail-on info`. Where that
+  `repo.not-checked` stood in for the whole schema check, the check's other findings in the
+  file come too. No other finding comes, goes or moves. Such a pattern in the schema itself,
+  of a rule or of a host profile's schema file, as a `pattern` or a `patternProperties` name,
+  is now a config error,
+  `invalid JSON Schema: ... is not a 'regex'`, which exits `2`, where it also stopped lint with
+  a traceback. A `text-absent`
+  check's pattern or prefilter, or a `field-pattern` check's pattern, of nested groups is a
+  config error that now says `... is not a 'regex'` where it said `nested too deeply`.
+
 ### Fixed
+
+- A `schema` check no longer stops lint with a traceback on a string under `format: regex` that
+  Python's `re` cannot compile for a reason other than `re.error`: a repeat count past its
+  limit (`OverflowError`) or with more digits than `int()` converts (`ValueError`). The string
+  fails the format, as the config file's own `regex` check already found, as does one whose
+  groups nest past what `re` recurses (`RecursionError`); such a pattern in the schema itself is
+  a config error (#450).
 
 - The judge measurement's `measure.py` (`bench/judge`, not part of the package) runs the judge
   it checks (#461). It ran `python -m skillchecker`, which imports a `skillchecker` package in

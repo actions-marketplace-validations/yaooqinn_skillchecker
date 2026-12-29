@@ -1,6 +1,7 @@
 """The JSON Schema formats that host schemas and `schema` rules use beyond the standard ones,
 and the validator class that checks them."""
 import math
+import re
 import unicodedata
 from collections.abc import Iterator
 from fractions import Fraction
@@ -32,6 +33,18 @@ def _agentskills_name(value: object) -> bool:
     return (bool(name) and name == name.lower() and not name.startswith("-")
             and not name.endswith("-") and "--" not in name
             and all(c.isalnum() or c == "-" for c in name))
+
+
+# jsonschema's own `regex` check lets other errors than re.error through: a repeat count past
+# Python's limit, such as x{4294967296}, raises OverflowError, one with more digits than int()
+# converts raises ValueError, and groups nested some hundreds deep raise RecursionError (#450).
+REGEX_ERRORS = (re.error, OverflowError, ValueError, RecursionError)
+
+
+@FORMATS.checks("regex", raises=REGEX_ERRORS)
+def is_regex(value: object) -> bool:
+    """A pattern Python's `re` compiles; any other value as valid, as a type rule reports it."""
+    return not isinstance(value, str) or bool(re.compile(value))
 
 
 @FORMATS.checks("finite")
