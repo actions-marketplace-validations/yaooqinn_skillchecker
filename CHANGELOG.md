@@ -58,7 +58,8 @@ All notable changes to this project are listed here. The format follows
     (`uvx -vh some-mcp`) runs nothing and is not reported.
   - `npm exec` and `npx` with `-h`, `-H`, `-?`, `--help` or `--usage` (usage), `-v` or
     `--version`, or `--versions` run no command, and are not reported, unless a later value of
-    the same setting turns it off (`--usage=false`). `npx` reads no value after an npm Boolean
+    the same setting turns it off (`--usage=false`, `--no-usage`), as npm reads a Boolean
+    setting. `npx` reads no value after an npm Boolean
     option, so in `npx --yes false --package=...` the package is `false`, which is reported,
     and a following `true` or `false` after `--no` only. npm's `--strict-allow-scripts` and
     `--dangerously-allow-all-scripts` are flags, so the package after them is read.

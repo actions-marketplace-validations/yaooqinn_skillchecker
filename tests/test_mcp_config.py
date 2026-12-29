@@ -115,6 +115,11 @@ def _unpinned_details(tree, command, args):
     ("npm", ["exec", "--usage", "false", "some-mcp"], "npm exec some-mcp"),
     ("npm", ["exec", "--usage", "--usage=false", "--package=some-mcp", "--", "some-bin"],
      "npm exec some-mcp"),
+    # Its aliases set the same setting, and --no-<setting> turns it off.
+    ("npm", ["exec", "-h", "--usage=false", "--package=some-mcp", "--", "some-bin"],
+     "npm exec some-mcp"),
+    ("npm", ["exec", "some-mcp", "--usage", "--no-usage"], "npm exec some-mcp"),
+    ("npx", ["--version", "--no-version", "some-mcp"], "npx some-mcp"),
     # npx reads no value after a flag (npx-cli.js): `false` is the package, and the rest is its.
     ("npx", ["--yes", "false", "--package=some-mcp@1.2.3"], "npx false"),
     # npx expands --no to --no-yes, which it reads as an option with a value.
@@ -183,6 +188,7 @@ def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     ("uvx", ["python3.13-rc1"]),
     ("uvx", ["python312.alpha2"]),
     ("uvx", ["Python>=3.12,<3.13"]),
+    ("uvx", ["--from", "python>=3.13rc1", "python"]),
     # uv reads a `--from` value as an interpreter request too, and then runs the command in it.
     ("uvx", ["--from", "cpython3.12", "python"]),
     ("uvx", ["--help", "some-mcp"]),
@@ -193,11 +199,17 @@ def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     # npm reads -h, -H, -?, --help and --usage as usage, which it prints in place of running,
     # and -v, --version and --versions as a request for its version (lib/npm.js).
     ("npm", ["exec", "-h", "--package=some-mcp"]),
+    ("npm", ["exec", "-H", "--package=some-mcp"]),
+    ("npm", ["exec", "some-mcp", "-?"]),
     ("npm", ["exec", "some-mcp", "--usage"]),
+    # nopt reads a Boolean option with any value but `false` as on.
+    ("npm", ["exec", "--usage=1", "some-mcp"]),
+    # Another setting turned off leaves usage on.
+    ("npm", ["exec", "--usage", "--version=false", "some-mcp"]),
     ("npx", ["-h", "some-mcp"]),
     ("npm", ["exec", "some-mcp", "--version"]),
     ("npx", ["--package=some-mcp", "-v", "some-bin"]),
-    ("npx", ["--versions", "some-mcp"]),
+    ("npm", ["exec", "some-mcp", "--versions"]),
     # npm reads these as an archive and a folder.
     ("npx", ["-y", "alias@some-mcp.tgz"]),
     ("npx", ["-y", "alias@."]),

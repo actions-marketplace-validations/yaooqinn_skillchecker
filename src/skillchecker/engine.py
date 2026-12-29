@@ -2418,11 +2418,13 @@ _NPM_VALUED = frozenset({"--package", "--call", "-c", "--workspace", "-w", "--re
                          "--script-shell", "--loglevel", "--allow-scripts"})
 # The npm options after which npm runs no command, by the setting each sets: `usage`, its
 # short forms and `--help`, which print the usage, and `version` and `versions`, which print
-# versions or run `npm version` (lib/npm.js; @npmcli/config's definitions). As for any
-# setting, the last value given counts.
-_NPM_NO_EXEC = MappingProxyType({"-h": "usage", "-H": "usage", "-?": "usage", "--help": "usage",
-                                 "--usage": "usage", "-v": "version", "--version": "version",
-                                 "--versions": "versions"})
+# versions or run `npm version` (lib/npm.js; @npmcli/config's definitions). As nopt reads a
+# Boolean setting, the last value given counts, any value but `false` turns it on, and
+# `--no-<setting>` turns it off.
+_NPM_NO_EXEC = MappingProxyType({
+    "-h": "usage", "-H": "usage", "-?": "usage", "--help": "usage", "--usage": "usage",
+    "--no-usage": "usage", "-v": "version", "--version": "version", "--no-version": "version",
+    "--versions": "versions", "--no-versions": "versions"})
 _NPM_FLAGS = frozenset({"-y", "--yes", "--no", "--no-install", "--ws", "--workspaces",
                         "--include-workspace-root", "--prefer-online", "--prefer-offline",
                         "--offline", "-q", "--quiet", "--silent", "--strict-allow-scripts",
@@ -2450,7 +2452,7 @@ _UV_VALUED = frozenset({
 # or `cp312`, is a package.
 _UV_RELEASE = r"\d+(?:\.\d+){0,2}"
 _UV_PRE = r"(?:[-_.]?(?:a|b|c|rc|alpha|beta|pre|preview)[-_.]?\d*)?"
-_UV_SPECIFIER = rf"(?:===|==|~=|!=|<=|>=|<|>)\s*{_UV_RELEASE}(?:\.\*)?\s*"
+_UV_SPECIFIER = rf"(?:===|==|~=|!=|<=|>=|<|>)\s*{_UV_RELEASE}(?:\.\*|{_UV_PRE})\s*"
 _UV_PYTHON = re.compile(
     r"(?:python|cpython|pypy|graalpy|pyodide)(?:@.*|(?:"
     rf"(?:\d+\.\d+(?:\.\d+)?|\d\d+){_UV_PRE}|\d"
@@ -2477,10 +2479,12 @@ class _Runner(NamedTuple):
 _RUNNERS = {
     # npx reads its options up to the package (`-p` is npx's `--package`, npm's
     # `--parseable`), and, as npx-cli.js splits them, no value after an npm Boolean option,
-    # but one after `--no`, which it expands to `--no-yes`, an option it does not know as
-    # one; npm exec up to `--`, and a following `true` or `false` after any flag.
+    # but one after `--no`, which it expands to `--no-yes`, and the other `--no-` options,
+    # which it does not know as Boolean; npm exec up to `--`, and a following `true` or
+    # `false` after any flag.
     "npx": _Runner(_NPM_VALUED, _NPM_FLAGS, frozenset({"--package", "-p"}),
-                   frozenset({"--call", "-c"}), booleans=frozenset({"--no"}),
+                   frozenset({"--call", "-c"}),
+                   booleans=frozenset({"--no", "--no-usage", "--no-version", "--no-versions"}),
                    no_exec=_NPM_NO_EXEC),
     "npm exec": _Runner(_NPM_VALUED, _NPM_FLAGS, frozenset({"--package"}),
                         frozenset({"--call", "-c"}), interleaved=True, booleans=_NPM_FLAGS,
@@ -2512,9 +2516,9 @@ def _npm_packages(args: list, start: int, runner: _Runner) -> list[tuple[int, st
     off (`--usage=false`)."""
     options, first = _options(args, start, runner.valued | runner.package, runner.booleans,
                               interleaved=runner.interleaved)
-    settings = {runner.no_exec[name]: value for name, value, _ in options
-                if name in runner.no_exec}
-    if any(value in (None, "true") for value in settings.values()):
+    settings = {runner.no_exec[name]: (value != "false") != name.startswith("--no-")
+                for name, value, _ in options if name in runner.no_exec}
+    if any(settings.values()):
         return []
     packages = [(i, value) for name, value, i in options if name in runner.package and value]
     if (packages or first is None or any(name in runner.call for name, _, _ in options)

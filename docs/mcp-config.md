@@ -374,8 +374,11 @@ launcher reads them:
   or `--usage`, npm prints the usage, with `-v` or `--version` its version, and with
   `--versions` it runs `npm version`, and runs no command
   ([`lib/npm.js`](https://github.com/npm/cli/blob/7acc37758c66bd6c7fb04d80e21b61c2e886a71a/lib/npm.js);
-  the `usage`, `version` and `versions` definitions of `@npmcli/config`), so none is read,
-  unless a later value of the same setting turns it off (`--usage=false`).
+  the `usage`, `version` and `versions` definitions of `@npmcli/config`), so none is read.
+  Each is a Boolean setting, read as
+  [nopt](https://github.com/npm/nopt/blob/9c341d2f1f166e8856a913ad111142f2319ff8f4/lib/nopt-lib.js) reads one: the last value
+  given counts, any value but `false` turns it on (`--usage=1`), and `--no-usage` turns it
+  off.
 - `uvx`, and `uv` with `tool run` first: options come before the command. The options that
   take a value are those the CLI reference lists for `uv tool run` with a value, such as
   `--from`, `--with`/`-w`, `--python`/`-p` and `--index`; a short option's value may be
@@ -386,7 +389,7 @@ launcher reads them:
   `pypy`, `graalpy`, `pyodide`), in any case, alone, with `@<version>`, or followed by a
   version request of the page's formats (`3.12`, `>=3.12,<3.13`, `3.13t`, `3.12.0d`,
   `3.13+freethreaded`), a version with a minor part also with a PEP 440 pre-release
-  (`3.13rc1`, `3.13-rc1`), as
+  (`3.13rc1`, `3.13-rc1`, `>=3.13rc1`), as
   [`PythonRequest::try_from_tool_name`](https://github.com/astral-sh/uv/blob/26bb5c78b06c26b55bf29f766eeb5ab703ad0f1d/crates/uv-python-types/src/request.rs)
   reads a tool name; any other name, such as `python-lsp-server` or `cp312`, is a package.
   Help or the version, also in a cluster of short options before any option that takes a
@@ -727,7 +730,10 @@ differ from the launcher:
   which uv reads as Python on Windows only; a cluster of npm short options (`-yh`), read as one option the
   check does not know; and, before the package of `npx`, an option not in the lists above,
   after which the check reads no package, while npx reads the next argument as the package
-  when npm defines the option as Boolean, else as its value unless it starts with `-`.
+  when npm defines the option as Boolean, else as its value unless it starts with `-`. So npx
+  also reads any such argument after `--no` as its value, where the check reads only `true`
+  or `false`, and expands an alias given a value, such as `-h=false`, to `--usage false`,
+  which leaves usage on, where the check reads it as off.
 - A file named `plugin.json` that a `kinds` map gives the `mcp-config` kind is read as a
   plugin manifest, strict JSON with inline servers only: Copilot CLI reads a `plugin.json` at
   a plugin's root as its manifest, and any folder may be a plugin's root, so the name does not
