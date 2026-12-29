@@ -1358,6 +1358,8 @@ def _unique_items_found(tree, items: str) -> list:
     # TOML holds nan, which compares as neither less nor greater than a number (#451).
     ("[1, nan, 1]", True),
     ("[1, nan, 1.0, inf]", True),
+    # jsonschema's sort put [true] between the two [1], which it then never compared.
+    ("[[1], [true], [1]]", True),
     # nan is equal to no value, as jsonschema finds of two nan values that are not one object.
     ("[nan, nan]", False),
 ])
@@ -1380,8 +1382,20 @@ def test_unique_items_agrees_with_jsonschema_on_each_yaml_value(items):
         schema).is_valid(instance)
 
 
+@pytest.mark.parametrize("others", [[], [1], [{"k": 1}]])
+def test_unique_items_checks_an_item_too_deep_for_a_key_as_jsonschema_does(others):
+    # jsonschema compares two items only as deep as they agree; one item 600 objects deep
+    # passes Python's recursion limit if read whole.
+    deep = 0
+    for _ in range(600):
+        deep = {"k": deep}
+    instance = {"items": [deep, *others]}
+    assert engine.SchemaValidator({"properties": {"items": {"uniqueItems": True}}}).is_valid(
+        instance)
+
+
 def test_unique_items_over_many_tables_takes_time_in_proportion(tree):
-    # Tables do not sort, and jsonschema compared each pair: 2,000 took 4.8 s (#451).
+    # Tables do not sort, and jsonschema compared each pair of them (#451).
     tables = [f"{{name = 't{i}', n = {i}}}" for i in range(5000)]
     started = time.process_time()
     found = _unique_items_found(tree, "[" + ", ".join([*tables, tables[0]]) + "]")
