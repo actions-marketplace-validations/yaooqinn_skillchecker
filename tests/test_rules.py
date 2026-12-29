@@ -1,4 +1,5 @@
 """One test per check kind, run through the public entry point on a temporary tree."""
+import base64
 import builtins
 import dataclasses
 import hashlib
@@ -1382,15 +1383,25 @@ def test_unique_items_agrees_with_jsonschema_on_each_yaml_value(items):
         schema).is_valid(instance)
 
 
-@pytest.mark.parametrize("others", [[], [1], [{"k": 1}]])
-def test_unique_items_checks_an_item_too_deep_for_a_key_as_jsonschema_does(others):
+@pytest.mark.parametrize("others, valid", [([], True), ([1], True), ([{"k": 1}], True),
+                                            (["deep"], False)])
+def test_unique_items_checks_an_item_too_deep_for_a_key_as_jsonschema_does(others, valid):
     # jsonschema compares two items only as deep as they agree; one item 600 objects deep
-    # passes Python's recursion limit if read whole.
+    # passes Python's recursion limit if read whole. It finds one object twice at once.
     deep = 0
     for _ in range(600):
         deep = {"k": deep}
-    instance = {"items": [deep, *others]}
+    instance = {"items": [deep, *(deep if other == "deep" else other for other in others)]}
     assert engine.SchemaValidator({"properties": {"items": {"uniqueItems": True}}}).is_valid(
+        instance) is valid
+
+
+@pytest.mark.parametrize("items", ["[.nan, 1, .nan]", "[!!set {a}, !!set {b}, !!set {a}]"])
+def test_unique_items_finds_a_yaml_repeat_jsonschema_sorts_apart(items):
+    # PyYAML gives every .nan as one object, which jsonschema finds equal to itself; a set
+    # sorts as a subset, so {b} is neither before nor after {a}.
+    instance = {"items": yaml.safe_load(items)}
+    assert not engine.SchemaValidator({"properties": {"items": {"uniqueItems": True}}}).is_valid(
         instance)
 
 
@@ -1403,6 +1414,24 @@ def test_unique_items_compares_two_arrays_hundreds_deep(repeat, found):
     instance = {"items": [a, a if repeat else b]}
     assert engine.SchemaValidator({"properties": {"items": {"uniqueItems": True}}}).is_valid(
         instance) is found
+
+
+@pytest.mark.parametrize("items, found", [
+    ("[*h, *h]", True), ("[*h, *g]", False), ("[*m, *m, 1]", True), ("[*m, 1]", False)])
+def test_unique_items_reads_an_alias_once(items, found):
+    # Each level holds the one below ten times: 10**7 numbers in all from 8 lines of YAML, and
+    # a binary value of 64 KiB 100 times.
+    text = "a: &a [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]\n"
+    for prev, name in zip("abcdef", "bcdefg"):
+        text += f"{name}: &{name} [{', '.join([f'*{prev}'] * 10)}]\n"
+    text += ("h: &h [*g, 0]\nbin: &bin !!binary " + base64.b64encode(b"x" * 2 ** 16).decode()
+             + "\nk: &k [" + ", ".join(["*bin"] * 10) + "]\nm: &m [" + ", ".join(["*k"] * 10)
+             + "]\n" + f"items: {items}\n")
+    instance = yaml.safe_load(text)
+    started = time.process_time()
+    valid = engine.SchemaValidator({"properties": {"items": {"uniqueItems": True}}}).is_valid(
+        instance)
+    assert (valid, time.process_time() - started < 3) == (not found, True)
 
 
 def test_unique_items_over_many_tables_takes_time_in_proportion(tree):

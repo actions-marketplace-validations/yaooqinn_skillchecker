@@ -11,10 +11,11 @@ All notable changes to this project are listed here. The format follows
 - **`uniqueItems` in a `schema` check compares items by value in one pass (#451):** in a
   repository rule or a host profile, an array that repeats an item jsonschema's sort kept
   apart now gets that rule's finding, as `[1, 0, 1]` does: one with `nan` beside a repeated
-  value, such as TOML's `[1, nan, 1]`, and one whose repeats sort around an item Python finds
-  equal to them, such as `[[1], [true], [1]]`. Two `nan` are equal only where the reader gives
-  one object for both, as PyYAML does for every `.nan`; jsonschema finds the same. An array of
-  two items
+  value, such as TOML's `[1, nan, 1]`, one whose repeats sort around an item Python finds
+  equal to them, such as `[[1], [true], [1]]`, and one whose repeated YAML sets sort around
+  another set, such as `[!!set {a}, !!set {b}, !!set {a}]`. Two `nan` are equal only where the
+  reader gives one object for both, as PyYAML does for every `.nan`; jsonschema finds the same,
+  but its sort could keep them apart too, as in `[.nan, 1, .nan]`. An array of two items
   nested a few hundred levels deep, which 0.23.0 reported as `repo.not-checked`
   (`the schema check stopped: nests too deeply`) under `uniqueItems`, such as two arrays 331
   levels deep, is now checked while each item fits under Python's recursion limit: its
@@ -29,12 +30,13 @@ All notable changes to this project are listed here. The format follows
   another base is. Where a file has more than one integer outside 64 bits, the first in the
   file is the one reported, where it was the first in the order of the tables Python built.
   The finding that reports it, `repo.frontmatter-unchecked` or a rule that reports the parse
-  failure itself, keeps its id and severity, but its line, and for the long decimal integer its
-  detail, can change, and with the detail its 16 hex digits: a baseline entry for it no longer
-  matches, so a run that passed with that entry fails until the baseline is written again.
+  failure itself, keeps its id and severity; its line, and for the long decimal integer its
+  detail, can change. `repo.frontmatter-unchecked` keeps its fingerprint, as the detail is not
+  part of it, so a baseline entry for it still matches.
   An integer outside 64 bits before an array or table nested deeper than 100 levels, or before
   the key path parts pass 1,000,000, is now the error reported in their place, such as
-  `a = 99999999999999999999` before `b = ` and 101 nested arrays.
+  `a = 99999999999999999999` before `b = ` and 101 nested arrays; a key or table header of
+  over 100 parts is still reported wherever it is.
 
 ### Fixed
 

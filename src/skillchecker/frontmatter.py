@@ -1317,16 +1317,17 @@ def parse_toml(text: str) -> Document:
         lines_of_keys = _TomlWalk(text, line_of).run()
     except Unwalkable as exc:
         return Document(lines, {}, error=(str(exc), exc.line))
-    except RecursionError:  # past MAX_DEPTH, where the reader stops; Tomli 2.5 at 400 levels
-        return Document(lines, {}, error=(f"TOML nests deeper than {MAX_DEPTH} levels", 1))
-    except ValueError as exc:  # TOMLDecodeError, or an integer longer than int() converts
+    except (RecursionError, ValueError) as exc:  # TOMLDecodeError among them
         if not isinstance(exc, tomllib.TOMLDecodeError):
-            # The reader names no position, and has read the text up to that integer: the walk
-            # stops at the first integer outside 64 bits, that one or one before it.
+            # The reader stopped without a position, past MAX_DEPTH where it recurses too deep
+            # (Tomli 2.5 at 400 levels), or at an integer int() refuses, and has read the text up
+            # to there: the walk stops at that depth, or at an integer outside 64 bits before it.
             try:
                 _TomlWalk(text, line_of).run()
             except Unwalkable as stop:
                 return Document(lines, {}, error=(str(stop), stop.line))
+            if isinstance(exc, RecursionError):
+                return Document(lines, {}, error=(f"TOML nests deeper than {MAX_DEPTH} levels", 1))
         # The reader counts lines by LF only; the index it names gives the line as counted here.
         at = _TOML_ERROR_AT.search(str(exc))  # else "(at end of document)", or no position
         index = len(text) if isinstance(exc, tomllib.TOMLDecodeError) else 0

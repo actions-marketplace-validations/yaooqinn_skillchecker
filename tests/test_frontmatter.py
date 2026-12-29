@@ -566,6 +566,8 @@ def test_a_toml_file_too_deep_or_large_to_walk_is_an_error(text, error):
     # Many keys of a few parts each, such as the projects a user trusts.
     '[mcp_servers.docs]\ncommand = "npx"\nargs = ["pkg"]\n'
     + "".join(f'[projects."/src/p{i}"]\ntrust_level = "trusted"\n' for i in range(5000)),
+    # Floats whose digits before the point or the exponent would be an integer outside 64 bits.
+    "a = " + "1" * 30 + ".5\nb = " + "1" * 30 + "e5\nc = -" + "1_1" * 10 + "E+5\n",
 ])
 def test_a_toml_file_within_the_limits_is_read(text):
     assert parse_bytes(text.encode(), "toml").error is None
@@ -592,12 +594,17 @@ def test_an_integer_longer_than_python_converts_is_outside_64_bits_at_its_line(
 
 @pytest.mark.skipif(not HAS_DIGIT_LIMIT, reason="this Python converts an int of any length")
 @pytest.mark.parametrize("limit", [0, 4300])
-def test_the_first_integer_outside_64_bits_in_the_file_is_reported_whatever_python_converts(
-        default_int_digit_limit, limit):
+@pytest.mark.parametrize("text, line", [
     # The reader builds table b before a, and stops at the long integer when it cannot convert it.
+    ("[b]\nx = 1\n[a]\ny = 99999999999999999999\n[b.c]\nz = " + "1" * 5000 + "\n", 4),
+    # Past the long integer, arrays nested deeper than the reader recurses.
+    ("a = 1\nb = " + "1" * 5000 + "\nc = " + "[" * 3000 + "]" * 3000 + "\n", 2),
+])
+def test_the_first_integer_outside_64_bits_in_the_file_is_reported_whatever_python_converts(
+        default_int_digit_limit, limit, text, line):
     sys.set_int_max_str_digits(limit)
-    text = "[b]\nx = 1\n[a]\ny = 99999999999999999999\n[b.c]\nz = " + "1" * 5000 + "\n"
-    assert parse_bytes(text.encode(), "toml").error == ("not TOML: an integer outside 64 bits", 4)
+    assert parse_bytes(text.encode(), "toml").error == ("not TOML: an integer outside 64 bits",
+                                                        line)
 
 
 def test_a_key_of_more_digits_than_python_converts_is_toml(default_int_digit_limit):
