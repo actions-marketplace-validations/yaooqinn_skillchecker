@@ -1042,7 +1042,8 @@ package with no exact version or a Git source with no ref
 ([measurements](docs/mcp-config.md#measured-on-codexs-configtoml-files)).
 `security.mcp-literal-credential` reports none in the 32 repositories, and 25 in 2,090 public
 `.codex/config.toml`, `.mcp.json` and `.vscode/mcp.json` files, each a credential written in
-the file ([measurements](docs/mcp-config.md#measured-on-literal-credentials)).
+the file, measured before the Supabase prefixes `sbp_oauth_` and `sbp_v0_` were added
+([measurements](docs/mcp-config.md#measured-on-literal-credentials)).
 
 The pack is a lint for risky patterns that a reviewer should see, not a malware detector: a
 pattern split across lines or encoded is not seen, and most malicious skills of that test split

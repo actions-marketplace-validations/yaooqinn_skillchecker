@@ -70,7 +70,8 @@ All notable changes to this project are listed here. The format follows
   credential as written, not a variable reference, in every `mcp-config` file, in each server
   the file writes, also one a host replaces or leaves out. A value is a credential when it
   holds a GitHub token, an AWS access key ID, a Slack token, an `sk-` API key, a Supabase
-  access token or a Context7 API key by its documented prefix, with a random part (8 or more
+  access token (`sbp_`, also an OAuth `sbp_oauth_` or an `sbp_v0_` one) or a Context7 API key
+  by its documented prefix, with a random part (8 or more
   letters and digits in a row, both), or, in an `Authorization` header or after `Bearer` or
   `Basic` in `env`, credentials as RFC
   9110 writes them: an optional scheme, then 16 or more characters that hold a random part,
@@ -81,6 +82,7 @@ All notable changes to this project are listed here. The format follows
   token`, never the server, the key or the value: a name can hold the credential. On the
   32 repositories of the release trials it reports none; on 2,090 public `.codex/config.toml`,
   `.mcp.json` and `.vscode/mcp.json` files it reports 25, each a credential written in the file
+  (measured before the `sbp_oauth_` and `sbp_v0_` prefixes were added)
   ([docs/mcp-config.md](docs/mcp-config.md#a-credential-in-env-or-headers)). Not read: a
   credential of no known shape under a name such as `API_KEY`, and one in `args` or a `url`. A
   config with the pack gets these findings on upgrade.

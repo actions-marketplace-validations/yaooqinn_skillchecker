@@ -2624,7 +2624,7 @@ _CREDENTIAL_SHAPES = tuple((label, re.compile(r"(?<![A-Za-z0-9_])" + shape)) for
     ("an AWS access key ID", r"(?:AKIA|ASIA)([A-Z0-9]{16})(?![A-Za-z0-9])"),
     ("a Slack token", r"(?:xox[a-z]|xapp|xwfp)-([A-Za-z0-9-]{10,})"),
     ("an sk- API key", r"sk-([A-Za-z0-9_-]{20,})"),
-    ("a Supabase access token", r"sbp_([A-Za-z0-9]{30,})"),
+    ("a Supabase access token", r"sbp_(?:oauth_|v0_)?([A-Za-z0-9]{30,})"),
     ("a Context7 API key", r"ctx7sk-([A-Za-z0-9-]{30,})"),
 ))
 # An Authorization header's credentials (RFC 9110, section 11.4): an optional scheme, then a
