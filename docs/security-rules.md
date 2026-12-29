@@ -1,9 +1,10 @@
 # Security rules: design and measurements
 
 Status: the three rules of [Rules in the pack](#rules-in-the-pack) ship as the `security` rule
-pack (pull request 48); the [candidates left out](#candidates-left-out) are not implemented. A
-fourth rule, `security.mcp-unpinned-package`, reads MCP server configurations rather than
-text; its design and measurements are in [mcp-config.md](mcp-config.md).
+pack (pull request 48); the [candidates left out](#candidates-left-out) are not implemented. Two
+more rules, `security.mcp-unpinned-package` and `security.mcp-literal-credential`, read MCP
+server configurations rather than text; their design and measurements are in
+[mcp-config.md](mcp-config.md).
 Every number in this document was measured on 2026-12-06 with the prototype and the engine
 runs described in [Method](#method), and the pack counts were rerun with the shipped pack,
 before and after the review changes and after later rule changes
@@ -463,7 +464,9 @@ Each was measured like the pack's rules ([table](#precision-and-recall)).
     over the whole block from its `-----BEGIN` line to its `-----END` line, which
     `text-absent` cannot do. arXiv:2603.16572v2 (section 4.1) reports 12 functional
     credentials in 238,180 skills; its provider list sums to 14 (4 + 3 + 2 + 2 + 1 + 1 + 1),
-    so the breakdown is not used here.
+    so the breakdown is not used here. `security.mcp-literal-credential` reads such shapes in
+    an MCP server's `env` and `headers` only, not in skill text
+    ([mcp-config.md](mcp-config.md#a-credential-in-env-or-headers)).
   - `padded-text`: text after 200 or more blanks on one line (Hermes `hidden_padded_code`,
     SkillSpector P9, whose README covers padding "below/beside the visible area").
   - `destructive-delete`: `rm -r` of `/`, `~` or `$HOME` itself. A line-level pattern cannot

@@ -29,7 +29,7 @@ from .model import number as number_findings
 # Check types that read the parsed frontmatter mapping; they cannot run when it does not parse.
 MAPPING_CHECKS = frozenset({"schema", "name-matches-dir", "duplicate-keys", "field-pattern",
                             "field-max-length", "field-true", "mcp-unpinned-package",
-                            "mcp-all-tools"})
+                            "mcp-all-tools", "mcp-literal-credential"})
 
 # The kinds whose files the hosts read as Markdown, whatever their name. In the role of one of
 # them a file is never read as JSON; in the role of any other kind it is read as JSON when its
@@ -2610,6 +2610,51 @@ def check_mcp_all_tools(check: dict, ctx: Context) -> Iterator[Hit]:
             yield ctx.doc.line_of((*path, "tools", tools.index("*"))), f"server {name!r}"
 
 
+# A credential by the shape its issuer documents (docs/mcp-config.md, A credential in env or
+# headers): a prefix, then a random part that must hold a letter and a digit, so that a
+# placeholder such as `ghp_xxxx...` or `sk-your-key-here` is not one.
+_CREDENTIAL_SHAPES = tuple((label, re.compile(r"(?<![A-Za-z0-9_])" + shape)) for label, shape in (
+    ("a GitHub token", r"(?:gh[pousr]|github_pat)_([A-Za-z0-9_]{30,})"),
+    ("an AWS access key ID", r"(?:AKIA|ASIA)([A-Z0-9]{16})(?![A-Za-z0-9])"),
+    ("a Slack token", r"xox[a-z]-([A-Za-z0-9-]{10,})"),
+    ("an sk- API key", r"sk-([A-Za-z0-9_-]{20,})"),
+    ("a Supabase access token", r"sbp_([A-Za-z0-9]{30,})"),
+    ("a Context7 API key", r"ctx7sk-([A-Za-z0-9-]{30,})"),
+))
+# An Authorization header's credentials (RFC 9110, section 11.4): an optional scheme, then a
+# token68 of 16 characters or more. A variable reference, `${...}` or `$NAME`, is no token68.
+_AUTHORIZATION = re.compile(r"(?:[A-Za-z0-9!#$%&'*+.^_`|~-]+ +)?([A-Za-z0-9._~+/-]{16,}=*)")
+
+
+def _random(part: str) -> bool:
+    return bool(re.search(r"[A-Za-z]", part) and re.search(r"[0-9]", part))
+
+
+def _credential(header: str | None, value: str) -> str | None:
+    """What credential `value` holds as written, or None; `header` is the lower-case name of
+    the header it is sent in, None for an environment variable."""
+    for label, shape in _CREDENTIAL_SHAPES:
+        if any(_random(match[1]) for match in shape.finditer(value)):
+            return label
+    match = _AUTHORIZATION.fullmatch(value.strip()) if header == "authorization" else None
+    return "credentials" if match and _random(match[1]) else None
+
+
+def check_mcp_literal_credential(check: dict, ctx: Context) -> Iterator[Hit]:
+    # Codex names the headers it sends as written `http_headers`; its `env_http_headers` and
+    # `bearer_token_env_var` name variables, as `env_vars` does.
+    fields = ("env", "http_headers") if ctx.parser == "toml" else ("env", "headers")
+    for path, name, entry in _mcp_servers(ctx, ("mcpServers", "servers"), pack=True):
+        for field in fields:
+            values = entry.get(field)
+            for key, value in values.items() if isinstance(values, dict) else ():
+                label = isinstance(value, str) and _credential(
+                    None if field == "env" else str(key).lower(), value)
+                if label:  # the value itself is never shown
+                    yield (ctx.doc.line_of((*path, field, key)),
+                           f"server {name!r}: {field} {key!r}, {label}")
+
+
 CHECKS: dict[str, Callable[[dict, Context], Iterator[Hit]]] = {
     "frontmatter-parses": check_frontmatter_parses,
     "in-root": check_in_root,
@@ -2635,6 +2680,7 @@ CHECKS: dict[str, Callable[[dict, Context], Iterator[Hit]]] = {
     "sibling-absent": check_sibling_absent,
     "mcp-unpinned-package": check_mcp_unpinned_package,
     "mcp-all-tools": check_mcp_all_tools,
+    "mcp-literal-credential": check_mcp_literal_credential,
 }
 
 
