@@ -690,6 +690,8 @@ def _env_and_headers(env=None, headers=None, path=".mcp.json"):
     ("headers", "Authorization", "Bearer " + GITHUB, "a GitHub token"),
     # The shortest random parts.
     ("env", "GITHUB_TOKEN", "ghp" + "_" + "a1" * 15, "a GitHub token"),
+    ("env", "T", "sbp" + "_oauth_" + "a1" * 15, "a Supabase access token"),
+    ("env", "T", "sbp" + "_v0_" + "a1" * 15, "a Supabase access token"),
     # GitHub's, AWS's and Slack's other prefixes.
     ("env", "T", "gho" + "_" + "a1B2" * 9, "a GitHub token"),
     ("env", "T", "ghs" + "_" + "a1B2" * 9, "a GitHub token"),
@@ -749,6 +751,8 @@ def test_a_literal_credential_in_env_or_headers_is_reported(tree, field, key, va
     # Runs of 7 letters and digits, each with both, are no random part.
     ("headers", "Authorization", "Bearer a1b2c3d-e4f5g6h-i7j8k9l"),
     ("env", "GITHUB_TOKEN", "ghp" + "_" + "a1" * 14 + "a"),
+    ("env", "T", "sbp" + "_oauth_" + "a1" * 14 + "a"),
+    ("env", "T", "sbp" + "_v0_" + "a1" * 14 + "a"),
     ("env", "AWS_ACCESS_KEY_ID", "AKIA" + "Q7" * 8 + "Q"),
     # Not a credential: a name that reads as one, with a path, a flag, a secret manager's
     # reference or a class name; a long value in another header.
