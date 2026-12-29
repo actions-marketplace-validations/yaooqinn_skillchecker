@@ -1,5 +1,5 @@
-# The differences of the 0.23.0 release trials against 0.22.0 that the changelog explains: none.
-# Since 0.22.0 only `security --judge` and its line in `skillchecker --help` changed under src/;
-# `lint`, which the trials run, did not, so no tree of the script's own nor of the corpus
-# (scripts/corpus.yaml) is expected to differ.
+# The differences of the 0.24.0 release trials against 0.23.0 that the changelog explains: none.
+# No tree of the script's own nor of the corpus (scripts/corpus.yaml) changes. Of them, only
+# the skills folder of #314 turns the security pack on, and it holds no MCP file, so none runs
+# security.mcp-literal-credential (#430).
 []
