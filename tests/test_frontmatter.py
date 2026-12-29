@@ -581,6 +581,8 @@ def test_a_toml_file_within_the_limits_is_read(text):
     ("a = [\n  " + "1" * 5000 + "abc", 2),
     ("b = " + "1" * 5000 + "abc\n= 1\n", 1),
     ("a = 1\nb = " + "1" * 5000 + ".x\n", 2),
+    ("a = 1\nb = " + "1" * 5000 + "_\n= 1\n", 2),
+    ("a = [" + "1" * 5000 + "_x", 1),
 ])
 def test_an_integer_longer_than_python_converts_is_outside_64_bits_at_its_line(
         default_int_digit_limit, text, line):

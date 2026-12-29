@@ -1394,6 +1394,17 @@ def test_unique_items_checks_an_item_too_deep_for_a_key_as_jsonschema_does(other
         instance)
 
 
+@pytest.mark.parametrize("repeat, found", [(False, True), (True, False)])
+def test_unique_items_compares_two_arrays_hundreds_deep(repeat, found):
+    # 0.23.0 stopped here on Python's recursion limit (#445); each item's key fits under it.
+    a, b = 0, 1
+    for _ in range(350):
+        a, b = [a], [b]
+    instance = {"items": [a, a if repeat else b]}
+    assert engine.SchemaValidator({"properties": {"items": {"uniqueItems": True}}}).is_valid(
+        instance) is found
+
+
 def test_unique_items_over_many_tables_takes_time_in_proportion(tree):
     # Tables do not sort, and jsonschema compared each pair of them (#451).
     tables = [f"{{name = 't{i}', n = {i}}}" for i in range(5000)]

@@ -622,7 +622,8 @@ no page names it and the loader at that tag reads no such file, so it is not in 
   So is a decimal integer of more digits than Python's `int()` converts (4,300 by default), on
   which the reader stops without naming a position: the walk below reads the text up to it,
   which the reader has accepted, and gives its line. Of several, the first in the file is
-  reported, whatever `int()` converts.
+  reported, whatever `int()` converts. The walk stops there, so an array or table nested
+  deeper than 100 levels, or key path parts past 1,000,000, after it are not reported.
 - The reader gives values without their positions, so `_TomlWalk` walks the text the
   reader has accepted and records the line of each key, table and array item by key path, as
   `_json_key_lines` does for JSON: table headers, an array of tables by its index, dotted and

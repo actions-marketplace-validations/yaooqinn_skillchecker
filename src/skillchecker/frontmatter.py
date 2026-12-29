@@ -1280,7 +1280,7 @@ class _TomlWalk:
 # of its run, unless a fraction or an exponent makes it a float. The reader converts those
 # decimal digits before it reads what follows them, and stops there when int() cannot.
 _TOML_INTEGER = re.compile(r"0x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*|0o[0-7](?:_?[0-7])*|0b[01](?:_?[01])*"
-                           r"|[+-]?(?:0|[1-9](?:_?[0-9])*)(?![0-9_]|\.[0-9]|[eE][+-]?[0-9])")
+                           r"|[+-]?(?:0|[1-9](?:_?[0-9])*)(?![0-9]|_[0-9]|\.[0-9]|[eE][+-]?[0-9])")
 
 
 def _toml_integer_outside_64_bits(text: str, i: int) -> bool:

@@ -31,7 +31,10 @@ All notable changes to this project are listed here. The format follows
   The finding that reports it, `repo.frontmatter-unchecked` or a rule that reports the parse
   failure itself, keeps its id and severity, but its line, and for the long decimal integer its
   detail, can change, and with the detail its 16 hex digits: a baseline entry for it no longer
-  matches. No run that passed fails, or the reverse, for this alone.
+  matches, so a run that passed with that entry fails until the baseline is written again.
+  An integer outside 64 bits before an array or table nested deeper than 100 levels, or before
+  the key path parts pass 1,000,000, is now the error reported in their place, such as
+  `a = 99999999999999999999` before `b = ` and 101 nested arrays.
 
 ### Fixed
 
@@ -40,7 +43,8 @@ All notable changes to this project are listed here. The format follows
   equal to two others that jsonschema does not, could keep the two apart. It no longer takes
   time by the square of the items either, as jsonschema took for items it cannot sort, such as
   tables. Each item now gets a key equal to another's just when jsonschema finds the two
-  equal, and the keys go in a set (#451).
+  equal, and the keys go in a set; an array with an item too deep for its key is checked by
+  jsonschema as before (#451).
 - A TOML decimal integer of more digits than Python's `int()` converts (4,300 by default) is
   `not TOML: an integer outside 64 bits` on its own line, as Codex refuses it, where the reader
   stopped without a position and the error was `not TOML` on line 1 (#451).
