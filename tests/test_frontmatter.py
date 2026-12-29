@@ -552,6 +552,14 @@ def test_a_file_that_is_not_toml_is_an_error_at_its_line_that_shows_no_text_of_i
     # Past both: the depth, whichever the reader stops at first.
     ("a = " + "[" * 99 + "0," * 10_000 + "]" * 99 + "\nb = " + "[" * 405 + "]" * 405,
      ("TOML nests deeper than 100 levels", 1)),
+    # An integer outside 64 bits is found as the walk reads it, the key path parts at its end.
+    ("x = 1\na = 99999999999999999999\nb = " + "[" * 99 + "0," * 10_000 + "]" * 99,
+     ("not TOML: an integer outside 64 bits", 2)),
+    ("x = 1\nb = " + "[" * 99 + "0," * 10_000 + "]" * 99 + "\na = 99999999999999999999",
+     ("not TOML: an integer outside 64 bits", 3)),
+    # A key of 101 parts is found before the walk.
+    ("x = 1\na = 99999999999999999999\n[" + "k." * 100 + "x]\n",
+     ("TOML nests deeper than 100 levels", 1)),
 ])
 def test_a_toml_file_too_deep_or_large_to_walk_is_an_error(text, error):
     doc = parse_bytes(text.encode(), "toml")
@@ -616,6 +624,10 @@ def test_a_key_of_more_digits_than_python_converts_is_toml(default_int_digit_lim
     ("a = 1\nb = [\n  9223372036854775808]\n", ("not TOML: an integer outside 64 bits", 3)),
     # Read in another base, it passes the digits Python prints (a schema check's message).
     ("x = 0x" + "f" * 3600 + "\n", ("not TOML: an integer outside 64 bits", 1)),
+    # At and past the range in base 8 and 2, which TOML writes without a sign.
+    ("a = 0x7fff_ffff_ffff_ffff\nb = 0o777777777777777777777\nc = 0b" + "1" * 63 + "\n", None),
+    ("a = 1\nb = 0o1000000000000000000000\n", ("not TOML: an integer outside 64 bits", 2)),
+    ("a = 1\nb = 0b1" + "0" * 63 + "\n", ("not TOML: an integer outside 64 bits", 2)),
 ])
 def test_an_integer_outside_64_bits_is_not_toml_as_codex_reads_it(text, error):
     assert parse_bytes(text.encode(), "toml").error == error

@@ -623,9 +623,12 @@ no page names it and the loader at that tag reads no such file, so it is not in 
   which the reader stops without naming a position: the walk below reads the text up to it,
   which the reader has accepted, and gives its line. Of several, the first in the file is
   reported, whatever `int()` converts. The walk stops there, so an array or table nested
-  deeper than 100 levels, or key path parts past 1,000,000, after it are not reported; a key
-  or table header of over 100 parts is found before the reader runs, so it is reported
-  wherever it is.
+  deeper than 100 levels after it is not reported, nor are key path parts past 1,000,000
+  before or after it, which the walk reports only at its end; a key or table header of over
+  100 parts is found before the reader runs, so it is reported wherever it is. A syntax error
+  the reader names a position for is reported in place of every integer, as the walk does
+  not run then, unless a decimal integer `int()` refuses comes before it, where the reader
+  stops first: for such a file, the error follows the digit limit.
 - The reader gives values without their positions, so `_TomlWalk` walks the text the
   reader has accepted and records the line of each key, table and array item by key path, as
   `_json_key_lines` does for JSON: table headers, an array of tables by its index, dotted and
@@ -640,9 +643,11 @@ no page names it and the loader at that tag reads no such file, so it is not in 
   (`TOML has over 1,000,000 key path parts`, on the line where they run out,
   `MAX_PATH_PARTS`), such as 10,000 items 99 levels deep; a flat file, such as a user's 5,000
   trusted projects, stays far below it. Past the parts, the walk keeps no more paths and goes
-  on, so a file past both limits gets the depth error, which is also what a reader that stops
-  first gives (a `RecursionError`, or Tomli's own limit of 400 levels): each Python gives one
-  finding. The 176 files below have at most 178 key paths, 786 parts and 7 levels.
+  on, so a file past both limits gets the depth error, and one past the parts that holds an
+  integer outside 64 bits, before or after, gets the integer's error; the depth error is also
+  what a reader that stops first gives (a `RecursionError`, or Tomli's own limit of 400
+  levels): each Python gives one finding. The 176 files below have at most 178 key paths, 786
+  parts and 7 levels.
 - Before the reader runs, a dotted key or a table header of more than 100 parts is the same
   depth error (`_toml_key_too_deep`, a run of dots outside strings and comments): the reader
   keeps each prefix of a dotted key, so its memory grows by the square of the key's parts, and

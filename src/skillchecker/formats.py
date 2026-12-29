@@ -116,19 +116,25 @@ def _unique_keys(items: list) -> list[int]:
 
 def _unique_items(validator: Validator, unique: bool, instance: Any,
                   schema: dict) -> Iterator[ValidationError]:
-    """jsonschema's uniqueItems, by a set of keys. jsonschema sorts the items and compares
-    neighbours, which nan, unordered with any number, can keep apart, as can [1] between two
-    [true], and compares each pair of items that do not sort, such as objects, in time by their
-    count squared (#451). An item too deep for its key, which reads all of it, is left to
-    jsonschema, which compares two items only as deep as they agree, as before."""
+    """jsonschema's uniqueItems, by a key for each item, each looked up once. jsonschema sorts
+    the items and compares neighbours, which nan, unordered with any number, can keep apart, as
+    can [1] between two [true], and compares each pair of items that do not sort, such as
+    objects, in time by their count squared (#451). An item too deep for its key, which reads
+    all of it, is left to jsonschema, which compares two items only as deep as they agree, as
+    before."""
     if unique and validator.is_type(instance, "array"):
         try:
             keys = _unique_keys(instance)
         except RecursionError:
             yield from _JSONSCHEMA_UNIQUE_ITEMS(validator, unique, instance, schema)
             return
-        if len(set(keys)) < len(keys):
-            yield ValidationError(f"{instance!r} has non-unique elements")
+        # Not jsonschema's message, which holds every item, a YAML alias each time it is given;
+        # no finding shows it.
+        first: dict[int, int] = {}
+        for j, key in enumerate(keys):
+            if first.setdefault(key, j) != j:
+                yield ValidationError(f"item {j} repeats item {first[key]}")
+                return
 
 
 SchemaValidator = extend(Draft202012Validator, {"multipleOf": _multiple_of,

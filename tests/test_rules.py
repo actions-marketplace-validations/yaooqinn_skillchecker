@@ -1383,17 +1383,43 @@ def test_unique_items_agrees_with_jsonschema_on_each_yaml_value(items):
         schema).is_valid(instance)
 
 
-@pytest.mark.parametrize("others, valid", [([], True), ([1], True), ([{"k": 1}], True),
-                                            (["deep"], False)])
-def test_unique_items_checks_an_item_too_deep_for_a_key_as_jsonschema_does(others, valid):
+def _outcome(validator, instance) -> bool | type:
+    try:
+        return validator.is_valid(instance)
+    except RecursionError:
+        return RecursionError
+
+
+@pytest.mark.parametrize("others", [[], [1], [{"k": 1}], ["deep"]])
+def test_unique_items_checks_an_item_too_deep_for_a_key_as_jsonschema_does(others):
     # jsonschema compares two items only as deep as they agree; one item 600 objects deep
-    # passes Python's recursion limit if read whole. It finds one object twice at once.
+    # passes Python's recursion limit if read whole. From 4.22.0 it finds one object twice at
+    # once, where 4.18.0 compares it with itself to the bottom.
     deep = 0
     for _ in range(600):
         deep = {"k": deep}
     instance = {"items": [deep, *(deep if other == "deep" else other for other in others)]}
-    assert engine.SchemaValidator({"properties": {"items": {"uniqueItems": True}}}).is_valid(
-        instance) is valid
+    schema = {"properties": {"items": {"uniqueItems": True}}}
+    assert _outcome(engine.SchemaValidator(schema), instance) == _outcome(
+        Draft202012Validator(schema), instance)
+    if others == ["deep"]:
+        assert _outcome(engine.SchemaValidator(schema), instance) is not True
+
+
+@pytest.mark.parametrize("unique, items", [(False, [1, 1]), (True, "aa")])
+def test_unique_items_passes_a_value_it_does_not_apply_to(unique, items):
+    assert engine.SchemaValidator({"properties": {"items": {"uniqueItems": unique}}}).is_valid(
+        {"items": items})
+
+
+def test_unique_items_names_the_repeat_and_not_the_items():
+    # jsonschema's message holds every item, a YAML alias as often as the array gives it (#451).
+    instance = yaml.safe_load("s: &s " + "x" * 2 ** 16 + "\nitems: [1, *s, " + ", ".join(
+        ["*s"] * 100) + "]\n")
+    errors = engine.SchemaValidator({"properties": {"items": {"uniqueItems": True}}}).iter_errors(
+        instance)
+    assert [(e.message, list(e.path)) for e in errors] == [
+        ("item 2 repeats item 1", ["items"])]
 
 
 @pytest.mark.parametrize("items", ["[.nan, 1, .nan]", "[!!set {a}, !!set {b}, !!set {a}]"])
@@ -1405,15 +1431,20 @@ def test_unique_items_finds_a_yaml_repeat_jsonschema_sorts_apart(items):
         instance)
 
 
-@pytest.mark.parametrize("repeat, found", [(False, True), (True, False)])
-def test_unique_items_compares_two_arrays_hundreds_deep(repeat, found):
-    # 0.23.0 stopped here on Python's recursion limit (#445); each item's key fits under it.
-    a, b = 0, 1
-    for _ in range(350):
-        a, b = [a], [b]
-    instance = {"items": [a, a if repeat else b]}
-    assert engine.SchemaValidator({"properties": {"items": {"uniqueItems": True}}}).is_valid(
-        instance) is found
+@pytest.mark.parametrize("second", [0, 1])
+def test_unique_items_compares_two_arrays_hundreds_deep(tree, second):
+    # 0.23.0 reported repo.not-checked here, on Python's recursion limit (#445); each item's
+    # key fits under it. The JSON reader gives two equal arrays as two objects.
+    def nested(leaf: int) -> str:
+        return "[" * 350 + str(leaf) + "]" * 350
+    rules = [{"id": "repo.unique", "kinds": ["mcp-config"], "severity": "error",
+              "message": "expected unique items", "source": "https://example.com/guide",
+              "check": {"type": "schema",
+                        "schema": {"properties": {"items": {"uniqueItems": True}}}}}]
+    root = tree({".mcp.json": f'{{"mcpServers": {{}}, "items": [{nested(0)}, {nested(second)}]}}',
+                 ".skillchecker.yaml": {"version": 1, "rules": rules}})
+    assert [(f.id, f.line) for f in run(root, ["spec"])] == (
+        [("repo.unique", 1)] if second == 0 else [])
 
 
 @pytest.mark.parametrize("items, found", [

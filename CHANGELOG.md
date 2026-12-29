@@ -10,12 +10,14 @@ All notable changes to this project are listed here. The format follows
 
 - **`uniqueItems` in a `schema` check compares items by value in one pass (#451):** in a
   repository rule or a host profile, an array that repeats an item jsonschema's sort kept
-  apart now gets that rule's finding, as `[1, 0, 1]` does: one with `nan` beside a repeated
-  value, such as TOML's `[1, nan, 1]`, one whose repeats sort around an item Python finds
-  equal to them, such as `[[1], [true], [1]]`, and one whose repeated YAML sets sort around
-  another set, such as `[!!set {a}, !!set {b}, !!set {a}]`. Two `nan` are equal only where the
-  reader gives one object for both, as PyYAML does for every `.nan`; jsonschema finds the same,
-  but its sort could keep them apart too, as in `[.nan, 1, .nan]`. An array of two items
+  apart now fails `uniqueItems`, as `[1, 0, 1]` does, so a rule that requires it gets its
+  finding: one with `nan` beside a repeated value, such as TOML's `[1, nan, 1]`, one whose
+  repeats sort around an item Python finds equal to them, such as `[[1], [true], [1]]`, and
+  one whose repeated YAML sets sort around another set, such as
+  `[!!set {a}, !!set {b}, !!set {a}]`. Two `nan` are equal only where the reader gives one
+  object for both, as PyYAML does for every `.nan`; jsonschema 4.22.0 and later find the same,
+  but their sort could keep them apart too, as in `[.nan, 1, .nan]`, and jsonschema 4.18.0 to
+  4.21.1 found them unequal, so with those `[.nan, .nan]` fails now too. An array of two items
   nested a few hundred levels deep, which 0.23.0 reported as `repo.not-checked`
   (`the schema check stopped: nests too deeply`) under `uniqueItems`, such as two arrays 331
   levels deep, is now checked while each item fits under Python's recursion limit: its
@@ -33,10 +35,12 @@ All notable changes to this project are listed here. The format follows
   failure itself, keeps its id and severity; its line, and for the long decimal integer its
   detail, can change. `repo.frontmatter-unchecked` keeps its fingerprint, as the detail is not
   part of it, so a baseline entry for it still matches.
-  An integer outside 64 bits before an array or table nested deeper than 100 levels, or before
-  the key path parts pass 1,000,000, is now the error reported in their place, such as
-  `a = 99999999999999999999` before `b = ` and 101 nested arrays; a key or table header of
-  over 100 parts is still reported wherever it is.
+  An integer outside 64 bits is now the error reported in place of an array or table nested
+  deeper than 100 levels after it, such as `a = 99999999999999999999` before `b = ` and 101
+  nested arrays, and in place of key path parts past 1,000,000 before or after it, which are
+  reported only once the whole file is read; a key or table header of over 100 parts is still
+  reported wherever it is, and so is a syntax error the reader gives a line for, unless a
+  decimal integer of more digits than `int()` converts comes before it.
 
 ### Fixed
 
@@ -45,8 +49,8 @@ All notable changes to this project are listed here. The format follows
   equal to two others that jsonschema does not, could keep the two apart. It no longer takes
   time by the square of the items either, as jsonschema took for items it cannot sort, such as
   tables. Each item now gets a key equal to another's just when jsonschema finds the two
-  equal, and the keys go in a set; an array with an item too deep for its key is checked by
-  jsonschema as before (#451).
+  equal, and each key is looked up once; an array with an item too deep for its key is checked
+  by jsonschema as before (#451).
 - A TOML decimal integer of more digits than Python's `int()` converts (4,300 by default) is
   `not TOML: an integer outside 64 bits` on its own line, as Codex refuses it, where the reader
   stopped without a position and the error was `not TOML` on line 1 (#451).
