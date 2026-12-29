@@ -128,7 +128,6 @@ def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     ("uvx", ["python@3.12", "-m", "server"]),
     ("uv", ["run", "--with", "some-mcp", "server.py"]),
     ("node", ["server.js", "some-mcp"]),
-    ("bash", ["-c", "uvx some-mcp"]),
     ("npx-wrapper", ["some-mcp"]),
     # npm takes any of its configuration options, most with a value: after one it does not
     # list, the next argument may be its value.
@@ -168,6 +167,262 @@ def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
 ])
 def test_a_pinned_or_unread_launch_is_not_reported(tree, command, args):
     assert _unpinned_details(tree, command, args) == []
+
+
+@pytest.mark.parametrize("args, shown", [
+    (["run", "some-mcp"], "some-mcp"),
+    (["run", "some-mcp>=1.0", "serve"], "some-mcp>=1.0"),
+    (["run", "--spec", "some-mcp", "some-bin"], "some-mcp"),
+    (["run", "--spec=git+https://github.com/owner/some-mcp", "some-bin"],
+     "git+https://github.com/owner/some-mcp"),
+    # Options that take a value: the next argument is the value, not the app.
+    (["run", "--python", "3.12", "some-mcp"], "some-mcp"),
+    (["run", "-i", "https://pypi.example/simple", "some-mcp"], "some-mcp"),
+    (["run", "--backend", "uv", "--cooldown", "7", "some-mcp"], "some-mcp"),
+    (["run", "--no-cache", "--quiet", "some-mcp"], "some-mcp"),
+    (["run", "--with", "helper-lib", "some-mcp==1.0.0"], "helper-lib"),
+    (["run", "--", "some-mcp"], "some-mcp"),
+    # The last --spec is the one pipx reads.
+    (["run", "--spec", "some-mcp==1.0.0", "--spec", "some-mcp", "some-bin"], "some-mcp"),
+])
+def test_pipx_run_of_an_unpinned_package_is_reported(tree, args, shown):
+    assert _unpinned_details(tree, "pipx", args) == [f"server 's': pipx run {shown}"]
+
+
+@pytest.mark.parametrize("args", [
+    ["run", "some-mcp==1.0.0"],
+    ["run", "--spec", "some-mcp==1.0.0", "some-bin"],
+    ["run", "--spec", "git+https://github.com/owner/some-mcp@v1.0", "some-bin"],
+    # The app after --spec is a command, not a package.
+    ["run", "--spec", "some-mcp==1.0.0", "some-mcp"],
+    # A script, a local path, and __pypackages__ install no package.
+    ["run", "server.py"],
+    ["run", "--path", "some-bin"],
+    ["run", "--pypackages", "some-bin"],
+    ["run", "https://example.org/server.py"],
+    # What follows the app is its own.
+    ["run", "some-mcp==1.0.0", "--spec", "other"],
+    ["run", "--help"],
+    # An option pipx does not document may take the next argument.
+    ["run", "--unknown", "some-mcp"],
+    ["install", "some-mcp"],
+])
+def test_pipx_run_of_a_pinned_or_unread_package_is_not_reported(tree, args):
+    assert _unpinned_details(tree, "pipx", args) == []
+
+
+@pytest.mark.parametrize("command, args, shown", [
+    ("bunx", ["some-mcp"], "bunx some-mcp"),
+    ("bunx", ["--bun", "some-mcp@latest", "serve"], "bunx some-mcp@latest"),
+    ("bunx", ["-p", "some-mcp", "some-bin"], "bunx some-mcp"),
+    ("bunx", ["--package=@scope/some-mcp@^1.0.0", "some-bin"], "bunx @scope/some-mcp@^1.0.0"),
+    ("bunx", ["--cwd", "/srv", "--silent", "some-mcp"], "bunx some-mcp"),
+    ("bunx.exe", ["some-mcp"], "bunx some-mcp"),
+    ("bun", ["x", "some-mcp"], "bun x some-mcp"),
+    ("pnpm", ["dlx", "some-mcp"], "pnpm dlx some-mcp"),
+    ("pnpm", ["dlx", "--package=some-mcp", "--package", "helper-lib@1.0.0", "some-bin"],
+     "pnpm dlx some-mcp"),
+    ("pnpm", ["dlx", "--allow-build", "esbuild", "-s", "some-mcp@next"], "pnpm dlx some-mcp@next"),
+    ("pnpx", ["some-mcp"], "pnpx some-mcp"),
+    ("pnx", ["github:owner/some-mcp"], "pnx github:owner/some-mcp"),
+    ("yarn", ["dlx", "some-mcp"], "yarn dlx some-mcp"),
+    ("yarn", ["dlx", "-q", "-p", "some-mcp@^2", "some-bin"], "yarn dlx some-mcp@^2"),
+])
+def test_bun_pnpm_and_yarn_runners_of_an_unpinned_package_are_reported(tree, command, args, shown):
+    assert _unpinned_details(tree, command, args) == [f"server 's': {shown}"]
+
+
+@pytest.mark.parametrize("command, args", [
+    ("bunx", ["some-mcp@1.2.3"]),
+    ("bunx", ["-p", "some-mcp@1.2.3", "some-bin"]),
+    # bunx passes what follows the package to it.
+    ("bunx", ["some-mcp@1.2.3", "--package=other"]),
+    ("bun", ["run", "start"]),
+    ("bun", ["x", "--unknown", "some-mcp"]),
+    ("pnpm", ["dlx", "some-mcp@1.2.3"]),
+    # The catalog's version is not in the file.
+    ("pnpm", ["dlx", "some-mcp@catalog:"]),
+    # In shell mode, the command is a shell string, and only --package values are packages.
+    ("pnpm", ["dlx", "-c", "some-bin --flag"]),
+    ("pnpm", ["dlx", "--shell-mode", "--package=some-mcp@1.2.3", "some-bin | cat"]),
+    ("pnpm", ["exec", "some-mcp"]),
+    ("yarn", ["dlx", "some-mcp@1.2.3"]),
+    ("yarn", ["some-mcp"]),
+])
+def test_bun_pnpm_and_yarn_runners_of_a_pinned_or_unread_package_are_not_reported(
+        tree, command, args):
+    assert _unpinned_details(tree, command, args) == []
+
+
+@pytest.mark.parametrize("command, args, shown", [
+    ("dnx", ["Some.Mcp"], "dnx Some.Mcp"),
+    ("dnx", ["Some.Mcp@2.*", "--yes"], "dnx Some.Mcp@2.*"),
+    ("dnx", ["Some.Mcp@[1.0,2.0)"], "dnx Some.Mcp@[1.0,2.0)"),
+    ("dnx", ["Some.Mcp@"], "dnx Some.Mcp@"),
+    # Options that take a value, before or after the package.
+    ("dnx", ["--source", "https://feed.example/v3/index.json", "Some.Mcp"], "dnx Some.Mcp"),
+    ("dnx", ["-v", "q", "Some.Mcp", "--add-source", "https://feed.example"], "dnx Some.Mcp"),
+    ("dnx", ["--prerelease", "Some.Mcp", "-y"], "dnx Some.Mcp"),
+    ("dnx", ["Some.Mcp", "--version", "1.*"], "dnx Some.Mcp@1.*"),
+    ("dotnet", ["tool", "exec", "Some.Mcp"], "dotnet tool exec Some.Mcp"),
+    ("dotnet", ["dnx", "Some.Mcp"], "dotnet dnx Some.Mcp"),
+    ("dnx.cmd", ["Some.Mcp"], "dnx Some.Mcp"),
+])
+def test_dnx_of_an_unpinned_package_is_reported(tree, command, args, shown):
+    assert _unpinned_details(tree, command, args) == [f"server 's': {shown}"]
+
+
+@pytest.mark.parametrize("command, args", [
+    ("dnx", ["Some.Mcp@5.0.0-rc.5-26219.1", "--yes"]),
+    # A bare version is exact, of one to four numbers, as is a one-version range.
+    ("dnx", ["Some.Mcp@1.2.3"]),
+    ("dnx", ["Some.Mcp@1.2"]),
+    ("dnx", ["Some.Mcp@1.2.3.4+build"]),
+    ("dnx", ["Some.Mcp@[1.2.3]"]),
+    ("dnx", ["Some.Mcp", "--version", "1.2.3"]),
+    ("dnx", ["--version=1.2.3", "Some.Mcp"]),
+    # What follows `--` is the tool's.
+    ("dnx", ["Some.Mcp@1.2.3", "--", "--version", "1.*"]),
+    ("dnx", ["--help"]),
+    ("dnx", ["--unknown", "Some.Mcp"]),
+    ("dnx", ["./tools/server.nupkg"]),
+    ("dotnet", ["run", "--project", "Some.Mcp"]),
+    ("dotnet", ["tool", "run", "some-mcp"]),
+])
+def test_dnx_of_a_pinned_or_unread_package_is_not_reported(tree, command, args):
+    assert _unpinned_details(tree, command, args) == []
+
+
+DIGEST = "sha256:" + "0123456789abcdef" * 4
+
+
+@pytest.mark.parametrize("command, args, shown", [
+    ("docker", ["run", "-i", "--rm", "ghcr.io/owner/some-mcp"], "docker run ghcr.io/owner/some-mcp"),
+    ("docker", ["run", "-i", "--rm", "owner/some-mcp:latest"], "docker run owner/some-mcp:latest"),
+    # A tag can be moved to another image, a version tag too: only a digest pins one.
+    ("docker", ["run", "-i", "--rm", "owner/some-mcp:1.2.3"], "docker run owner/some-mcp:1.2.3"),
+    ("docker", ["run", "some-mcp:main"], "docker run some-mcp:main"),
+    # Options that take a value, with it apart, after '=' or attached to a short option.
+    ("docker", ["run", "-e", "TOKEN", "--env=A=1", "-p8080:80", "-v", "/a:/b", "owner/some-mcp"],
+     "docker run owner/some-mcp"),
+    # Short flags in one cluster, and one that ends with an option that takes a value.
+    ("docker", ["run", "-it", "--rm", "owner/some-mcp"], "docker run owner/some-mcp"),
+    ("docker", ["run", "-ite", "TOKEN", "owner/some-mcp"], "docker run owner/some-mcp"),
+    # -h is --hostname, which takes a value.
+    ("docker", ["run", "-h", "mcp", "owner/some-mcp"], "docker run owner/some-mcp"),
+    ("docker", ["run", "--rm=true", "--name", "mcp", "localhost:5000/some-mcp"],
+     "docker run localhost:5000/some-mcp"),
+    ("docker", ["container", "run", "owner/some-mcp"], "docker container run owner/some-mcp"),
+    ("docker.exe", ["run", "owner/some-mcp"], "docker run owner/some-mcp"),
+    ("podman", ["run", "--rm", "-i", "quay.io/owner/some-mcp"], "podman run quay.io/owner/some-mcp"),
+    ("podman", ["run", "--tls-verify", "docker://quay.io/owner/some-mcp:latest"],
+     "podman run docker://quay.io/owner/some-mcp:latest"),
+    ("podman", ["run", "--secret", "token", "--userns=keep-id", "owner/some-mcp"],
+     "podman run owner/some-mcp"),
+    ("podman", ["container", "run", "owner/some-mcp"], "podman container run owner/some-mcp"),
+])
+def test_a_container_image_with_no_digest_is_reported(tree, command, args, shown):
+    assert _unpinned_details(tree, command, args) == [f"server 's': {shown}"]
+
+
+@pytest.mark.parametrize("command, args", [
+    ("docker", ["run", "-i", "--rm", f"owner/some-mcp@{DIGEST}"]),
+    ("docker", ["run", "-i", "--rm", f"ghcr.io/owner/some-mcp:1.2.3@{DIGEST}"]),
+    ("docker", ["run", "--pull", "missing", "--network", "none", f"owner/some-mcp@{DIGEST}"]),
+    # An image ID names one image.
+    ("docker", ["run", "0123456789abcdef" * 4]),
+    ("docker", ["run", "${IMAGE}"]),
+    ("docker", ["run", "-i", "owner/some-mcp:${VERSION}"]),
+    # What follows the image is its command.
+    ("docker", ["run", f"owner/some-mcp@{DIGEST}", "other/image"]),
+    ("docker", ["run", "--help"]),
+    # An option the reference does not list may take the next argument as its value.
+    ("docker", ["run", "--unknown", "x", f"owner/some-mcp@{DIGEST}"]),
+    ("docker", ["run", "-iZ", "owner/some-mcp"]),
+    ("docker", ["run", "-Zi", "owner/some-mcp"]),
+    # Not an image reference: docker refuses upper case in a name.
+    ("docker", ["run", "Owner/Some-MCP"]),
+    ("docker", ["exec", "-i", "container", "some-mcp"]),
+    ("docker", ["compose", "run", "some-mcp"]),
+    # A local transport, or a root file system, pulls no image.
+    ("podman", ["run", "oci-archive:some-mcp.tar"]),
+    ("podman", ["run", "containers-storage:some-mcp"]),
+    ("podman", ["run", "--rootfs", "image-fs", "some-bin"]),
+    ("podman", ["run", "-i", f"quay.io/owner/some-mcp@{DIGEST}"]),
+])
+def test_a_container_image_with_a_digest_or_unread_is_not_reported(tree, command, args):
+    assert _unpinned_details(tree, command, args) == []
+
+
+@pytest.mark.parametrize("command, args, shown", [
+    ("/bin/bash", ["-lc", "uvx --from some-mcp some-bin"], "bash -c uvx some-mcp"),
+    ("sh", ["-c", "npx -y some-mcp"], "sh -c npx some-mcp"),
+    ("zsh", ["-l", "-c", "exec npx -y 'some-mcp@latest'"], "zsh -c npx some-mcp@latest"),
+    ("bash", ["-c", "uvx --from \"some-mcp[cli]>=1.0\" some-bin"], "bash -c uvx some-mcp[cli]>=1.0"),
+    ("dash", ["-eo", "pipefail", "-c", "pipx run some-mcp"], "dash -c pipx run some-mcp"),
+    # A variable set for the command only comes before it.
+    ("sh", ["-c", "NODE_OPTIONS=--no-warnings npx -y some-mcp"], "sh -c npx some-mcp"),
+    ("bash", ["-c", "docker run -i --rm owner/some-mcp"], "bash -c docker run owner/some-mcp"),
+    ("cmd", ["/c", "npx", "-y", "some-mcp"], "cmd /c npx some-mcp"),
+    ("cmd.exe", ["/d", "/s", "/C", "npx", "-y", "some-mcp@latest"], "cmd /c npx some-mcp@latest"),
+    # cmd strips the quotes a host puts around one argument with spaces.
+    ("C:\\Windows\\System32\\cmd.exe", ["/c", "npx -y some-mcp"], "cmd /c npx some-mcp"),
+    ("cmd", ["/k", "uvx", "some-mcp"], "cmd /c uvx some-mcp"),
+    # A shell in a shell.
+    ("sh", ["-c", "bash -c 'npx -y some-mcp'"], "sh -c bash -c npx some-mcp"),
+])
+def test_a_launcher_in_a_simple_shell_string_is_reported(tree, command, args, shown):
+    assert _unpinned_details(tree, command, args) == [f"server 's': {shown}"]
+
+
+@pytest.mark.parametrize("command, args", [
+    ("sh", ["-c", "npx -y some-mcp@1.2.3"]),
+    ("cmd", ["/c", "npx", "-y", "some-mcp@1.2.3"]),
+    ("bash", ["-lc", "node server.js"]),
+    ("bash", ["scripts/start.sh", "npx"]),
+    ("bash", ["-c", "echo use npx some-mcp"]),
+    # The command string is the first argument after the options, the rest its $0 and $1.
+    ("sh", ["-c", "node server.js", "npx", "some-mcp"]),
+    ("cmd", ["/c", "start.cmd", "npx"]),
+    # A string that names no launcher is not read, whatever its form.
+    ("sh", ["-c", "cd /srv && exec node server.js"]),
+    ("powershell", ["-Command", "npx -y some-mcp"]),
+])
+def test_a_shell_string_with_no_unpinned_launcher_is_not_reported(tree, command, args):
+    root = tree({".mcp.json": _servers(s=_stdio(command, *args)), ".skillchecker.yaml": PACK})
+    assert [f.id for f in run(root, ["spec"]) if f.id in (UNPINNED, "repo.not-checked")] == []
+
+
+@pytest.mark.parametrize("command, args", [
+    ("bash", ["-lc", "cd /srv && npx -y some-mcp@1.2.3"]),
+    ("sh", ["-c", "token=$(gh auth token); exec npx -y some-mcp"]),
+    ("sh", ["-c", "npx -y \"$PKG\""]),
+    ("sh", ["-c", "npx -y $PKG"]),
+    ("bash", ["-c", "npx -y some-mcp | tee log"]),
+    ("bash", ["-c", "npx -y some-mcp-*"]),
+    ("bash", ["-c", "npx -y some-mcp\nnpx other"]),
+    ("bash", ["-c", "time npx -y some-mcp"]),
+    ("bash", ["-c", "exec -a name npx -y some-mcp"]),
+    ("sh", ["-c", "npx -y 'some-mcp"]),
+    ("cmd", ["/c", "npx", "-y", "some-mcp", "&&", "echo", "done"]),
+    ("cmd", ["/c", "npx", "-y", "%PKG%"]),
+    ("cmd", ["/c", "\"npx\" -y some-mcp"]),
+    ("cmd", ["/c", "npx -y", "some mcp"]),
+])
+def test_a_launcher_in_another_shell_string_is_reported_as_not_checked(tree, command, args):
+    text = json.dumps({"mcpServers": {"s": {"command": command, "args": args}}}, indent=2)
+    root = tree({".mcp.json": text, ".skillchecker.yaml": PACK})
+    findings = [f for f in run(root, ["spec"]) if f.id in (UNPINNED, "repo.not-checked")]
+    # The string's line: cmd's command starts after /c, a POSIX shell's string is the last here.
+    string = json.dumps(args[1] if command == "cmd" else args[-1])
+    line = next(n for n, row in enumerate(text.splitlines(), 1)
+                if row.strip().rstrip(",") == string)
+    assert [(f.id, f.line, f.severity.value) for f in findings] == [
+        ("repo.not-checked", line, "error")]
+    switch = "/c" if command == "cmd" else "-c"
+    assert findings[0].message.endswith(
+        f": server 's': the {command} {switch} string names a package launcher but is not one "
+        "simple command, so security.mcp-unpinned-package did not read it")
 
 
 def test_the_finding_is_a_pack_warning_on_the_line_of_the_package_spec(tree):

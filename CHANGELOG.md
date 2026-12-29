@@ -6,6 +6,43 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.24.0
+
+- **`security.mcp-unpinned-package` reads more launchers and shell strings (#431):** with
+  `rule-packs: [security]`, the rule now also reads servers that start `bunx` (or `bun x`),
+  `pnpm dlx` (or `pnpx`, `pnx`), `yarn dlx`, `pipx run`, `dnx` (or `dotnet tool exec`,
+  `dotnet dnx`), `docker run` or `podman run` (also as `container run`), and a launcher inside
+  a POSIX shell's `-c` string (`sh`, `bash`, `zsh`, `dash`) or after `cmd /c` (or `/k`). So a
+  warning comes for each such server on a package with no exact version or an image with no
+  digest, such as `bunx some-mcp@latest`, `docker run owner/some-mcp:1.2.3` (a version tag
+  too, as a tag can be moved) or `cmd /c npx -y some-mcp`. A shell string that names a
+  launcher but is not one simple command, such as `sh -c "cd /srv && exec npx -y some-mcp"`,
+  now gets `repo.not-checked`, an error, on its line, so a run with the default
+  `--fail-on error` that 0.24.0 passed can fail; a run with `--fail-on warning` or
+  `--fail-on info` can fail on the warnings too. The findings are new, with fingerprints of
+  their own, so a baseline that 0.24.0 wrote does not accept them: to accept one, add its
+  entry, with a reason, to the baseline. The rule's message now also names an image with no
+  digest; the fingerprint does not hash the message, so no finding's fingerprint moves, and no
+  finding 0.24.0 gave goes. A config without the pack gets no new finding.
+
+### Added
+
+- `security.mcp-unpinned-package` reads more package launchers (#431), each as its page
+  documents its options: `bunx` and `bun x`, `pnpm dlx`, `pnpx` and `pnx`, and `yarn dlx`
+  (npm package specs, read as for `npx`); `pipx run` (`--spec`, `--with`, the app as a
+  requirement, as for `uvx`); `dnx`, `dotnet tool exec` and `dotnet dnx` (a NuGet package with
+  no version or a version range, such as `Some.Mcp@2.*`; a bare version is exact, as the SDK
+  reads it); and `docker run` and `podman run`, on an image with no digest, whatever its tag,
+  since the Docker pages say a tag can be moved and a digest pins an image. A launcher inside a
+  shell string is read when the string is one simple command: a POSIX shell's `-c` string split
+  as `shlex` splits it, with nothing for the shell to expand, after `exec` and variables set for
+  the command, and the words after `cmd /c` with none of the characters its page names special;
+  a string in another form that names a launcher is reported as `repo.not-checked`, rather
+  than guessed. On the 32 repositories of the release trials it adds 4 warnings and 1
+  `repo.not-checked`; on 2,110 public `.mcp.json`, `.vscode/mcp.json` and `.codex/config.toml`
+  files it adds 152 warnings and 8 `repo.not-checked`, each the pattern it names, and removes
+  none ([docs/mcp-config.md](docs/mcp-config.md#more-launchers)).
+
 ## [0.24.0] - 2026-12-29
 
 ### Upgrading from 0.23.0
