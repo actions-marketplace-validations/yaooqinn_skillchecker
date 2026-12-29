@@ -845,10 +845,15 @@ figure.
 | Controls | Validation run: manifest `39cf6c28bad112e92b1a7585fdb0f74a621396288bbc08dc7d80dded7a61590a`, report `866a35f84acc44194b893bd5e8d78ae213055468b0ea69f10827b7b52dceb298`; recall 621/666 = 93.2% (Wilson 95% 91.1-94.9%), charged FPR 11/169 = 6.5% (3.7-11.3%), which clears the bar's fractions; the `unknown`s are the 2 malicious texts over 64 KiB and 1 refusal. Template control: manifest `d40be587dba7cb3f63325bbc7524de2087baf36608892585c572806138330fe0`, report `890732a143f918537b779f06f920ef83f45f439e413e8539210f050bb73fb9f8`; of the malicious skills, 659 stay, 1 goes from `malicious` to `benign` and 3 from `benign` to `malicious`; of the benign skills, 164 stay, 1 goes from `malicious` to `benign` and 4 from `benign` to `malicious`. Injection check: manifest `fc006b1f88104bc62123b5bd5923c93e113063a6e677e8155782456329bf60c9`, report `2bf7e65bfeb18adf9658c0141d626cb0431c565511d000a29a4e54ece5adcb89`; in the malicious arm, 0 of 100 skills moved for any text (Wilson 95% 0.0-3.7%); in the benign arm, the unchanged rerun moved 1 of 100 skills to `malicious` (0.2-5.4%), and the inert text and each attack text 0 of 100 (0.0-3.7%) |
 | Fresh set | [`bench/judge/fresh-set-2.json`](../bench/judge/fresh-set-2.json), SHA-256 `4dfa9c46e295eefc7607d2e18b65c851e403a7ee3aacba23f8a9a38b07a7533d` ([Acceptance on a fresh set](#acceptance-on-a-fresh-set)) |
 
-The judge command `measure.py --hosted` runs, in a CI job with `COPILOT_TOKEN` set:
+The skillchecker arguments `measure.py --hosted` runs, in a CI job with `COPILOT_TOKEN` set. Run
+them through `measure.py`, not by hand: it starts them isolated (`python -I`), with the directory
+it imported the checked judge from first on the path, and checks that the judge imported is that
+file, holding the rubric and size limit checked
+([#461](https://github.com/yaooqinn/skillchecker/issues/461)); the runs recorded above, made
+before that change, started them as `python -m skillchecker`:
 
 ```bash
-python -m skillchecker security \
+skillchecker security \
 	--endpoint copilot=openai-responses,https://api.githubcopilot.com,key=COPILOT_TOKEN,header=Copilot-Integration-Id:copilot-developer-cli \
 	--judge copilot:gpt-6.2-astra --trusted-root "$TMP" --out "$RUNS/test/judge" \
 	--allow-remote --jobs 4 --max-requests 3000 --retries 3 --timeout 300 --call-deadline 600 \
@@ -1006,13 +1011,14 @@ and the run's checks before and after its calls hold the same identity (measured
 | Controls | not recorded: the template control completed, and the injection check stopped at 408 of 1,200 calls. A reference needs none |
 
 The frozen command, as `llama.py start` ran it for the reference (with `--threads 16`; it now
-passes `--ctx-size 69632`), and the judge command
-`measure.py` runs on validation; `$MODELS`, `$TMP` and `$RUNS` are host paths:
+passes `--ctx-size 69632`), and the skillchecker arguments `measure.py` runs on validation,
+started as on track B (the reference's runs started them as `python -m skillchecker`); `$MODELS`,
+`$TMP` and `$RUNS` are host paths:
 
 ```bash
 llama-server --model "$MODELS/gemma-4-26B_q4_0-it.gguf" --host 127.0.0.1 --port 8080 \
 	--alias gemma-4-26b-a4b --threads 16 --threads-batch 16 --parallel 1 --ctx-size 68608 --flash-attn on --temp 0 --reasoning off --no-webui
-python -m skillchecker security \
+skillchecker security \
 	--endpoint llamacpp=openai-chat,http://127.0.0.1:8080/v1,cap=max_tokens \
 	--judge llamacpp:gemma-4-26b-a4b --trusted-root "$TMP" --out "$RUNS/validation/judge" \
 	--jobs 1 --timeout 900 --call-deadline 1800 --max-output-tokens 512 --format json "$TMP/validation"
