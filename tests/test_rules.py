@@ -1339,6 +1339,25 @@ def test_a_value_too_deep_for_a_schema_check_is_reported_not_a_crash(tree, capsy
     assert findings[0]["message"] == "not checked: the schema check stopped: nests too deeply"
 
 
+@pytest.mark.parametrize("pattern", [
+    "a{4294967296}",  # re raises OverflowError on a repeat count past its limit (#450)
+    "a{" + "9" * 5000 + "}",  # and ValueError on one with more digits than int() converts
+    "a(",  # re.error, as before
+])
+def test_a_regex_format_value_re_cannot_compile_is_a_finding(tree, capsys, monkeypatch, pattern):
+    rules = [{"id": "repo.check", "kinds": ["mcp-config"], "severity": "error",
+              "message": "invalid", "source": "https://example.org/schema",
+              "check": {"type": "schema",
+                        "schema": {"properties": {"model": {"format": "regex"}}}}}]
+    root = tree({".mcp.json": json.dumps({"model": pattern}),
+                 ".skillchecker.yaml": {"version": 1, "rules": rules}})
+    monkeypatch.chdir(root)
+    assert main(["lint", ".", "--hosts", "spec", "--format", "json"]) == 1
+    findings = json.loads(capsys.readouterr().out)["findings"]
+    assert [(f["id"], f["path"], f["line"], f["message"]) for f in findings] == [
+        ("repo.check", ".mcp.json", 1, "invalid: model (format)")]
+
+
 @pytest.mark.parametrize("call", ["raise", "compile", "escape", "search-value", "search-list",
                                   "search-key", "another-instance"])
 def test_a_type_error_that_is_not_jsonschema_searching_a_key_is_raised(call):

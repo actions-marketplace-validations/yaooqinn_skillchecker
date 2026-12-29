@@ -6,7 +6,24 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.23.0
+
+- **A `format: regex` that `re` cannot compile is a finding (#450):** in a `schema` check, of a
+  repository rule or of a host profile, a string under `format: regex` that Python's `re`
+  refuses with an `OverflowError` or a `ValueError`, such as `a{4294967296}`, now gets that
+  rule's finding at its line, such as `invalid: model (format)`, as a pattern `re` refuses with
+  `re.error` did; lint stopped with a traceback on it before. No shipped host schema uses the
+  format, so only repository rules and `host-dirs` profiles that do are affected. A run that
+  stopped there (exit `1`) now finishes, and passes where that rule's severity is below
+  `--fail-on` and nothing else fails it. The findings are new, with fingerprints of their own;
+  no other finding comes, goes or moves.
+
 ### Fixed
+
+- A `schema` check no longer stops lint with a traceback on a string under `format: regex` that
+  Python's `re` cannot compile for a reason other than `re.error`: a repeat count past its
+  limit (`OverflowError`) or with more digits than `int()` converts (`ValueError`). The string
+  fails the format, as the config file's own `regex` check already found (#450).
 
 - The judge measurement's `measure.py` (`bench/judge`, not part of the package) runs the judge
   it checks (#461). It ran `python -m skillchecker`, which imports a `skillchecker` package in
