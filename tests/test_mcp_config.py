@@ -729,6 +729,8 @@ def test_a_literal_credential_in_env_or_headers_is_reported(tree, field, key, va
     ("headers", "Authorization", "Bearer abc123"),
     ("headers", "Authorization", "Bearer " + "a1" * 7 + "a"),
     ("headers", "Authorization", "Bearer a1b2 c3d4 e5f6 g7h8 i9j0"),
+    # Runs of 7 letters and digits, each with both, are no random part.
+    ("headers", "Authorization", "Bearer a1b2c3d-e4f5g6h-i7j8k9l"),
     ("env", "GITHUB_TOKEN", "ghp" + "_" + "a1" * 14 + "a"),
     ("env", "AWS_ACCESS_KEY_ID", "AKIA" + "Q7" * 8 + "Q"),
     # Not a credential: a name that reads as one, with a path, a flag, a secret manager's
@@ -792,9 +794,10 @@ TOKEN_ENV = {"command": "node", "env": {"T": GITHUB}}
         {"name": "p", "mcpServers": [{"s": TOKEN_ENV}, "./other.json", {"t": TOKEN_ENV},
                                      {"t": {"command": "x"}}]})},
      "p/.claude-plugin/plugin.json", ["s", "t"]),
-    # Servers under servers, beside mcpServers.
-    ({".mcp.json": json.dumps({"mcpServers": {"a": {"command": "x"}}, "servers": {"s": TOKEN_ENV}})},
-     ".mcp.json", ["s"]),
+    # Servers under servers, beside mcpServers, also under a name both use.
+    ({".mcp.json": json.dumps({"mcpServers": {"a": {"command": "x"}, "s": TOKEN_ENV},
+                               "servers": {"s": TOKEN_ENV}}, indent=1)},
+     ".mcp.json", ["s", "s"]),
     # Inline servers in an Agent Plugins manifest, which forbids them.
     ({"p/plugin.json": json.dumps({"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
                                    "name": "p", "mcpServers": {"s": TOKEN_ENV}})}, "p/plugin.json", ["s"]),
@@ -820,6 +823,26 @@ def test_a_credential_in_a_server_name_or_a_key_is_not_shown(tree, capsys):
     assert main(["lint", str(root), "--hosts", "spec", "--format", "json", "--fail-on", "never"]) == 0
     out = capsys.readouterr().out
     assert CREDENTIAL in out and GITHUB not in out and SK not in out
+
+
+@pytest.mark.parametrize("secret", ["a1B2" * 8, base64.b64encode(b"user:secretpass").decode()])
+def test_credentials_of_no_shape_in_a_server_name_or_a_key_are_not_shown(tree, capsys, secret):
+    # Credentials as an Authorization header holds them, generic or Basic, are shown redacted
+    # wherever the finding would name them.
+    root = tree({".mcp.json": _servers(**{secret: {"command": "n", "env": {secret: GITHUB}}}),
+                 ".skillchecker.yaml": PACK})
+    assert main(["lint", str(root), "--hosts", "spec", "--format", "json", "--fail-on", "never"]) == 0
+    out = capsys.readouterr().out
+    assert CREDENTIAL in out and secret not in out
+
+
+def test_an_unclosed_reference_run_is_read_in_linear_time(tree):
+    import time
+    root = tree({".mcp.json": _servers(s={"command": "n", "env": {"T": "${" * 50000}}),
+                 ".skillchecker.yaml": PACK})
+    start = time.monotonic()
+    assert _credentials(root) == []
+    assert time.monotonic() - start < 5
 
 
 def test_values_and_fields_of_other_types_are_skipped(tree):

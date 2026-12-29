@@ -1,7 +1,7 @@
 # The 'security' rule pack: enable it with `rule-packs: [security]` in .skillchecker.yaml.
 # Rules for patterns that are rarely legitimate in a skill or an MCP server configuration. They
 # are a lint for risky behaviors a reviewer should see, not a malicious-skill detector. Design
-# and measurements: docs/security-rules.md, and docs/mcp-config.md for the MCP rule. Each
+# and measurements: docs/security-rules.md, and docs/mcp-config.md for the MCP rules. Each
 # text-absent pattern is the one measured there, word for word.
 # download-and-run and decode-and-run set redact: true, since their match can hold a credential:
 # a header after curl, or a payload after base64 -d or inside eval "$(...)". An invisible-unicode

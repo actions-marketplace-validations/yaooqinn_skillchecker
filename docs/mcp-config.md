@@ -392,8 +392,9 @@ shape, as in a test fixture, is reported: its text does not tell it from a real 
 The finding is on the line of the key, and names the server, the field, the key and the shape,
 never the value, nor a part of it: `server 'api': headers 'Authorization', credentials`, or
 `server 'gh': env 'GITHUB_TOKEN', a GitHub token`. A server name or a key that itself holds a
-credential is shown redacted, as `redact` shows a credential elsewhere: its first 4 characters
-and its length.
+credential's shape, Basic credentials, or 16 or more letters and digits in a row holding both,
+as a bearer token does, is shown redacted, as `redact` shows a credential elsewhere: its first 4
+characters and its length.
 
 #### Measured on literal credentials
 

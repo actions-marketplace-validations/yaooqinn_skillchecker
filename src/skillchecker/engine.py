@@ -2632,7 +2632,7 @@ _AUTHORIZATION = re.compile(r"(?:([A-Za-z0-9!#$%&'*+.^_`|~-]+) +)?([A-Za-z0-9._~
 # The hosts' variable references (docs/mcp-config.md, Variable references): `${NAME}`,
 # `${env:NAME}`, `${input:id}` and `$NAME` stand for text that is not in the file;
 # `${NAME:-default}` for its default, which is.
-_REFERENCE = re.compile(r"\$\{([^}]*)\}|\$[A-Za-z_][A-Za-z0-9_]*")
+_REFERENCE = re.compile(r"\$\{([^{}]*)\}|\$[A-Za-z_][A-Za-z0-9_]*")
 
 
 def _random(part: str) -> bool:
@@ -2671,8 +2671,13 @@ def _credential(header: str | None, value: str) -> str | None:
 
 
 def _shown(text: object) -> str:
-    """A server name or a key as a finding shows it: redacted when it holds a credential."""
-    return redact(str(text)) if _credential(None, str(text)) else repr(text)
+    """A server name or a key as a finding shows it: redacted when it holds a credential's
+    shape, Basic credentials, or 16 or more letters and digits in a row holding both, as a
+    bearer token does. A name such as `CONTEXT7_API_KEY` is shown."""
+    name = str(text)
+    secret = (_credential(None, name) or _basic(name)
+              or any(_random(run) for run in re.findall(r"[A-Za-z0-9]{16,}", name)))
+    return redact(name) if secret else repr(text)
 
 
 def check_mcp_literal_credential(check: dict, ctx: Context) -> Iterator[Hit]:
