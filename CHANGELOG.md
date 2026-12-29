@@ -45,6 +45,34 @@ All notable changes to this project are listed here. The format follows
   files it adds 156 warnings and 8 `repo.not-checked`, each the pattern it names, and removes
   none ([docs/mcp-config.md](docs/mcp-config.md#more-launchers)).
 
+### Fixed
+
+- `security.mcp-unpinned-package` reads more launcher arguments as the launcher does (#434),
+  so a server that installs no package is no longer reported, and one that does is:
+  - `uvx` and `uv tool run` take a command or a `--from` value as a Python interpreter as uv
+    reads a tool name: `python` or an implementation's long name, alone, with `@<version>`,
+    or followed by a version request such as `3.13d`, `3.13rc1`, `3.13-rc1` or
+    `>=3.12,<3.13`, in any case. `uvx python3.13d` and `uvx --from cpython3.12 python` are no
+    longer reported, and `uvx python-lsp-server` or `uvx cp312` (each a package for uv) now
+    is. Help or the version inside a cluster of short options
+    (`uvx -vh some-mcp`) runs nothing and is not reported.
+  - `npm exec` and `npx` with `-h`, `-H`, `-?`, `--help` or `--usage` (usage), `-v` or
+    `--version`, or `--versions` run no command, and are not reported, unless a later value of
+    the same setting turns it off (`--usage=false`, `--no-usage`), as npm reads a Boolean
+    setting. `npx` reads no value after an npm Boolean
+    option, so in `npx --yes false --package=...` the package is `false`, which is reported,
+    and a following `true` or `false` only after `--no`, `--no-usage`, `--no-version` and
+    `--no-versions`, which it does not know as Boolean. npm's `--strict-allow-scripts` and
+    `--dangerously-allow-all-scripts` are flags, so the package after them is read.
+  - A `.github/mcp.json` in the bare format is read when the lint root is the `.github`
+    folder of a Git checkout, as it is from the checkout's root; this also gives
+    `security.mcp-literal-credential` and `host.copilot.mcp-all-tools` their findings there.
+
+  A finding that comes is new, with a fingerprint of its own, so a baseline does not accept
+  it. On the 32 repositories of the release trials and the 2,110 public `.mcp.json`,
+  `.vscode/mcp.json` and `.codex/config.toml` files measured for #431, no finding comes or
+  goes ([docs/mcp-config.md](docs/mcp-config.md#launcher-edge-cases)).
+
 ## [0.24.0] - 2026-12-29
 
 ### Upgrading from 0.23.0

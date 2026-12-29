@@ -100,6 +100,36 @@ def _unpinned_details(tree, command, args):
      "uvx git+https://***@example.org/some-mcp.git"),
     ("npx", ["-y", "git+https://example.org/some-mcp.git#path:/a\tsecret"],
      "npx git+https://example.org/some-mcp.git#***"),
+    # uv reads a command as an interpreter only when a version request follows the name, and
+    # by an implementation's long name only: these are packages.
+    ("uvx", ["python-lsp-server"], "uvx python-lsp-server"),
+    ("uvx", ["pypy-tools"], "uvx pypy-tools"),
+    ("uvx", ["cp312"], "uvx cp312"),
+    # uv refuses a pre-release of a major version alone, so this is a package too.
+    ("uvx", ["python3rc1"], "uvx python3rc1"),
+    ("uvx", ["--from", "python3rc1", "some-bin"], "uvx python3rc1"),
+    # uv reads a `--from` value as an interpreter request too: only `--with` installs here.
+    ("uvx", ["--from", "cpython3.12", "--with", "helper-lib", "some-bin"], "uvx helper-lib"),
+    # npm reads a following false as a flag's value, and the last value of an option: usage
+    # is off.
+    ("npm", ["exec", "--usage", "false", "some-mcp"], "npm exec some-mcp"),
+    ("npm", ["exec", "--usage", "--usage=false", "--package=some-mcp", "--", "some-bin"],
+     "npm exec some-mcp"),
+    # Its aliases set the same setting, and --no-<setting> turns it off.
+    ("npm", ["exec", "-h", "--usage=false", "--package=some-mcp", "--", "some-bin"],
+     "npm exec some-mcp"),
+    ("npm", ["exec", "some-mcp", "--usage", "--no-usage"], "npm exec some-mcp"),
+    ("npx", ["--version", "--no-version", "some-mcp"], "npx some-mcp"),
+    # npx reads a value after each --no- option it does not know as Boolean, as after --no.
+    ("npx", ["--usage", "--no-usage", "true", "some-mcp"], "npx some-mcp"),
+    ("npx", ["--versions", "--no-versions", "true", "some-mcp"], "npx some-mcp"),
+    # npx reads no value after a flag (npx-cli.js): `false` is the package, and the rest is its.
+    ("npx", ["--yes", "false", "--package=some-mcp@1.2.3"], "npx false"),
+    # npx expands --no to --no-yes, which it reads as an option with a value.
+    ("npx", ["--no", "false", "some-mcp"], "npx some-mcp"),
+    # npm's install-script switches, which the npm exec page lists as Boolean.
+    ("npm", ["exec", "--strict-allow-scripts", "some-mcp"], "npm exec some-mcp"),
+    ("npx", ["--dangerously-allow-all-scripts", "some-mcp"], "npx some-mcp"),
     ("npx", ["-y", "github:owner/some-mcp?t=se\ncret"], "npx github:owner/some-mcp?***"),
 ])
 def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
@@ -155,7 +185,37 @@ def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     # A Python interpreter, and help, are no package.
     ("uvx", ["cpython", "-m", "server"]),
     ("uvx", ["python3.13t", "-m", "server"]),
+    ("uvx", ["python3.13d", "-V"]),
+    ("uvx", ["python3.13rc1"]),
+    # PEP 440 spellings of a pre-release, which uv's version parser takes.
+    ("uvx", ["python3.13-rc1"]),
+    ("uvx", ["python312.alpha2"]),
+    ("uvx", ["Python>=3.12,<3.13"]),
+    ("uvx", ["--from", "python>=3.13rc1", "python"]),
+    # uv reads a `--from` value as an interpreter request too, and then runs the command in it.
+    ("uvx", ["--from", "cpython3.12", "python"]),
     ("uvx", ["--help", "some-mcp"]),
+    # Help or the version inside a cluster of short options prints it and runs nothing.
+    ("uvx", ["-vh", "some-mcp"]),
+    ("uvx", ["-qV", "some-mcp"]),
+    ("uvx", ["-hp3.12", "some-mcp"]),
+    # npm reads -h, -H, -?, --help and --usage as usage, which it prints in place of running,
+    # and -v, --version and --versions as a request for its version (lib/npm.js).
+    ("npm", ["exec", "-h", "--package=some-mcp"]),
+    ("npm", ["exec", "-H", "--package=some-mcp"]),
+    ("npm", ["exec", "some-mcp", "--help"]),
+    ("npm", ["exec", "some-mcp", "-?"]),
+    ("npm", ["exec", "some-mcp", "--usage"]),
+    # nopt reads a Boolean option with any value but `false` as on.
+    ("npm", ["exec", "--usage=1", "some-mcp"]),
+    # Another setting turned off leaves usage on.
+    ("npm", ["exec", "--usage", "--version=false", "some-mcp"]),
+    # --no-usage false turns usage back on, as nopt negates the value.
+    ("npx", ["--usage", "--no-usage", "false", "some-mcp"]),
+    ("npx", ["-h", "some-mcp"]),
+    ("npm", ["exec", "some-mcp", "--version"]),
+    ("npx", ["--package=some-mcp", "-v", "some-bin"]),
+    ("npm", ["exec", "some-mcp", "--versions"]),
     # npm reads these as an archive and a folder.
     ("npx", ["-y", "alias@some-mcp.tgz"]),
     ("npx", ["-y", "alias@."]),
@@ -573,6 +633,26 @@ def test_without_the_pack_no_mcp_rule_runs(tree):
 def test_each_mcp_file_is_read(tree, path, text):
     root = tree({path: text, ".skillchecker.yaml": PACK})
     assert [(p, m.split(": ", 1)[1]) for _, p, _, m in _pack(root)] == [(path, "server 's': npx some-mcp")]
+
+
+@pytest.mark.parametrize("git, found", [(True, ["mcp.json"]), (False, [])])
+def test_a_github_folder_linted_as_the_root_reads_its_mcp_file_in_the_bare_format(tree, git, found):
+    # Its path from the Git root is .github/mcp.json, as for a kind's globs.
+    server = {**_stdio("npx", "some-mcp"), "tools": ["*"], "env": {"GITHUB_TOKEN": GITHUB}}
+    root = tree({".github/mcp.json": json.dumps({"s": server}),
+                 ".github/.skillchecker.yaml": PACK})
+    if git:
+        (root / ".git").mkdir()
+    assert [p for _, p, _, _ in _pack(root / ".github")] == found
+    assert [p for p, _, _ in _credentials(root / ".github")] == found
+    assert [p for _, p, *_ in _copilot(root / ".github")] == found
+
+
+def test_an_interpreter_request_is_read_in_linear_time(tree):
+    import time
+    start = time.monotonic()
+    assert _unpinned_details(tree, "uvx", ["python" + ">=1 " * 26 + "!"]) == []
+    assert time.monotonic() - start < 5
 
 
 def test_a_plugin_manifest_is_read_for_its_mcp_servers_only(tree):
