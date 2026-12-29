@@ -8,22 +8,26 @@ All notable changes to this project are listed here. The format follows
 
 ### Upgrading from 0.23.0
 
-- **A `format: regex` that `re` cannot compile is a finding (#450):** in a `schema` check, of a
-  repository rule or of a host profile, a string under `format: regex` that Python's `re`
-  refuses with an `OverflowError` or a `ValueError`, such as `a{4294967296}`, now gets that
-  rule's finding at its line, such as `invalid: model (format)`, as a pattern `re` refuses with
-  `re.error` did; lint stopped with a traceback on it before. No shipped host schema uses the
-  format, so only repository rules and `host-dirs` profiles that do are affected. A run that
-  stopped there (exit `1`) now finishes, and passes where that rule's severity is below
-  `--fail-on` and nothing else fails it. The findings are new, with fingerprints of their own;
-  no other finding comes, goes or moves.
+- **A regex that `re` cannot compile fails as one it refuses with `re.error` does (#450):** in
+  a `schema` check, of a repository rule or of a host profile, a string under `format: regex`
+  that Python's `re` refuses with an `OverflowError` or a `ValueError`, such as
+  `a{4294967296}`, now fails the format, where lint stopped with a traceback (exit `1`). Where
+  that fails the schema, the rule's finding comes at its line, such as
+  `invalid: model (format)`; under `not` or in one branch of `anyOf`, the schema can pass. No
+  shipped host schema uses the format, so only repository rules and `host-dirs` profiles that
+  do are affected. Such a run now finishes, and passes where no finding of a severity at or
+  above `--fail-on` comes. The findings are new, with fingerprints of their own; no other
+  finding comes, goes or moves. Such a pattern in a schema check's own schema, as a `pattern`
+  or a `patternProperties` name, is now a config error, `invalid JSON Schema: ... is not a
+  'regex'`, which exits `2`, where it also stopped lint with a traceback.
 
 ### Fixed
 
 - A `schema` check no longer stops lint with a traceback on a string under `format: regex` that
   Python's `re` cannot compile for a reason other than `re.error`: a repeat count past its
   limit (`OverflowError`) or with more digits than `int()` converts (`ValueError`). The string
-  fails the format, as the config file's own `regex` check already found (#450).
+  fails the format, as the config file's own `regex` check already found; such a pattern in
+  the schema itself is a config error (#450).
 
 - The judge measurement's `measure.py` (`bench/judge`, not part of the package) runs the judge
   it checks (#461). It ran `python -m skillchecker`, which imports a `skillchecker` package in

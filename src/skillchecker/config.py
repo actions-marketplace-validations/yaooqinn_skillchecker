@@ -214,7 +214,7 @@ def check_schema(schema: dict, where: str) -> None:
         raise ConfigError(f"{where}: the schema is not JSON data, contains itself or nests "
                           "too deeply") from exc
     try:
-        Draft202012Validator.check_schema(schema)
+        Draft202012Validator.check_schema(schema, format_checker=_FORMATS)
     except SchemaError as exc:
         raise ConfigError(f"{where}: invalid JSON Schema: {exc.message}") from exc
     subs = list(_subschemas(schema, where))
