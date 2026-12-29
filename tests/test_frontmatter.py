@@ -571,9 +571,20 @@ def test_a_toml_file_within_the_limits_is_read(text):
 
 
 @pytest.mark.skipif(not HAS_DIGIT_LIMIT, reason="this Python converts an int of any length")
-def test_an_integer_longer_than_python_converts_is_not_toml(default_int_digit_limit):
-    doc = parse_bytes(("a = 1\nb = " + "1" * 5000 + "\n").encode(), "toml")
-    assert (doc.frontmatter, doc.error) == ({}, ("not TOML", 1))
+@pytest.mark.parametrize("text, line", [
+    ("a = 1\nb = " + "1" * 5000 + "\n", 2),
+    # In an array and an inline table, after digits a string holds and digits of a key (#451).
+    ('a = "' + "1" * 5000 + '"\nb = [\n  1,\n  -' + "1_1" * 2500 + "]\n", 4),
+    ("a = 1\n" + "1" * 5000 + " = 1\nb = {c = 1, d = +" + "1" * 5000 + "}\n", 3),
+])
+def test_an_integer_longer_than_python_converts_is_outside_64_bits_at_its_line(
+        default_int_digit_limit, text, line):
+    doc = parse_bytes(text.encode(), "toml")
+    assert (doc.frontmatter, doc.error) == ({}, ("not TOML: an integer outside 64 bits", line))
+
+
+def test_a_key_of_more_digits_than_python_converts_is_toml(default_int_digit_limit):
+    assert parse_bytes(("1" * 5000 + " = 1\n").encode(), "toml").error is None
 
 
 @pytest.mark.parametrize("text, error", [

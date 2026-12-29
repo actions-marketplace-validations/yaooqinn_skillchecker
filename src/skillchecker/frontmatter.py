@@ -1267,7 +1267,19 @@ class _TomlWalk:
                 if text[i] == ",":
                     i = _TOML_GAP.match(text, i + 1).end()
             return i + 1
-        return _TOML_VALUE.match(text, i).end()
+        end = _TOML_VALUE.match(text, i).end()
+        if _longer_than_int_converts(text[i:end]):
+            raise Unwalkable("not TOML: an integer outside 64 bits", self.line_of(i))
+        return end
+
+
+def _longer_than_int_converts(value: str) -> bool:
+    """Whether `value`, a TOML value's text, is a decimal integer of more digits than int()
+    converts (sys.get_int_max_str_digits), on which the reader stops without a position.
+    Such an integer is far outside 64 bits."""
+    digits = value.lstrip("+-").replace("_", "")
+    limit = sys.get_int_max_str_digits() if hasattr(sys, "get_int_max_str_digits") else 0
+    return 0 < limit < len(digits) and digits.isascii() and digits.isdigit()
 
 
 def _outside_64_bits(value: object, path: KeyPath = ()) -> KeyPath | None:
@@ -1301,6 +1313,13 @@ def parse_toml(text: str) -> Document:
     except RecursionError:  # past MAX_DEPTH, where the reader stops; Tomli 2.5 at 400 levels
         return Document(lines, {}, error=(f"TOML nests deeper than {MAX_DEPTH} levels", 1))
     except ValueError as exc:  # TOMLDecodeError, or an integer longer than int() converts
+        if not isinstance(exc, tomllib.TOMLDecodeError):
+            # The reader names no position, and the text up to that integer is TOML: the walk
+            # reads that far and stops at the integer, at its line.
+            try:
+                _TomlWalk(text, line_of).run()
+            except Unwalkable as stop:
+                return Document(lines, {}, error=(str(stop), stop.line))
         # The reader counts lines by LF only; the index it names gives the line as counted here.
         at = _TOML_ERROR_AT.search(str(exc))  # else "(at end of document)", or no position
         index = len(text) if isinstance(exc, tomllib.TOMLDecodeError) else 0

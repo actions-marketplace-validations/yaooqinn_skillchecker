@@ -584,7 +584,7 @@ one reports only `repo.schema-unchecked` (an error), once for the file, however 
 stop. It names no key and keeps no other finding of that check, since which key a schema meets
 first, and what it finds before, can change from run to run. Quote such keys to have them
 checked. A schema check that recurses past Python's recursion limit on a deeply nested value,
-such as `uniqueItems` comparing two arrays nested hundreds deep, stops too: it reports
+such as `const` comparing a value nested hundreds deep, stops too: it reports
 `repo.not-checked` (an error) for the file in place of that check's other findings.
 
 Like the reference parser, the frontmatter ends at the first later line that is `---`, even

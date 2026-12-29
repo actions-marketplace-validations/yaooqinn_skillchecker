@@ -2,7 +2,7 @@
 and the validator class that checks them."""
 import math
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 from fractions import Fraction
 from typing import Any
 
@@ -86,5 +86,37 @@ def _additional_properties(validator: Any, additional: Any, instance: Any,
         yield from _JSONSCHEMA_ADDITIONAL_PROPERTIES(validator, additional, instance, schema)
 
 
+def _unique_key(value: Any) -> Any:
+    """A key equal for two values just when jsonschema finds them equal: a string by its text,
+    true and false apart from 1 and 0, a sequence (a YAML tuple or binary too) and a mapping by
+    their items, any other value, such as a number or a YAML set, as Python compares it. So nan
+    is equal to no other value (#451). Recursive, as jsonschema's own comparison is."""
+    if isinstance(value, (str, bool)):
+        return (type(value), value)
+    if isinstance(value, Sequence):
+        return (Sequence, tuple(map(_unique_key, value)))
+    if isinstance(value, Mapping):
+        return (Mapping, frozenset((key, _unique_key(item)) for key, item in value.items()))
+    if isinstance(value, (set, frozenset)):
+        return (set, frozenset(value))
+    return (object, value)
+
+
+def _unique_items(validator: Validator, unique: bool, instance: Any,
+                  schema: dict) -> Iterator[ValidationError]:
+    """jsonschema's uniqueItems, by a set of keys. jsonschema sorts the items and compares
+    neighbours, which nan, unordered with any number, can keep apart, and compares each pair of
+    items that do not sort, such as objects, in time by their count squared (#451)."""
+    if unique and validator.is_type(instance, "array"):
+        keys = set()
+        for item in instance:
+            key = _unique_key(item)
+            if key in keys:
+                yield ValidationError(f"{instance!r} has non-unique elements")
+                return
+            keys.add(key)
+
+
 SchemaValidator = extend(Draft202012Validator, {"multipleOf": _multiple_of,
-                                                "additionalProperties": _additional_properties})
+                                                "additionalProperties": _additional_properties,
+                                                "uniqueItems": _unique_items})

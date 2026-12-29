@@ -611,14 +611,17 @@ no page names it and the loader at that tag reads no such file, so it is not in 
   on the other.
 - A BOM at the start is skipped, as Codex's reader skips it.
 - A file that is not TOML is the error `not TOML`, on the line the reader names (or the last
-  line, for an error at the end of the document, and line 1 for an integer longer than Python
-  converts). The reader's own message is not shown: it can quote the file, such as a table
+  line, for an error at the end of the document). The reader's own message is not shown: it
+  can quote the file, such as a table
   name it says is declared twice, and it differs between Python versions and Tomli releases,
   which would move a fingerprint. An integer outside the 64-bit range, which Python's readers
   take, is `not TOML: an integer outside 64 bits`, on its line: Codex's reader refuses it, as
   TOML requires, its `toml::Value` holding an `i64`
   ([`toml` 0.9.11 `value.rs#L438-L448`](https://github.com/toml-rs/toml/blob/toml-v0.9.11/crates/toml/src/value.rs#L438-L448),
   [`de/deserializer/value.rs#L95-L106`](https://github.com/toml-rs/toml/blob/toml-v0.9.11/crates/toml/src/de/deserializer/value.rs#L95-L106)).
+  So is a decimal integer of more digits than Python's `int()` converts (4,300 by default), on
+  which the reader stops without naming a position: the walk below reads the text up to it,
+  which the reader has accepted, and gives its line.
 - The reader gives values without their positions, so `_TomlWalk` walks the text the
   reader has accepted and records the line of each key, table and array item by key path, as
   `_json_key_lines` does for JSON: table headers, an array of tables by its index, dotted and

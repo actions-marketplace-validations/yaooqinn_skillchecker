@@ -1321,22 +1321,72 @@ def test_a_host_schema_reports_the_stop_alone_and_with_a_rule(tree):
 
 def test_a_value_too_deep_for_a_schema_check_is_reported_not_a_crash(tree, capsys,
                                                                     monkeypatch):
-    # jsonschema compares the two arrays recursively, past Python's recursion limit (#445).
+    # jsonschema compares the value with const recursively, past Python's recursion limit
+    # (#445). A const this deep comes from a host schema, which a JSON file holds.
     a, b = 0, 1
     for _ in range(350):
         a, b = [a], [b]
-    rules = [{"id": "repo.unique", "kinds": ["mcp-config"], "severity": "warning",
-              "message": "expected unique items", "source": "https://example.com/guide",
-              "check": {"type": "schema",
-                        "schema": {"properties": {"items": {"uniqueItems": True}}}}}]
-    root = tree({".mcp.json": json.dumps({"mcpServers": {}, "items": [a, b]}),
-                 ".skillchecker.yaml": {"version": 1, "rules": rules}})
+    profile = ("host: acme\ntitle: acme\nkinds:\n  mcp-config:\n    schema: mcp.schema.json\n"
+               "    rules:\n      - id: host.acme.same\n        severity: warning\n"
+               "        message: expected the same items\n        source: https://example.com/guide\n")
+    root = tree({"hosts/acme/profile.yaml": profile,
+                 "hosts/acme/mcp.schema.json": json.dumps({"properties": {"items": {
+                     "const": b, "x-rule": "host.acme.same"}}}),
+                 ".mcp.json": json.dumps({"mcpServers": {}, "items": a}),
+                 ".skillchecker.yaml": {"version": 1, "host-dirs": ["hosts"]}})
     monkeypatch.chdir(root)
-    assert main(["lint", ".", "--hosts", "spec", "--format", "json"]) == 1
+    assert main(["lint", ".", "--hosts", "acme", "--format", "json"]) == 1
     findings = json.loads(capsys.readouterr().out)["findings"]
     assert [(f["id"], f["path"], f["line"], f["severity"]) for f in findings] == [
         ("repo.not-checked", ".mcp.json", None, "error")]
     assert findings[0]["message"] == "not checked: the schema check stopped: nests too deeply"
+
+
+def _unique_items_found(tree, items: str) -> list:
+    """The findings of a uniqueItems rule on `items`, an array in Codex's config.toml."""
+    rules = [{"id": "repo.unique", "kinds": ["mcp-config"], "severity": "error",
+              "message": "expected unique items", "source": "https://example.com/guide",
+              "check": {"type": "schema",
+                        "schema": {"properties": {"items": {"uniqueItems": True}}}}}]
+    root = tree({".codex/config.toml": f"items = {items}\n",
+                 ".skillchecker.yaml": {"version": 1, "rules": rules}})
+    return [(f.id, f.line, f.message) for f in run(root, ["spec"])]
+
+
+@pytest.mark.parametrize("items, found", [
+    ("[1, 0, 1]", True),
+    # TOML holds nan, which compares as neither less nor greater than a number (#451).
+    ("[1, nan, 1]", True),
+    ("[1, nan, 1.0, inf]", True),
+    # nan is equal to no value, as jsonschema finds of two nan values that are not one object.
+    ("[nan, nan]", False),
+])
+def test_unique_items_finds_a_repeat_beside_nan(tree, items, found):
+    assert _unique_items_found(tree, items) == (
+        [("repo.unique", 1, "expected unique items: items (uniqueItems)")] if found else [])
+
+
+@pytest.mark.parametrize("items", [
+    "[1, 1.0]", "[true, 1]", "[false, 0, '0']", "[[1, true], [1, 1]]", "[{a: 1}, {a: 1.0}]",
+    "[{a: [1]}, {a: [true]}]", "[{1: a}, {true: a}]", "[2020-01-01, 2020-01-01]",
+    "[null, ~]", "[!!binary aGk=, [104, 105]]", "[!!set {a, b}, !!set {b, a}]",
+    "[!!set {1}, !!set {true}]", "[!!omap [a: 1], [[a, 1]]]", "[!!pairs [a: {b: 1}], [[a, {b: 2}]]]",
+])
+def test_unique_items_agrees_with_jsonschema_on_each_yaml_value(items):
+    # A key built from each item stands for jsonschema's comparison of two items (#451).
+    instance = {"items": yaml.safe_load(items)}
+    schema = {"properties": {"items": {"uniqueItems": True}}}
+    assert engine.SchemaValidator(schema).is_valid(instance) == Draft202012Validator(
+        schema).is_valid(instance)
+
+
+def test_unique_items_over_many_tables_takes_time_in_proportion(tree):
+    # Tables do not sort, and jsonschema compared each pair: 2,000 took 4.8 s (#451).
+    tables = [f"{{name = 't{i}', n = {i}}}" for i in range(5000)]
+    started = time.process_time()
+    found = _unique_items_found(tree, "[" + ", ".join([*tables, tables[0]]) + "]")
+    assert time.process_time() - started < 3
+    assert found == [("repo.unique", 1, "expected unique items: items (uniqueItems)")]
 
 
 @pytest.mark.parametrize("call", ["raise", "compile", "escape", "search-value", "search-list",

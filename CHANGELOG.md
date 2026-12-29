@@ -6,7 +6,36 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.23.0
+
+- **`uniqueItems` in a `schema` check compares items by value in one pass (#451):** in a
+  repository rule or a host profile, an array with `nan` (TOML's, or YAML's `.nan`) beside a
+  repeated value, such as `[1, nan, 1]`, now gets that rule's finding, as `[1, 0, 1]` does; two
+  `nan` stay unequal, as before. An array nested deeper than about 330 levels, which 0.23.0
+  reported as `repo.not-checked` (`the schema check stopped: nests too deeply`) under
+  `uniqueItems`, is now checked up to about 990 levels: its `repo.not-checked` goes, and the
+  rule's own finding comes where items repeat. Every other array gets the result it got. So a
+  run that passed can fail, and one that failed can pass; the new findings get fingerprints of
+  their own, and a baseline entry for a `repo.not-checked` that goes no longer matches.
+- **A TOML decimal integer of more digits than Python converts is outside 64 bits on its line
+  (#451):** in a `.codex/config.toml` or another file of a kind read as TOML, such an integer
+  was `not TOML` on line 1; it is now `not TOML: an integer outside 64 bits` on the line of the
+  integer, as one written in another base is. The finding that reports it,
+  `repo.frontmatter-unchecked` or a rule that reports the parse failure itself, keeps its id
+  and severity, but its detail and line change, and so do its 16 hex digits: a baseline entry
+  for it no longer matches. No run that passed fails, or the reverse, for this alone.
+
 ### Fixed
+
+- `uniqueItems` in a `schema` check no longer misses a repeated value beside `nan`: jsonschema
+  sorts the items and compares neighbours, and `nan`, unordered with any number, could keep the
+  two apart. It no longer takes time by the square of the items either, as jsonschema took for
+  items it cannot sort, such as tables: 5,000 inline tables in a TOML array took 14.6 CPU
+  seconds. Each item now gets a key equal to another's just when jsonschema finds the two
+  equal, and the keys go in a set (#451).
+- A TOML decimal integer of more digits than Python's `int()` converts (4,300 by default) is
+  `not TOML: an integer outside 64 bits` on its own line, as Codex refuses it, where the reader
+  stopped without a position and the error was `not TOML` on line 1 (#451).
 
 - The judge measurement's `measure.py` (`bench/judge`, not part of the package) runs the judge
   it checks (#461). It ran `python -m skillchecker`, which imports a `skillchecker` package in
