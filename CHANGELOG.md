@@ -40,7 +40,7 @@ All notable changes to this project are listed here. The format follows
   a string in another form that names a launcher is reported as `repo.not-checked`, rather
   than guessed. On the 32 repositories of the release trials it adds 4 warnings and 1
   `repo.not-checked`; on 2,110 public `.mcp.json`, `.vscode/mcp.json` and `.codex/config.toml`
-  files it adds 152 warnings and 8 `repo.not-checked`, each the pattern it names, and removes
+  files it adds 156 warnings and 8 `repo.not-checked`, each the pattern it names, and removes
   none ([docs/mcp-config.md](docs/mcp-config.md#more-launchers)).
 
 ## [0.24.0] - 2026-12-29

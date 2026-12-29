@@ -2459,10 +2459,12 @@ _RUNNERS = {
                    frozenset({"--call", "-c"}), booleans=True),
     "npm exec": _Runner(_NPM_VALUED, _NPM_FLAGS, frozenset({"--package"}),
                         frozenset({"--call", "-c"}), interleaved=True, booleans=True),
-    # bunx's flags, from its page; it reads them before the package.
-    "bunx": _Runner(frozenset({"--cwd", "--env-file", "--minimum-release-age"}),
-                    frozenset({"--bun", "--no-install", "--use-system-ca", "--use-openssl-ca",
-                               "--use-bundled-ca", "--trust", "--verbose", "--silent"}),
+    # bunx's options, from its page and its parser (bunx_command.rs), which also takes npm's
+    # `-y`/`--yes` and `--no`/`-n` as flags; it reads them before the package.
+    "bunx": _Runner(frozenset({"--cwd", "--env-file", "--minimum-release-age", "--registry"}),
+                    frozenset({"--bun", "-b", "--no-install", "--no", "-n", "--yes", "-y",
+                               "--use-system-ca", "--use-openssl-ca", "--use-bundled-ca",
+                               "--trust", "--verbose", "--silent"}),
                     frozenset({"--package", "-p"}), frozenset()),
     # pnpm dlx's options, from its page; --shell-mode runs the command in a shell.
     "pnpm dlx": _Runner(frozenset({"--allow-build", "--minimum-release-age",
@@ -2697,7 +2699,9 @@ _DOCKER_VALUED = frozenset({
     "--oom-score-adj", "--pid", "--pids-limit", "--platform", "--publish", "-p", "--pull",
     "--restart", "--runtime", "--security-opt", "--shm-size", "--stop-signal", "--stop-timeout",
     "--storage-opt", "--sysctl", "--tmpfs", "--ulimit", "--umask", "--user", "-u", "--userns",
-    "--uts", "--volume", "-v", "--volume-driver", "--volumes-from", "--workdir", "-w"})
+    "--uts", "--volume", "-v", "--volume-driver", "--volumes-from", "--workdir", "-w",
+    # Hidden in the reference, and registered with a value in cli/command/container/opts.go.
+    "--dns-opt", "--net", "--net-alias"})
 _DOCKER_FLAGS = frozenset({
     "--detach", "-d", "--help", "--init", "--interactive", "-i", "--no-healthcheck",
     "--oom-kill-disable", "--privileged", "--publish-all", "-P", "--quiet", "-q", "--read-only",
@@ -2748,19 +2752,29 @@ def _image(args: list, start: int, valued: frozenset[str], flags: frozenset[str]
     may take the next argument as its value."""
     args = [_short(arg, valued, flags) for arg in args]
     options, first = _options(args, start, valued)
-    if first is None or any(name in ("--help", "--rootfs") or value is None and name not in flags
+    # A flag given `=false` is off, as both read a boolean.
+    if first is None or any(name in ("--help", "--rootfs") and (value or "").lower() != "false"
+                            or value is None and name not in flags
                             for name, value, _ in options):
         return []
     return [(first, args[first])]
 
 
-def _image_unpinned(ref: str) -> bool:
+# Podman's transports for an image it does not pull from a registry.
+_PODMAN_LOCAL = re.compile(
+    r"(?:containers-storage|dir|docker-archive|docker-daemon|oci|oci-archive|sif):")
+
+
+def _image_unpinned(ref: str, *, podman: bool = False) -> bool:
     """Whether an image reference names an image in a registry by a name, with or without a
     tag, and no digest. An image ID, a digest, podman's local transports (`oci-archive:` and
-    the like) and text that is no reference, such as one with an upper-case name, are not."""
-    ref = ref.removeprefix("docker://")
-    if (re.fullmatch(r"(?:sha256:)?[0-9a-f]{64}", ref) or "@" in ref or re.match(
-            r"(?:containers-storage|dir|docker-archive|docker-daemon|oci|oci-archive|sif):", ref)):
+    the like; for docker, such a prefix is a name and a tag) and text that is no reference,
+    such as one with an upper-case name, are not."""
+    if podman:
+        ref = ref.removeprefix("docker://")
+        if _PODMAN_LOCAL.match(ref):
+            return False
+    if re.fullmatch(r"(?:sha256:)?[0-9a-f]{64}", ref) or "@" in ref:
         return False
     head, slash, last = ref.rpartition("/")
     name, colon, tag = last.partition(":")
@@ -2768,8 +2782,9 @@ def _image_unpinned(ref: str) -> bool:
         return False
     components = f"{head}{slash}{name}".split("/")
     # The first of several components is a registry host when it has a '.' or a port, or is
-    # localhost.
-    if len(components) > 1 and re.fullmatch(r"[A-Za-z0-9.-]+(?::[0-9]+)?", components[0]) and (
+    # localhost or an IPv6 address in brackets.
+    if len(components) > 1 and re.fullmatch(
+            r"(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]+)?", components[0]) and (
             re.search(r"[.:]", components[0]) or components[0] == "localhost"):
         components = components[1:]
     return all(_IMAGE_COMPONENT.fullmatch(component) for component in components)
@@ -2782,6 +2797,10 @@ def _npm_specs(runner: str) -> Callable[[list, int], list[tuple[int, str]]]:
 def _image_refs(valued: frozenset[str], flags: frozenset[str]
                 ) -> Callable[[list, int], list[tuple[int, str]]]:
     return lambda args, start: _image(args, start, valued, flags)
+
+
+def _podman_image_unpinned(ref: str) -> bool:
+    return _image_unpinned(ref, podman=True)
 
 
 # Each launcher, by the command's base name and the arguments that name it, with the reader of
@@ -2806,9 +2825,9 @@ _LAUNCHERS: dict[tuple[str, tuple[str, ...]],
     ("docker", ("run",)): (_image_refs(_DOCKER_VALUED, _DOCKER_FLAGS), _image_unpinned),
     ("docker", ("container", "run")): (_image_refs(_DOCKER_VALUED, _DOCKER_FLAGS),
                                        _image_unpinned),
-    ("podman", ("run",)): (_image_refs(_PODMAN_VALUED, _PODMAN_FLAGS), _image_unpinned),
+    ("podman", ("run",)): (_image_refs(_PODMAN_VALUED, _PODMAN_FLAGS), _podman_image_unpinned),
     ("podman", ("container", "run")): (_image_refs(_PODMAN_VALUED, _PODMAN_FLAGS),
-                                       _image_unpinned),
+                                       _podman_image_unpinned),
 }
 
 
@@ -2819,23 +2838,27 @@ class _Unread(NamedTuple):
     shell: str
 
 
-def _launched(command: str, args: list) -> tuple[str, list[_Package]] | _Unread | None:
+def _launched(command: str, args: list, depth: int = 0
+              ) -> tuple[str, list[_Package]] | _Unread | None:
     """(the launcher as shown, each package it installs) for a server that starts one of
     `_LAUNCHERS`, by the command's base name without .exe or .cmd, also inside a shell's
-    command string (`_shell_launched`); else None."""
+    command string (`_shell_launched`), `depth` shells deep; else None."""
     name = re.sub(r"\.(?:exe|cmd)\Z", "", re.split(r"[/\\]", command)[-1].lower())
     for (launcher, words), (packages, unpinned) in _LAUNCHERS.items():
         if name == launcher and args[:len(words)] == list(words):
             return (" ".join([name, *words]),
                     [(i, spec, unpinned) for i, spec in packages(args, len(words))])
-    return _shell_launched(name, args)
+    return _shell_launched(name, args, depth)
 
 
-# A launcher's name and the words that name it, as a word of a shell string.
+# A launcher's name and the words that name it, as a word of a shell string, quoted or not.
 _LAUNCHER_WORDS = re.compile("|".join(
     r"(?<![\w.-])" + re.escape(name) + r"(?:\.exe|\.cmd)?"
-    + "".join(r"\s+" + re.escape(word) for word in words) + r"(?![\w.-])"
+    + "".join(r"[\"']?\s+[\"']?" + re.escape(word) for word in words) + r"(?![\w.-])"
     for name, words in _LAUNCHERS), re.I)
+# How many shells deep a launcher is read, so that a chain such as `cmd /c cmd /c ...` is
+# reported as not read, not followed until Python's recursion limit.
+_SHELL_DEPTH = 8
 # The POSIX shells read, and the options of theirs that take a value (`-o pipefail`).
 _SHELLS = frozenset({"sh", "bash", "zsh", "dash"})
 _SHELL_VALUED = frozenset({"-o", "+o", "-O", "+O", "--rcfile", "--init-file"})
@@ -2894,21 +2917,23 @@ def _posix_words(text: str) -> list[str] | None:
 def _cmd_words(args: list) -> list[str] | None:
     """The words cmd runs after `/c` or `/k` for `args`, when they hold none of cmd's special
     characters (`&<>()^|`, `%` and `!` of variables, and `@` before the command) nor a quote:
-    each argument is a word, or one argument with spaces, which a host quotes and cmd
-    unquotes, is split at them; else None."""
+    one argument with spaces, which a host quotes and cmd unquotes, is split at them; of
+    several, each is a word, when the first, the command, has no space and so no quote
+    before it for cmd to strip; else None."""
     if not args or not all(isinstance(arg, str) for arg in args) or args[0].startswith("@") or any(
             re.search(r"[\"&<>()^|%!]", arg) for arg in args):
         return None
     if len(args) == 1:
         return args[0].split()
-    return None if any(re.search(r"\s", arg) or not arg for arg in args) else list(args)
+    return None if re.search(r"\s", args[0]) or not args[0] else list(args)
 
 
-def _shell_launched(name: str, args: list) -> tuple[str, list[_Package]] | _Unread | None:
+def _shell_launched(name: str, args: list, depth: int
+                    ) -> tuple[str, list[_Package]] | _Unread | None:
     """For a POSIX shell's `-c` string or cmd's `/c` (or `/k`) command, the launcher it
     starts, read as `_launched` reads a server's command, when the string is one simple
     command, after `exec` and the variables set for it; `_Unread` when it is not one and
-    names a launcher; else None."""
+    names a launcher, or when it is `_SHELL_DEPTH` shells deep; else None."""
     if name in _SHELLS:
         at, shell = _posix_command(args), f"{name} -c"
         words = None if at is None else _posix_words(args[at])
@@ -2927,6 +2952,8 @@ def _shell_launched(name: str, args: list) -> tuple[str, list[_Package]] | _Unre
         return None
     if at is None:
         return None
+    if depth >= _SHELL_DEPTH:
+        return _Unread(at, shell)
     if name in _SHELLS:  # cmd sets no variable for one command, and has no exec
         while words and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", words[0], re.S):
             words = words[1:]
@@ -2934,7 +2961,7 @@ def _shell_launched(name: str, args: list) -> tuple[str, list[_Package]] | _Unre
             words = None if words[1:2] and words[1].startswith("-") else words[1:]
     if words is None or words and words[0] in _SHELL_RESERVED:
         return _Unread(at, shell) if _LAUNCHER_WORDS.search(text) else None
-    launch = _launched(words[0], words[1:]) if words else None
+    launch = _launched(words[0], words[1:], depth + 1) if words else None
     if isinstance(launch, _Unread):
         return _Unread(at, shell)
     if launch is None:

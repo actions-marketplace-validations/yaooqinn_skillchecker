@@ -370,9 +370,11 @@ launcher reads them:
   `[extras]` or before a version clause). The command `python`, with or without a version, is
   no package.
 - `bunx`, and `bun` with `x` first: as `npx`, options up to the package ("The `--bun` flag must
-  occur _before_ the executable name"); `-p`/`--package`, `--cwd`, `--env-file` and
-  `--minimum-release-age` take a value, the page's other flags do not. The packages are the
-  `--package` values, else the first positional argument.
+  occur _before_ the executable name"); `-p`/`--package`, `--cwd`, `--env-file`,
+  `--minimum-release-age` and `--registry` take a value, the page's other flags do not, nor do
+  `-b` (`--bun`), and npm's `-y`/`--yes` and `--no`/`-n`, which bunx's parser
+  ([`bunx_command.rs`](https://github.com/oven-sh/bun/blob/dab3439b1193/src/runtime/cli/bunx_command.rs))
+  takes as flags. The packages are the `--package` values, else the first positional argument.
 - `pnpm dlx`, `pnpx` and `pnx` (the page's aliases): `--package`, `--allow-build`,
   `--minimum-release-age`, `--minimum-release-age-exclude`, `--cpu`, `--os` and `--libc` take a
   value; `--shell-mode`/`-c` and `--silent`/`-s` are flags. The packages are the `--package`
@@ -387,8 +389,9 @@ launcher reads them:
   `--cooldown` and `--backend` take a value, as the CLI reference lists them. The packages are
   each `--with` value and the last `--spec` value, else the app, which pipx reads as a
   requirement ([`run.py`](https://github.com/pypa/pipx/blob/main/src/pipx/commands/run.py)),
-  unless it names a script (`.py`, a local file or a URL) or `--path` or `--pypackages` asks for
-  a local one. After an option the reference does not list, none is read.
+  unless it ends in `.py` or is a URL, or `--path` or `--pypackages` asks for a local one;
+  pipx also runs a local file of any other name, which the check, reading no file, reports as
+  a package. After an option the reference does not list, none is read.
 - `dnx`, and `dotnet` with `tool exec` or `dnx` first: the first positional argument is the
   package, `<id>[@<version>]`; options may come before or after it, up to `--`, and the page's
   `--source`, `--add-source`, `--configfile`, `--framework`, `-a`/`--arch` and
@@ -396,10 +399,15 @@ launcher reads them:
   version of a package with none.
 - `docker run` and `podman run`, also as `container run`: both read options up to the image,
   the first positional argument. The options that take a value are those of the `docker run`
-  reference's options table whose type is not `bool`, and those of the `podman run` man page
-  written `**--name**=*value*`; short flags may be clustered (`-it`), and a short option's
-  value may be attached (`-p8080:80`). Podman's `--rootfs` runs a folder, not an image. After
-  an option the lists do not know, no image is read.
+  reference's options table whose type is not `bool`, with the aliases it hides (`--net`,
+  `--net-alias`, `--dns-opt`, registered with a value in
+  [`opts.go`](https://github.com/docker/cli/blob/58061ce5aee82acd508c2d43605dbd7b18fb05de/cli/command/container/opts.go)),
+  and those of the `podman run` man page written `**--name**=*value*`; short flags may be
+  clustered (`-it`), and a short option's value may be attached (`-p8080:80`). Help, and
+  Podman's `--rootfs`, which runs a folder, not an image, read no image, unless given
+  `=false`; Podman's local transports (`oci-archive:` and the like) are no registry image,
+  while for Docker such a prefix is an image name with a tag. After an option the lists do not
+  know, no image is read.
 - A shell's command string: `sh`, `bash`, `zsh` or `dash` with `-c` (also in a cluster such as
   `-lc`, with `-o <option>` read as an option and its value) runs the first argument after its
   options as a command ([`sh`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/sh.html));
@@ -411,15 +419,17 @@ launcher reads them:
   quotes, no `#` or `~` that starts a word, no reserved word such as `if` or `time` first),
   after `exec` and the variables set for the command (`NAME=value`); for `cmd`, arguments with
   none of the characters its page names special for `/c` (`& < > ( ) @ ^ |`, `@` only before
-  the command), no `%` or `!` of a variable, and no quote, each argument one word, or one
-  argument split at its spaces, which a host quotes and `cmd` unquotes (its page: "If the first
-  character is an opening quotation mark, it's stripped along with the closing quotation
-  mark"). A string in another form that names a launcher, such as
-  `cd /srv && npx -y <package>` or `npx -y "$PKG"`, is reported as `repo.not-checked` (an
+  the command), no `%` or `!` of a variable, and no quote: one argument split at its spaces,
+  which a host quotes and `cmd` unquotes (its page: "If the first character is an opening
+  quotation mark, it's stripped along with the closing quotation mark"), or several, each one
+  word, when the first, the command, has no space. A string in another form that names a
+  launcher, such as `cd /srv && npx -y <package>` or `npx -y "$PKG"`, quoted or not, or a
+  launcher more than 8 shells deep, is reported as `repo.not-checked` (an
   error) on its line: `server '<name>': the sh -c string names a package launcher but is not
   one simple command, so security.mcp-unpinned-package did not read it`. A check that could not
   read what it reads must not pass, as for every check (`repo.not-checked`); the finding does
-  not guess the package. A string that names no launcher is not reported in any form.
+  not guess the package, nor whether the launcher's name is a command there: `echo npx > log`
+  is reported too. A string that names no launcher is not reported in any form.
 
 A package spec is reported when:
 
@@ -688,8 +698,9 @@ differ from the launcher:
   such a prefix is an option it does not know, and no package is read after it. `bunx`,
   `pnpm dlx` and `yarn dlx` take more options than their pages list, such as pnpm's
   configuration options; after one, no package is read.
-- `docker run` takes options its reference hides, such as `--net` for `--network`; with its
-  value apart, it is an option the check does not know, and no image is read. Podman resolves
+- `docker run` reads a value after its hidden aliases `--net`, `--net-alias` and `--dns-opt`,
+  and the check does too; another option it does not list is an option the check does not
+  know, and no image is read after it. Podman resolves
   a short name, such as `owner/image`, through the registries in `registries.conf`, so which
   registry gives the image is not in the file either; it is reported as any image with no
   digest.
@@ -699,8 +710,12 @@ differ from the launcher:
   asks for quotes around ``[ ] { } = ; ' + , ` ~``, which the check reads as part of a word:
   the page does not say what `/c` does with them unquoted. How a host joins `args` into a
   Windows command line is not documented;
-  the check reads one argument with spaces after `/c` as cmd unquotes it and several as
-  separate words, and any other mix as not one simple command.
+  the check reads one argument with spaces after `/c` as cmd unquotes it, and several as
+  separate words when the first has no space, as a host quotes an argument with spaces and
+  `cmd` strips no quote when the line does not start with one; it reads any other mix as not
+  one simple command. A launcher behind a wrapper word in a simple string, such as
+  `env FOO=1 npx ...` or `nohup npx ...`, is not read, as for a server whose command is that
+  wrapper.
 - `security.mcp-literal-credential` reads a JSON file as its reader gives it: of a key that one
   object repeats, such as a server's name or an `env` name, only the last value, which is the
   one JSON readers keep; and in the bare format a server named `mcpServers` or `servers` is
@@ -848,17 +863,17 @@ these launchers and is not a random sample.
 
 | Sample (query) | Files | Warnings added | `repo.not-checked` added | Removed |
 |---|---|---|---|---|
-| `.mcp.json` (`mcpServers filename:.mcp.json`) | 713 | 20: `cmd /c` 7, `docker run` 5, `pnpx` 4, `bunx` 3, `yarn dlx` 1 | 1 | 0 |
-| `.vscode/mcp.json` (`servers filename:mcp.json path:.vscode`) | 790 | 88: `docker run` 60, `cmd /c` 12, `bunx` 9, `pnpm dlx` 5, `podman run` 2 | 0 | 0 |
-| `.codex/config.toml` (`mcp_servers filename:config.toml`) | 607 | 44: `pnpm dlx` 21, `cmd /c` 16, `bunx` 5, `docker run` 2 | 7 | 0 |
-| Launchers (the 16 queries above) | 2,532 | 1,457: `pnpm dlx` 313, `cmd /c` 294, `bunx` and `bun x` 293, `docker run` 280, `dnx` and `dotnet` 152, `pipx run` 51, `podman run` 37, a POSIX shell's `-c` 18, `yarn dlx` 15, `pnpx` 4 | 97 | 0 |
+| `.mcp.json` (`mcpServers filename:.mcp.json`) | 713 | 21: `cmd /c` 7, `docker run` 5, `pnpx` 4, `bunx` 4, `yarn dlx` 1 | 1 | 0 |
+| `.vscode/mcp.json` (`servers filename:mcp.json path:.vscode`) | 790 | 90: `docker run` 60, `cmd /c` 12, `bunx` 11, `pnpm dlx` 5, `podman run` 2 | 0 | 0 |
+| `.codex/config.toml` (`mcp_servers filename:config.toml`) | 607 | 45: `pnpm dlx` 21, `cmd /c` 16, `bunx` 6, `docker run` 2 | 7 | 0 |
+| Launchers (the 16 queries above) | 2,532 | 1,597: `bunx` and `bun x` 427, `pnpm dlx` 313, `cmd /c` 300, `docker run` 280, `dnx` and `dotnet` 152, `pipx run` 51, `podman run` 37, a POSIX shell's `-c` 18, `yarn dlx` 15, `pnpx` 4 | 93 | 0 |
 
 In the first three samples every new finding was read against its file. Each warning is the
 pattern its detail names, on the line of its spec, and its package
 argument is the one the launcher installs: every `cmd /c` one is `npx` on a package with no
 version or `@latest`; the `bunx`, `pnpx`, `pnpm dlx` and `yarn dlx` ones are a package with no
 version or `@latest` (5 of the `bunx` ones pass `--no-install`, which runs an installed copy and
-fetches none; the file still names no version); of the 69 images, 46 have no tag, 5 `:latest`,
+fetches none, and 4 pass `-y`; the file still names no version); of the 69 images, 46 have no tag, 5 `:latest`,
 17 a version tag (such as `ghcr.io/github/github-mcp-server:1.0.2`), and 1 the tag `local` of a
 local build. No image in these three samples has a digest. Each `repo.not-checked` is a string
 with `$`, `;`, `&&` or a script around a launcher, such as `token=$(gh auth token) ...; exec npx
@@ -872,7 +887,11 @@ same way, each right: such as `pipx run --python /usr/local/bin/python3.12 analy
 flag), `cmd /c dnx NuGet.Mcp.Server --source <feed> --yes`, `podman run ... --tmpfs <spec> -v
 <spec> ... ghcr.io/ebirn/rea-container:latest` and `sh -c "exec podman run -i --rm --pull
 newer docker.io/timsmart/effect-mcp"`; its `repo.not-checked` strings are scripts such as
-`source .env && npx -y ... "$PG_DATABASE_URL"`. Its servers that start `docker` or `podman`
+`source .env && npx -y ... "$PG_DATABASE_URL"`. After the first review round, `bunx -y` is
+read (136 more findings, 2 of them under `cmd /c`, such as `bunx -y @upstash/context7-mcp`),
+and 4 `cmd /c npx` servers with an argument holding a space after the package, such as a
+Windows path, went from `repo.not-checked` to a warning on the package; those 4, and 6 of the
+136 drawn at random, were read too, each right. Its servers that start `docker` or `podman`
 and are not read start `docker mcp gateway run`, `docker compose` or `docker exec` (or
 `podman exec`), and one runs `pipx` with no `run`.
 

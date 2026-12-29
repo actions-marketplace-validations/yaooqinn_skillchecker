@@ -1044,7 +1044,7 @@ package with no exact version or a Git source with no ref
 ([measurements](docs/mcp-config.md#corpus-findings)); on 176 public Codex
 `.codex/config.toml` files, with 302 servers, it reports 81, each of the same patterns
 ([measurements](docs/mcp-config.md#measured-on-codexs-configtoml-files)). The launchers added
-for #431 add 4 servers and 1 `repo.not-checked` in the 32 repositories, and 152 servers and 8
+for #431 add 4 servers and 1 `repo.not-checked` in the 32 repositories, and 156 servers and 8
 `repo.not-checked` in 2,110 public `.mcp.json`, `.vscode/mcp.json` and `.codex/config.toml`
 files, each the pattern it names
 ([measurements](docs/mcp-config.md#more-launchers)).
