@@ -73,7 +73,9 @@ note says "not documented".
   [admin API key reference](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/admin_api_keys),
   Supabase's [Management API reference](https://supabase.com/docs/reference/api/introduction)
   (`Bearer sbp_...`) and [personal access tokens](https://supabase.com/docs/guides/platform/personal-access-tokens)
-  (a scoped token starts with `sbp_fc`), Context7's
+  (a scoped token starts with `sbp_fc`) and its CLI's
+  [access token pattern](https://github.com/supabase/cli/blob/811f6b9ac9a31f1cfe825a0c49c5f99998a0b6c7/apps/cli/src/auth/access-token.ts)
+  (`/^sbp_(oauth_|v0_)?[a-f0-9]{40}$/`: an OAuth token starts with `sbp_oauth_`), Context7's
   [API keys](https://context7.com/docs/howto/api-keys) ("The format is `ctx7sk-...`"),
   [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-11.4), sections 11.2 and
   11.4 (`credentials` and `token68`), and [RFC 7617](https://www.rfc-editor.org/rfc/rfc7617.html#section-2),
@@ -364,7 +366,7 @@ and reports a value that holds a credential as written:
   | AWS access key ID | `AKIA` or `ASIA`, then 16 upper-case letters or digits, and no more | IAM's unique ID prefixes |
   | Slack token | `xox` and a letter (`xoxb-`, `xoxp-`), `xapp-` or `xwfp-`, then 10 or more letters, digits or `-` | Slack's token types |
   | `sk-` API key | `sk-` (such as `sk-ant-` or `sk-admin-`), then 20 or more letters, digits, `_` or `-` | Anthropic's API key page, OpenAI's admin key reference |
-  | Supabase access token | `sbp_`, then 30 or more letters or digits | Supabase's Management API reference and personal access tokens |
+  | Supabase access token | `sbp_`, `sbp_oauth_` or `sbp_v0_`, then 30 or more letters or digits | Supabase's Management API reference, personal access tokens and CLI |
   | Context7 API key | `ctx7sk-`, then 30 or more letters, digits or `-` | Context7's API keys |
 
 - in a header named `Authorization`, in any case, its credentials as RFC 9110 writes them
@@ -441,6 +443,9 @@ demo repository, `Bearer` and words joined by `-`, three times; in a test fixtur
 words) and the same words in its demo repository's `.mcp.json`; a `ghp_` value of 36 letters
 and no digit in a scanner's test fixture; and in the JSON samples `Bearer` values of words or
 of fewer than 16 characters, and `env` values in capitals and `_` that name the key to fill in.
+
+The Supabase prefixes `sbp_oauth_` and `sbp_v0_` were added after this measurement; the
+samples were not linted again with them.
 
 ### How the files enter the engine
 

@@ -697,6 +697,9 @@ def _env_and_headers(env=None, headers=None, path=".mcp.json"):
     ("env", "T", "ghr" + "_" + "a1B2" * 9, "a GitHub token"),
     ("env", "T", "ASIA" + "Q7" * 8, "an AWS access key ID"),
     ("env", "T", "xwfp" + "-" + "a1B2" * 6, "a Slack token"),
+    # Supabase's OAuth and versioned access tokens.
+    ("env", "SUPABASE_ACCESS_TOKEN", "sbp" + "_oauth_" + "0a1b" * 10, "a Supabase access token"),
+    ("env", "SUPABASE_ACCESS_TOKEN", "sbp" + "_v0_" + "0a1b" * 10, "a Supabase access token"),
     # Basic credentials of any length, padded or not.
     ("headers", "Authorization", "Basic " + base64.b64encode(b"u:p1").decode(), "credentials"),
 ])
@@ -879,13 +882,18 @@ LONG_BASIC = base64.b64encode(b"user:secretpass").decode()
 ], ids=["short-basic-starts-a-server-name", "basic-inside-a-key", "uuid-bearer-is-the-server-name",
         "uuid-bearer-in-a-server-name", "shaped-names", "bearer-names"])
 def test_no_output_format_shows_a_credential_through_a_server_name_or_a_key(
-        tree, capsys, server, values, secret, names):
+        tree, capsys, monkeypatch, server, values, secret, names):
     # A finding names neither the server nor the key, so no name the file chose can carry the
     # credential into a report.
-    root = tree({".mcp.json": _servers(**{server: {"url": "https://mcp.example.test", **values}}),
-                 ".skillchecker.yaml": PACK})
+    # A report of an absolute root shows the root, and pytest's temporary path can hold a piece
+    # of the credential (pytest-4567); linted as '.', the report shows only the file's own path.
+    # The tree sits in a directory named after such a piece so that every run meets the case.
+    piece = secret[:4]
+    root = tree({f"{piece}/.mcp.json": _servers(**{server: {"url": "https://mcp.example.test", **values}}),
+                 f"{piece}/.skillchecker.yaml": PACK}) / piece
+    monkeypatch.chdir(root)
     for fmt in EMITTERS:
-        assert main(["lint", str(root), "--hosts", "spec", "--format", fmt, "--fail-on", "never"]) == 0
+        assert main(["lint", ".", "--hosts", "spec", "--format", fmt, "--fail-on", "never"]) == 0
         out, err = capsys.readouterr()
         assert CREDENTIAL in out
         shown = out + err
@@ -908,6 +916,14 @@ def test_values_and_fields_of_other_types_are_skipped(tree):
     root = tree({".mcp.json": _servers(s=server, t={"command": "node", "env": None}),
                  ".skillchecker.yaml": PACK})
     assert [detail for *_, detail in _credentials(root)] == ["headers value: credentials"]
+
+
+def test_a_credential_in_args_or_a_url_is_not_read(tree):
+    # docs/mcp-config.md, Left out: the rule reads env, headers and http_headers only.
+    local = _stdio("npx", "-y", "some-mcp@1.0.0", "--access-token", SUPABASE, "--api-key=" + CONTEXT7)
+    remote = {"url": f"https://{GITHUB}@mcp.example.test/mcp?key={SK}"}
+    root = tree({".mcp.json": _servers(s=local, t=remote), ".skillchecker.yaml": PACK})
+    assert _credentials(root) == []
 
 
 def test_a_credential_rule_alone_says_an_mcp_file_it_cannot_read_was_not_checked(tree):
