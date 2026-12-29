@@ -19,10 +19,12 @@ All notable changes to this project are listed here. The format follows
   only repository rules and `host-dirs` profiles that do are affected. A run that stopped now
   finishes, and passes where no finding of a severity at or above `--fail-on` comes. The
   findings are new, with fingerprints of their own, and a baseline entry for a
-  `repo.not-checked` that goes no longer matches; where that `repo.not-checked` stood in for
-  the whole schema check, the check's other findings in the file come too. No other finding
-  comes, goes or moves. Such a pattern in the schema itself, of a rule or of a host profile's
-  schema file, as a `pattern` or a `patternProperties` name, is now a config error,
+  `repo.not-checked` that goes no longer matches: one with a reason is reported unused
+  (`repo.baseline-unused`, `info`), which fails a run with `--fail-on info`. Where that
+  `repo.not-checked` stood in for the whole schema check, the check's other findings in the
+  file come too. No other finding comes, goes or moves. Such a pattern in the schema itself,
+  of a rule or of a host profile's schema file, as a `pattern` or a `patternProperties` name,
+  is now a config error,
   `invalid JSON Schema: ... is not a 'regex'`, which exits `2`, where it also stopped lint with
   a traceback. A `text-absent`
   check's pattern or prefilter, or a `field-pattern` check's pattern, of nested groups is a
