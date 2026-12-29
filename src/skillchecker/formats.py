@@ -36,9 +36,9 @@ def _agentskills_name(value: object) -> bool:
 
 
 # jsonschema's own `regex` check lets other errors than re.error through: a repeat count past
-# Python's limit, such as x{4294967296}, raises OverflowError, and one with more digits than
-# int() converts raises ValueError (#450).
-REGEX_ERRORS = (re.error, OverflowError, ValueError)
+# Python's limit, such as x{4294967296}, raises OverflowError, one with more digits than int()
+# converts raises ValueError, and groups nested some hundreds deep raise RecursionError (#450).
+REGEX_ERRORS = (re.error, OverflowError, ValueError, RecursionError)
 
 
 @FORMATS.checks("regex", raises=REGEX_ERRORS)

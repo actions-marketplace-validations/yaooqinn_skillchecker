@@ -1343,6 +1343,7 @@ def test_a_value_too_deep_for_a_schema_check_is_reported_not_a_crash(tree, capsy
     "a{4294967296}",  # re raises OverflowError on a repeat count past its limit (#450)
     "a{" + "9" * 5000 + "}",  # and ValueError on one with more digits than int() converts
     "a(",  # re.error, as before
+    "(" * 500 + ")" * 500,  # RecursionError, on groups nested past what re's parser recurses
 ])
 def test_a_regex_format_value_re_cannot_compile_is_a_finding(tree, capsys, monkeypatch, pattern):
     rules = [{"id": "repo.check", "kinds": ["mcp-config"], "severity": "error",

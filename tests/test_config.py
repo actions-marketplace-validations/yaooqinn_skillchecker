@@ -154,6 +154,8 @@ def test_a_sibling_must_be_a_file_name_not_a_path(tree, check):
      "rule repo.check: invalid JSON Schema: 'x{4294967296}' is not a 'regex'"),
     ({"type": "schema", "schema": {"patternProperties": {"x{" + "9" * 5000 + "}": {}}}},
      " is not a 'regex'"),
+    ({"type": "schema", "schema": {"properties": {"a": {"pattern": "(" * 500 + ")" * 500}}}},
+     " is not a 'regex'"),
 ])
 def test_a_config_error_in_a_check_names_the_bad_property(tree, check, error):
     rule = {"id": "repo.check", "kinds": ["skill"], "severity": "error", "message": "m",
