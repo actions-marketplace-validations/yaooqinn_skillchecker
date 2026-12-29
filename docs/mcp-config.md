@@ -346,44 +346,54 @@ that is no package spec.
 `security.mcp-literal-credential` reads each server the file writes, whether or not a host
 loads it: under `mcpServers` and under `servers`, else in the bare format; inline in a plugin
 manifest, in each object of its list, an Agent Plugins manifest's too; under `mcp_servers` in
-TOML; every definition of a name, and a server of a plugin's `.mcp.json` that its manifest
-declares again. A credential is in the file whether or not a host starts the server it is
-written for. In each, it reads the values of `env` and `headers`, or in TOML of `env` and
-`http_headers`, and reports a value that holds a credential as written:
+TOML; each definition of a name in a manifest's list, and a server of a plugin's `.mcp.json`
+that its manifest declares again ([Bounds](#bounds)). A credential is in the file whether or not
+a host starts the server it is written for. In each, it reads the values of `env` and
+`headers`, or in TOML of `env` and `http_headers`, and reports a value that holds a credential
+as written:
 
 - a credential's shape, anywhere in the value: a documented prefix, with no letter, digit or
-  `_` right before it, then a random part that holds a letter and a digit:
+  `_` right before it, then a random part:
 
   | Shape | Prefix, then the random part | Source |
   |---|---|---|
   | GitHub token | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_` or `github_pat_`, then 30 or more letters, digits or `_` | GitHub's token formats |
   | AWS access key ID | `AKIA` or `ASIA`, then 16 upper-case letters or digits, and no more | IAM's unique ID prefixes |
   | Slack token | `xox` and a letter (`xoxb-`, `xoxp-`), `xapp-` or `xwfp-`, then 10 or more letters, digits or `-` | Slack's token types |
-  | `sk-` API key | `sk-` (such as `sk-ant-` or `sk-admin-`), with Anthropic's `sk-ant-api` or `sk-ant-admin` and its digits and `-` in the prefix, then 20 or more letters, digits, `_` or `-` | Anthropic's API key page, OpenAI's admin key reference |
+  | `sk-` API key | `sk-` (such as `sk-ant-` or `sk-admin-`), then 20 or more letters, digits, `_` or `-` | Anthropic's API key page, OpenAI's admin key reference |
   | Supabase access token | `sbp_`, then 30 or more letters or digits | Supabase's Management API reference and personal access tokens |
   | Context7 API key | `ctx7sk-`, then 30 or more letters, digits or `-` | Context7's API keys |
 
 - in a header named `Authorization`, in any case, its credentials as RFC 9110 writes them
   (section 11.4): an optional scheme, such as `Bearer` or `Basic`, and a space, then a `token68`
-  (section 11.2) of 16 or more characters, the whole header, spaces at its ends aside. After
-  `Basic`, the `token68` is base64 of text with a `:`, a user-id and a password as RFC 7617
-  (section 2) writes them; after any other scheme, or none, it holds a letter and a digit.
+  (section 11.2), the whole header, spaces at its ends aside. After `Basic`, the `token68` is
+  base64 of text with a `:`, a user-id and a password as RFC 7617 (section 2) writes them, of
+  any length; after any other scheme, or none, it is 16 or more characters and holds a random
+  part.
+
+A random part is what a placeholder lacks: a run of 8 or more letters and digits, between other
+characters or the ends, that holds both a letter and a digit. A version in a prefix, such as
+the `api03` of Anthropic's `sk-ant-api03-`, the `v1` of `sk-or-v1-` or the `1` of `xapp-1-`,
+is too short to be one.
 
 A reference holds no credential: before the shapes are read, each of the hosts' references
 ([Variable references](#variable-references)), `${VAR}`, `${env:NAME}`, `${input:id}` and
-`$VAR`, is read as no text, and `${VAR:-default}` as its default, which is written in the file.
-So `Bearer ${TOKEN}` is not reported, nor `${input:<id>}` whatever the id, and a credential
-in a default is.
+`$VAR`, is read as a `$`, which no credential holds, so the text on its two sides is not read
+as one; `${VAR:-default}` is read as its default, which is written in the file. So
+`Bearer ${TOKEN}` is not reported, nor `${input:<id>}` whatever the id, and a credential in a
+default is.
 
 Placeholders. The hosts' examples write placeholders such as `YOUR-API-KEY`, which a user
-fills in in a copy the review does not see. A random part with no digit, or no letter, is read
-as a placeholder: `ghp_` and 36 `x`, `sk-your-key-here`, `Bearer YOUR_TOKEN`,
+fills in in a copy the review does not see. A value with no random part is read as a
+placeholder: `ghp_` and 36 `x`, `sk-` and words, `Bearer YOUR_TOKEN`,
 `Bearer replace-with-your-token`. A made-up value with letters and digits in a credential's
 shape, as in a test fixture, is reported: its text does not tell it from a real one.
 
 The finding is on the line of the key, and names the server, the field, the key and the shape,
 never the value, nor a part of it: `server 'api': headers 'Authorization', credentials`, or
-`server 'gh': env 'GITHUB_TOKEN', a GitHub token`.
+`server 'gh': env 'GITHUB_TOKEN', a GitHub token`. A server name or a key that itself holds a
+credential is shown redacted, as `redact` shows a credential elsewhere: its first 4 characters
+and its length.
 
 #### Measured on literal credentials
 
@@ -524,6 +534,10 @@ differ from the launcher:
   option cluster, an interpreter variant (`python3.13d`), a value npx reads as a positional
   argument, or an npm flag not in the list, the check can report a spec the launcher does not
   install, or miss one (#434).
+- `security.mcp-literal-credential` reads a JSON file as its reader gives it: of a key that one
+  object repeats, such as a server's name or an `env` name, only the last value, which is the
+  one JSON readers keep; and in the bare format a server named `mcpServers` or `servers` is
+  read as that key's map of servers. A credential in such a value is not reported.
 
 ## Corpus
 

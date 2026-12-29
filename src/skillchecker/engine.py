@@ -2617,21 +2617,18 @@ def check_mcp_all_tools(check: dict, ctx: Context) -> Iterator[Hit]:
 
 
 # A credential by the shape its issuer documents (docs/mcp-config.md, A credential in env or
-# headers): a prefix, then a random part that must hold a letter and a digit, so that a
-# placeholder such as `ghp_xxxx...` or `sk-your-key-here` is not one.
+# headers): a prefix, then a random part (_random).
 _CREDENTIAL_SHAPES = tuple((label, re.compile(r"(?<![A-Za-z0-9_])" + shape)) for label, shape in (
     ("a GitHub token", r"(?:gh[pousr]|github_pat)_([A-Za-z0-9_]{30,})"),
     ("an AWS access key ID", r"(?:AKIA|ASIA)([A-Z0-9]{16})(?![A-Za-z0-9])"),
     ("a Slack token", r"(?:xox[a-z]|xapp|xwfp)-([A-Za-z0-9-]{10,})"),
-    # The digits of Anthropic's `sk-ant-api03-` are its prefix's, not the random part's.
-    ("an sk- API key",
-     r"sk-(?:ant-(?:api|admin)[0-9]*-|(?!ant-(?:api|admin)[0-9]*-))([A-Za-z0-9_-]{20,})"),
+    ("an sk- API key", r"sk-([A-Za-z0-9_-]{20,})"),
     ("a Supabase access token", r"sbp_([A-Za-z0-9]{30,})"),
     ("a Context7 API key", r"ctx7sk-([A-Za-z0-9-]{30,})"),
 ))
 # An Authorization header's credentials (RFC 9110, section 11.4): an optional scheme, then a
-# token68 of 16 characters or more.
-_AUTHORIZATION = re.compile(r"(?:([A-Za-z0-9!#$%&'*+.^_`|~-]+) +)?([A-Za-z0-9._~+/-]{16,}=*)")
+# token68.
+_AUTHORIZATION = re.compile(r"(?:([A-Za-z0-9!#$%&'*+.^_`|~-]+) +)?([A-Za-z0-9._~+/-]+=*)")
 # The hosts' variable references (docs/mcp-config.md, Variable references): `${NAME}`,
 # `${env:NAME}`, `${input:id}` and `$NAME` stand for text that is not in the file;
 # `${NAME:-default}` for its default, which is.
@@ -2639,7 +2636,11 @@ _REFERENCE = re.compile(r"\$\{([^}]*)\}|\$[A-Za-z_][A-Za-z0-9_]*")
 
 
 def _random(part: str) -> bool:
-    return bool(re.search(r"[A-Za-z]", part) and re.search(r"[0-9]", part))
+    """Whether `part` holds a random run: 8 or more letters and digits, both, between other
+    characters. A placeholder (`xxxx...`, `your-key-here`, `1234...`) holds none, nor does a
+    version in a prefix, such as `v1-` or `api03-`."""
+    return any(re.search(r"[A-Za-z]", run) and re.search(r"[0-9]", run)
+               for run in re.findall(r"[A-Za-z0-9]{8,}", part))
 
 
 def _basic(token: str) -> bool:
@@ -2653,16 +2654,25 @@ def _basic(token: str) -> bool:
 
 def _credential(header: str | None, value: str) -> str | None:
     """What credential `value` holds as written in the file, or None; `header` is the
-    lower-case name of the header it is sent in, None for an environment variable."""
-    written = _REFERENCE.sub(lambda ref: (ref[1] or "").partition(":-")[2], value)
+    lower-case name of the header it is sent in, None for an environment variable. A reference
+    with no default reads as `$`, which no credential holds, so the text on its two sides is
+    not read as one."""
+    written = _REFERENCE.sub(
+        lambda ref: ref[1].partition(":-")[2] if ref[1] and ":-" in ref[1] else "$", value)
     for label, shape in _CREDENTIAL_SHAPES:
         if any(_random(match[1]) for match in shape.finditer(written)):
             return label
     match = _AUTHORIZATION.fullmatch(written.strip()) if header == "authorization" else None
     if match is None:
         return None
-    basic = (match[1] or "").lower() == "basic"
-    return "credentials" if (_basic if basic else _random)(match[2]) else None
+    if (match[1] or "").lower() == "basic":
+        return "credentials" if _basic(match[2]) else None
+    return "credentials" if len(match[2]) >= 16 and _random(match[2]) else None
+
+
+def _shown(text: object) -> str:
+    """A server name or a key as a finding shows it: redacted when it holds a credential."""
+    return redact(str(text)) if _credential(None, str(text)) else repr(text)
 
 
 def check_mcp_literal_credential(check: dict, ctx: Context) -> Iterator[Hit]:
@@ -2676,8 +2686,10 @@ def check_mcp_literal_credential(check: dict, ctx: Context) -> Iterator[Hit]:
                 label = isinstance(value, str) and _credential(
                     None if field == "env" else str(key).lower(), value)
                 if label:  # the value itself is never shown
+                    # Two definitions of a name on one line, in a manifest's list, show alike.
                     yield (ctx.doc.line_of((*path, field, key)),
-                           f"server {name!r}: {field} {key!r}, {label}")
+                           f"server {_shown(name)}: {field} {_shown(key)}, {label}",
+                           Unmasked(repr((*path, field, key))))
 
 
 CHECKS: dict[str, Callable[[dict, Context], Iterator[Hit]]] = {

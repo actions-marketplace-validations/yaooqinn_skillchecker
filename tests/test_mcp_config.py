@@ -682,6 +682,14 @@ def _env_and_headers(env=None, headers=None, path=".mcp.json"):
     ("headers", "Authorization", "Bearer " + GITHUB, "headers 'Authorization', a GitHub token"),
     # The shortest random parts.
     ("env", "GITHUB_TOKEN", "ghp" + "_" + "a1" * 15, "env 'GITHUB_TOKEN', a GitHub token"),
+    # GitHub's, AWS's and Slack's other prefixes.
+    ("env", "T", "gho" + "_" + "a1B2" * 9, "env 'T', a GitHub token"),
+    ("env", "T", "ghs" + "_" + "a1B2" * 9, "env 'T', a GitHub token"),
+    ("env", "T", "ASIA" + "Q7" * 8, "env 'T', an AWS access key ID"),
+    ("env", "T", "xwfp" + "-" + "a1B2" * 6, "env 'T', a Slack token"),
+    # Basic credentials of any length, padded or not.
+    ("headers", "Authorization", "Basic " + base64.b64encode(b"u:p1").decode(),
+     "headers 'Authorization', credentials"),
 ])
 def test_a_literal_credential_in_env_or_headers_is_reported(tree, field, key, value, shown):
     assert not any(c.isdigit() for c in BASIC.split()[1])
@@ -690,16 +698,19 @@ def test_a_literal_credential_in_env_or_headers_is_reported(tree, field, key, va
 
 
 @pytest.mark.parametrize("field, key, value", [
-    # Each host's references to a variable (docs/mcp-config.md, Variable references).
+    # Each host's references to a variable (docs/mcp-config.md, Variable references), also one
+    # whose name has a credential's shape.
     ("env", "GITHUB_TOKEN", "${GITHUB_TOKEN}"),
-    ("env", "GITHUB_TOKEN", "$GITHUB_TOKEN"),
-    ("env", "GITHUB_TOKEN", "${env:GITHUB_TOKEN}"),
+    ("env", "GITHUB_TOKEN", "${" + GITHUB + "}"),
+    ("env", "GITHUB_TOKEN", "$" + GITHUB),
+    ("env", "GITHUB_TOKEN", "${env:" + GITHUB + "}"),
     ("env", "GITHUB_TOKEN", "${input:github-token}"),
+    ("env", "OPENAI_API_KEY", "${input:" + SK + "}"),
     ("headers", "Authorization", "Bearer ${API_TOKEN}"),
     ("headers", "Authorization", "Bearer ${input:api-token}"),
     ("headers", "Authorization", "Bearer $API_TOKEN"),
-    # A reference whose name has a credential's shape.
-    ("env", "OPENAI_API_KEY", "${input:" + SK + "}"),
+    # The text around a reference is not joined across it.
+    ("headers", "Authorization", "Bearer ${ORG}" + "a1B2" * 4),
     # Placeholders: a credential's random part with no digit, or no letter.
     ("env", "GITHUB_TOKEN", "ghp" + "_" + "x" * 36),
     ("env", "OPENAI_API_KEY", "sk-" + "your-api-key-goes-here"),
@@ -708,6 +719,9 @@ def test_a_literal_credential_in_env_or_headers_is_reported(tree, field, key, va
     ("headers", "Authorization", "Bearer YOUR_API_TOKEN_HERE"),
     ("headers", "Authorization", "Bearer replace-with-your-read-only-token"),
     ("headers", "Authorization", "Bearer " + "1234" * 8),
+    # A version in a prefix is no random part.
+    ("env", "OPENROUTER_API_KEY", "sk-or-v1-" + "your-api-key-goes-here"),
+    ("env", "SLACK_APP_TOKEN", "xapp-1-" + "your-app-level-token"),
     # Basic credentials that are not base64 of a user-id, ':' and a password (RFC 7617).
     ("headers", "Authorization", "Basic YOUR_BASE64_CREDENTIALS"),
     ("headers", "Authorization", "Basic " + base64.b64encode(b"no colon in this one 42").decode()),
@@ -790,6 +804,22 @@ def test_a_credential_is_reported_in_a_server_no_host_loads(tree, files, path, n
     root = tree({**files, ".skillchecker.yaml": PACK})
     assert [(p, detail) for p, _, detail in _credentials(root)] == [
         (path, f"server '{name}': env 'T', a GitHub token") for name in names]
+
+
+def test_two_definitions_on_one_line_are_two_findings(tree):
+    other = "ghp" + "_" + "c3D4" * 9
+    servers = [{"s": {"command": "n", "env": {"T": GITHUB}}}, {"s": {"command": "n", "env": {"T": other}}}]
+    root = tree({"p/.claude-plugin/plugin.json": json.dumps({"name": "p", "mcpServers": servers}),
+                 ".skillchecker.yaml": PACK})
+    assert _credentials(root) == [("p/.claude-plugin/plugin.json", 1, "server 's': env 'T', a GitHub token")] * 2
+
+
+def test_a_credential_in_a_server_name_or_a_key_is_not_shown(tree, capsys):
+    root = tree({".mcp.json": _servers(**{GITHUB: {"command": "n", "env": {SK: GITHUB}}}),
+                 ".skillchecker.yaml": PACK})
+    assert main(["lint", str(root), "--hosts", "spec", "--format", "json", "--fail-on", "never"]) == 0
+    out = capsys.readouterr().out
+    assert CREDENTIAL in out and GITHUB not in out and SK not in out
 
 
 def test_values_and_fields_of_other_types_are_skipped(tree):
