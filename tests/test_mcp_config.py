@@ -276,6 +276,8 @@ def test_bun_pnpm_and_yarn_runners_of_a_pinned_or_unread_package_are_not_reporte
     ("dnx", ["Some.Mcp", "--version", "1.*"], "dnx Some.Mcp@1.*"),
     # What follows `--` is the tool's, not a version.
     ("dnx", ["Some.Mcp", "--", "--version", "1.2.3"], "dnx Some.Mcp"),
+    # System.CommandLine also takes ':' between an option and its value.
+    ("dnx", ["-v:q", "Some.Mcp"], "dnx Some.Mcp"),
     ("dotnet", ["tool", "exec", "Some.Mcp"], "dotnet tool exec Some.Mcp"),
     ("dotnet", ["dnx", "Some.Mcp"], "dotnet dnx Some.Mcp"),
     ("dnx.cmd", ["Some.Mcp"], "dnx Some.Mcp"),
@@ -291,6 +293,8 @@ def test_dnx_of_an_unpinned_package_is_reported(tree, command, args, shown):
     ("dnx", ["Some.Mcp@1.2"]),
     ("dnx", ["Some.Mcp@1.2.3.4+build"]),
     ("dnx", ["Some.Mcp@[1.2.3]"]),
+    ("dnx", ["Some.Mcp@[1.2.3,1.2.3]"]),
+    ("dnx", ["Some.Mcp", "--version:1.2.3"]),
     ("dnx", ["Some.Mcp", "--version", "1.2.3"]),
     ("dnx", ["--version=1.2.3", "Some.Mcp"]),
     # What follows `--` is the tool's.
@@ -341,6 +345,12 @@ DIGEST = "sha256:" + "0123456789abcdef" * 4
     ("docker", ["run", "--net", "host", "owner/some-mcp"], "docker run owner/some-mcp"),
     ("docker", ["run", "[2001:db8::1]:5000/owner/some-mcp:latest"],
      "docker run [2001:db8::1]:5000/owner/some-mcp:latest"),
+    # Both read a boolean as Go does: 0 and f are false too.
+    ("docker", ["run", "--help=0", "owner/some-mcp"], "docker run owner/some-mcp"),
+    ("podman", ["run", "--rootfs=f", "owner/some-mcp"], "podman run owner/some-mcp"),
+    # docker:// selects a registry, whatever the name.
+    ("podman", ["run", "docker://oci-archive:some-mcp.tar"],
+     "podman run docker://oci-archive:some-mcp.tar"),
 ])
 def test_a_container_image_with_no_digest_is_reported(tree, command, args, shown):
     assert _unpinned_details(tree, command, args) == [f"server 's': {shown}"]
@@ -392,6 +402,9 @@ def test_a_container_image_with_a_digest_or_unread_is_not_reported(tree, command
     ("cmd", ["/k", "uvx", "some-mcp"], "cmd /c uvx some-mcp"),
     # A shell in a shell.
     ("sh", ["-c", "bash -c 'npx -y some-mcp'"], "sh -c bash -c npx some-mcp"),
+    # Each argument after the command is one word, one with a space too.
+    ("cmd", ["/c", "docker", "run", "--label", "description=MCP server", "owner/some-mcp"],
+     "cmd /c docker run owner/some-mcp"),
 ])
 def test_a_launcher_in_a_simple_shell_string_is_reported(tree, command, args, shown):
     assert _unpinned_details(tree, command, args) == [f"server 's': {shown}"]
@@ -411,6 +424,11 @@ def test_a_launcher_in_a_simple_shell_string_is_reported(tree, command, args, sh
     ("powershell", ["-Command", "npx -y some-mcp"]),
     # Each argument after the command is a word, one with a space too.
     ("cmd", ["/c", "npx", "-y", "some-mcp@1.2.3", "C:\\My Docs"]),
+    # A chain of shells deeper than the check follows, with no launcher.
+    ("cmd", ["/c", "cmd"] * 8 + ["/c", "node", "server.js"]),
+    # A shell that only reads the string's syntax runs nothing.
+    ("bash", ["-nc", "npx some-mcp"]),
+    ("bash", ["-o", "noexec", "-c", "npx some-mcp"]),
 ])
 def test_a_shell_string_with_no_unpinned_launcher_is_not_reported(tree, command, args):
     root = tree({".mcp.json": _servers(s=_stdio(command, *args)), ".skillchecker.yaml": PACK})
@@ -434,6 +452,8 @@ def test_a_shell_string_with_no_unpinned_launcher_is_not_reported(tree, command,
     ("cmd", ["/c", "npx -y", "some mcp"]),
     # A quoted launcher, in a string that is not read.
     ("sh", ["-c", "cd /srv && \"/usr/bin/docker\" 'run' owner/some-mcp"]),
+    ("sh", ["-c", "cd /srv && \"do\"cker run owner/some-mcp"]),
+    ("bash", ["-c", "cd /srv && docker \\\nrun owner/some-mcp"]),
     # A chain of shells deeper than the check follows.
     ("cmd", ["/c", "cmd"] * 600 + ["/c", "npx", "some-mcp"]),
 ])
@@ -449,8 +469,17 @@ def test_a_launcher_in_another_shell_string_is_reported_as_not_checked(tree, com
         ("repo.not-checked", line, "error")]
     switch = "/c" if command == "cmd" else "-c"
     assert findings[0].message.endswith(
-        f": server 's': the {command} {switch} string names a package launcher but is not one "
-        "simple command, so security.mcp-unpinned-package did not read it")
+        f": server 's': the {command} {switch} string names a package launcher in a form the "
+        "mcp-unpinned-package check does not read")
+
+
+def test_a_rule_of_the_repo_names_no_pack_rule_for_a_string_it_does_not_read(tree):
+    rule = {"id": "repo.launch", "kinds": ["mcp-config"], "severity": "warning", "message": "m",
+            "source": "https://example.test/guide", "check": {"type": "mcp-unpinned-package"}}
+    root = tree({".mcp.json": _servers(s=_stdio("sh", "-c", "cd /srv && npx -y some-mcp")),
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule]}})
+    [finding] = [f for f in run(root, ["spec"]) if f.id == "repo.not-checked"]
+    assert "security." not in finding.message
 
 
 @pytest.mark.parametrize("command, args, spec_at", [

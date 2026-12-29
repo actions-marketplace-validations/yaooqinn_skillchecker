@@ -396,7 +396,8 @@ launcher reads them:
   package, `<id>[@<version>]`; options may come before or after it, up to `--`, and the page's
   `--source`, `--add-source`, `--configfile`, `--framework`, `-a`/`--arch` and
   `-v`/`--verbosity` take a value, as does `--version`, which the SDK's command reads as the
-  version of a package with none.
+  version of a package with none; a value may follow a space, `=` or `:`
+  ([System.CommandLine](https://learn.microsoft.com/en-us/dotnet/standard/commandline/syntax#option-argument-delimiters)).
 - `docker run` and `podman run`, also as `container run`: both read options up to the image,
   the first positional argument. The options that take a value are those of the `docker run`
   reference's options table whose type is not `bool`, with the aliases it hides (`--net`,
@@ -404,8 +405,9 @@ launcher reads them:
   [`opts.go`](https://github.com/docker/cli/blob/58061ce5aee82acd508c2d43605dbd7b18fb05de/cli/command/container/opts.go)),
   and those of the `podman run` man page written `**--name**=*value*`; short flags may be
   clustered (`-it`), and a short option's value may be attached (`-p8080:80`). Help, and
-  Podman's `--rootfs`, which runs a folder, not an image, read no image, unless given
-  `=false`; Podman's local transports (`oci-archive:` and the like) are no registry image,
+  Podman's `--rootfs`, which runs a folder, not an image, read no image, unless given a false
+  value (`=false`, `=0`, `=f`, as Go reads a boolean); Podman's local transports
+  (`oci-archive:` and the like) are no registry image, `docker://` is one,
   while for Docker such a prefix is an image name with a tag. After an option the lists do not
   know, no image is read.
 - A shell's command string: `sh`, `bash`, `zsh` or `dash` with `-c` (also in a cluster such as
@@ -422,11 +424,14 @@ launcher reads them:
   the command), no `%` or `!` of a variable, and no quote: one argument split at its spaces,
   which a host quotes and `cmd` unquotes (its page: "If the first character is an opening
   quotation mark, it's stripped along with the closing quotation mark"), or several, each one
-  word, when the first, the command, has no space. A string in another form that names a
-  launcher, such as `cd /srv && npx -y <package>` or `npx -y "$PKG"`, quoted or not, or a
-  launcher more than 8 shells deep, is reported as `repo.not-checked` (an
-  error) on its line: `server '<name>': the sh -c string names a package launcher but is not
-  one simple command, so security.mcp-unpinned-package did not read it`. A check that could not
+  word, when the first, the command, has no space. A POSIX shell given `-n` or `-o noexec`
+  only reads the string and runs nothing, so it is not read. A string in another form that
+  names a launcher, such as `cd /srv && npx -y <package>` or `npx -y "$PKG"`, or a launcher more
+  than 8 shells deep, is reported as `repo.not-checked` (an error) on its line:
+  `server '<name>': the sh -c string names a package launcher in a form the
+  mcp-unpinned-package check does not read`. Whether such a string names a launcher is read
+  after taking out what the shell takes out of a word (quotes, a POSIX shell's backslashes and
+  line continuations, cmd's `^`), so `"do"cker run` names `docker run`. A check that could not
   read what it reads must not pass, as for every check (`repo.not-checked`); the finding does
   not guess the package, nor whether the launcher's name is a command there: `echo npx > log`
   is reported too. A string that names no launcher is not reported in any form.
@@ -447,7 +452,7 @@ A package spec is reported when:
   the SDK reads a bare version, of one to four numbers with a release label, as exact
   ([`VersionRangeUtilities.cs`](https://github.com/dotnet/sdk/blob/f3f4919724e5d54a0c42983848e9f124eb84e8cc/src/Cli/dotnet/Commands/Tool/Install/VersionRangeUtilities.cs):
   "interpret 'bare' versions as NuGet exact versions"), as is a range of one version
-  (`[1.2.3]`);
+  (`[1.2.3]`, or equal inclusive bounds, `[1.2.3,1.2.3]`);
 - an image reference names an image in a registry, with or without a tag, and no digest:
   `owner/image`, `owner/image:latest`, and `owner/image:1.2.3` too
   ([An image's tag](#an-images-tag)).

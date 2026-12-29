@@ -2660,8 +2660,12 @@ _NUGET_VERSION = r"\s*\d+(?:\.\d+){0,3}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?
 def _dnx_packages(args: list, start: int) -> list[tuple[int, str]]:
     """(index, spec) of the package `dotnet tool exec` runs: the first positional argument,
     `<id>[@<version>]`, with the `--version` value as its version when it has none. Options
-    may come before or after it, up to `--`; none for help, or after an option the lists do
-    not know before it, which may take it as its value."""
+    may come before or after it, up to `--`, their value after a space, '=' or ':', as
+    System.CommandLine reads them; none for help, or after an option the lists do not know
+    before it, which may take it as its value."""
+    args = [re.sub(r"\A(-[^:=]+):", r"\1=", arg)
+            if isinstance(arg, str) and arg.split(":", 1)[0] in _DNX_VALUED else arg
+            for arg in args]
     options, first = _options(args, start, _DNX_VALUED, interleaved=True)
     if first is None or any(name in ("-h", "--help", "-?") or i < first and (
             value is None and name not in _DNX_FLAGS) for name, value, i in options):
@@ -2676,8 +2680,11 @@ def _nuget_unpinned(spec: str) -> bool:
     it at each '@' and reads the first two parts. Any other spec, such as a path, is not."""
     package, *versions = spec.split("@")
     version = versions[0] if versions else ""
+    # A range of one version: `[1.2.3]`, or equal inclusive bounds, `[1.2.3,1.2.3]`.
+    single = re.fullmatch(rf"\[({_NUGET_VERSION})(?:,({_NUGET_VERSION}))?\]", version)
     return bool(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", package)) and not (
-        re.fullmatch(_NUGET_VERSION, version) or re.fullmatch(rf"\[{_NUGET_VERSION}\]", version))
+        re.fullmatch(_NUGET_VERSION, version)
+        or single and (single[2] is None or single[1].strip() == single[2].strip()))
 
 
 # The `docker run` options that take a value, and its flags (type bool), as its reference's
@@ -2752,12 +2759,15 @@ def _image(args: list, start: int, valued: frozenset[str], flags: frozenset[str]
     may take the next argument as its value."""
     args = [_short(arg, valued, flags) for arg in args]
     options, first = _options(args, start, valued)
-    # A flag given `=false` is off, as both read a boolean.
-    if first is None or any(name in ("--help", "--rootfs") and (value or "").lower() != "false"
+    # A flag given a false value is off, as both read a boolean (Go's strconv.ParseBool).
+    if first is None or any(name in ("--help", "--rootfs") and value not in _GO_FALSE
                             or value is None and name not in flags
                             for name, value, _ in options):
         return []
     return [(first, args[first])]
+
+
+_GO_FALSE = frozenset({"0", "f", "F", "false", "FALSE", "False"})
 
 
 # Podman's transports for an image it does not pull from a registry.
@@ -2771,8 +2781,9 @@ def _image_unpinned(ref: str, *, podman: bool = False) -> bool:
     the like; for docker, such a prefix is a name and a tag) and text that is no reference,
     such as one with an upper-case name, are not."""
     if podman:
-        ref = ref.removeprefix("docker://")
-        if _PODMAN_LOCAL.match(ref):
+        if ref.startswith("docker://"):
+            ref = ref.removeprefix("docker://")
+        elif _PODMAN_LOCAL.match(ref):
             return False
     if re.fullmatch(r"(?:sha256:)?[0-9a-f]{64}", ref) or "@" in ref:
         return False
@@ -2851,17 +2862,26 @@ def _launched(command: str, args: list, depth: int = 0
     return _shell_launched(name, args, depth)
 
 
-# A launcher's name and the words that name it, as a word of a shell string, quoted or not.
+# A launcher's name and the words that name it, as a word of a shell string.
 _LAUNCHER_WORDS = re.compile("|".join(
     r"(?<![\w.-])" + re.escape(name) + r"(?:\.exe|\.cmd)?"
-    + "".join(r"[\"']?\s+[\"']?" + re.escape(word) for word in words) + r"(?![\w.-])"
+    + "".join(r"\s+" + re.escape(word) for word in words) + r"(?![\w.-])"
     for name, words in _LAUNCHERS), re.I)
+
+
+def _names_launcher(text: str, posix: bool) -> bool:
+    """Whether a shell string the check does not read names a launcher, with what the shell
+    takes out of a word first: for a POSIX shell, quotes, backslashes and line continuations
+    (`"do"cker`, `docker \\` and a new line, then `run`); for cmd, quotes and `^`."""
+    return bool(_LAUNCHER_WORDS.search(
+        re.sub(r"\\\r?\n|[\"'\\]" if posix else r"[\"^]", "", text)))
 # How many shells deep a launcher is read, so that a chain such as `cmd /c cmd /c ...` is
 # reported as not read, not followed until Python's recursion limit.
 _SHELL_DEPTH = 8
-# The POSIX shells read, and the options of theirs that take a value (`-o pipefail`).
+# The POSIX shells read, and their long options: those that take a value, and flags. A short
+# option cluster with `o` or `O` takes the next argument as its value (`-o pipefail`).
 _SHELLS = frozenset({"sh", "bash", "zsh", "dash"})
-_SHELL_VALUED = frozenset({"-o", "+o", "-O", "+O", "--rcfile", "--init-file"})
+_SHELL_VALUED = frozenset({"--rcfile", "--init-file"})
 _SHELL_FLAGS = frozenset({"--login", "--noprofile", "--norc", "--posix", "--restricted",
                           "--noediting", "--verbose"})
 # The reserved words that start a compound command, and bash's `time`, which times a pipeline.
@@ -2873,25 +2893,28 @@ _SHELL_RESERVED = frozenset({"!", "{", "}", "case", "coproc", "do", "done", "eli
 def _posix_command(args: list) -> int | None:
     """The index in `args` of the command string a POSIX shell runs with `-c`: the first
     argument after its options, which come first, in clusters such as `-lc` or `-eo VALUE`;
-    None without `-c`, or after an option the lists do not know."""
-    command, i = False, 0
+    None without `-c`, with `-n` or `-o noexec` (`set`: read commands but do not execute
+    them), or after an option the lists do not know."""
+    command, noexec, i = False, False, 0
     while i < len(args) and isinstance(args[i], str):
         arg = args[i]
         if arg == "--":
             i += 1
             break
-        if arg in _SHELL_VALUED:
-            i += 2
-        elif arg in _SHELL_FLAGS:
+        if arg in _SHELL_FLAGS:
             i += 1
+        elif arg in _SHELL_VALUED:
+            i += 2
         elif re.fullmatch(r"[-+][A-Za-z]+", arg):
             command = command or arg[0] == "-" and "c" in arg
+            if "n" in arg[1:] or "o" in arg[1:] and args[i + 1:i + 2] == ["noexec"]:
+                noexec = arg[0] == "-"
             i += 2 if re.search("[oO]", arg[1:]) else 1
         elif arg.startswith(("-", "+")):
             return None
         else:
             break
-    return i if command and i < len(args) and isinstance(args[i], str) else None
+    return i if command and not noexec and i < len(args) and isinstance(args[i], str) else None
 
 
 def _posix_words(text: str) -> list[str] | None:
@@ -2952,15 +2975,16 @@ def _shell_launched(name: str, args: list, depth: int
         return None
     if at is None:
         return None
+    named = _names_launcher(text, name in _SHELLS)
     if depth >= _SHELL_DEPTH:
-        return _Unread(at, shell)
+        return _Unread(at, shell) if named else None
     if name in _SHELLS:  # cmd sets no variable for one command, and has no exec
         while words and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", words[0], re.S):
             words = words[1:]
         if words and words[0] == "exec":
             words = None if words[1:2] and words[1].startswith("-") else words[1:]
     if words is None or words and words[0] in _SHELL_RESERVED:
-        return _Unread(at, shell) if _LAUNCHER_WORDS.search(text) else None
+        return _Unread(at, shell) if named else None
     launch = _launched(words[0], words[1:], depth + 1) if words else None
     if isinstance(launch, _Unread):
         return _Unread(at, shell)
@@ -2983,8 +3007,8 @@ def check_mcp_unpinned_package(check: dict, ctx: Context) -> Iterator[Hit]:
             # A check that could not read what it reads must not pass (NOT_CHECKED).
             yield Finding.make(
                 NOT_CHECKED, ctx.path, ctx.doc.line_of((*path, "args", launch.index)),
-                f"server {name!r}: the {launch.shell} string names a package launcher but is "
-                "not one simple command, so security.mcp-unpinned-package did not read it")
+                f"server {name!r}: the {launch.shell} string names a package launcher in a "
+                "form the mcp-unpinned-package check does not read")
             continue
         launcher, packages = launch
         for i, spec, unpinned in packages:
