@@ -2358,7 +2358,7 @@ def _mcp_servers(ctx: Context, keys: tuple[str, ...], pack: bool, loaded: bool =
         namers = ctx.plugins.values() if pack else (ctx.plugins["copilot"],)
         bare = not present and (
             posixpath.basename(ctx.path) == ".mcp.json"
-            or ("/" + ctx.path).endswith("/.github/mcp.json")
+            or any(("/" + p + ctx.path).endswith("/.github/mcp.json") for p in ctx.above)
             or any(plugins.names_mcp(ctx.path) for plugins in namers))
         groups = [((key,), top[key]) for key in present] or ([((), top)] if bare else [])
         servers = [(name, (*path, name), entry) for path, group in groups
@@ -2415,9 +2415,13 @@ def _options(args: list, start: int, valued: frozenset[str], booleans: frozenset
 _NPM_VALUED = frozenset({"--package", "--call", "-c", "--workspace", "-w", "--registry",
                          "--userconfig", "--globalconfig", "--prefix", "--cache", "--node-options",
                          "--script-shell", "--loglevel", "--allow-scripts"})
+# The npm options that print the command's usage in place of running it: `usage`, its short
+# forms and `--help`, which npm expands to it (@npmcli/config's definitions).
+_NPM_USAGE = frozenset({"-h", "-H", "-?", "--help", "--usage"})
 _NPM_FLAGS = frozenset({"-y", "--yes", "--no", "--no-install", "--ws", "--workspaces",
                         "--include-workspace-root", "--prefer-online", "--prefer-offline",
-                        "--offline", "-q", "--quiet", "--silent"})
+                        "--offline", "-q", "--quiet", "--silent", "--strict-allow-scripts",
+                        "--dangerously-allow-all-scripts", *_NPM_USAGE})
 # The `uv tool run` options that take a value, as its CLI reference lists them.
 _UV_VALUED = frozenset({
     "--allow-insecure-host", "--trusted-host", "--build-constraint", "--build-constraints", "-b",
@@ -2432,10 +2436,17 @@ _UV_VALUED = frozenset({
     "--reinstall-package", "--resolution", "--tls-ca-store", "--torch-backend",
     "--upgrade-group", "--upgrade-package", "-P", "--with", "-w", "--with-editable",
     "--with-requirements"})
-# A Python interpreter uv runs in the command's place, with or without a version, such as
-# `python`, `python3.13t`, `cpython@3.12` or `pypy3`: its request formats.
-_UV_PYTHON = re.compile(r"(?:python|cpython|cp|pypy|pp|graalpy|gp|pyodide)[0-9.]*t?(?:[@-].*)?",
-                        re.S)
+# A Python interpreter uv runs in the command's place, such as `python`, `python3.13t`,
+# `cpython@3.12` or `pypy3`: `python` or an implementation's long name, in any case, alone or
+# with `@` (uv reads a version after it, or refuses the command) or a version request of its
+# documented formats right after it (`PythonRequest::try_from_tool_name`). Any other name,
+# such as `python-lsp-server` or `cp312`, is a package.
+_UV_RELEASE = r"\d+(?:\.\d+){0,2}"
+_UV_PYTHON = re.compile(
+    r"(?:python|cpython|pypy|graalpy|pyodide)(?:@.*|(?:"
+    rf"{_UV_RELEASE}(?:(?:a|b|rc)\d+)?"
+    rf"|(?:(?:===|==|~=|!=|<=|>=|<|>)\s*{_UV_RELEASE}(?:\.\*)?\s*,?\s*)+"
+    r")\+?(?:t|d|td|freethreaded|debug|freethreaded\+debug|gil|gil\+debug)?)?", re.I | re.S)
 
 
 class _Runner(NamedTuple):
@@ -2443,22 +2454,26 @@ class _Runner(NamedTuple):
     those that name a package to install, and those after which the command is a call or a
     shell string, so that only the named packages are installed. `interleaved`: it reads
     options anywhere before `--`, as npm does, not only up to the package; `booleans`: a flag
-    takes a following `true` or `false`, as npm reads it."""
+    takes a following `true` or `false`, as npm reads it; `usage`: the options that print its
+    usage and run nothing."""
     valued: frozenset[str]
     flags: frozenset[str]
     package: frozenset[str]
     call: frozenset[str]
     interleaved: bool = False
     booleans: bool = False
+    usage: frozenset[str] = frozenset()
 
 
 _RUNNERS = {
     # npx reads its options up to the package (`-p` is npx's `--package`, npm's
-    # `--parseable`); npm exec up to `--`.
+    # `--parseable`), and no value after a flag, as npx-cli.js splits them; npm exec up to
+    # `--`.
     "npx": _Runner(_NPM_VALUED, _NPM_FLAGS, frozenset({"--package", "-p"}),
-                   frozenset({"--call", "-c"}), booleans=True),
+                   frozenset({"--call", "-c"}), usage=_NPM_USAGE),
     "npm exec": _Runner(_NPM_VALUED, _NPM_FLAGS, frozenset({"--package"}),
-                        frozenset({"--call", "-c"}), interleaved=True, booleans=True),
+                        frozenset({"--call", "-c"}), interleaved=True, booleans=True,
+                        usage=_NPM_USAGE),
     # bunx's options, from its page and its parser (bunx_command.rs), which also takes npm's
     # `-y`/`--yes` and `--no`/`-n` as flags; it reads them before the package.
     "bunx": _Runner(frozenset({"--cwd", "--env-file", "--minimum-release-age", "--registry"}),
@@ -2481,10 +2496,13 @@ def _npm_packages(args: list, start: int, runner: _Runner) -> list[tuple[int, st
     """(index, spec) of each package a runner of npm packages, such as `npx`, installs for
     `args`: the values of its package options, else, unless an option makes the command a
     call or a shell string, the first positional argument, unless an option the runner's
-    lists do not know comes before it, which may take it as its value."""
+    lists do not know comes before it, which may take it as its value; none when an option
+    asks for the usage (npm's `exec` prints it in place of running the command)."""
     options, first = _options(args, start, runner.valued | runner.package,
                               runner.flags if runner.booleans else frozenset(),
                               interleaved=runner.interleaved)
+    if any(name in runner.usage and value in (None, "true") for name, value, _ in options):
+        return []
     packages = [(i, value) for name, value, i in options if name in runner.package and value]
     if (packages or first is None or any(name in runner.call for name, _, _ in options)
             or any(value is None and name not in runner.flags
@@ -2493,18 +2511,22 @@ def _npm_packages(args: list, start: int, runner: _Runner) -> list[tuple[int, st
     return [(first, args[first])]
 
 
-def _short(arg: object, valued: frozenset[str], flags: frozenset[str] | None = None) -> object:
+def _short(arg: object, valued: frozenset[str], flags: frozenset[str] | None = None,
+           stops: frozenset[str] = frozenset()) -> object:
     """A cluster of short options, such as `-vp3.12`, `-whelper` or `-ite`, as the option that
     takes a value in it with that value (`-p=3.12`), as uv and docker read one; with `flags`,
     a cluster of flags only as its last (`-t`), and one with a letter that is neither as it
     is; without, any letters before the option that takes a value are flags, and a cluster
-    with none stays as it is. Any other argument as it is."""
+    with none stays as it is, unless a letter of `stops`, such as uv's help, comes first: the
+    cluster is then that option (`-vh` is `-h`). Any other argument as it is."""
     if not isinstance(arg, str) or not re.match(r"-[A-Za-z]", arg):
         return arg
     for at, letter in enumerate(arg[1:], 1):
         if f"-{letter}" in valued:
             value = arg[at + 1:].removeprefix("=")
             return f"-{letter}={value}" if value else f"-{letter}"
+        if f"-{letter}" in stops:
+            return f"-{letter}"
         if not letter.isalpha() or flags is not None and f"-{letter}" not in flags:
             return arg
     return arg if flags is None else f"-{arg[-1]}"
@@ -2513,12 +2535,15 @@ def _short(arg: object, valued: frozenset[str], flags: frozenset[str] | None = N
 def _uv_packages(args: list, start: int) -> list[tuple[int, str]]:
     """(index, spec) of each package `uv tool run` installs for `args`: the `--from` value,
     else the command, unless it names a Python interpreter, and each requirement of each
-    `--with` value, a list split at each comma before a name; none for help or the version."""
-    args = [_short(arg, _UV_VALUED) for arg in args]
+    `--with` value, a list split at each comma before a name; none for help or the version,
+    also inside a cluster of short options (`-vh`), where uv reads each letter as an option."""
+    # clap reads a cluster's letters in turn, and stops at help or the version.
+    args = [_short(arg, _UV_VALUED, stops=frozenset({"-h", "-V"})) for arg in args]
     options, first = _options(args, start, _UV_VALUED)
     if any(name in ("-h", "--help", "-V", "--version") for name, _, _ in options):
         return []
-    packages = [(i, value) for name, value, i in options if name == "--from" and value]
+    packages = [(i, value) for name, value, i in options
+                if name == "--from" and value and not _UV_PYTHON.fullmatch(value)]
     packages += [(i, requirement) for name, value, i in options
                  if name in ("--with", "-w") and value
                  for requirement in re.split(r",(?=\s*[A-Za-z0-9])(?![^\[]*\])", value)]

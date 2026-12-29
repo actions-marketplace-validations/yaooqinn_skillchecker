@@ -100,6 +100,18 @@ def _unpinned_details(tree, command, args):
      "uvx git+https://***@example.org/some-mcp.git"),
     ("npx", ["-y", "git+https://example.org/some-mcp.git#path:/a\tsecret"],
      "npx git+https://example.org/some-mcp.git#***"),
+    # uv reads a command as an interpreter only when a version request follows the name, and
+    # by an implementation's long name only: these are packages.
+    ("uvx", ["python-lsp-server"], "uvx python-lsp-server"),
+    ("uvx", ["pypy-tools"], "uvx pypy-tools"),
+    ("uvx", ["cp312"], "uvx cp312"),
+    # npm reads a following false as a flag's value: usage is off.
+    ("npm", ["exec", "--usage", "false", "some-mcp"], "npm exec some-mcp"),
+    # npx reads no value after a flag (npx-cli.js): `false` is the package, and the rest is its.
+    ("npx", ["--yes", "false", "--package=some-mcp@1.2.3"], "npx false"),
+    # npm's install-script switches, which the npm exec page lists as Boolean.
+    ("npm", ["exec", "--strict-allow-scripts", "some-mcp"], "npm exec some-mcp"),
+    ("npx", ["--dangerously-allow-all-scripts", "some-mcp"], "npx some-mcp"),
     ("npx", ["-y", "github:owner/some-mcp?t=se\ncret"], "npx github:owner/some-mcp?***"),
 ])
 def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
@@ -155,7 +167,19 @@ def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     # A Python interpreter, and help, are no package.
     ("uvx", ["cpython", "-m", "server"]),
     ("uvx", ["python3.13t", "-m", "server"]),
+    ("uvx", ["python3.13d", "-V"]),
+    ("uvx", ["python3.13rc1"]),
+    ("uvx", ["Python>=3.12,<3.13"]),
+    # uv reads a `--from` value as an interpreter request too, and then runs the command in it.
+    ("uvx", ["--from", "cpython3.12", "python"]),
     ("uvx", ["--help", "some-mcp"]),
+    # Help or the version inside a cluster of short options prints it and runs nothing.
+    ("uvx", ["-vh", "some-mcp"]),
+    ("uvx", ["-qV", "some-mcp"]),
+    ("uvx", ["-hp3.12", "some-mcp"]),
+    # npm reads -h, -H, -?, --help and --usage as usage, which it prints in place of running.
+    ("npm", ["exec", "-h", "--package=some-mcp"]),
+    ("npm", ["exec", "some-mcp", "--usage"]),
     # npm reads these as an archive and a folder.
     ("npx", ["-y", "alias@some-mcp.tgz"]),
     ("npx", ["-y", "alias@."]),
@@ -573,6 +597,16 @@ def test_without_the_pack_no_mcp_rule_runs(tree):
 def test_each_mcp_file_is_read(tree, path, text):
     root = tree({path: text, ".skillchecker.yaml": PACK})
     assert [(p, m.split(": ", 1)[1]) for _, p, _, m in _pack(root)] == [(path, "server 's': npx some-mcp")]
+
+
+@pytest.mark.parametrize("git, found", [(True, ["mcp.json"]), (False, [])])
+def test_a_github_folder_linted_as_the_root_reads_its_mcp_file_in_the_bare_format(tree, git, found):
+    # Its path from the Git root is .github/mcp.json, as for a kind's globs.
+    root = tree({".github/mcp.json": json.dumps({"s": _stdio("npx", "some-mcp")}),
+                 ".github/.skillchecker.yaml": PACK})
+    if git:
+        (root / ".git").mkdir()
+    assert [p for _, p, _, _ in _pack(root / ".github")] == found
 
 
 def test_a_plugin_manifest_is_read_for_its_mcp_servers_only(tree):

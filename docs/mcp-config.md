@@ -286,7 +286,8 @@ may give the kind other globs, except a plugin manifest (`plugin.json`), which t
 as strict JSON and which is read so, and a file whose name ends in `.toml`, which is read as
 TOML ([Codex's config.toml](#codexs-configtoml)). The server map is the object under `mcpServers`, else
 under `servers`; in a `.mcp.json` or a `.github/mcp.json`, the project files for which Copilot
-CLI documents it, and in a file a manifest names, which the hosts' pages call an MCP
+CLI documents it (`.github/mcp.json` by its path from the Git root, as a kind's globs match, so
+also when the lint root is the `.github` folder), and in a file a manifest names, which the hosts' pages call an MCP
 configuration file such as `.mcp.json`, a top-level object with neither key is read in the bare
 format. In a Claude
 Code manifest (`.claude-plugin/plugin.json`), `mcpServers` may also be a list of paths and
@@ -357,19 +358,34 @@ launcher reads them:
   `--script-shell` and `--loglevel` take a value, as the npm page and Copilot CLI's "Private
   npm registry" section list; `-y`/`--yes`, `--no`, `--no-install`, `--ws`/`--workspaces`,
   `--include-workspace-root`, `--prefer-online`, `--prefer-offline`, `--offline`,
-  `-q`/`--quiet` and `--silent` are flags. npm takes "any npm config value", most with a value,
+  `-q`/`--quiet`, `--silent`, `--strict-allow-scripts` and `--dangerously-allow-all-scripts`
+  are flags. npm takes "any npm config value", most with a value,
   so after another option the next argument may be its value: then no positional argument is
   read as a package. `npx` reads options up to the first positional argument, and passes what
-  follows to the command; `npm exec` reads them anywhere before `--` ("npm will parse the
-  `--package` option first"). The packages are the `--package` values, else the first
-  positional argument; with `--call` and no `--package`, none.
+  follows to the command, and reads no value after a flag, so in `npx --yes false ...` the
+  package is `false`
+  ([`npx-cli.js`](https://github.com/npm/cli/blob/7acc37758c66bd6c7fb04d80e21b61c2e886a71a/bin/npx-cli.js) puts `--` before
+  the first argument that is neither an option nor the value of one, and no npm Boolean
+  option takes a value there); `npm exec` reads them anywhere before `--` ("npm will parse the
+  `--package` option first"), and a following `true` or `false` as a flag's value. The
+  packages are the `--package` values, else the first positional argument; with `--call` and
+  no `--package`, none. With `-h`, `-H`, `-?`, `--help` or `--usage`, npm prints the usage and
+  runs nothing ([`lib/npm.js`](https://github.com/npm/cli/blob/7acc37758c66bd6c7fb04d80e21b61c2e886a71a/lib/npm.js); the
+  `usage` definition of `@npmcli/config`), so none is read.
 - `uvx`, and `uv` with `tool run` first: options come before the command. The options that
   take a value are those the CLI reference lists for `uv tool run` with a value, such as
   `--from`, `--with`/`-w`, `--python`/`-p` and `--index`; a short option's value may be
   attached (`-whelper`). The packages are the `--from` value, else the command, and each
   requirement of each `--with` value, a list split at each comma before a name (not one inside
-  `[extras]` or before a version clause). The command `python`, with or without a version, is
-  no package.
+  `[extras]` or before a version clause). A `--from` value or a command that names a Python
+  interpreter is no package: uv reads `python` or an implementation's long name (`cpython`,
+  `pypy`, `graalpy`, `pyodide`), in any case, alone, with `@<version>`, or followed by a
+  version request of the page's formats (`3.12`, `>=3.12,<3.13`, `3.13t`, `3.12.0d`,
+  `3.13+freethreaded`), as
+  [`PythonRequest::try_from_tool_name`](https://github.com/astral-sh/uv/blob/26bb5c78b06c26b55bf29f766eeb5ab703ad0f1d/crates/uv-python-types/src/request.rs)
+  reads a tool name; any other name, such as `python-lsp-server` or `cp312`, is a package.
+  Help or the version, also in a cluster of short options before any option that takes a
+  value (`-vh`), prints it and runs nothing, so none is read.
 - `bunx`, and `bun` with `x` first: as `npx`, options up to the package ("The `--bun` flag must
   occur _before_ the executable name"); `-p`/`--package`, `--cwd`, `--env-file`,
   `--minimum-release-age` and `--registry` take a value, the page's other flags do not, nor do
@@ -699,10 +715,18 @@ differ from the launcher:
   a token; a query or a fragment is masked to the end of the spec, tabs and line breaks
   included, which a URL parser drops; the rest of the spec is shown as
   written.
-- Where this reading differs from a launcher's own parser, such as a help flag inside an
-  option cluster, an interpreter variant (`python3.13d`), a value npx reads as a positional
-  argument, or an npm flag not in the list, the check can report a spec the launcher does not
-  install, or miss one (#434).
+- Where this reading differs from a launcher's own parser, the check can report a spec the
+  launcher does not install, or miss one. Such cases: an interpreter request in a spelling
+  outside uv's documented formats, which uv's parser may read the other way
+  (`python3.13-rc1` is Python, `python3.256` a package), and `pythonw`, which uv reads as
+  Python on Windows only; a cluster of npm short options (`-yh`), read as one option the
+  check does not know; and, before the package of `npx`, an option not in the lists above,
+  after which the check reads no package, while npx reads the next argument as the package
+  when npm defines the option as Boolean, else as its value unless it starts with `-`.
+- A file named `plugin.json` that a `kinds` map gives the `mcp-config` kind is read as a
+  plugin manifest, strict JSON with inline servers only: Copilot CLI reads a `plugin.json` at
+  a plugin's root as its manifest, and any folder may be a plugin's root, so the name does not
+  tell a manifest from another file. Such a file with comments is reported as not checked.
 - `pipx run` reads its options with Python's `argparse`, which also takes an unambiguous
   prefix of a long option (`--spe` for `--spec`); the check reads the names as written, so
   such a prefix is an option it does not know, and no package is read after it. `bunx`,
@@ -906,6 +930,19 @@ Windows path, went from `repo.not-checked` to a warning on the package; those 4,
 136 drawn at random, were read too, each right. Its servers that start `docker` or `podman`
 and are not read start `docker mcp gateway run`, `docker compose` or `docker exec` (or
 `podman exec`), and one runs `pipx` with no `run`.
+
+### Launcher edge cases
+
+Measured for #434 as for [More launchers](#more-launchers), with this change and without it
+(`main` after #431), on the corpus and on the first three public samples of that section (the
+same files). No finding comes or goes: the corpus has 178,496 findings with and without it, and
+the `.mcp.json`, `.vscode/mcp.json` and `.codex/config.toml` samples 306, 512 and 307. None of
+their servers takes a path this change reads otherwise: of their 119 `uvx` servers, none
+starts a command or `--from` value that begins with an interpreter's name, the one `python`
+command among them comes after `--from`, which names the package, and none has a cluster of
+short options with `h` or `V`; of their 998 `npx` and `npm exec` servers, none passes a usage
+option, an install-script switch, or `true` or `false`; and each tree is linted at its root,
+where the `.github` reading does not change (the corpus holds no `.github/mcp.json`).
 
 ## Codex's config.toml
 
