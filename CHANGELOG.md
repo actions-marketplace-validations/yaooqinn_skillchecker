@@ -53,8 +53,8 @@ All notable changes to this project are listed here. The format follows
     reads a tool name: `python` or an implementation's long name, alone, with `@<version>`,
     or followed by a version request such as `3.13d`, `3.13rc1`, `3.13-rc1` or
     `>=3.12,<3.13`, in any case. `uvx python3.13d` and `uvx --from cpython3.12 python` are no
-    longer reported, and `uvx python-lsp-server`, `uvx cp312` or `uvx python3rc1` (each a
-    package for uv) now is. Help or the version inside a cluster of short options
+    longer reported, and `uvx python-lsp-server` or `uvx cp312` (each a package for uv) now
+    is. Help or the version inside a cluster of short options
     (`uvx -vh some-mcp`) runs nothing and is not reported.
   - `npm exec` and `npx` with `-h`, `-H`, `-?`, `--help` or `--usage` (usage), `-v` or
     `--version`, or `--versions` run no command, and are not reported, unless a later value of
