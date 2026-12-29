@@ -105,10 +105,20 @@ def _unpinned_details(tree, command, args):
     ("uvx", ["python-lsp-server"], "uvx python-lsp-server"),
     ("uvx", ["pypy-tools"], "uvx pypy-tools"),
     ("uvx", ["cp312"], "uvx cp312"),
-    # npm reads a following false as a flag's value: usage is off.
+    # uv refuses a pre-release of a major version alone, so this is a package too.
+    ("uvx", ["python3rc1"], "uvx python3rc1"),
+    ("uvx", ["--from", "python3rc1", "some-bin"], "uvx python3rc1"),
+    # uv reads a `--from` value as an interpreter request too: only `--with` installs here.
+    ("uvx", ["--from", "cpython3.12", "--with", "helper-lib", "some-bin"], "uvx helper-lib"),
+    # npm reads a following false as a flag's value, and the last value of an option: usage
+    # is off.
     ("npm", ["exec", "--usage", "false", "some-mcp"], "npm exec some-mcp"),
+    ("npm", ["exec", "--usage", "--usage=false", "--package=some-mcp", "--", "some-bin"],
+     "npm exec some-mcp"),
     # npx reads no value after a flag (npx-cli.js): `false` is the package, and the rest is its.
     ("npx", ["--yes", "false", "--package=some-mcp@1.2.3"], "npx false"),
+    # npx expands --no to --no-yes, which it reads as an option with a value.
+    ("npx", ["--no", "false", "some-mcp"], "npx some-mcp"),
     # npm's install-script switches, which the npm exec page lists as Boolean.
     ("npm", ["exec", "--strict-allow-scripts", "some-mcp"], "npm exec some-mcp"),
     ("npx", ["--dangerously-allow-all-scripts", "some-mcp"], "npx some-mcp"),
@@ -169,6 +179,9 @@ def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     ("uvx", ["python3.13t", "-m", "server"]),
     ("uvx", ["python3.13d", "-V"]),
     ("uvx", ["python3.13rc1"]),
+    # PEP 440 spellings of a pre-release, which uv's version parser takes.
+    ("uvx", ["python3.13-rc1"]),
+    ("uvx", ["python312.alpha2"]),
     ("uvx", ["Python>=3.12,<3.13"]),
     # uv reads a `--from` value as an interpreter request too, and then runs the command in it.
     ("uvx", ["--from", "cpython3.12", "python"]),
@@ -177,9 +190,14 @@ def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     ("uvx", ["-vh", "some-mcp"]),
     ("uvx", ["-qV", "some-mcp"]),
     ("uvx", ["-hp3.12", "some-mcp"]),
-    # npm reads -h, -H, -?, --help and --usage as usage, which it prints in place of running.
+    # npm reads -h, -H, -?, --help and --usage as usage, which it prints in place of running,
+    # and -v, --version and --versions as a request for its version (lib/npm.js).
     ("npm", ["exec", "-h", "--package=some-mcp"]),
     ("npm", ["exec", "some-mcp", "--usage"]),
+    ("npx", ["-h", "some-mcp"]),
+    ("npm", ["exec", "some-mcp", "--version"]),
+    ("npx", ["--package=some-mcp", "-v", "some-bin"]),
+    ("npx", ["--versions", "some-mcp"]),
     # npm reads these as an archive and a folder.
     ("npx", ["-y", "alias@some-mcp.tgz"]),
     ("npx", ["-y", "alias@."]),
@@ -602,11 +620,21 @@ def test_each_mcp_file_is_read(tree, path, text):
 @pytest.mark.parametrize("git, found", [(True, ["mcp.json"]), (False, [])])
 def test_a_github_folder_linted_as_the_root_reads_its_mcp_file_in_the_bare_format(tree, git, found):
     # Its path from the Git root is .github/mcp.json, as for a kind's globs.
-    root = tree({".github/mcp.json": json.dumps({"s": _stdio("npx", "some-mcp")}),
+    server = {**_stdio("npx", "some-mcp"), "tools": ["*"], "env": {"GITHUB_TOKEN": GITHUB}}
+    root = tree({".github/mcp.json": json.dumps({"s": server}),
                  ".github/.skillchecker.yaml": PACK})
     if git:
         (root / ".git").mkdir()
     assert [p for _, p, _, _ in _pack(root / ".github")] == found
+    assert [p for p, _, _ in _credentials(root / ".github")] == found
+    assert [p for _, p, *_ in _copilot(root / ".github")] == found
+
+
+def test_an_interpreter_request_is_read_in_linear_time(tree):
+    import time
+    start = time.monotonic()
+    assert _unpinned_details(tree, "uvx", ["python" + ">=1 " * 26 + "!"]) == []
+    assert time.monotonic() - start < 5
 
 
 def test_a_plugin_manifest_is_read_for_its_mcp_servers_only(tree):

@@ -355,23 +355,27 @@ launcher reads them:
 - `npx`, and `npm` with `exec` (or its alias `x`) first. `--package` (and `-p`, for `npx`
   only; in `npm` it is `--parseable`), `--call`/`-c`, `--workspace`/`-w`, `--registry`,
   `--userconfig`, `--globalconfig`, `--prefix`, `--cache`, `--node-options`,
-  `--script-shell` and `--loglevel` take a value, as the npm page and Copilot CLI's "Private
-  npm registry" section list; `-y`/`--yes`, `--no`, `--no-install`, `--ws`/`--workspaces`,
-  `--include-workspace-root`, `--prefer-online`, `--prefer-offline`, `--offline`,
-  `-q`/`--quiet`, `--silent`, `--strict-allow-scripts` and `--dangerously-allow-all-scripts`
-  are flags. npm takes "any npm config value", most with a value,
-  so after another option the next argument may be its value: then no positional argument is
-  read as a package. `npx` reads options up to the first positional argument, and passes what
-  follows to the command, and reads no value after a flag, so in `npx --yes false ...` the
-  package is `false`
-  ([`npx-cli.js`](https://github.com/npm/cli/blob/7acc37758c66bd6c7fb04d80e21b61c2e886a71a/bin/npx-cli.js) puts `--` before
-  the first argument that is neither an option nor the value of one, and no npm Boolean
-  option takes a value there); `npm exec` reads them anywhere before `--` ("npm will parse the
-  `--package` option first"), and a following `true` or `false` as a flag's value. The
-  packages are the `--package` values, else the first positional argument; with `--call` and
-  no `--package`, none. With `-h`, `-H`, `-?`, `--help` or `--usage`, npm prints the usage and
-  runs nothing ([`lib/npm.js`](https://github.com/npm/cli/blob/7acc37758c66bd6c7fb04d80e21b61c2e886a71a/lib/npm.js); the
-  `usage` definition of `@npmcli/config`), so none is read.
+  `--script-shell`, `--loglevel` and `--allow-scripts` take a value, as the npm page and
+  Copilot CLI's "Private npm registry" section list; `-y`/`--yes`, `--no`, `--no-install`,
+  `--ws`/`--workspaces`, `--include-workspace-root`, `--prefer-online`, `--prefer-offline`,
+  `--offline`, `-q`/`--quiet`, `--silent`, `--strict-allow-scripts` and
+  `--dangerously-allow-all-scripts` are flags. npm takes "any npm config value", most with a
+  value, so after another option the next argument may be its value: then no positional
+  argument is read as a package. `npx` reads options up to the first positional argument, and
+  passes what follows to the command; it reads no value after an npm Boolean option, so in
+  `npx --yes false ...` the package is `false`, but reads a following `true` or `false` as the
+  value of `--no`, which it expands to `--no-yes`
+  ([`npx-cli.js`](https://github.com/npm/cli/blob/7acc37758c66bd6c7fb04d80e21b61c2e886a71a/bin/npx-cli.js)
+  puts `--` before the first argument that is neither an option nor the value of one, and takes
+  a value only after an option that is not an npm Boolean one). `npm exec` reads them anywhere
+  before `--` ("npm will parse the `--package` option first"), and a following `true` or
+  `false` as a flag's value. The packages are the `--package` values, else the first
+  positional argument; with `--call` and no `--package`, none. With `-h`, `-H`, `-?`, `--help`
+  or `--usage`, npm prints the usage, with `-v` or `--version` its version, and with
+  `--versions` it runs `npm version`, and runs no command
+  ([`lib/npm.js`](https://github.com/npm/cli/blob/7acc37758c66bd6c7fb04d80e21b61c2e886a71a/lib/npm.js);
+  the `usage`, `version` and `versions` definitions of `@npmcli/config`), so none is read,
+  unless a later value of the same setting turns it off (`--usage=false`).
 - `uvx`, and `uv` with `tool run` first: options come before the command. The options that
   take a value are those the CLI reference lists for `uv tool run` with a value, such as
   `--from`, `--with`/`-w`, `--python`/`-p` and `--index`; a short option's value may be
@@ -381,7 +385,8 @@ launcher reads them:
   interpreter is no package: uv reads `python` or an implementation's long name (`cpython`,
   `pypy`, `graalpy`, `pyodide`), in any case, alone, with `@<version>`, or followed by a
   version request of the page's formats (`3.12`, `>=3.12,<3.13`, `3.13t`, `3.12.0d`,
-  `3.13+freethreaded`), as
+  `3.13+freethreaded`), a version with a minor part also with a PEP 440 pre-release
+  (`3.13rc1`, `3.13-rc1`), as
   [`PythonRequest::try_from_tool_name`](https://github.com/astral-sh/uv/blob/26bb5c78b06c26b55bf29f766eeb5ab703ad0f1d/crates/uv-python-types/src/request.rs)
   reads a tool name; any other name, such as `python-lsp-server` or `cp312`, is a package.
   Help or the version, also in a cluster of short options before any option that takes a
@@ -718,8 +723,8 @@ differ from the launcher:
 - Where this reading differs from a launcher's own parser, the check can report a spec the
   launcher does not install, or miss one. Such cases: an interpreter request in a spelling
   outside uv's documented formats, which uv's parser may read the other way
-  (`python3.13-rc1` is Python, `python3.256` a package), and `pythonw`, which uv reads as
-  Python on Windows only; a cluster of npm short options (`-yh`), read as one option the
+  (`python3.256`, a number above 255, is a package), and `pythonw`,
+  which uv reads as Python on Windows only; a cluster of npm short options (`-yh`), read as one option the
   check does not know; and, before the package of `npx`, an option not in the lists above,
   after which the check reads no package, while npx reads the next argument as the package
   when npm defines the option as Boolean, else as its value unless it starts with `-`.

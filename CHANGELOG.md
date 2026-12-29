@@ -51,18 +51,20 @@ All notable changes to this project are listed here. The format follows
   so a server that installs no package is no longer reported, and one that does is:
   - `uvx` and `uv tool run` take a command or a `--from` value as a Python interpreter as uv
     reads a tool name: `python` or an implementation's long name, alone, with `@<version>`,
-    or followed by a version request such as `3.13d`, `3.13rc1` or `>=3.12,<3.13`, in any
-    case. `uvx python3.13d` and `uvx --from cpython3.12 python` are no longer reported, and
-    `uvx python-lsp-server` or `uvx cp312` (a package) now is. Help or the version inside a
-    cluster of short options (`uvx -vh some-mcp`) runs nothing and is not reported.
-  - `npm exec` and `npx` with `-h`, `-H`, `-?`, `--help` or `--usage` print the usage and run
-    nothing, and are not reported. `npx` reads no value after a flag, so in
-    `npx --yes false --package=...` the package is `false`, which is reported. npm's
-    `--strict-allow-scripts` and `--dangerously-allow-all-scripts` are flags, so the package
-    after them is read.
+    or followed by a version request such as `3.13d`, `3.13rc1`, `3.13-rc1` or
+    `>=3.12,<3.13`, in any case. `uvx python3.13d` and `uvx --from cpython3.12 python` are no
+    longer reported, and `uvx python-lsp-server`, `uvx cp312` or `uvx python3rc1` (each a
+    package for uv) now is. Help or the version inside a cluster of short options
+    (`uvx -vh some-mcp`) runs nothing and is not reported.
+  - `npm exec` and `npx` with `-h`, `-H`, `-?`, `--help` or `--usage` (usage), `-v` or
+    `--version`, or `--versions` run no command, and are not reported, unless a later value of
+    the same setting turns it off (`--usage=false`). `npx` reads no value after an npm Boolean
+    option, so in `npx --yes false --package=...` the package is `false`, which is reported,
+    and a following `true` or `false` after `--no` only. npm's `--strict-allow-scripts` and
+    `--dangerously-allow-all-scripts` are flags, so the package after them is read.
   - A `.github/mcp.json` in the bare format is read when the lint root is the `.github`
     folder of a Git checkout, as it is from the checkout's root; this also gives
-    `host.copilot.mcp-all-tools` its findings there.
+    `security.mcp-literal-credential` and `host.copilot.mcp-all-tools` their findings there.
 
   A finding that comes is new, with a fingerprint of its own, so a baseline does not accept
   it. On the 32 repositories of the release trials and the 2,110 public `.mcp.json`,
