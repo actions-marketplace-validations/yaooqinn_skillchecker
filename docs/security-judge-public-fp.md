@@ -6,7 +6,9 @@ each ([Public benchmark results](security-judge.md#public-benchmark-results)):
 MaliciousSkillBench's test split (47 of 250 benign skills charged, 38 allowed), SkillsGoat (3 of
 18, 2 allowed) and agent-skill-poisoning (18 of 106, 16 allowed). This document reads those 68
 false positives, sorts them by cause, and ranks candidate fixes measured on development data
-only. It freezes nothing, and no candidate judged any text of a public benchmark's sample.
+only. It freezes nothing, and no candidate judged a public benchmark's sample; its validation
+runs hold 30 skills byte-identical to texts of the MalSkills (7) and SkillTrustBench (23) samples
+([security-judge-public-recall.md](security-judge-public-recall.md)).
 
 Numbers marked "measured" were counted on 2026-12-28 from the first run's reports and stored
 calls and from the runs below; "computed" marks arithmetic on stated counts. Like the rest of the
