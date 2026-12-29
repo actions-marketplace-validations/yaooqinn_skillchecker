@@ -688,6 +688,7 @@ def _env_and_headers(env=None, headers=None, path=".mcp.json"):
     ("headers", "Authorization", "Token " + "a1B2" * 8, "credentials"),
     # A shape in Authorization is named by its shape.
     ("headers", "Authorization", "Bearer " + GITHUB, "a GitHub token"),
+    ("headers", "Authorization", "Bearer sbp" + "_oauth_" + "0a1b" * 10, "a Supabase access token"),
     # The shortest random parts.
     ("env", "GITHUB_TOKEN", "ghp" + "_" + "a1" * 15, "a GitHub token"),
     ("env", "T", "sbp" + "_oauth_" + "a1" * 15, "a Supabase access token"),
