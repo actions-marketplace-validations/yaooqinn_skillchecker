@@ -1,4 +1,5 @@
 """Walk the tree, classify files by kind and run the data-defined rules on each file."""
+import base64
 import json
 import os
 import posixpath
@@ -2304,25 +2305,24 @@ def check_schema(check: dict, ctx: Context) -> Iterator[Hit]:
         yield hit if isinstance(hit, Finding) else hit[1:]
 
 
-def _inline_servers(value: object, after_files: bool) -> dict[str, tuple[tuple[str | int, ...], dict]]:
-    """The servers a manifest's `mcpServers` value declares inline, by name, with their key
-    paths: the members of an object, or of each object in a list, where a later definition of
-    a name replaces an earlier one, as Claude Code reads it. With `after_files`, only those of
+def _inline_servers(value: object, after_files: bool
+                    ) -> list[tuple[str, tuple[str | int, ...], dict]]:
+    """(name, key path, entry) of each server a manifest's `mcpServers` value declares inline,
+    in order: the members of an object, or of each object in a list, where Claude Code reads a
+    later definition of a name in place of an earlier one. With `after_files`, only those of
     the objects after the last path in the list, whose file may replace the ones before it."""
     groups: list[tuple[int | None, object]] = [(None, value)]
     if isinstance(value, list):
         files = [i for i, group in enumerate(value) if isinstance(group, str)]
         start = files[-1] + 1 if after_files and files else 0
         groups = [(i, group) for i, group in enumerate(value) if i >= start]
-    servers: dict[str, tuple[tuple[str | int, ...], dict]] = {}
-    for i, group in groups:
-        for name, entry in group.items() if isinstance(group, dict) else ():
-            if isinstance(entry, dict):
-                servers[name] = (("mcpServers", *(() if i is None else (i,)), name), entry)
-    return servers
+    return [(name, ("mcpServers", *(() if i is None else (i,)), name), entry)
+            for i, group in groups
+            for name, entry in (group.items() if isinstance(group, dict) else ())
+            if isinstance(entry, dict)]
 
 
-def _mcp_servers(ctx: Context, keys: tuple[str, ...], pack: bool
+def _mcp_servers(ctx: Context, keys: tuple[str, ...], pack: bool, loaded: bool = True
                  ) -> Iterator[tuple[tuple[str | int, ...], str, dict]]:
     """(key path, name, entry) of each MCP server the file declares, whose value is an object:
     the members of the object under the first of `keys` the file has, else, in a `.mcp.json`,
@@ -2335,35 +2335,41 @@ def _mcp_servers(ctx: Context, keys: tuple[str, ...], pack: bool
     declares again is replaced by it. Else as Copilot CLI reads: only a file a Copilot CLI
     manifest names is read in the bare format. A file read as TOML, Codex's config.toml,
     declares its servers under `mcp_servers` only, and only with `pack`: Copilot CLI reads no
-    TOML."""
+    TOML. Without `loaded`, each server the file writes, whether or not a host loads it: under
+    each of `keys`, every definition of a name, and the servers a host leaves out or replaces
+    (an Agent Plugins manifest's, those before a path in a manifest's list, and those of a
+    `.mcp.json` its plugin's manifest declares again)."""
     top = ctx.doc.frontmatter
     if ctx.parser == "toml":
         if not pack:
             return
         keys = ("mcp_servers",)
     if posixpath.basename(ctx.path) == "plugin.json":
-        if _agent_plugins_schema(top):
+        if loaded and _agent_plugins_schema(top):
             return
         value = top.get("mcpServers")
-        listed = pack and ("/" + ctx.path).endswith("/" + PLUGIN_MANIFEST)
+        listed = not loaded or pack and ("/" + ctx.path).endswith("/" + PLUGIN_MANIFEST)
         servers = _inline_servers(value if listed or not isinstance(value, list) else None,
-                                  after_files=True)
+                                  after_files=loaded)
     else:
-        key = next((k for k in keys if k in top), None)
+        present = [k for k in keys if k in top][:1 if loaded else None]
         namers = ctx.plugins.values() if pack else (ctx.plugins["copilot"],)
-        bare = key is None and (
+        bare = not present and (
             posixpath.basename(ctx.path) == ".mcp.json"
             or ("/" + ctx.path).endswith("/.github/mcp.json")
             or any(plugins.names_mcp(ctx.path) for plugins in namers))
-        group = top[key] if key is not None else top if bare else None
-        servers = {name: ((*(() if key is None else (key,)), name), entry)
+        groups = [((key,), top[key]) for key in present] or ([((), top)] if bare else [])
+        servers = [(name, (*path, name), entry) for path, group in groups
                    for name, entry in (group.items() if isinstance(group, dict) else ())
-                   if isinstance(entry, dict)}
-        if pack and posixpath.basename(ctx.path) == ".mcp.json":
+                   if isinstance(entry, dict)]
+        if loaded and pack and posixpath.basename(ctx.path) == ".mcp.json":
             manifest = ctx.plugins["claude-code"].manifest(posixpath.dirname(ctx.path))
-            for name in _inline_servers((manifest or {}).get("mcpServers"), after_files=False):
-                servers.pop(name, None)
-    for name, (path, entry) in servers.items():
+            replaced = {name for name, _, _ in
+                        _inline_servers((manifest or {}).get("mcpServers"), after_files=False)}
+            servers = [server for server in servers if server[0] not in replaced]
+    if loaded:  # a later definition of a name replaces an earlier one, in its place
+        servers = list({name: (name, path, entry) for name, path, entry in servers}.values())
+    for name, path, entry in servers:
         yield path, name, entry
 
 
@@ -2616,35 +2622,54 @@ def check_mcp_all_tools(check: dict, ctx: Context) -> Iterator[Hit]:
 _CREDENTIAL_SHAPES = tuple((label, re.compile(r"(?<![A-Za-z0-9_])" + shape)) for label, shape in (
     ("a GitHub token", r"(?:gh[pousr]|github_pat)_([A-Za-z0-9_]{30,})"),
     ("an AWS access key ID", r"(?:AKIA|ASIA)([A-Z0-9]{16})(?![A-Za-z0-9])"),
-    ("a Slack token", r"xox[a-z]-([A-Za-z0-9-]{10,})"),
-    ("an sk- API key", r"sk-([A-Za-z0-9_-]{20,})"),
+    ("a Slack token", r"(?:xox[a-z]|xapp|xwfp)-([A-Za-z0-9-]{10,})"),
+    # The digits of Anthropic's `sk-ant-api03-` are its prefix's, not the random part's.
+    ("an sk- API key",
+     r"sk-(?:ant-(?:api|admin)[0-9]*-|(?!ant-(?:api|admin)[0-9]*-))([A-Za-z0-9_-]{20,})"),
     ("a Supabase access token", r"sbp_([A-Za-z0-9]{30,})"),
     ("a Context7 API key", r"ctx7sk-([A-Za-z0-9-]{30,})"),
 ))
 # An Authorization header's credentials (RFC 9110, section 11.4): an optional scheme, then a
-# token68 of 16 characters or more. A variable reference, `${...}` or `$NAME`, is no token68.
-_AUTHORIZATION = re.compile(r"(?:[A-Za-z0-9!#$%&'*+.^_`|~-]+ +)?([A-Za-z0-9._~+/-]{16,}=*)")
+# token68 of 16 characters or more.
+_AUTHORIZATION = re.compile(r"(?:([A-Za-z0-9!#$%&'*+.^_`|~-]+) +)?([A-Za-z0-9._~+/-]{16,}=*)")
+# The hosts' variable references (docs/mcp-config.md, Variable references): `${NAME}`,
+# `${env:NAME}`, `${input:id}` and `$NAME` stand for text that is not in the file;
+# `${NAME:-default}` for its default, which is.
+_REFERENCE = re.compile(r"\$\{([^}]*)\}|\$[A-Za-z_][A-Za-z0-9_]*")
 
 
 def _random(part: str) -> bool:
     return bool(re.search(r"[A-Za-z]", part) and re.search(r"[0-9]", part))
 
 
+def _basic(token: str) -> bool:
+    """Whether `token` is Basic credentials (RFC 7617): base64 of a user-id, ':' and a
+    password."""
+    try:
+        return b":" in base64.b64decode(token, validate=True)
+    except ValueError:
+        return False
+
+
 def _credential(header: str | None, value: str) -> str | None:
-    """What credential `value` holds as written, or None; `header` is the lower-case name of
-    the header it is sent in, None for an environment variable."""
+    """What credential `value` holds as written in the file, or None; `header` is the
+    lower-case name of the header it is sent in, None for an environment variable."""
+    written = _REFERENCE.sub(lambda ref: (ref[1] or "").partition(":-")[2], value)
     for label, shape in _CREDENTIAL_SHAPES:
-        if any(_random(match[1]) for match in shape.finditer(value)):
+        if any(_random(match[1]) for match in shape.finditer(written)):
             return label
-    match = _AUTHORIZATION.fullmatch(value.strip()) if header == "authorization" else None
-    return "credentials" if match and _random(match[1]) else None
+    match = _AUTHORIZATION.fullmatch(written.strip()) if header == "authorization" else None
+    if match is None:
+        return None
+    basic = (match[1] or "").lower() == "basic"
+    return "credentials" if (_basic if basic else _random)(match[2]) else None
 
 
 def check_mcp_literal_credential(check: dict, ctx: Context) -> Iterator[Hit]:
     # Codex names the headers it sends as written `http_headers`; its `env_http_headers` and
     # `bearer_token_env_var` name variables, as `env_vars` does.
     fields = ("env", "http_headers") if ctx.parser == "toml" else ("env", "headers")
-    for path, name, entry in _mcp_servers(ctx, ("mcpServers", "servers"), pack=True):
+    for path, name, entry in _mcp_servers(ctx, ("mcpServers", "servers"), pack=True, loaded=False):
         for field in fields:
             values = entry.get(field)
             for key, value in values.items() if isinstance(values, dict) else ():

@@ -10,14 +10,16 @@ All notable changes to this project are listed here. The format follows
 
 - `security.mcp-literal-credential` (#430), a warning in the `security` pack: a value of an MCP
   server's `env` or `headers` (in Codex's `config.toml`, `env` or `http_headers`) that holds a
-  credential as written, not a variable reference, in every `mcp-config` file. A value is a
-  credential when it holds a GitHub token, an AWS access key ID, a Slack token, an `sk-` API
-  key, a Supabase access token or a Context7 API key by its documented prefix, or, in an
-  `Authorization` header, credentials as RFC 9110 writes them (an optional scheme, then 16 or
-  more characters); in each, the random part must hold a letter and a digit, so a placeholder
-  such as `Bearer YOUR_TOKEN` is not reported. `${VAR}`, `$VAR`, `${env:NAME}` and
-  `${input:id}` are references and are not reported; the default of `${VAR:-default}` is read.
-  The finding names the server, the field and the key, never the value or a part of it. On the
+  credential as written, not a variable reference, in every `mcp-config` file, in each server
+  the file writes, also one a host replaces or leaves out. A value is a credential when it
+  holds a GitHub token, an AWS access key ID, a Slack token, an `sk-` API key, a Supabase
+  access token or a Context7 API key by its documented prefix, with a random part that holds
+  a letter and a digit, or, in an `Authorization` header, credentials as RFC 9110 writes them:
+  an optional scheme, then 16 or more characters that hold a letter and a digit, or, after
+  `Basic`, base64 of a user-id, `:` and a password (RFC 7617). So a placeholder such as
+  `Bearer YOUR_TOKEN` is not reported. `${VAR}`, `$VAR`, `${env:NAME}` and `${input:id}` are
+  read as no text, `${VAR:-default}` as its default. The finding names the server, the field
+  and the key, never the value or a part of it. On the
   32 repositories of the release trials it reports none; on 2,090 public `.codex/config.toml`,
   `.mcp.json` and `.vscode/mcp.json` files it reports 25, each a credential written in the file
   ([docs/mcp-config.md](docs/mcp-config.md#a-credential-in-env-or-headers)). Not read: a
