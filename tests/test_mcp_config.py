@@ -667,6 +667,8 @@ def _env_and_headers(env=None, headers=None, path=".mcp.json"):
     # The shape, whatever the name.
     ("env", "SETTINGS", GITHUB, "a GitHub token"),
     ("headers", "X-Api-Key", SK, "an sk- API key"),
+    # Anywhere in the value, also after a placeholder of the same shape.
+    ("env", "GITHUB_TOKEN", "ghp" + "_" + "x" * 36 + " " + GITHUB, "a GitHub token"),
     # A reference's default value is written in the file.
     ("env", "GITHUB_TOKEN", "${GITHUB_TOKEN:-" + GITHUB + "}", "a GitHub token"),
     ("headers", "Authorization", "Bearer ${API_TOKEN:-" + "a1B2" * 8 + "}", "credentials"),
@@ -794,6 +796,13 @@ def test_codex_http_headers_are_read_for_credentials_and_its_variable_names_are_
     assert _credentials(root) == [(CODEX, 6, "http_headers value: credentials")]
 
 
+def test_http_headers_are_read_for_credentials_in_a_json_file(tree):
+    # Codex reads a plugin's .mcp.json servers as its config.toml's, headers under http_headers.
+    server = {"url": "https://mcp.example.test", "http_headers": {"Authorization": BEARER}}
+    root = tree({".mcp.json": _servers(s=server), ".skillchecker.yaml": PACK})
+    assert [detail for *_, detail in _credentials(root)] == ["http_headers value: credentials"]
+
+
 TOKEN_ENV = {"command": "node", "env": {"T": GITHUB}}
 
 
@@ -813,6 +822,8 @@ TOKEN_ENV = {"command": "node", "env": {"T": GITHUB}}
     # Inline servers in an Agent Plugins manifest, which forbids them.
     ({"p/plugin.json": json.dumps({"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
                                    "name": "p", "mcpServers": {"s": TOKEN_ENV}})}, "p/plugin.json", 1),
+    # A list in a manifest no host reads as one.
+    ({"p/plugin.json": json.dumps({"name": "p", "mcpServers": [{"s": TOKEN_ENV}]})}, "p/plugin.json", 1),
 ])
 def test_a_credential_is_reported_in_a_server_no_host_loads(tree, files, path, count):
     # The credential is written in the file whether or not a host starts the server.
@@ -835,10 +846,12 @@ def test_one_credential_written_twice_is_two_findings(tree):
     # alike, on one line or on two; each is a finding of its own.
     servers = [{"s": {"command": "n", "env": {"T": GITHUB}}}, {"s": {"command": "n", "env": {"T": GITHUB}}}]
     root = tree({"p/.claude-plugin/plugin.json": json.dumps({"name": "p", "mcpServers": servers}),
-                 ".mcp.json": _servers(a=TOKEN_ENV, b=TOKEN_ENV), ".skillchecker.yaml": PACK})
+                 ".mcp.json": _servers(a=TOKEN_ENV, b=TOKEN_ENV),
+                 "q/.mcp.json": json.dumps({"s": {"command": "n", "env": {"A": GITHUB, "B": GITHUB}}}),
+                 ".skillchecker.yaml": PACK})
     detail = "env value: a GitHub token"
     assert sorted(_credentials(root)) == [(".mcp.json", 6, detail), (".mcp.json", 12, detail)] + [
-        ("p/.claude-plugin/plugin.json", 1, detail)] * 2
+        ("p/.claude-plugin/plugin.json", 1, detail)] * 2 + [("q/.mcp.json", 1, detail)] * 2
 
 
 UUID = "123e4567-e89b-12d3-a456-426614174000"

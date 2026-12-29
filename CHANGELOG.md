@@ -9,7 +9,7 @@ All notable changes to this project are listed here. The format follows
 ### Added
 
 - `security.mcp-literal-credential` (#430), a warning in the `security` pack: a value of an MCP
-  server's `env` or `headers` (in Codex's `config.toml`, `env` or `http_headers`) that holds a
+  server's `env`, `headers` or `http_headers` (Codex's name for headers) that holds a
   credential as written, not a variable reference, in every `mcp-config` file, in each server
   the file writes, also one a host replaces or leaves out. A value is a credential when it
   holds a GitHub token, an AWS access key ID, a Slack token, an `sk-` API key, a Supabase

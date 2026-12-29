@@ -2674,9 +2674,10 @@ def _credential(header: str | None, value: str) -> str | None:
 
 
 def check_mcp_literal_credential(check: dict, ctx: Context) -> Iterator[Hit]:
-    # Codex names the headers it sends as written `http_headers`; its `env_http_headers` and
-    # `bearer_token_env_var` name variables, as `env_vars` does.
-    fields = ("env", "http_headers") if ctx.parser == "toml" else ("env", "headers")
+    # Codex names the headers it sends as written `http_headers`, in its config.toml and in a
+    # plugin's JSON file alike; its `env_http_headers` and `bearer_token_env_var` name
+    # variables, as `env_vars` does.
+    fields = ("env", "headers", "http_headers")
     for path, _, entry in _mcp_servers(ctx, ("mcpServers", "servers"), pack=True, loaded=False):
         for field in fields:
             values = entry.get(field)

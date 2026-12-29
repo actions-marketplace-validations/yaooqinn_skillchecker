@@ -262,8 +262,9 @@ that host's profile."
 - An unpinned launcher depends on the launcher, not on the host that starts it. So
   `security.mcp-unpinned-package` is a pack rule, on the `mcp-config` kind, opt-in with the
   pack.
-- A credential written in `env` or `headers` is one whatever host reads the file, and every
-  host asks not to write one ([Variable references](#variable-references)). So
+- A credential written in `env` or `headers` is one whatever host reads the file, and Copilot
+  CLI, VS Code and the Agent Plugins specification ask not to write one
+  ([Variable references](#variable-references)). So
   `security.mcp-literal-credential` is a pack rule too.
 - `"tools": ["*"]` means "all tools" only in Copilot's format: Copilot CLI and the portable
   format VS Code reads for the Copilot harness. So the rule is the `copilot` host's. Its
@@ -286,7 +287,7 @@ that host's profile."
 | Rule | Severity | Reports |
 |---|---|---|
 | `security.mcp-unpinned-package` | warning | a server whose `command` is `npx`, `npm exec`, `uvx` or `uv tool run` and whose package spec names no exact version, or names a Git source with no ref |
-| `security.mcp-literal-credential` | warning | a value of a server's `env` or `headers` (`http_headers` in TOML) that holds a credential as written, not a variable reference ([A credential in env or headers](#a-credential-in-env-or-headers)) |
+| `security.mcp-literal-credential` | warning | a value of a server's `env`, `headers` or `http_headers` (Codex's name for headers) that holds a credential as written, not a variable reference ([A credential in env or headers](#a-credential-in-env-or-headers)) |
 | `host.copilot.mcp-all-tools` | info | a server whose `tools` list holds `"*"`, in a file Copilot CLI reads |
 | `host.copilot.plugin-manifest-all-tools` | info | the same, inline in the plugin manifest Copilot CLI reads |
 | `host.copilot.mcp-config-json` | warning | a file Copilot CLI reads that is not a JSON object, with or without comments and trailing commas |
@@ -348,9 +349,11 @@ loads it: under `mcpServers` and under `servers`, else in the bare format; inlin
 manifest, in each object of its list, an Agent Plugins manifest's too; under `mcp_servers` in
 TOML; each definition of a name in a manifest's list, and a server of a plugin's `.mcp.json`
 that its manifest declares again ([Bounds](#bounds)). A credential is in the file whether or not
-a host starts the server it is written for. In each, it reads the values of `env` and
-`headers`, or in TOML of `env` and `http_headers`, and reports a value that holds a credential
-as written:
+a host starts the server it is written for. In each, it reads the values of `env`, `headers`
+and `http_headers`, which Codex reads for headers in its `config.toml` and in a plugin's JSON
+file alike, whose servers it reads into the same configuration
+([`plugin_config.rs`](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/codex-mcp/src/plugin_config.rs)),
+and reports a value that holds a credential as written:
 
 - a credential's shape, anywhere in the value: a documented prefix, with no letter, digit or
   `_` right before it, then a random part:
@@ -383,8 +386,8 @@ A reference holds no credential: before the shapes are read, each of the hosts' 
 `$VAR`, is read as a `$`, which no credential holds, so the text on its two sides is not read
 as one; `${VAR:-default}` is read as its default, which is written in the file, also when
 `VAR` is `env` or `input`, as Claude Code reads `${input:-...}`. So
-`Bearer ${TOKEN}` is not reported, nor `${input:<id>}` whatever the id, and a credential in a
-default is.
+`Bearer ${TOKEN}` is not reported, nor `${input:<id>}` with no `:-` in its id
+([Bounds](#bounds)), and a credential in a default is.
 
 Placeholders. The hosts' examples write placeholders such as `YOUR-API-KEY`, which a user
 fills in in a copy the review does not see. A value with no random part is read as a
@@ -410,9 +413,9 @@ change and without it, and comparing the findings; each finding of the rule was 
 against its file by its key and the value's shape (its length, its character classes and a
 token prefix), never by printing the value.
 
-- **The corpus** ([Corpus](#corpus)): the rule reports none of the 111 `env` and `headers`
-  values of its servers, and no finding comes or goes (178,491 findings either way). Its 9
-  `Authorization` headers are each a scheme and a variable reference.
+- **The corpus** ([Corpus](#corpus)): the rule reports none of the 113 `env`, `headers` and
+  `http_headers` values of its servers, and no finding comes or goes (178,491 findings either
+  way). Its 9 `Authorization` headers are each a scheme and a variable reference.
 - **Public samples**, since the corpus holds no true case: GitHub code search on 2026-12-29,
   each file fetched by its Git blob SHA and put at `<owner>__<repo>/<path>` in one tree per
   sample, as for [Codex's config.toml files](#measured-on-codexs-configtoml-files). The search
@@ -422,7 +425,7 @@ token prefix), never by printing the value.
 | Sample (query) | Files | Values read | Reported |
 |---|---|---|---|
 | `.codex/config.toml` (`mcp_servers filename:config.toml`) | 604 in 591 repositories | 284 `env`, 18 `http_headers` | 5 |
-| `.mcp.json` (`mcpServers filename:.mcp.json`) | 698 in 667 repositories | 288 `env`, 50 `headers` | 9 |
+| `.mcp.json` (`mcpServers filename:.mcp.json`) | 698 in 667 repositories | 288 `env`, 50 `headers`, 1 `http_headers` | 9 |
 | `.vscode/mcp.json` (`servers filename:mcp.json path:.vscode`) | 788 in 788 repositories | 336 `env`, 113 `headers` | 11 |
 
 No other finding comes or goes in any sample. Each of the 25 findings is a credential written
@@ -731,7 +734,7 @@ no page names it and the loader at that tag reads no such file, so it is not in 
   has no other key for them and no bare format.
 - **Rules**: of the shipped rules, `security.mcp-unpinned-package`, as the launchers are
   the same whatever the file's format, and `security.mcp-literal-credential`, which reads
-  `env` and `http_headers` ([A credential in env or headers](#a-credential-in-env-or-headers));
+  `env`, `headers` and `http_headers` ([A credential in env or headers](#a-credential-in-env-or-headers));
   a repository rule of either type reads the servers too. The `mcp-all-tools` check, the
   `copilot` host's, reads none: Copilot
   CLI reads no TOML. The format is the parser's that read the file in the rule's role, so a
