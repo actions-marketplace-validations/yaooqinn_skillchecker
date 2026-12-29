@@ -1,5 +1,13 @@
-# The differences of the 0.23.0 release trials against 0.22.0 that the changelog explains: none.
-# Since 0.22.0 only `security --judge` and its line in `skillchecker --help` changed under src/;
-# `lint`, which the trials run, did not, so no tree of the script's own nor of the corpus
-# (scripts/corpus.yaml) is expected to differ.
-[]
+# The differences of the 0.24.0 release trials against 0.23.0 that the changelog explains.
+# No tree of the script's own nor of the corpus (scripts/corpus.yaml) changes. Of them, only
+# the skills folder of #314 turns the security pack on, and it holds no MCP file, so none runs
+# security.mcp-literal-credential (#430). The one other tree, mcp-credential-sample, has
+# `hosts: [spec]`, `rule-packs: [security]`, a baseline that 0.23.0 wrote, and a `.mcp.json`
+# with two servers: one whose `env` holds a value of a GitHub token's shape, and one that
+# starts `npx some-mcp`, whose security.mcp-unpinned-package warning the baseline accepts.
+# - security.mcp-literal-credential: with either config, the warning comes for the `env`
+#   value; the baseline's entry still accepts the other warning.
+# - summary: with either config, the findings go from 0 to 1. The exit code stays 0, as the
+#   finding is a warning.
+- {target: mcp-credential-sample, rule: security.mcp-literal-credential}
+- {target: mcp-credential-sample, rule: summary}
