@@ -378,8 +378,9 @@ launcher reads them:
 - `pnpm dlx`, `pnpx` and `pnx` (the page's aliases): `--package`, `--allow-build`,
   `--minimum-release-age`, `--minimum-release-age-exclude`, `--cpu`, `--os` and `--libc` take a
   value; `--shell-mode`/`-c` and `--silent`/`-s` are flags. The packages are the `--package`
-  values, else the first positional argument, which with `--shell-mode` is a shell string, so
-  then none.
+  values, else the first positional argument, which pnpm installs in shell mode too
+  ([`dlx.ts`](https://github.com/pnpm/pnpm/blob/v10.0.0/exec/plugin-commands-script-runners/src/dlx.ts):
+  `opts.package ?? [command]`).
 - `yarn dlx`: `-p`/`--package` takes a value and `-q`/`--quiet` is a flag; the packages are the
   `--package` values, else the command.
 - After an option the lists above do not know, as for npm, no positional argument is read as a
@@ -391,8 +392,9 @@ launcher reads them:
   requirement ([`run.py`](https://github.com/pypa/pipx/blob/main/src/pipx/commands/run.py)),
   unless it ends in `.py` or is a URL, or `--path` or `--pypackages` asks for a local one;
   pipx also runs a local file of any other name, which the check, reading no file, reports as
-  a package. After an option the reference does not list, none is read.
-- `dnx`, and `dotnet` with `tool exec` or `dnx` first: the first positional argument is the
+  a package. With no app, which pipx refuses, or after an option the reference does not list,
+  none is read.
+- `dnx`, and `dotnet` with `tool execute` (or its alias `tool exec`) or `dnx` first: the first positional argument is the
   package, `<id>[@<version>]`; options may come before or after it, up to `--`, and the page's
   `--source`, `--add-source`, `--configfile`, `--framework`, `-a`/`--arch` and
   `-v`/`--verbosity` take a value, as does `--version`, which the SDK's command reads as the
@@ -408,8 +410,10 @@ launcher reads them:
   Podman's `--rootfs`, which runs a folder, not an image, read no image, unless given a false
   value (`=false`, `=0`, `=f`, as Go reads a boolean); Podman's local transports
   (`oci-archive:` and the like) are no registry image, `docker://` is one,
-  while for Docker such a prefix is an image name with a tag. After an option the lists do not
-  know, no image is read.
+  while for Docker such a prefix is an image name with a tag. The first of several name
+  components is the registry host when it has a `.` or a port, is `localhost`, or has an
+  upper-case letter, as docker's `splitDockerDomain` reads a name. After an option the lists
+  do not know, no image is read.
 - A shell's command string: `sh`, `bash`, `zsh` or `dash` with `-c` (also in a cluster such as
   `-lc`, with `-o <option>` read as an option and its value) runs the first argument after its
   options as a command ([`sh`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/sh.html));
@@ -720,7 +724,9 @@ differ from the launcher:
   `cmd` strips no quote when the line does not start with one; it reads any other mix as not
   one simple command. A launcher behind a wrapper word in a simple string, such as
   `env FOO=1 npx ...` or `nohup npx ...`, is not read, as for a server whose command is that
-  wrapper.
+  wrapper. In a string that is not read, a launcher whose words something other than space
+  separates, such as a redirection (`docker 2>/dev/null run ...`), is not found, so that
+  string is not reported.
 - `security.mcp-literal-credential` reads a JSON file as its reader gives it: of a key that one
   object repeats, such as a server's name or an `env` name, only the last value, which is the
   one JSON readers keep; and in the bare format a server named `mcpServers` or `servers` is
@@ -850,7 +856,7 @@ start `docker run` 4 times and `dnx` once, and a shell string names `uvx` in 2; 
 | github/awesome-copilot | `plugins/awesome-copilot/mcp.json` | 11 | `server 'awesome-copilot': docker run ghcr.io/microsoft/mcp-dotnet-samples/awesome-copilot:latest` | `:latest` |
 | microsoft/skills | `.vscode/mcp.json` | 91 | `server 'terraform': docker run hashicorp/terraform-mcp-server` | no tag |
 | hashgraph-online/awesome-codex-plugins | `plugins/mimfort/rag_for_git/.mcp.json` | 5 | `server 'reviewer': bash -c uvx rag-reviewer` | `/bin/bash -lc "uvx --from rag-reviewer reviewer-mcp"`, no version |
-| hashgraph-online/awesome-codex-plugins | `plugins/sysevol-ai/CodeNib/.codex-plugin/plugin.json` | 30 | `repo.not-checked`: the `sh -c` string ... is not one simple command | a script of 20 lines that picks `codenib` or `uvx --from "codenib[graph,mcp]>=0.2.5"` at run time |
+| hashgraph-online/awesome-codex-plugins | `plugins/sysevol-ai/CodeNib/.codex-plugin/plugin.json` | 30 | `repo.not-checked`: the `sh -c` string names a package launcher in a form the check does not read | a script of 20 lines that picks `codenib` or `uvx --from "codenib[graph,mcp]>=0.2.5"` at run time |
 
 The image with a digest and `dnx` on an exact version
 (`Microsoft.FluentUI.AspNetCore.McpServer@5.0.0-rc.5-26219.1`) are not reported.

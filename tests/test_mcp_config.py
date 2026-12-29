@@ -209,6 +209,9 @@ def test_pipx_run_of_an_unpinned_package_is_reported(tree, args, shown):
     ["install", "some-mcp"],
     # The last --spec is the one pipx reads.
     ["run", "--spec", "some-mcp", "--spec", "some-mcp==1.0.0", "some-bin"],
+    # With no app, pipx refuses the command.
+    ["run", "--spec", "some-mcp"],
+    ["run", "--with", "some-mcp"],
 ])
 def test_pipx_run_of_a_pinned_or_unread_package_is_not_reported(tree, args):
     assert _unpinned_details(tree, "pipx", args) == []
@@ -236,6 +239,10 @@ def test_pipx_run_of_a_pinned_or_unread_package_is_not_reported(tree, args):
     # In shell mode, a --package value is still installed.
     ("pnpm", ["dlx", "--shell-mode", "--package=helper-lib", "some-bin | cat"],
      "pnpm dlx helper-lib"),
+    # Without --package, shell mode installs the command's package too (`opts.package ??
+    # [command]`).
+    ("pnpm", ["dlx", "-c", "some-mcp@latest"], "pnpm dlx some-mcp@latest"),
+    ("pnpx", ["--shell-mode", "some-mcp"], "pnpx some-mcp"),
 ])
 def test_bun_pnpm_and_yarn_runners_of_an_unpinned_package_are_reported(tree, command, args, shown):
     assert _unpinned_details(tree, command, args) == [f"server 's': {shown}"]
@@ -251,8 +258,8 @@ def test_bun_pnpm_and_yarn_runners_of_an_unpinned_package_are_reported(tree, com
     ("pnpm", ["dlx", "some-mcp@1.2.3"]),
     # The catalog's version is not in the file.
     ("pnpm", ["dlx", "some-mcp@catalog:"]),
-    # In shell mode, the command is a shell string, and only --package values are packages.
-    ("pnpm", ["dlx", "-c", "some-bin"]),
+    # In shell mode, only --package values are packages when given; a command with a space is
+    # no package spec.
     ("pnpm", ["dlx", "-c", "some-bin --flag"]),
     ("pnpm", ["dlx", "--shell-mode", "--package=some-mcp@1.2.3", "some-bin | cat"]),
     ("pnpm", ["exec", "some-mcp"]),
@@ -278,6 +285,8 @@ def test_bun_pnpm_and_yarn_runners_of_a_pinned_or_unread_package_are_not_reporte
     ("dnx", ["Some.Mcp", "--", "--version", "1.2.3"], "dnx Some.Mcp"),
     # System.CommandLine also takes ':' between an option and its value.
     ("dnx", ["-v:q", "Some.Mcp"], "dnx Some.Mcp"),
+    ("dnx", ["Some.Mcp@[1.0,2.0]"], "dnx Some.Mcp@[1.0,2.0]"),
+    ("dotnet", ["tool", "execute", "Some.Mcp"], "dotnet tool execute Some.Mcp"),
     ("dotnet", ["tool", "exec", "Some.Mcp"], "dotnet tool exec Some.Mcp"),
     ("dotnet", ["dnx", "Some.Mcp"], "dotnet dnx Some.Mcp"),
     ("dnx.cmd", ["Some.Mcp"], "dnx Some.Mcp"),
@@ -294,6 +303,8 @@ def test_dnx_of_an_unpinned_package_is_reported(tree, command, args, shown):
     ("dnx", ["Some.Mcp@1.2.3.4+build"]),
     ("dnx", ["Some.Mcp@[1.2.3]"]),
     ("dnx", ["Some.Mcp@[1.2.3,1.2.3]"]),
+    # NuGet reads 1.0.0.0 as 1.0.0.
+    ("dnx", ["Some.Mcp@[1.0.0,1.0.0.0]"]),
     ("dnx", ["Some.Mcp", "--version:1.2.3"]),
     ("dnx", ["Some.Mcp", "--version", "1.2.3"]),
     ("dnx", ["--version=1.2.3", "Some.Mcp"]),
@@ -347,6 +358,8 @@ DIGEST = "sha256:" + "0123456789abcdef" * 4
      "docker run [2001:db8::1]:5000/owner/some-mcp:latest"),
     # Both read a boolean as Go does: 0 and f are false too.
     ("docker", ["run", "--help=0", "owner/some-mcp"], "docker run owner/some-mcp"),
+    # An upper-case first component is a registry host, as docker splits a name.
+    ("docker", ["run", "REGISTRY/team/some-mcp:latest"], "docker run REGISTRY/team/some-mcp:latest"),
     ("podman", ["run", "--rootfs=f", "owner/some-mcp"], "podman run owner/some-mcp"),
     # docker:// selects a registry, whatever the name.
     ("podman", ["run", "docker://oci-archive:some-mcp.tar"],
@@ -405,6 +418,10 @@ def test_a_container_image_with_a_digest_or_unread_is_not_reported(tree, command
     # Each argument after the command is one word, one with a space too.
     ("cmd", ["/c", "docker", "run", "--label", "description=MCP server", "owner/some-mcp"],
      "cmd /c docker run owner/some-mcp"),
+    # A variable set for the command has an unquoted '='.
+    ("sh", ["-c", "MODE='demo' npx some-mcp"], "sh -c npx some-mcp"),
+    # Eight shells deep is read.
+    ("cmd", ["/c", "cmd"] * 7 + ["/c", "npx", "some-mcp"], "cmd /c " * 8 + "npx some-mcp"),
 ])
 def test_a_launcher_in_a_simple_shell_string_is_reported(tree, command, args, shown):
     assert _unpinned_details(tree, command, args) == [f"server 's': {shown}"]
@@ -429,6 +446,8 @@ def test_a_launcher_in_a_simple_shell_string_is_reported(tree, command, args, sh
     # A shell that only reads the string's syntax runs nothing.
     ("bash", ["-nc", "npx some-mcp"]),
     ("bash", ["-o", "noexec", "-c", "npx some-mcp"]),
+    # A quoted '=' makes the word the command, not a variable: npx is its argument.
+    ("sh", ["-c", "'MODE=demo' npx some-mcp"]),
 ])
 def test_a_shell_string_with_no_unpinned_launcher_is_not_reported(tree, command, args):
     root = tree({".mcp.json": _servers(s=_stdio(command, *args)), ".skillchecker.yaml": PACK})
@@ -454,7 +473,9 @@ def test_a_shell_string_with_no_unpinned_launcher_is_not_reported(tree, command,
     ("sh", ["-c", "cd /srv && \"/usr/bin/docker\" 'run' owner/some-mcp"]),
     ("sh", ["-c", "cd /srv && \"do\"cker run owner/some-mcp"]),
     ("bash", ["-c", "cd /srv && docker \\\nrun owner/some-mcp"]),
-    # A chain of shells deeper than the check follows.
+    ("sh", ["-c", "cd /srv && 'C:\\nodejs\\npx.cmd' -y some-mcp"]),
+    # A chain of shells deeper than the check follows: nine shells, and more.
+    ("cmd", ["/c", "cmd"] * 8 + ["/c", "npx", "some-mcp"]),
     ("cmd", ["/c", "cmd"] * 600 + ["/c", "npx", "some-mcp"]),
 ])
 def test_a_launcher_in_another_shell_string_is_reported_as_not_checked(tree, command, args):

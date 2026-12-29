@@ -2466,11 +2466,12 @@ _RUNNERS = {
                                "--use-system-ca", "--use-openssl-ca", "--use-bundled-ca",
                                "--trust", "--verbose", "--silent"}),
                     frozenset({"--package", "-p"}), frozenset()),
-    # pnpm dlx's options, from its page; --shell-mode runs the command in a shell.
+    # pnpm dlx's options, from its page; in shell mode it still installs the command's
+    # package without --package (`opts.package ?? [command]`).
     "pnpm dlx": _Runner(frozenset({"--allow-build", "--minimum-release-age",
                                    "--minimum-release-age-exclude", "--cpu", "--os", "--libc"}),
                         frozenset({"--shell-mode", "-c", "--silent", "-s"}),
-                        frozenset({"--package"}), frozenset({"--shell-mode", "-c"})),
+                        frozenset({"--package"}), frozenset()),
     "yarn dlx": _Runner(frozenset(), frozenset({"--quiet", "-q"}), frozenset({"--package", "-p"}),
                         frozenset()),
 }
@@ -2626,16 +2627,16 @@ def _pipx_packages(args: list, start: int) -> list[tuple[int, str]]:
     the last `--spec` value, else the app, which pipx reads as a requirement, unless it names
     a script (`.py`) or `--path` or `--pypackages` asks for a local one. Options come before
     the app; none for help, or after an option the reference does not list, which may take
-    the next argument."""
+    the next argument, or with no app, which pipx refuses."""
     options, first = _options(args, start, _PIPX_VALUED)
-    if any(name in ("-h", "--help") or value is None and name not in _PIPX_FLAGS
-           for name, value, _ in options):
+    if first is None or any(name in ("-h", "--help") or value is None and name not in _PIPX_FLAGS
+                            for name, value, _ in options):
         return []
     packages = [(i, value) for name, value, i in options if name == "--with"]
     specs = [(i, value) for name, value, i in options if name == "--spec"]
     if specs:
         packages.append(specs[-1])
-    elif (first is not None and not args[first].lower().endswith(".py")
+    elif (not args[first].lower().endswith(".py")
           and not any(name in ("--path", "--pypackages") for name, _, _ in options)):
         packages.append((first, args[first]))
     return sorted(packages)
@@ -2684,7 +2685,15 @@ def _nuget_unpinned(spec: str) -> bool:
     single = re.fullmatch(rf"\[({_NUGET_VERSION})(?:,({_NUGET_VERSION}))?\]", version)
     return bool(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", package)) and not (
         re.fullmatch(_NUGET_VERSION, version)
-        or single and (single[2] is None or single[1].strip() == single[2].strip()))
+        or single and (single[2] is None or _nuget_key(single[1]) == _nuget_key(single[2])))
+
+
+def _nuget_key(version: str) -> tuple:
+    """A NuGet version as NuGet compares it: four numbers, missing ones 0 (`1.0` is
+    `1.0.0.0`), and the release label in any case; build metadata is ignored."""
+    core, _, label = version.strip().split("+")[0].partition("-")
+    numbers = [int(part) for part in core.split(".")]
+    return (*numbers, *[0] * (4 - len(numbers)), label.lower())
 
 
 # The `docker run` options that take a value, and its flags (type bool), as its reference's
@@ -2792,11 +2801,12 @@ def _image_unpinned(ref: str, *, podman: bool = False) -> bool:
     if colon and not re.fullmatch(r"\w[\w.-]{0,127}", tag, re.A):
         return False
     components = f"{head}{slash}{name}".split("/")
-    # The first of several components is a registry host when it has a '.' or a port, or is
-    # localhost or an IPv6 address in brackets.
+    # The first of several components is a registry host when it has a '.' or a port, is
+    # localhost or an IPv6 address in brackets, or has an upper-case letter, which no
+    # repository name has (docker's splitDockerDomain).
     if len(components) > 1 and re.fullmatch(
             r"(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]+)?", components[0]) and (
-            re.search(r"[.:]", components[0]) or components[0] == "localhost"):
+            re.search(r"[.:A-Z]", components[0]) or components[0] == "localhost"):
         components = components[1:]
     return all(_IMAGE_COMPONENT.fullmatch(component) for component in components)
 
@@ -2832,6 +2842,7 @@ _LAUNCHERS: dict[tuple[str, tuple[str, ...]],
     ("pipx", ("run",)): (_pipx_packages, _python_unpinned),
     ("dnx", ()): (_dnx_packages, _nuget_unpinned),
     ("dotnet", ("tool", "exec")): (_dnx_packages, _nuget_unpinned),
+    ("dotnet", ("tool", "execute")): (_dnx_packages, _nuget_unpinned),
     ("dotnet", ("dnx",)): (_dnx_packages, _nuget_unpinned),
     ("docker", ("run",)): (_image_refs(_DOCKER_VALUED, _DOCKER_FLAGS), _image_unpinned),
     ("docker", ("container", "run")): (_image_refs(_DOCKER_VALUED, _DOCKER_FLAGS),
@@ -2870,11 +2881,12 @@ _LAUNCHER_WORDS = re.compile("|".join(
 
 
 def _names_launcher(text: str, posix: bool) -> bool:
-    """Whether a shell string the check does not read names a launcher, with what the shell
-    takes out of a word first: for a POSIX shell, quotes, backslashes and line continuations
-    (`"do"cker`, `docker \\` and a new line, then `run`); for cmd, quotes and `^`."""
-    return bool(_LAUNCHER_WORDS.search(
-        re.sub(r"\\\r?\n|[\"'\\]" if posix else r"[\"^]", "", text)))
+    """Whether a shell string the check does not read names a launcher, as written or with
+    what the shell takes out of a word first: for a POSIX shell, quotes, backslashes and line
+    continuations (`"do"cker`, `docker \\` and a new line, then `run`); for cmd, quotes and
+    `^`."""
+    return any(_LAUNCHER_WORDS.search(form) for form in (
+        text, re.sub(r"\\\r?\n|[\"'\\]" if posix else r"[\"^]", "", text)))
 # How many shells deep a launcher is read, so that a chain such as `cmd /c cmd /c ...` is
 # reported as not read, not followed until Python's recursion limit.
 _SHELL_DEPTH = 8
@@ -2918,11 +2930,12 @@ def _posix_command(args: list) -> int | None:
 
 
 def _posix_words(text: str) -> list[str] | None:
-    """The words of `text` as a POSIX shell splits it (`shlex`), when it is one simple
-    command with nothing for the shell to expand: no operator, redirection, substitution,
-    pattern or line break outside quotes, no `$`, backquote or backslash inside double
-    quotes, no `#` or `~` that starts a word, and no unclosed quote; else None."""
-    quote, start = "", True
+    """The words of `text` as a POSIX shell splits it (`shlex`), after the variables set for
+    the command (`NAME=value`, whose `=` is not quoted), when it is one simple command with
+    nothing for the shell to expand: no operator, redirection, substitution, pattern or line
+    break outside quotes, no `$`, backquote or backslash inside double quotes, no `#` or `~`
+    that starts a word, and no unclosed quote; else None."""
+    quote, start, raw = "", True, [""]
     for ch in text:
         if quote:
             if ch == quote:
@@ -2934,7 +2947,17 @@ def _posix_words(text: str) -> list[str] | None:
         elif ch in "|&;<>()$`\\*?[{}!\n" or start and ch in "#~":
             return None
         start = not quote and ch in " \t"
-    return None if quote else shlex.split(text)
+        if start:
+            raw.append("")
+        else:
+            raw[-1] += ch
+    if quote:
+        return None
+    words, raw = shlex.split(text), [word for word in raw if word]
+    assignments = 0
+    while assignments < len(raw) and re.match(r"[A-Za-z_]\w*=", raw[assignments], re.A):
+        assignments += 1
+    return words[assignments:]
 
 
 def _cmd_words(args: list) -> list[str] | None:
@@ -2978,11 +3001,8 @@ def _shell_launched(name: str, args: list, depth: int
     named = _names_launcher(text, name in _SHELLS)
     if depth >= _SHELL_DEPTH:
         return _Unread(at, shell) if named else None
-    if name in _SHELLS:  # cmd sets no variable for one command, and has no exec
-        while words and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=.*", words[0], re.S):
-            words = words[1:]
-        if words and words[0] == "exec":
-            words = None if words[1:2] and words[1].startswith("-") else words[1:]
+    if name in _SHELLS and words and words[0] == "exec":  # cmd has no exec
+        words = None if words[1:2] and words[1].startswith("-") else words[1:]
     if words is None or words and words[0] in _SHELL_RESERVED:
         return _Unread(at, shell) if named else None
     launch = _launched(words[0], words[1:], depth + 1) if words else None
