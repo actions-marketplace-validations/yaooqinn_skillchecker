@@ -8,6 +8,17 @@ All notable changes to this project are listed here. The format follows
 
 ### Upgrading from 0.23.0
 
+- **A new warning rule in the `security` pack, `security.mcp-literal-credential` (#430):** a
+  config with `rule-packs: [security]` now runs it on every `mcp-config` file, so a warning
+  comes for each credential written as text in an MCP server's `env`, `headers` or
+  `http_headers` (Added, below). A run with `--fail-on warning` or `--fail-on info` that 0.23.0
+  passed can fail; with the default `--fail-on error`, the exit code does not change. The
+  findings are new, with fingerprints of their own, so a baseline that 0.23.0 wrote does not
+  accept them: to accept one, add its entry, with a reason, to the baseline. The rule moves no
+  other finding's fingerprint, the 16 hex digits or the `-N`, as the digits hash the rule id,
+  so no baseline entry stops matching for it. A file of the kind that does not parse gets the
+  `repo.frontmatter-unchecked` it got, as `security.mcp-unpinned-package` already read it, and
+  a config without the pack gets no new finding.
 - **`uniqueItems` in a `schema` check compares items by value in one pass (#451):** in a
   repository rule or a host profile, an array that repeats an item jsonschema's sort kept
   apart now fails `uniqueItems`, as `[1, 0, 1]` does, so a rule that requires it gets its
