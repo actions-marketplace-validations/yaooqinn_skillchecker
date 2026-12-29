@@ -731,13 +731,17 @@ differ from the launcher:
   check does not know; and, before the package of `npx`, an option not in the lists above,
   after which the check reads no package, while npx reads the next argument as the package
   when npm defines the option as Boolean, else as its value unless it starts with `-`. So npx
-  also reads any such argument after `--no` as its value, where the check reads only `true`
-  or `false`, and expands an alias given a value, such as `-h=false`, to `--usage false`,
-  which leaves usage on, where the check reads it as off.
+  also reads any such argument after `--no` or another `--no-` option as its value and goes on
+  reading options, where the check reads only `true` or `false` and stops at the next
+  argument; and it expands an alias given a value, such as `-h=false`, to `--usage false`,
+  which leaves usage on, where the check reads it as off. nopt reads a value other than
+  `true` or `false` given with `=` to a Boolean option, such as `--usage=1`, as a positional
+  argument; the check reads no argument from it.
 - A file named `plugin.json` that a `kinds` map gives the `mcp-config` kind is read as a
   plugin manifest, strict JSON with inline servers only: Copilot CLI reads a `plugin.json` at
   a plugin's root as its manifest, and any folder may be a plugin's root, so the name does not
-  tell a manifest from another file. Such a file with comments is reported as not checked.
+  tell a manifest from another file. Such a file with comments gets `repo.frontmatter-unchecked`,
+  as any file of the kind that does not parse.
 - `pipx run` reads its options with Python's `argparse`, which also takes an unambiguous
   prefix of a long option (`--spe` for `--spec`); the check reads the names as written, so
   such a prefix is an option it does not know, and no package is read after it. `bunx`,

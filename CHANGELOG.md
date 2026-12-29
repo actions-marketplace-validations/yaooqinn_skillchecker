@@ -61,7 +61,8 @@ All notable changes to this project are listed here. The format follows
     the same setting turns it off (`--usage=false`, `--no-usage`), as npm reads a Boolean
     setting. `npx` reads no value after an npm Boolean
     option, so in `npx --yes false --package=...` the package is `false`, which is reported,
-    and a following `true` or `false` after `--no` only. npm's `--strict-allow-scripts` and
+    and a following `true` or `false` only after `--no`, `--no-usage`, `--no-version` and
+    `--no-versions`, which it does not know as Boolean. npm's `--strict-allow-scripts` and
     `--dangerously-allow-all-scripts` are flags, so the package after them is read.
   - A `.github/mcp.json` in the bare format is read when the lint root is the `.github`
     folder of a Git checkout, as it is from the checkout's root; this also gives

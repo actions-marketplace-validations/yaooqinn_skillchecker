@@ -120,6 +120,9 @@ def _unpinned_details(tree, command, args):
      "npm exec some-mcp"),
     ("npm", ["exec", "some-mcp", "--usage", "--no-usage"], "npm exec some-mcp"),
     ("npx", ["--version", "--no-version", "some-mcp"], "npx some-mcp"),
+    # npx reads a value after each --no- option it does not know as Boolean, as after --no.
+    ("npx", ["--usage", "--no-usage", "true", "some-mcp"], "npx some-mcp"),
+    ("npx", ["--versions", "--no-versions", "true", "some-mcp"], "npx some-mcp"),
     # npx reads no value after a flag (npx-cli.js): `false` is the package, and the rest is its.
     ("npx", ["--yes", "false", "--package=some-mcp@1.2.3"], "npx false"),
     # npx expands --no to --no-yes, which it reads as an option with a value.
@@ -200,12 +203,15 @@ def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     # and -v, --version and --versions as a request for its version (lib/npm.js).
     ("npm", ["exec", "-h", "--package=some-mcp"]),
     ("npm", ["exec", "-H", "--package=some-mcp"]),
+    ("npm", ["exec", "some-mcp", "--help"]),
     ("npm", ["exec", "some-mcp", "-?"]),
     ("npm", ["exec", "some-mcp", "--usage"]),
     # nopt reads a Boolean option with any value but `false` as on.
     ("npm", ["exec", "--usage=1", "some-mcp"]),
     # Another setting turned off leaves usage on.
     ("npm", ["exec", "--usage", "--version=false", "some-mcp"]),
+    # --no-usage false turns usage back on, as nopt negates the value.
+    ("npx", ["--usage", "--no-usage", "false", "some-mcp"]),
     ("npx", ["-h", "some-mcp"]),
     ("npm", ["exec", "some-mcp", "--version"]),
     ("npx", ["--package=some-mcp", "-v", "some-bin"]),
