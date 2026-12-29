@@ -1,6 +1,7 @@
 # MCP server configurations: design
 
-Status: implemented. `security.mcp-unpinned-package` ships in the `security` rule pack
+Status: implemented. `security.mcp-unpinned-package` and, after 0.23.0,
+`security.mcp-literal-credential` ship in the `security` rule pack
 ([`security.yaml`](../src/skillchecker/data/packs/security.yaml)), and
 `host.copilot.mcp-all-tools`, `host.copilot.plugin-manifest-all-tools` and
 `host.copilot.mcp-config-json` in the `copilot` host profile
@@ -13,7 +14,9 @@ Every count in this document was measured on 2026-12-23 on the public repositori
 [`scripts/corpus.yaml`](../scripts/corpus.yaml) lists, each at the commit it pins, `slow` ones
 included ([Corpus](#corpus)), except those of the `config.toml` sections, measured on
 2026-12-24 on that corpus and on a sample of public files
-([Measured on Codex's config.toml files](#measured-on-codexs-configtoml-files)).
+([Measured on Codex's config.toml files](#measured-on-codexs-configtoml-files)), and those of
+[A credential in env or headers](#a-credential-in-env-or-headers), whose pages were read and
+whose counts were measured on 2026-12-29.
 
 ## Problem
 
@@ -62,6 +65,19 @@ note says "not documented".
   compatibility" under 2.4.0.
 - The [Agent Plugins specification 1.0.0](https://github.com/agentplugins/agent-plugins-spec/blob/a22c4937fb463d79e4a9d361580aa56d2116a631/spec/1.0.0.md),
   sections 7.2 and 9.2.
+- Credential formats, read on 2026-12-29: GitHub's
+  [token formats](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/about-authentication-to-github#githubs-token-formats),
+  AWS IAM's [unique ID prefixes](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_identifiers.html#identifiers-unique-ids),
+  Slack's [token types](https://docs.slack.dev/authentication/tokens/), Anthropic's
+  [API key page](https://platform.claude.com/docs/en/get-api-key), OpenAI's
+  [admin API key reference](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/admin_api_keys),
+  Supabase's [Management API reference](https://supabase.com/docs/reference/api/introduction)
+  (`Bearer sbp_...`) and [personal access tokens](https://supabase.com/docs/guides/platform/personal-access-tokens)
+  (a scoped token starts with `sbp_fc`), Context7's
+  [API keys](https://context7.com/docs/howto/api-keys) ("The format is `ctx7sk-...`"),
+  [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-11.4), sections 11.2 and
+  11.4 (`credentials` and `token68`), and [RFC 7617](https://www.rfc-editor.org/rfc/rfc7617.html#section-2),
+  section 2 (Basic credentials).
 - The launchers: uv's [tools concept page](https://docs.astral.sh/uv/concepts/tools/#tool-versions),
   [tools guide](https://docs.astral.sh/uv/guides/tools/#requesting-specific-versions) and
   [CLI reference](https://docs.astral.sh/uv/reference/cli/#uv-tool-run); npm's
@@ -145,6 +161,7 @@ field; Codex documents `enabled_tools` as an allow list, with no wildcard.
 | VS Code, portable | `${NAME}`, `${NAME:-default}` | `command`, `args`, `env`, header values |
 | VS Code, editor-managed | `${env:NAME}`, `${input:id}` | not listed field by field |
 | Agent Plugins 1.0.0 | `${PLUGIN_ROOT}`, `${PLUGIN_DATA}` only | `args`, `env`, `cwd`; no environment variables |
+| Codex (`config.toml`) | none documented: `http_headers` hold "static values"; `env_vars`, `bearer_token_env_var` and `env_http_headers` name the variables to read | `env_vars` (for `env`), `bearer_token_env_var` and `env_http_headers` (for headers) |
 
 Each host asks not to write a credential in a shared file: Copilot CLI ("Do not commit
 credentials in a project-level MCP configuration"), VS Code ("Do not commit tokens,
@@ -245,6 +262,10 @@ that host's profile."
 - An unpinned launcher depends on the launcher, not on the host that starts it. So
   `security.mcp-unpinned-package` is a pack rule, on the `mcp-config` kind, opt-in with the
   pack.
+- A credential written in `env` or `headers` is one whatever host reads the file, and Copilot
+  CLI, VS Code and the Agent Plugins specification ask not to write one
+  ([Variable references](#variable-references)). So
+  `security.mcp-literal-credential` is a pack rule too.
 - `"tools": ["*"]` means "all tools" only in Copilot's format: Copilot CLI and the portable
   format VS Code reads for the Copilot harness. So the rule is the `copilot` host's. Its
   `mcp-config` entry checks the files Copilot CLI reads, `**/.mcp.json`,
@@ -266,6 +287,7 @@ that host's profile."
 | Rule | Severity | Reports |
 |---|---|---|
 | `security.mcp-unpinned-package` | warning | a server whose `command` is `npx`, `npm exec`, `uvx` or `uv tool run` and whose package spec names no exact version, or names a Git source with no ref |
+| `security.mcp-literal-credential` | warning | a value of a server's `env`, `headers` or `http_headers` (Codex's name for headers) that holds a credential as written, not a variable reference ([A credential in env or headers](#a-credential-in-env-or-headers)) |
 | `host.copilot.mcp-all-tools` | info | a server whose `tools` list holds `"*"`, in a file Copilot CLI reads |
 | `host.copilot.plugin-manifest-all-tools` | info | the same, inline in the plugin manifest Copilot CLI reads |
 | `host.copilot.mcp-config-json` | warning | a file Copilot CLI reads that is not a JSON object, with or without comments and trailing commas |
@@ -274,6 +296,8 @@ that host's profile."
 read are. `mcp-all-tools` is info: the docs give `["*"]` as the default and the example, and a
 tool call still asks for approval unless the session allows it; the finding shows a reviewer
 what the server may do, and does not fail a run with the default `--fail-on error`.
+`mcp-literal-credential` is a warning, as the hosts' pages ask not to commit a credential, and
+the user's step is to revoke it and replace it with a reference.
 
 #### How a launcher is read
 
@@ -318,6 +342,106 @@ a folder), a URL, a Git source with a ref (a branch, a tag or a commit; a branch
 apart), a spec with a `$` substitution, whose value is not in the file (`${VERSION}`), or text
 that is no package spec.
 
+#### A credential in env or headers
+
+`security.mcp-literal-credential` reads each server the file writes, whether or not a host
+loads it: under `mcpServers` and under `servers`, else in the bare format; inline in a plugin
+manifest, in each object of its list, an Agent Plugins manifest's too; under `mcp_servers` in
+TOML; each definition of a name in a manifest's list, and a server of a plugin's `.mcp.json`
+that its manifest declares again ([Bounds](#bounds)). A credential is in the file whether or not
+a host starts the server it is written for. In each, it reads the values of `env`, `headers`
+and `http_headers`, which Codex reads for headers in its `config.toml` and in a plugin's JSON
+file alike, whose servers it reads into the same configuration
+([`plugin_config.rs`](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/codex-mcp/src/plugin_config.rs)),
+and reports a value that holds a credential as written:
+
+- a credential's shape, anywhere in the value: a documented prefix, with no letter, digit or
+  `_` right before it, then a random part:
+
+  | Shape | Prefix, then the random part | Source |
+  |---|---|---|
+  | GitHub token | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_` or `github_pat_`, then 30 or more letters, digits or `_` | GitHub's token formats |
+  | AWS access key ID | `AKIA` or `ASIA`, then 16 upper-case letters or digits, and no more | IAM's unique ID prefixes |
+  | Slack token | `xox` and a letter (`xoxb-`, `xoxp-`), `xapp-` or `xwfp-`, then 10 or more letters, digits or `-` | Slack's token types |
+  | `sk-` API key | `sk-` (such as `sk-ant-` or `sk-admin-`), then 20 or more letters, digits, `_` or `-` | Anthropic's API key page, OpenAI's admin key reference |
+  | Supabase access token | `sbp_`, then 30 or more letters or digits | Supabase's Management API reference and personal access tokens |
+  | Context7 API key | `ctx7sk-`, then 30 or more letters, digits or `-` | Context7's API keys |
+
+- in a header named `Authorization`, in any case, its credentials as RFC 9110 writes them
+  (section 11.4): an optional scheme, such as `Bearer` or `Basic`, and a space, then a `token68`
+  (section 11.2), the whole header, spaces at its ends aside. After `Basic`, the `token68` is
+  base64 of text with a `:`, a user-id and a password as RFC 7617 (section 2) writes them, of
+  any length; after any other scheme, or none, it is 16 or more characters and holds a random
+  part. An `env` value that is the scheme `Bearer` or `Basic` and a `token68` is read the same
+  way: mcp-remote's README passes an `Authorization` header through `env` as
+  `"AUTH_HEADER": "Bearer <auth-token>"`.
+
+A random part is what a placeholder lacks: a run of 8 or more letters and digits, between other
+characters or the ends, that holds both a letter and a digit. A version in a prefix, such as
+the `api03` of Anthropic's `sk-ant-api03-`, the `v1` of `sk-or-v1-` or the `1` of `xapp-1-`,
+is too short to be one.
+
+A reference holds no credential: before the shapes are read, each of the hosts' references
+([Variable references](#variable-references)), `${VAR}`, `${env:NAME}`, `${input:id}` and
+`$VAR`, is read as a `$`, which no credential holds, so the text on its two sides is not read
+as one; `${VAR:-default}` is read as its default, which is written in the file, also when
+`VAR` is `env` or `input`, as Claude Code reads `${input:-...}`. So
+`Bearer ${TOKEN}` is not reported, nor `${input:<id>}` with no `:-` in its id
+([Bounds](#bounds)), and a credential in a default is.
+
+Placeholders. The hosts' examples write placeholders such as `YOUR-API-KEY`, which a user
+fills in in a copy the review does not see. A value with no random part is read as a
+placeholder: `ghp_` and 36 `x`, `sk-` and words, `Bearer YOUR_TOKEN`,
+`Bearer replace-with-your-token`. A made-up value with letters and digits in a credential's
+shape, as in a test fixture, is reported: its text does not tell it from a real one.
+
+The finding is on the line of the key, and names only the field and the shape:
+`headers value: credentials`, or `env value: a GitHub token`. It never shows the value, the
+server's name or the key. A name is text the file chose, and it can hold the credential itself
+or a part of it: a server named after its token, a key with the token inside it, or a short
+Basic token that starts a longer name, which any preview of the name would show whole. Masking
+names that pass as credentials cannot rule that out, and it hides ordinary names, such as
+`Okta`, which decodes as base64 with a `:` in it. The line, which the finding gives, locates
+the server and the key. Two findings that show alike, such as one credential written for two
+servers, are two findings: each is told apart by its server and key, which only a digest
+keeps.
+
+#### Measured on literal credentials
+
+Measured on 2026-12-29, linting with the six hosts and `rule-packs: [security]`, with this
+change and without it, and comparing the findings; each finding of the rule was then read
+against its file by its key and the value's shape (its length, its character classes and a
+token prefix), never by printing the value.
+
+- **The corpus** ([Corpus](#corpus)): the rule reports none of the 113 `env`, `headers` and
+  `http_headers` values of its servers, and no finding comes or goes (178,491 findings either
+  way). Its 9 `Authorization` headers are each a scheme and a variable reference.
+- **Public samples**, since the corpus holds no true case: GitHub code search on 2026-12-29,
+  each file fetched by its Git blob SHA and put at `<owner>__<repo>/<path>` in one tree per
+  sample, as for [Codex's config.toml files](#measured-on-codexs-configtoml-files). The search
+  API gives the first 1,000 results of a query; the `.mcp.json` sample is the union of two runs
+  of its query, whose results differed.
+
+| Sample (query) | Files | Values read | Reported |
+|---|---|---|---|
+| `.codex/config.toml` (`mcp_servers filename:config.toml`) | 604 in 591 repositories | 284 `env`, 18 `http_headers` | 5 |
+| `.mcp.json` (`mcpServers filename:.mcp.json`) | 698 in 667 repositories | 288 `env`, 50 `headers`, 1 `http_headers` | 9 |
+| `.vscode/mcp.json` (`servers filename:mcp.json path:.vscode`) | 788 in 788 repositories | 336 `env`, 113 `headers` | 11 |
+
+No other finding comes or goes in any sample. Each of the 25 findings is a credential written
+in the file, in the shape its detail names, on the reported line: 14 `Authorization` headers,
+each `Bearer` and a value of 20 to 187 characters with letters and digits (such as a UUID, a
+prefix and 32 random characters, or a JSON Web Token), and none a reference or a word; 5
+Supabase access tokens (`sbp_` and 40 hexadecimal digits); 3 `sk-` API keys, 2 Context7 API
+keys (`ctx7sk-` and a UUID) and a GitHub token (`ghp_` and 36 characters, 8 of them digits).
+Precision is 25 of 25.
+
+Not reported, as placeholders: 4 `Authorization` values in the `config.toml` sample (in one
+demo repository, `Bearer` and words joined by `-`, three times; in a test fixture, `Basic` and
+words) and the same words in its demo repository's `.mcp.json`; a `ghp_` value of 36 letters
+and no digit in a scanner's test fixture; and in the JSON samples `Bearer` values of words or
+of fewer than 16 characters, and `env` values in capitals and `_` that name the key to fill in.
+
 ### How the files enter the engine
 
 - `kinds.yaml` gets `mcp-config`. A file of the kind is opened only when a selected rule
@@ -328,25 +452,43 @@ that is no package spec.
   settings, which already stripped comments, uses the same function. A `plugin.json` is read
   with the `json` parser, and a file whose name ends in `.toml` with the `toml` parser
   (`frontmatter.parse_toml`, [How a config.toml is read](#how-a-configtoml-is-read)).
-- Two check types, `mcp-unpinned-package` and `mcp-all-tools`, read the parsed object. They
-  are mapping checks: as for every such check, a file that does not parse gets
+- Three check types, `mcp-unpinned-package`, `mcp-literal-credential` and `mcp-all-tools`,
+  read the parsed object. They are mapping checks: as for every such check, a file that does
+  not parse gets
   `repo.frontmatter-unchecked` unless a rule of a selected host reports the error, as
   `host.copilot.mcp-config-json` does for the files Copilot CLI reads. That holds for the
   file's other kinds too: a `.mcp.json` that is not a JSON object and is also of a kind a
   repository rule reads gets the host's warning in place of the error, since the one error is
   reported once.
-- A finding's line is the line of the package spec, or of the `"*"`; its detail names the
-  server and, for a launcher, the launcher and the spec, such as
-  `server 'docs': uvx markitdown-mcp`.
+- A finding's line is the line of the package spec, of the `"*"`, or of the key whose value
+  holds a credential; its detail names the server and, for a launcher, the launcher and the
+  spec, such as `server 'docs': uvx markitdown-mcp`; for a credential, only the field and the
+  shape, such as `env value: a GitHub token`.
 
 ### Left out
 
-- **A literal credential in `env` or `headers`.** In the corpus, 111 `env` and `headers`
-  values hold 35 whose name reads as a credential (`TOKEN`, `SECRET`, `PASSW`, `API_KEY`,
-  `AUTH` and the like); 33 of them are variable references, and the other two are not
-  credentials: a flag (`..._DISABLE_IMPLICIT_TOKEN` set to `1`) and a path
-  (`..._TOKEN_FILE`). A rule on the name alone reports 2 values, both false; the corpus holds
-  no true case to measure a narrower rule against (#430).
+- **A credential by its name alone**, a value of no known shape under a name that reads as a
+  credential (`TOKEN`, `SECRET`, `API_KEY` and the like). In the corpus, 111 `env` and
+  `headers` values hold 35 such names; 33 of them are variable references, and the other two
+  are not credentials: a flag (`..._DISABLE_IMPLICIT_TOKEN` set to `1`) and a path
+  (`..._TOKEN_FILE`). The samples of
+  [Measured on literal credentials](#measured-on-literal-credentials) add a secret manager's
+  reference (`op://...`), a credential class name (`AzureCliCredential`), more paths, and
+  placeholders. The values there that may be a credential of no known shape are few:
+  passwords of 5 to 10 lower-case letters (MySQL, Postgres, RabbitMQ, a game server's RCON)
+  and one value under a `..._SECRET` name in an example app, words and a UUID; whether any is
+  in use cannot be told from the file. A long random value under any name is no better: those
+  samples hold a UUID organization ID in a header, a SHA-256 digest and a wallet address in
+  `env`.
+- **Other credential shapes**, such as Google's `AIza`, GitLab's `glpat-`, npm's `npm_`,
+  Hugging Face's `hf_` or Stripe's `sk_live_`: none is in the `env` or `headers` of the corpus
+  or the samples. A JSON Web Token in an `Authorization` header is reported as its credentials.
+- **A credential elsewhere in a server entry**, such as in `args` or in the query of a `url`:
+  not read. The rule's shapes are in `args` 4 times in the samples (2 Context7 API keys in the
+  `config.toml` sample, 2 Supabase access tokens after `--access-token` in the `.vscode/mcp.json`
+  sample), in no `url`, and nowhere in the corpus. Codex's `oauth.client_secret`, where
+  `codex mcp add --oauth-client-secret` stores a secret, is not read either; none of the 604
+  `config.toml` files sets it.
 - **Other launchers**: `pipx run`, `bunx`, `pnpm dlx`, `yarn dlx`, `dnx`, `docker run` (an
   image with no digest), `uv run --with`, and a launcher inside a shell string
   (`bash -c "uvx ..."`) or behind
@@ -404,6 +546,15 @@ differ from the launcher:
   option cluster, an interpreter variant (`python3.13d`), a value npx reads as a positional
   argument, or an npm flag not in the list, the check can report a spec the launcher does not
   install, or miss one (#434).
+- `security.mcp-literal-credential` reads a JSON file as its reader gives it: of a key that one
+  object repeats, such as a server's name or an `env` name, only the last value, which is the
+  one JSON readers keep; and in the bare format a server named `mcpServers` or `servers` is
+  read as that key's map of servers. A credential in such a value is not reported.
+- `security.mcp-literal-credential` reads the text after the first `:-` in a reference as its
+  default, whatever comes before it; it does not tell the hosts apart. So a VS Code
+  `${input:<id>}` whose id holds `:-`, such as
+  `${input:profile:-<text>}`, is reported when `<text>` holds a credential, though VS Code
+  reads the whole reference as an input's id.
 
 ## Corpus
 
@@ -581,9 +732,11 @@ no page names it and the loader at that tag reads no such file, so it is not in 
 - **Servers**: the members of the top-level `mcp_servers` table whose value is a table, read
   for a launcher as a JSON server is ([How a launcher is read](#how-a-launcher-is-read)). Codex
   has no other key for them and no bare format.
-- **Rules**: of the shipped rules, `security.mcp-unpinned-package` only, as the launchers are
-  the same whatever the file's format; a repository rule of the `mcp-unpinned-package` type
-  reads the servers too. The `mcp-all-tools` check, the `copilot` host's, reads none: Copilot
+- **Rules**: of the shipped rules, `security.mcp-unpinned-package`, as the launchers are
+  the same whatever the file's format, and `security.mcp-literal-credential`, which reads
+  `env`, `headers` and `http_headers` ([A credential in env or headers](#a-credential-in-env-or-headers));
+  a repository rule of either type reads the servers too. The `mcp-all-tools` check, the
+  `copilot` host's, reads none: Copilot
   CLI reads no TOML. The format is the parser's that read the file in the rule's role, so a
   `.toml` file of another kind, such as one a config reads as Markdown, keeps its frontmatter.
 - **No `codex` host rule.** The one Codex behavior a host rule could report is a file that is

@@ -1,4 +1,5 @@
 """Walk the tree, classify files by kind and run the data-defined rules on each file."""
+import base64
 import json
 import os
 import posixpath
@@ -29,7 +30,7 @@ from .model import number as number_findings
 # Check types that read the parsed frontmatter mapping; they cannot run when it does not parse.
 MAPPING_CHECKS = frozenset({"schema", "name-matches-dir", "duplicate-keys", "field-pattern",
                             "field-max-length", "field-true", "mcp-unpinned-package",
-                            "mcp-all-tools"})
+                            "mcp-all-tools", "mcp-literal-credential"})
 
 # The kinds whose files the hosts read as Markdown, whatever their name. In the role of one of
 # them a file is never read as JSON; in the role of any other kind it is read as JSON when its
@@ -2304,25 +2305,24 @@ def check_schema(check: dict, ctx: Context) -> Iterator[Hit]:
         yield hit if isinstance(hit, Finding) else hit[1:]
 
 
-def _inline_servers(value: object, after_files: bool) -> dict[str, tuple[tuple[str | int, ...], dict]]:
-    """The servers a manifest's `mcpServers` value declares inline, by name, with their key
-    paths: the members of an object, or of each object in a list, where a later definition of
-    a name replaces an earlier one, as Claude Code reads it. With `after_files`, only those of
+def _inline_servers(value: object, after_files: bool
+                    ) -> list[tuple[str, tuple[str | int, ...], dict]]:
+    """(name, key path, entry) of each server a manifest's `mcpServers` value declares inline,
+    in order: the members of an object, or of each object in a list, where Claude Code reads a
+    later definition of a name in place of an earlier one. With `after_files`, only those of
     the objects after the last path in the list, whose file may replace the ones before it."""
     groups: list[tuple[int | None, object]] = [(None, value)]
     if isinstance(value, list):
         files = [i for i, group in enumerate(value) if isinstance(group, str)]
         start = files[-1] + 1 if after_files and files else 0
         groups = [(i, group) for i, group in enumerate(value) if i >= start]
-    servers: dict[str, tuple[tuple[str | int, ...], dict]] = {}
-    for i, group in groups:
-        for name, entry in group.items() if isinstance(group, dict) else ():
-            if isinstance(entry, dict):
-                servers[name] = (("mcpServers", *(() if i is None else (i,)), name), entry)
-    return servers
+    return [(name, ("mcpServers", *(() if i is None else (i,)), name), entry)
+            for i, group in groups
+            for name, entry in (group.items() if isinstance(group, dict) else ())
+            if isinstance(entry, dict)]
 
 
-def _mcp_servers(ctx: Context, keys: tuple[str, ...], pack: bool
+def _mcp_servers(ctx: Context, keys: tuple[str, ...], pack: bool, loaded: bool = True
                  ) -> Iterator[tuple[tuple[str | int, ...], str, dict]]:
     """(key path, name, entry) of each MCP server the file declares, whose value is an object:
     the members of the object under the first of `keys` the file has, else, in a `.mcp.json`,
@@ -2335,35 +2335,42 @@ def _mcp_servers(ctx: Context, keys: tuple[str, ...], pack: bool
     declares again is replaced by it. Else as Copilot CLI reads: only a file a Copilot CLI
     manifest names is read in the bare format. A file read as TOML, Codex's config.toml,
     declares its servers under `mcp_servers` only, and only with `pack`: Copilot CLI reads no
-    TOML."""
+    TOML. Without `loaded`, each server the file writes, whether or not a host loads it: under
+    each of `keys`, every definition of a name in a manifest's list (of a key a JSON object
+    repeats, the parser keeps the last value), and the servers a host leaves out or replaces
+    (an Agent Plugins manifest's, those before a path in a manifest's list, and those of a
+    `.mcp.json` its plugin's manifest declares again)."""
     top = ctx.doc.frontmatter
     if ctx.parser == "toml":
         if not pack:
             return
         keys = ("mcp_servers",)
     if posixpath.basename(ctx.path) == "plugin.json":
-        if _agent_plugins_schema(top):
+        if loaded and _agent_plugins_schema(top):
             return
         value = top.get("mcpServers")
-        listed = pack and ("/" + ctx.path).endswith("/" + PLUGIN_MANIFEST)
+        listed = not loaded or pack and ("/" + ctx.path).endswith("/" + PLUGIN_MANIFEST)
         servers = _inline_servers(value if listed or not isinstance(value, list) else None,
-                                  after_files=True)
+                                  after_files=loaded)
     else:
-        key = next((k for k in keys if k in top), None)
+        present = [k for k in keys if k in top][:1 if loaded else None]
         namers = ctx.plugins.values() if pack else (ctx.plugins["copilot"],)
-        bare = key is None and (
+        bare = not present and (
             posixpath.basename(ctx.path) == ".mcp.json"
             or ("/" + ctx.path).endswith("/.github/mcp.json")
             or any(plugins.names_mcp(ctx.path) for plugins in namers))
-        group = top[key] if key is not None else top if bare else None
-        servers = {name: ((*(() if key is None else (key,)), name), entry)
+        groups = [((key,), top[key]) for key in present] or ([((), top)] if bare else [])
+        servers = [(name, (*path, name), entry) for path, group in groups
                    for name, entry in (group.items() if isinstance(group, dict) else ())
-                   if isinstance(entry, dict)}
-        if pack and posixpath.basename(ctx.path) == ".mcp.json":
+                   if isinstance(entry, dict)]
+        if loaded and pack and posixpath.basename(ctx.path) == ".mcp.json":
             manifest = ctx.plugins["claude-code"].manifest(posixpath.dirname(ctx.path))
-            for name in _inline_servers((manifest or {}).get("mcpServers"), after_files=False):
-                servers.pop(name, None)
-    for name, (path, entry) in servers.items():
+            replaced = {name for name, _, _ in
+                        _inline_servers((manifest or {}).get("mcpServers"), after_files=False)}
+            servers = [server for server in servers if server[0] not in replaced]
+    if loaded:  # a later definition of a name replaces an earlier one, in its place
+        servers = list({name: (name, path, entry) for name, path, entry in servers}.values())
+    for name, path, entry in servers:
         yield path, name, entry
 
 
@@ -2610,6 +2617,81 @@ def check_mcp_all_tools(check: dict, ctx: Context) -> Iterator[Hit]:
             yield ctx.doc.line_of((*path, "tools", tools.index("*"))), f"server {name!r}"
 
 
+# A credential by the shape its issuer documents (docs/mcp-config.md, A credential in env or
+# headers): a prefix, then a random part (_random).
+_CREDENTIAL_SHAPES = tuple((label, re.compile(r"(?<![A-Za-z0-9_])" + shape)) for label, shape in (
+    ("a GitHub token", r"(?:gh[pousr]|github_pat)_([A-Za-z0-9_]{30,})"),
+    ("an AWS access key ID", r"(?:AKIA|ASIA)([A-Z0-9]{16})(?![A-Za-z0-9])"),
+    ("a Slack token", r"(?:xox[a-z]|xapp|xwfp)-([A-Za-z0-9-]{10,})"),
+    ("an sk- API key", r"sk-([A-Za-z0-9_-]{20,})"),
+    ("a Supabase access token", r"sbp_([A-Za-z0-9]{30,})"),
+    ("a Context7 API key", r"ctx7sk-([A-Za-z0-9-]{30,})"),
+))
+# An Authorization header's credentials (RFC 9110, section 11.4): an optional scheme, then a
+# token68.
+_AUTHORIZATION = re.compile(r"(?:([A-Za-z0-9!#$%&'*+.^_`|~-]+) +)?([A-Za-z0-9._~+/-]+=*)")
+# The hosts' variable references (docs/mcp-config.md, Variable references): `${NAME}`,
+# `${env:NAME}`, `${input:id}` and `$NAME` stand for text that is not in the file;
+# `${NAME:-default}` for its default, which is.
+_REFERENCE = re.compile(r"\$\{([^{}]*)\}|\$[A-Za-z_][A-Za-z0-9_]*")
+
+
+def _random(part: str) -> bool:
+    """Whether `part` holds a random run: 8 or more letters and digits, both, between other
+    characters. A placeholder (`xxxx...`, `your-key-here`, `1234...`) holds none, nor does a
+    version in a prefix, such as `v1-` or `api03-`."""
+    return any(re.search(r"[A-Za-z]", run) and re.search(r"[0-9]", run)
+               for run in re.findall(r"[A-Za-z0-9]{8,}", part))
+
+
+def _basic(token: str) -> bool:
+    """Whether `token` is Basic credentials (RFC 7617): base64 of a user-id, ':' and a
+    password."""
+    try:
+        return b":" in base64.b64decode(token, validate=True)
+    except ValueError:
+        return False
+
+
+def _credential(header: str | None, value: str) -> str | None:
+    """What credential `value` holds as written in the file, or None; `header` is the
+    lower-case name of the header it is sent in, None for an environment variable, whose value
+    is read as an Authorization header's after the scheme `Bearer` or `Basic`, as mcp-remote
+    passes one. A reference with no default reads as `$`, which no credential holds, so the
+    text on its two sides is not read as one."""
+    written = _REFERENCE.sub(
+        lambda ref: ref[1].partition(":-")[2] if ref[1] and ":-" in ref[1] else "$", value)
+    for label, shape in _CREDENTIAL_SHAPES:
+        if any(_random(match[1]) for match in shape.finditer(written)):
+            return label
+    match = _AUTHORIZATION.fullmatch(written.strip())
+    if match is None or header != "authorization" and (
+            header is not None or (match[1] or "").lower() not in ("bearer", "basic")):
+        return None
+    if (match[1] or "").lower() == "basic":
+        return "credentials" if _basic(match[2]) else None
+    return "credentials" if len(match[2]) >= 16 and _random(match[2]) else None
+
+
+def check_mcp_literal_credential(check: dict, ctx: Context) -> Iterator[Hit]:
+    # Codex names the headers it sends as written `http_headers`, in its config.toml and in a
+    # plugin's JSON file alike; its `env_http_headers` and `bearer_token_env_var` name
+    # variables, as `env_vars` does.
+    fields = ("env", "headers", "http_headers")
+    for path, _, entry in _mcp_servers(ctx, ("mcpServers", "servers"), pack=True, loaded=False):
+        for field in fields:
+            values = entry.get(field)
+            for key, value in values.items() if isinstance(values, dict) else ():
+                label = isinstance(value, str) and _credential(
+                    None if field == "env" else str(key).lower(), value)
+                if label:
+                    # The finding shows only the field and the shape; the line locates it. A
+                    # server name or a key is the file's text, which can hold the credential
+                    # itself, so neither is shown. Findings that show alike stay apart by path.
+                    yield (ctx.doc.line_of((*path, field, key)), f"{field} value: {label}",
+                           Unmasked(repr((*path, field, key))))
+
+
 CHECKS: dict[str, Callable[[dict, Context], Iterator[Hit]]] = {
     "frontmatter-parses": check_frontmatter_parses,
     "in-root": check_in_root,
@@ -2635,6 +2717,7 @@ CHECKS: dict[str, Callable[[dict, Context], Iterator[Hit]]] = {
     "sibling-absent": check_sibling_absent,
     "mcp-unpinned-package": check_mcp_unpinned_package,
     "mcp-all-tools": check_mcp_all_tools,
+    "mcp-literal-credential": check_mcp_literal_credential,
 }
 
 

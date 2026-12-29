@@ -63,6 +63,28 @@ All notable changes to this project are listed here. The format follows
   check's pattern or prefilter, or a `field-pattern` check's pattern, of nested groups is a
   config error that now says `... is not a 'regex'` where it said `nested too deeply`.
 
+### Added
+
+- `security.mcp-literal-credential` (#430), a warning in the `security` pack: a value of an MCP
+  server's `env`, `headers` or `http_headers` (Codex's name for headers) that holds a
+  credential as written, not a variable reference, in every `mcp-config` file, in each server
+  the file writes, also one a host replaces or leaves out. A value is a credential when it
+  holds a GitHub token, an AWS access key ID, a Slack token, an `sk-` API key, a Supabase
+  access token or a Context7 API key by its documented prefix, with a random part (8 or more
+  letters and digits in a row, both), or, in an `Authorization` header or after `Bearer` or
+  `Basic` in `env`, credentials as RFC
+  9110 writes them: an optional scheme, then 16 or more characters that hold a random part,
+  or, after `Basic`, base64 of a user-id, `:` and a password (RFC 7617). So a placeholder such
+  as `Bearer YOUR_TOKEN` or `sk-or-v1-your-key` is not reported. `${VAR}`, `$VAR`,
+  `${env:NAME}` and `${input:id}` are read as no credential, `${VAR:-default}` as its default.
+  The finding names only the field and the credential's shape, such as `env value: a GitHub
+  token`, never the server, the key or the value: a name can hold the credential. On the
+  32 repositories of the release trials it reports none; on 2,090 public `.codex/config.toml`,
+  `.mcp.json` and `.vscode/mcp.json` files it reports 25, each a credential written in the file
+  ([docs/mcp-config.md](docs/mcp-config.md#a-credential-in-env-or-headers)). Not read: a
+  credential of no known shape under a name such as `API_KEY`, and one in `args` or a `url`. A
+  config with the pack gets these findings on upgrade.
+
 ### Fixed
 
 - `uniqueItems` in a `schema` check no longer misses a repeated value: jsonschema sorts the

@@ -496,7 +496,8 @@ Plugins manifest none; a server a Claude Code manifest declares replaces one of 
 the plugin's `.mcp.json`. A file of the kind whose name ends in `.toml`, such as Codex's
 `.codex/config.toml`, is read as TOML instead, with Python's `tomllib` (Tomli on Python
 3.10), and its servers are the tables under `mcp_servers`; of the shipped rules, only
-`security.mcp-unpinned-package` reads them ([design](docs/mcp-config.md#codexs-configtoml)).
+`security.mcp-unpinned-package` and `security.mcp-literal-credential` read them
+([design](docs/mcp-config.md#codexs-configtoml)).
 
 To decide what a plugin loads, a plugin manifest that repeats a name in an object, at any
 depth, such as `{"name": "p", "skills": "./a", "skills": "./b"}`, is read as one that cannot be
@@ -756,6 +757,7 @@ Check types:
 | `sibling-absent` | A file with a regular file named `file` next to it (it is not read). `file` is a file name, not a path. |
 | `mcp-unpinned-package` | In a file that declares MCP servers (`mcp-config`, [read so](#files-it-checks)), a server that starts `npx`, `npm exec`, `uvx` or `uv tool run` on a package spec with no exact version, or on a Git source with no ref ([design](docs/mcp-config.md#how-a-launcher-is-read)). Servers under `mcpServers`, else `servers`, else the bare format; in a TOML file, under `mcp_servers`. |
 | `mcp-all-tools` | In such a file, a server with a `command` or a `url` whose `tools` list holds `"*"`, as Copilot CLI reads it: under `mcpServers` or in the bare format, not under `servers`. |
+| `mcp-literal-credential` | In such a file, a value of a server's `env`, `headers` or `http_headers` (Codex's name for headers) that holds a credential as written ([design](docs/mcp-config.md#a-credential-in-env-or-headers)), in each server the file writes: under `mcpServers` and `servers`, else the bare format, in a manifest's list, and in TOML under `mcp_servers`, also one a host would replace or leave out. The detail names the field and the credential's shape, never the server, the key or the value. |
 
 With `extension-contributes: chatSkills`, `in-root` also accepts a file that an entry of
 `contributes.chatSkills` names in a `package.json` in a directory of the lint root at or above
@@ -996,10 +998,11 @@ glob in `kinds` and rules that name the kind.
 
 ## Security rule pack
 
-`rule-packs: [security]` in the config adds four shipped rules to the repository rules. They
+`rule-packs: [security]` in the config adds five shipped rules to the repository rules. They
 are off unless the config names the pack, and report with the host `repo`, whatever hosts are
 selected. The first three read every `skill`, `skill-file`, `agents-md` and `agent` file;
-`security.mcp-unpinned-package` reads every `mcp-config` file.
+`security.mcp-unpinned-package` and `security.mcp-literal-credential` read every `mcp-config`
+file.
 
 | Rule | Severity | Reports |
 |---|---|---|
@@ -1007,6 +1010,7 @@ selected. The first three read every `skill`, `skill-file`, `agents-md` and `age
 | `security.download-and-run` | warning | `curl` or `wget` of a URL piped, in the same command, to a shell or Python that reads its program from the pipe; `bash <(curl <URL>)`, `eval "$(curl <URL>)"`; `iwr <URL> \| iex` |
 | `security.decode-and-run` | warning | Base64 text decoded and piped, in the same command, to a shell or interpreter that reads its program from the pipe, or passed to `eval`, `sh -c`, `exec()` |
 | `security.mcp-unpinned-package` | warning | An MCP server whose `command` is `npx`, `npm exec`, `uvx` or `uv tool run` on a package spec with no exact version, such as `some-mcp`, `some-mcp@latest`, `some-mcp@^1.2` or `some-mcp>=1.0` (also in `--with`), or on a Git source with no ref |
+| `security.mcp-literal-credential` | warning | A value of an MCP server's `env`, `headers` or `http_headers` (Codex's name for headers) that holds a credential as written, not a variable reference: a GitHub token, an AWS access key ID, a Slack token, an `sk-` API key, a Supabase access token or a Context7 API key by its documented prefix, or an `Authorization` header's credentials (also an `env` value after `Bearer` or `Basic`); a placeholder, with no run of 8 or more letters and digits that holds both, is not reported (Basic credentials are base64 of a user-id, `:` and a password instead). Each server the file writes is read, also one a host replaces or leaves out; of a key a JSON object repeats, the last value. The detail names the field and the credential's shape, never the server, the key or the value ([design](docs/mcp-config.md#a-credential-in-env-or-headers)) |
 
 `security.mcp-unpinned-package` reads a launcher's arguments as its docs describe them: the
 `npm exec` options and the `uv tool run` options that take a value, the `--package` and
@@ -1036,6 +1040,9 @@ package with no exact version or a Git source with no ref
 ([measurements](docs/mcp-config.md#corpus-findings)); on 176 public Codex
 `.codex/config.toml` files, with 302 servers, it reports 81, each of the same patterns
 ([measurements](docs/mcp-config.md#measured-on-codexs-configtoml-files)).
+`security.mcp-literal-credential` reports none in the 32 repositories, and 25 in 2,090 public
+`.codex/config.toml`, `.mcp.json` and `.vscode/mcp.json` files, each a credential written in
+the file ([measurements](docs/mcp-config.md#measured-on-literal-credentials)).
 
 The pack is a lint for risky patterns that a reviewer should see, not a malware detector: a
 pattern split across lines or encoded is not seen, and most malicious skills of that test split
