@@ -146,7 +146,10 @@ frontmatter values and keys they show in the same way, and show a YAML error tha
 the file only by its line and column (README, Frontmatter text in findings). A link finding
 quotes a link's target up to its query or fragment only when it is a plain path, and else
 only the link's place on its line. But a `text-absent` rule without `redact` quotes its match
-on any line, frontmatter included. Enabling the pack does not make a report safe to publish.
+on any line, frontmatter included. `security.mcp-literal-credential` shows no text of its file:
+its detail is the field and the credential's shape only
+([mcp-config.md](mcp-config.md#a-credential-in-env-or-headers)). Enabling the pack does not
+make a report safe to publish.
 
 The prototype ran the rules with `redact: true` on skillchecker at pull request 46. A check
 read every report and failed if a finding of a text rule other than `invisible-unicode`

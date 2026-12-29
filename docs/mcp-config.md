@@ -392,15 +392,16 @@ placeholder: `ghp_` and 36 `x`, `sk-` and words, `Bearer YOUR_TOKEN`,
 `Bearer replace-with-your-token`. A made-up value with letters and digits in a credential's
 shape, as in a test fixture, is reported: its text does not tell it from a real one.
 
-The finding is on the line of the key, and names the server, the field, the key and the shape,
-never the value, nor a part of it: `server 'api': headers 'Authorization', credentials`, or
-`server 'gh': env 'GITHUB_TOKEN', a GitHub token`. A server name or a key with a word, between
-characters a `token68` does not hold, that would be reported as an `Authorization` header's
-credentials (a credential's shape among them) or is Basic credentials, such as a UUID bearer
-token, is shown redacted, as `redact` shows a credential elsewhere: its first 4 characters and
-its length. That also redacts a name such as `CONTEXT7_API_KEY`, whose 8-character run
-`CONTEXT7` passes as a random part: a name shown redacted costs a reader the name, which the
-line gives; a credential shown in full is leaked.
+The finding is on the line of the key, and names only the field and the shape:
+`headers value: credentials`, or `env value: a GitHub token`. It never shows the value, the
+server's name or the key. A name is text the file chose, and it can hold the credential itself
+or a part of it: a server named after its token, a key with the token inside it, or a short
+Basic token that starts a longer name, which any preview of the name would show whole. Masking
+names that pass as credentials cannot rule that out, and it hides ordinary names, such as
+`Okta`, which decodes as base64 with a `:` in it. The line, which the finding gives, locates
+the server and the key. Two findings that show alike, such as one credential written for two
+servers, are two findings: each is told apart by its server and key, which only a digest
+keeps.
 
 #### Measured on literal credentials
 
@@ -458,7 +459,8 @@ of fewer than 16 characters, and `env` values in capitals and `_` that name the 
   reported once.
 - A finding's line is the line of the package spec, of the `"*"`, or of the key whose value
   holds a credential; its detail names the server and, for a launcher, the launcher and the
-  spec, such as `server 'docs': uvx markitdown-mcp`.
+  spec, such as `server 'docs': uvx markitdown-mcp`; for a credential, only the field and the
+  shape, such as `env value: a GitHub token`.
 
 ### Left out
 
@@ -545,6 +547,11 @@ differ from the launcher:
   object repeats, such as a server's name or an `env` name, only the last value, which is the
   one JSON readers keep; and in the bare format a server named `mcpServers` or `servers` is
   read as that key's map of servers. A credential in such a value is not reported.
+- `security.mcp-literal-credential` reads the text after the first `:-` in a reference as its
+  default, whatever comes before it; it does not tell the hosts apart. So a VS Code
+  `${input:<id>}` whose id holds `:-`, such as
+  `${input:profile:-<text>}`, is reported when `<text>` holds a credential, though VS Code
+  reads the whole reference as an input's id.
 
 ## Corpus
 

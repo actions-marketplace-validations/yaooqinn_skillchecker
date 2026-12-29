@@ -2673,32 +2673,21 @@ def _credential(header: str | None, value: str) -> str | None:
     return "credentials" if len(match[2]) >= 16 and _random(match[2]) else None
 
 
-def _shown(text: object) -> str:
-    """A server name or a key as a finding shows it: redacted when a word of it, between
-    characters a token68 does not hold, would be reported as an Authorization header's
-    credentials (a credential's shape among them) or is Basic credentials. So a name that is
-    also a credential, such as a UUID bearer token, is never shown, and neither is a name such
-    as `CONTEXT7_API_KEY`, whose 8-character run passes as a bearer token's random part."""
-    name = str(text)
-    secret = any(_credential("authorization", word) or _basic(word)
-                 for word in re.findall(r"[A-Za-z0-9._~+/-]+=*", name))
-    return redact(name) if secret else repr(text)
-
-
 def check_mcp_literal_credential(check: dict, ctx: Context) -> Iterator[Hit]:
     # Codex names the headers it sends as written `http_headers`; its `env_http_headers` and
     # `bearer_token_env_var` name variables, as `env_vars` does.
     fields = ("env", "http_headers") if ctx.parser == "toml" else ("env", "headers")
-    for path, name, entry in _mcp_servers(ctx, ("mcpServers", "servers"), pack=True, loaded=False):
+    for path, _, entry in _mcp_servers(ctx, ("mcpServers", "servers"), pack=True, loaded=False):
         for field in fields:
             values = entry.get(field)
             for key, value in values.items() if isinstance(values, dict) else ():
                 label = isinstance(value, str) and _credential(
                     None if field == "env" else str(key).lower(), value)
-                if label:  # the value itself is never shown
-                    # Two definitions of a name on one line, in a manifest's list, show alike.
-                    yield (ctx.doc.line_of((*path, field, key)),
-                           f"server {_shown(name)}: {field} {_shown(key)}, {label}",
+                if label:
+                    # The finding shows only the field and the shape; the line locates it. A
+                    # server name or a key is the file's text, which can hold the credential
+                    # itself, so neither is shown. Findings that show alike stay apart by path.
+                    yield (ctx.doc.line_of((*path, field, key)), f"{field} value: {label}",
                            Unmasked(repr((*path, field, key))))
 
 

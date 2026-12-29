@@ -654,57 +654,54 @@ def _env_and_headers(env=None, headers=None, path=".mcp.json"):
     return {path: _servers(s=server), ".skillchecker.yaml": PACK}
 
 
-@pytest.mark.parametrize("field, key, value, shown", [
-    ("env", "GITHUB_TOKEN", GITHUB, "env 'GITHUB_TOKEN', a GitHub token"),
-    ("env", "GH_TOKEN", GITHUB_FINE, "env 'GH_TOKEN', a GitHub token"),
-    ("env", "AWS_ACCESS_KEY_ID", AWS, "env 'AWS_ACCESS_KEY_ID', an AWS access key ID"),
-    ("env", "SLACK_BOT_TOKEN", SLACK, "env 'SLACK_BOT_TOKEN', a Slack token"),
-    ("env", "SLACK_APP_TOKEN", SLACK_APP, "env 'SLACK_APP_TOKEN', a Slack token"),
-    ("env", "OPENAI_API_KEY", SK, "env 'OPENAI_API_KEY', an sk- API key"),
-    ("env", "ANTHROPIC_API_KEY", ANTHROPIC, "env 'ANTHROPIC_API_KEY', an sk- API key"),
-    ("env", "SUPABASE_ACCESS_TOKEN", SUPABASE, "env 'SUPABASE_ACCESS_TOKEN', a Supabase access token"),
-    # A key that would pass as a bearer token, as this one with its 8-character run does, is
-    # shown redacted.
-    ("headers", "CONTEXT7_API_KEY", CONTEXT7, "headers 'CONT***' (16 characters), a Context7 API key"),
+@pytest.mark.parametrize("field, key, value, label", [
+    ("env", "GITHUB_TOKEN", GITHUB, "a GitHub token"),
+    ("env", "GH_TOKEN", GITHUB_FINE, "a GitHub token"),
+    ("env", "AWS_ACCESS_KEY_ID", AWS, "an AWS access key ID"),
+    ("env", "SLACK_BOT_TOKEN", SLACK, "a Slack token"),
+    ("env", "SLACK_APP_TOKEN", SLACK_APP, "a Slack token"),
+    ("env", "OPENAI_API_KEY", SK, "an sk- API key"),
+    ("env", "ANTHROPIC_API_KEY", ANTHROPIC, "an sk- API key"),
+    ("env", "SUPABASE_ACCESS_TOKEN", SUPABASE, "a Supabase access token"),
+    ("headers", "CONTEXT7_API_KEY", CONTEXT7, "a Context7 API key"),
     # The shape, whatever the name.
-    ("env", "SETTINGS", GITHUB, "env 'SETTINGS', a GitHub token"),
-    ("headers", "X-Api-Key", SK, "headers 'X-Api-Key', an sk- API key"),
+    ("env", "SETTINGS", GITHUB, "a GitHub token"),
+    ("headers", "X-Api-Key", SK, "an sk- API key"),
     # A reference's default value is written in the file.
-    ("env", "GITHUB_TOKEN", "${GITHUB_TOKEN:-" + GITHUB + "}", "env 'GITHUB_TOKEN', a GitHub token"),
-    ("headers", "Authorization", "Bearer ${API_TOKEN:-" + "a1B2" * 8 + "}",
-     "headers 'Authorization', credentials"),
+    ("env", "GITHUB_TOKEN", "${GITHUB_TOKEN:-" + GITHUB + "}", "a GitHub token"),
+    ("headers", "Authorization", "Bearer ${API_TOKEN:-" + "a1B2" * 8 + "}", "credentials"),
     # Also under the name input or env, as Claude Code reads `${input:-...}`.
-    ("headers", "Authorization", "Bearer ${input:-" + "a1B2" * 4 + "}",
-     "headers 'Authorization', credentials"),
+    ("headers", "Authorization", "Bearer ${input:-" + "a1B2" * 4 + "}", "credentials"),
     # An env value with a scheme, as mcp-remote passes an Authorization header through env.
-    ("env", "AUTH_HEADER", BEARER, "env 'AUTH_HEADER', credentials"),
-    ("env", "AUTH_HEADER", BASIC, "env 'AUTH_HEADER', credentials"),
+    ("env", "AUTH_HEADER", BEARER, "credentials"),
+    ("env", "AUTH_HEADER", BASIC, "credentials"),
     # An Authorization header's credentials (RFC 9110), with or without a scheme, from 16
     # characters.
-    ("headers", "Authorization", BEARER, "headers 'Authorization', credentials"),
-    ("headers", "Authorization", "Bearer " + "a1" * 8, "headers 'Authorization', credentials"),
-    ("headers", "authorization", "Basic " + "dXNlcjpwYXNzd29yZDEy", "headers 'authorization', credentials"),
-    ("headers", "Authorization", BASIC, "headers 'Authorization', credentials"),
-    ("headers", "Authorization", "a1B2" * 8, "headers 'Authorization', credentials"),
+    ("headers", "Authorization", BEARER, "credentials"),
+    ("headers", "Authorization", "Bearer " + "a1" * 8, "credentials"),
+    ("headers", "authorization", "Basic " + "dXNlcjpwYXNzd29yZDEy", "credentials"),
+    ("headers", "Authorization", BASIC, "credentials"),
+    ("headers", "Authorization", "a1B2" * 8, "credentials"),
+    # In an Authorization header, after any scheme.
+    ("headers", "Authorization", "Token " + "a1B2" * 8, "credentials"),
     # A shape in Authorization is named by its shape.
-    ("headers", "Authorization", "Bearer " + GITHUB, "headers 'Authorization', a GitHub token"),
+    ("headers", "Authorization", "Bearer " + GITHUB, "a GitHub token"),
     # The shortest random parts.
-    ("env", "GITHUB_TOKEN", "ghp" + "_" + "a1" * 15, "env 'GITHUB_TOKEN', a GitHub token"),
+    ("env", "GITHUB_TOKEN", "ghp" + "_" + "a1" * 15, "a GitHub token"),
     # GitHub's, AWS's and Slack's other prefixes.
-    ("env", "T", "gho" + "_" + "a1B2" * 9, "env 'T', a GitHub token"),
-    ("env", "T", "ghs" + "_" + "a1B2" * 9, "env 'T', a GitHub token"),
-    ("env", "T", "ghu" + "_" + "a1B2" * 9, "env 'T', a GitHub token"),
-    ("env", "T", "ghr" + "_" + "a1B2" * 9, "env 'T', a GitHub token"),
-    ("env", "T", "ASIA" + "Q7" * 8, "env 'T', an AWS access key ID"),
-    ("env", "T", "xwfp" + "-" + "a1B2" * 6, "env 'T', a Slack token"),
+    ("env", "T", "gho" + "_" + "a1B2" * 9, "a GitHub token"),
+    ("env", "T", "ghs" + "_" + "a1B2" * 9, "a GitHub token"),
+    ("env", "T", "ghu" + "_" + "a1B2" * 9, "a GitHub token"),
+    ("env", "T", "ghr" + "_" + "a1B2" * 9, "a GitHub token"),
+    ("env", "T", "ASIA" + "Q7" * 8, "an AWS access key ID"),
+    ("env", "T", "xwfp" + "-" + "a1B2" * 6, "a Slack token"),
     # Basic credentials of any length, padded or not.
-    ("headers", "Authorization", "Basic " + base64.b64encode(b"u:p1").decode(),
-     "headers 'Authorization', credentials"),
+    ("headers", "Authorization", "Basic " + base64.b64encode(b"u:p1").decode(), "credentials"),
 ])
-def test_a_literal_credential_in_env_or_headers_is_reported(tree, field, key, value, shown):
+def test_a_literal_credential_in_env_or_headers_is_reported(tree, field, key, value, label):
     assert not any(c.isdigit() for c in BASIC.split()[1])
     root = tree(_env_and_headers(**{field: {key: value}}))
-    assert [detail for *_, detail in _credentials(root)] == [f"server 's': {shown}"]
+    assert [detail for *_, detail in _credentials(root)] == [f"{field} value: {label}"]
 
 
 @pytest.mark.parametrize("field, key, value", [
@@ -720,8 +717,10 @@ def test_a_literal_credential_in_env_or_headers_is_reported(tree, field, key, va
     ("headers", "Authorization", "Bearer ${input:api-token}"),
     ("headers", "Authorization", "Bearer $API_TOKEN"),
     ("env", "AUTH_HEADER", "Bearer ${API_TOKEN}"),
-    # In env, a value is read as an Authorization header's credentials only after a scheme.
+    # In env, a value is read as an Authorization header's credentials only after a scheme, and
+    # only after Bearer or Basic.
     ("env", "T", "a1B2" * 8),
+    ("env", "AUTH_HEADER", "Token " + "a1B2" * 8),
     # The text around a reference is not joined across it.
     ("headers", "Authorization", "Bearer ${ORG}" + "a1B2" * 4),
     # Placeholders: a credential's random part with no digit, or no letter.
@@ -768,7 +767,7 @@ def test_the_credential_finding_is_a_pack_warning_on_the_line_of_its_key(tree):
     [finding] = [f for f in run(root, ["spec"]) if f.id == CREDENTIAL]
     assert (finding.path, finding.line, finding.host, finding.severity.value) == (
         ".mcp.json", 7, "repo", "warning")
-    assert finding.message.endswith(": server 'api': headers 'Authorization', credentials")
+    assert finding.message.endswith(": headers value: credentials")
 
 
 @pytest.mark.parametrize("path, text", [
@@ -782,7 +781,7 @@ def test_the_credential_finding_is_a_pack_warning_on_the_line_of_its_key(tree):
 def test_each_mcp_file_is_read_for_credentials(tree, path, text):
     root = tree({path: text, ".skillchecker.yaml": PACK})
     assert [(p, detail) for p, _, detail in _credentials(root)] == [
-        (path, "server 's': env 'T', a GitHub token")]
+        (path, "env value: a GitHub token")]
 
 
 def test_codex_http_headers_are_read_for_credentials_and_its_variable_names_are_not(tree):
@@ -792,34 +791,34 @@ def test_codex_http_headers_are_read_for_credentials_and_its_variable_names_are_
             f'env_http_headers = {{ "Authorization" = "{BEARER.split()[1]}", "X-Key" = "{GITHUB}" }}\n'
             f'http_headers = {{ "Authorization" = "{BEARER}" }}\n')
     root = tree({CODEX: text, ".skillchecker.yaml": PACK})
-    assert _credentials(root) == [(CODEX, 6, "server 'api': http_headers 'Authorization', credentials")]
+    assert _credentials(root) == [(CODEX, 6, "http_headers value: credentials")]
 
 
 TOKEN_ENV = {"command": "node", "env": {"T": GITHUB}}
 
 
-@pytest.mark.parametrize("files, path, names", [
+@pytest.mark.parametrize("files, path, count", [
     # A server of the plugin's .mcp.json that its Claude Code manifest declares again.
     ({"p/.claude-plugin/plugin.json": json.dumps({"name": "p", "mcpServers": {"s": {"command": "x"}}}),
-      "p/.mcp.json": _servers(s=TOKEN_ENV)}, "p/.mcp.json", ["s"]),
+      "p/.mcp.json": _servers(s=TOKEN_ENV)}, "p/.mcp.json", 1),
     # An inline server before a path in a manifest's list, and the first of two definitions.
     ({"p/.claude-plugin/plugin.json": json.dumps(
         {"name": "p", "mcpServers": [{"s": TOKEN_ENV}, "./other.json", {"t": TOKEN_ENV},
                                      {"t": {"command": "x"}}]})},
-     "p/.claude-plugin/plugin.json", ["s", "t"]),
+     "p/.claude-plugin/plugin.json", 2),
     # Servers under servers, beside mcpServers, also under a name both use.
     ({".mcp.json": json.dumps({"mcpServers": {"a": {"command": "x"}, "s": TOKEN_ENV},
                                "servers": {"s": TOKEN_ENV}}, indent=1)},
-     ".mcp.json", ["s", "s"]),
+     ".mcp.json", 2),
     # Inline servers in an Agent Plugins manifest, which forbids them.
     ({"p/plugin.json": json.dumps({"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-                                   "name": "p", "mcpServers": {"s": TOKEN_ENV}})}, "p/plugin.json", ["s"]),
+                                   "name": "p", "mcpServers": {"s": TOKEN_ENV}})}, "p/plugin.json", 1),
 ])
-def test_a_credential_is_reported_in_a_server_no_host_loads(tree, files, path, names):
+def test_a_credential_is_reported_in_a_server_no_host_loads(tree, files, path, count):
     # The credential is written in the file whether or not a host starts the server.
     root = tree({**files, ".skillchecker.yaml": PACK})
     assert [(p, detail) for p, _, detail in _credentials(root)] == [
-        (path, f"server '{name}': env 'T', a GitHub token") for name in names]
+        (path, "env value: a GitHub token")] * count
 
 
 def test_each_credential_of_one_server_is_a_finding_on_its_own_line(tree):
@@ -827,42 +826,58 @@ def test_each_credential_of_one_server_is_a_finding_on_its_own_line(tree):
                                  headers={"Authorization": BEARER}))
     findings = _credentials(root)
     assert [detail for *_, detail in findings] == [
-        "server 's': env 'GITHUB_TOKEN', a GitHub token", "server 's': env 'OPENAI_API_KEY', an sk- API key",
-        "server 's': headers 'Authorization', credentials"]
+        "env value: a GitHub token", "env value: an sk- API key", "headers value: credentials"]
     assert len({line for _, line, _ in findings}) == 3
 
 
-def test_two_definitions_on_one_line_are_two_findings(tree):
-    other = "ghp" + "_" + "c3D4" * 9
-    servers = [{"s": {"command": "n", "env": {"T": GITHUB}}}, {"s": {"command": "n", "env": {"T": other}}}]
+def test_one_credential_written_twice_is_two_findings(tree):
+    # Each finding shows only the field and the shape, so two copies of one credential show
+    # alike, on one line or on two; each is a finding of its own.
+    servers = [{"s": {"command": "n", "env": {"T": GITHUB}}}, {"s": {"command": "n", "env": {"T": GITHUB}}}]
     root = tree({"p/.claude-plugin/plugin.json": json.dumps({"name": "p", "mcpServers": servers}),
-                 ".skillchecker.yaml": PACK})
-    assert _credentials(root) == [("p/.claude-plugin/plugin.json", 1, "server 's': env 'T', a GitHub token")] * 2
-
-
-def test_a_credential_in_a_server_name_or_a_key_is_not_shown(tree, capsys):
-    root = tree({".mcp.json": _servers(**{GITHUB: {"command": "n", "env": {SK: GITHUB}}}),
-                 ".skillchecker.yaml": PACK})
-    assert main(["lint", str(root), "--hosts", "spec", "--format", "json", "--fail-on", "never"]) == 0
-    out = capsys.readouterr().out
-    assert CREDENTIAL in out and GITHUB not in out and SK not in out
+                 ".mcp.json": _servers(a=TOKEN_ENV, b=TOKEN_ENV), ".skillchecker.yaml": PACK})
+    detail = "env value: a GitHub token"
+    assert sorted(_credentials(root)) == [(".mcp.json", 6, detail), (".mcp.json", 12, detail)] + [
+        ("p/.claude-plugin/plugin.json", 1, detail)] * 2
 
 
 UUID = "123e4567-e89b-12d3-a456-426614174000"
 
 
-@pytest.mark.parametrize("secret", ["a1B2" * 8, base64.b64encode(b"user:secretpass").decode(), UUID,
-                                    "api " + UUID])
-def test_credentials_of_no_shape_in_a_server_name_or_a_key_are_not_shown(tree, capsys, secret):
-    # Credentials as an Authorization header holds them, generic or Basic, are shown redacted
-    # wherever the finding would name them, also as a word of a longer name.
-    root = tree({".mcp.json": _servers(**{secret: {"url": "https://mcp.example.test",
-                                                   "env": {secret: GITHUB},
-                                                   "headers": {"Authorization": "Bearer " + UUID}}}),
+SHORT_BASIC = base64.b64encode(b"u:p").decode()
+LONG_BASIC = base64.b64encode(b"user:secretpass").decode()
+
+
+@pytest.mark.parametrize("server, values, secret, names", [
+    # A short Basic token that starts a long server name: a preview of the name is the token.
+    (SHORT_BASIC + " service name", {"headers": {"Authorization": "Basic " + SHORT_BASIC}},
+     SHORT_BASIC, [SHORT_BASIC + " service name"]),
+    # A Basic token inside a longer key.
+    ("svc", {"env": {"AUTH_" + LONG_BASIC: "Basic " + LONG_BASIC}},
+     LONG_BASIC, ["svc", "AUTH_" + LONG_BASIC]),
+    # A UUID bearer token that is also the server's name.
+    (UUID, {"env": {"REMOTE_AUTH_HEADER": "Bearer " + UUID}}, UUID, [UUID, "REMOTE_AUTH_HEADER"]),
+    # A UUID bearer token as a word of the server's name.
+    ("api " + UUID, {"headers": {"Authorization": "Bearer " + UUID}}, UUID, ["api " + UUID]),
+    # Credentials of a shape as the server's name and the key.
+    (GITHUB, {"env": {SK: GITHUB}}, GITHUB, [GITHUB, SK]),
+    # A generic bearer token as the server's name and the key.
+    ("a1B2" * 8, {"env": {"a1B2" * 8: "Bearer " + "a1B2" * 8}}, "a1B2" * 8, ["a1B2" * 8]),
+], ids=["short-basic-starts-a-server-name", "basic-inside-a-key", "uuid-bearer-is-the-server-name",
+        "uuid-bearer-in-a-server-name", "shaped-names", "bearer-names"])
+def test_no_output_format_shows_a_credential_through_a_server_name_or_a_key(
+        tree, capsys, server, values, secret, names):
+    # A finding names neither the server nor the key, so no name the file chose can carry the
+    # credential into a report.
+    root = tree({".mcp.json": _servers(**{server: {"url": "https://mcp.example.test", **values}}),
                  ".skillchecker.yaml": PACK})
-    assert main(["lint", str(root), "--hosts", "spec", "--format", "json", "--fail-on", "never"]) == 0
-    out = capsys.readouterr().out
-    assert out.count(CREDENTIAL) == 2 and secret.split()[-1] not in out and UUID not in out
+    for fmt in EMITTERS:
+        assert main(["lint", str(root), "--hosts", "spec", "--format", fmt, "--fail-on", "never"]) == 0
+        out, err = capsys.readouterr()
+        assert CREDENTIAL in out
+        shown = out + err
+        assert [secret[i:i + 4] for i in range(len(secret) - 3) if secret[i:i + 4] in shown] == []
+        assert [name for name in names if name in shown] == []
 
 
 def test_an_unclosed_reference_run_is_read_in_linear_time(tree):
@@ -879,8 +894,7 @@ def test_values_and_fields_of_other_types_are_skipped(tree):
               "headers": {"A": None, "B": 3, "C": [GITHUB], "Authorization": BEARER}}
     root = tree({".mcp.json": _servers(s=server, t={"command": "node", "env": None}),
                  ".skillchecker.yaml": PACK})
-    assert [detail for *_, detail in _credentials(root)] == [
-        "server 's': headers 'Authorization', credentials"]
+    assert [detail for *_, detail in _credentials(root)] == ["headers value: credentials"]
 
 
 def test_a_credential_rule_alone_says_an_mcp_file_it_cannot_read_was_not_checked(tree):
