@@ -15,6 +15,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 from jsonschema.exceptions import SchemaError, ValidationError
 
 from . import files
+from .formats import REGEX_ERRORS, is_regex
 from .frontmatter import PARSERS, position
 from .model import HostProfile, KindGlobs, KindProfile, RepoConfig, Rule, Severity
 
@@ -46,12 +47,7 @@ def _is_path(value: object) -> bool:
     return True
 
 
-# jsonschema's own `regex` check lets other errors than re.error through: a repeat count past
-# Python's limit, such as x{4294967296}, raises OverflowError, and one with more digits than
-# int() converts raises ValueError.
-@_FORMATS.checks("regex", raises=(re.error, OverflowError, ValueError))
-def _is_regex(value: object) -> bool:
-    return not isinstance(value, str) or bool(re.compile(value))
+_FORMATS.checks("regex", raises=REGEX_ERRORS)(is_regex)
 
 
 def validate(doc: Any, definition: str, where: str, quote: bool = True) -> None:
@@ -218,7 +214,7 @@ def check_schema(schema: dict, where: str) -> None:
         raise ConfigError(f"{where}: the schema is not JSON data, contains itself or nests "
                           "too deeply") from exc
     try:
-        Draft202012Validator.check_schema(schema)
+        Draft202012Validator.check_schema(schema, format_checker=_FORMATS)
     except SchemaError as exc:
         raise ConfigError(f"{where}: invalid JSON Schema: {exc.message}") from exc
     subs = list(_subschemas(schema, where))
