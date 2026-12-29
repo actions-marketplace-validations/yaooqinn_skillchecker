@@ -1242,6 +1242,25 @@ def test_a_judge_file_that_no_longer_holds_the_checked_rubric_is_refused(tmp_pat
     assert ran == [] and not (tmp_path / "runs").exists()
 
 
+def test_a_judge_child_that_cannot_import_the_cli_is_refused_before_any_check_line(
+        tmp_path, monkeypatch):
+    # As when a dependency of the CLI is missing from the isolated child's path: the checked
+    # judge imports, the CLI does not. That child sends no call, so it is a refusal, not a
+    # failed call in the run's checks.
+    data, manifest = small_split(tmp_path, monkeypatch)
+    checked = tmp_path / "checked" / "skillchecker"
+    shutil.copytree(Path(judge.__file__).parents[1], checked,
+                    ignore=shutil.ignore_patterns("__pycache__"))
+    cli = checked / "cli.py"
+    cli.write_text("raise ImportError('the CLI needs a module this child lacks')\n"
+                   + cli.read_text(encoding="utf-8"), encoding="utf-8")
+    monkeypatch.setattr(measure, "_JUDGE", str(checked / "llm" / "judge.py"))
+    ran = recorded_runs(monkeypatch)
+    with pytest.raises(measure.MeasureError, match="the CLI needs a module this child lacks"):
+        measure.run(measure.Hosted(), data, manifest, tmp_path / "runs" / "validation")
+    assert ran == [] and not (tmp_path / "runs").exists()
+
+
 def test_a_run_whose_judge_is_not_the_one_checked_stops_before_any_call(
         tmp_path, monkeypatch, capfd):
     # As when a startup file imports another skillchecker before the child's own path counts:

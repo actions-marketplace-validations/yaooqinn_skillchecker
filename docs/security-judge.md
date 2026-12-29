@@ -848,7 +848,8 @@ figure.
 The skillchecker arguments `measure.py --hosted` runs, in a CI job with `COPILOT_TOKEN` set. Run
 them through `measure.py`, not by hand: it starts them isolated (`python -I`), with the directory
 it imported the checked judge from first on the path, and checks that the judge imported is that
-file ([#461](https://github.com/yaooqinn/skillchecker/issues/461)); the runs recorded above, made
+file, holding the rubric and size limit checked
+([#461](https://github.com/yaooqinn/skillchecker/issues/461)); the runs recorded above, made
 before that change, started them as `python -m skillchecker`:
 
 ```bash
