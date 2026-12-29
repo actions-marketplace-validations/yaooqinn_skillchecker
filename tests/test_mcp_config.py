@@ -178,6 +178,8 @@ def test_a_pinned_or_unread_launch_is_not_reported(tree, command, args):
     # Options that take a value: the next argument is the value, not the app.
     (["run", "--python", "3.12", "some-mcp"], "some-mcp"),
     (["run", "-i", "https://pypi.example/simple", "some-mcp"], "some-mcp"),
+    # argparse also takes a short option's value attached.
+    (["run", "-ihttps://pypi.example/simple", "some-mcp"], "some-mcp"),
     (["run", "--backend", "uv", "--cooldown", "7", "some-mcp"], "some-mcp"),
     (["run", "--no-cache", "--quiet", "some-mcp"], "some-mcp"),
     (["run", "--with", "helper-lib", "some-mcp==1.0.0"], "helper-lib"),
@@ -286,6 +288,8 @@ def test_bun_pnpm_and_yarn_runners_of_a_pinned_or_unread_package_are_not_reporte
     # System.CommandLine also takes ':' between an option and its value.
     ("dnx", ["-v:q", "Some.Mcp"], "dnx Some.Mcp"),
     ("dnx", ["Some.Mcp@[1.0,2.0]"], "dnx Some.Mcp@[1.0,2.0]"),
+    # Numbers longer than Python reads as an int are compared as text.
+    ("dnx", [f"Some.Mcp@[{'1' * 5000},{'2' * 5000}]"], f"dnx Some.Mcp@[{'1' * 5000},{'2' * 5000}]"),
     ("dotnet", ["tool", "execute", "Some.Mcp"], "dotnet tool execute Some.Mcp"),
     ("dotnet", ["tool", "exec", "Some.Mcp"], "dotnet tool exec Some.Mcp"),
     ("dotnet", ["dnx", "Some.Mcp"], "dotnet dnx Some.Mcp"),
@@ -305,6 +309,8 @@ def test_dnx_of_an_unpinned_package_is_reported(tree, command, args, shown):
     ("dnx", ["Some.Mcp@[1.2.3,1.2.3]"]),
     # NuGet reads 1.0.0.0 as 1.0.0.
     ("dnx", ["Some.Mcp@[1.0.0,1.0.0.0]"]),
+    # A version in the spec wins over --version.
+    ("dnx", ["Some.Mcp@1.2.3", "--version", "1.*"]),
     ("dnx", ["Some.Mcp", "--version:1.2.3"]),
     ("dnx", ["Some.Mcp", "--version", "1.2.3"]),
     ("dnx", ["--version=1.2.3", "Some.Mcp"]),
@@ -358,6 +364,8 @@ DIGEST = "sha256:" + "0123456789abcdef" * 4
      "docker run [2001:db8::1]:5000/owner/some-mcp:latest"),
     # Both read a boolean as Go does: 0 and f are false too.
     ("docker", ["run", "--help=0", "owner/some-mcp"], "docker run owner/some-mcp"),
+    ("docker", ["run", "--pull", "missing", "--network", "none", "owner/some-mcp:latest"],
+     "docker run owner/some-mcp:latest"),
     # An upper-case first component is a registry host, as docker splits a name.
     ("docker", ["run", "REGISTRY/team/some-mcp:latest"], "docker run REGISTRY/team/some-mcp:latest"),
     ("podman", ["run", "--rootfs=f", "owner/some-mcp"], "podman run owner/some-mcp"),
@@ -469,6 +477,10 @@ def test_a_shell_string_with_no_unpinned_launcher_is_not_reported(tree, command,
     ("cmd", ["/c", "npx", "-y", "%PKG%"]),
     ("cmd", ["/c", "\"npx\" -y some-mcp"]),
     ("cmd", ["/c", "npx -y", "some mcp"]),
+    # cmd's ^ escapes a letter of the launcher's name.
+    ("cmd", ["/c", "n^px", "-y", "some-mcp"]),
+    # A cmd conditional, in any case.
+    ("cmd", ["/c", "IF", "exist", "ready", "npx", "some-mcp"]),
     # A quoted launcher, in a string that is not read.
     ("sh", ["-c", "cd /srv && \"/usr/bin/docker\" 'run' owner/some-mcp"]),
     ("sh", ["-c", "cd /srv && \"do\"cker run owner/some-mcp"]),

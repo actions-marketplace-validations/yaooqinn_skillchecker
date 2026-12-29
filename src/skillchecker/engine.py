@@ -2628,6 +2628,7 @@ def _pipx_packages(args: list, start: int) -> list[tuple[int, str]]:
     a script (`.py`) or `--path` or `--pypackages` asks for a local one. Options come before
     the app; none for help, or after an option the reference does not list, which may take
     the next argument, or with no app, which pipx refuses."""
+    args = [_short(arg, _PIPX_VALUED) for arg in args]
     options, first = _options(args, start, _PIPX_VALUED)
     if first is None or any(name in ("-h", "--help") or value is None and name not in _PIPX_FLAGS
                             for name, value, _ in options):
@@ -2690,10 +2691,11 @@ def _nuget_unpinned(spec: str) -> bool:
 
 def _nuget_key(version: str) -> tuple:
     """A NuGet version as NuGet compares it: four numbers, missing ones 0 (`1.0` is
-    `1.0.0.0`), and the release label in any case; build metadata is ignored."""
+    `1.0.0.0`), and the release label in any case; build metadata is ignored. Each number is
+    compared as its digits without leading zeros, which needs no int of unbounded length."""
     core, _, label = version.strip().split("+")[0].partition("-")
-    numbers = [int(part) for part in core.split(".")]
-    return (*numbers, *[0] * (4 - len(numbers)), label.lower())
+    numbers = [part.lstrip("0") or "0" for part in core.split(".")]
+    return (*numbers, *["0"] * (4 - len(numbers)), label.lower())
 
 
 # The `docker run` options that take a value, and its flags (type bool), as its reference's
@@ -3003,7 +3005,9 @@ def _shell_launched(name: str, args: list, depth: int
         return _Unread(at, shell) if named else None
     if name in _SHELLS and words and words[0] == "exec":  # cmd has no exec
         words = None if words[1:2] and words[1].startswith("-") else words[1:]
-    if words is None or words and words[0] in _SHELL_RESERVED:
+    # cmd reads its commands in any case; a POSIX shell's reserved words are lower case.
+    first = words[0] if words and name in _SHELLS else words[0].lower() if words else None
+    if words is None or first in _SHELL_RESERVED:
         return _Unread(at, shell) if named else None
     launch = _launched(words[0], words[1:], depth + 1) if words else None
     if isinstance(launch, _Unread):

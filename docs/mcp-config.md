@@ -163,7 +163,8 @@ A local (stdio) server has `command` and `args`, and `env`; a remote one `url` a
 contain a single executable token, not a shell command string"; Claude Code's
 `claude mcp add`: "Everything after `--` is passed to the server untouched". Whether every host
 starts `command` without a shell is not documented; the check reads `command` and `args` as the
-literal list, with no shell parsing.
+literal list, with no shell parsing, except a shell's own command string in `args`
+(`sh -c "..."`, `cmd /c ...`), read as [How a launcher is read](#how-a-launcher-is-read) says.
 
 Copilot CLI's command reference, "Local server configuration fields" and "Remote server
 configuration fields": `tools` is required, "Tools to enable: `[\"*\"]` for all, or a list of
