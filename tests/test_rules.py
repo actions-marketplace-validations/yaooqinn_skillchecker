@@ -1,4 +1,5 @@
 """One test per check kind, run through the public entry point on a temporary tree."""
+import base64
 import builtins
 import dataclasses
 import hashlib
@@ -1321,22 +1322,176 @@ def test_a_host_schema_reports_the_stop_alone_and_with_a_rule(tree):
 
 def test_a_value_too_deep_for_a_schema_check_is_reported_not_a_crash(tree, capsys,
                                                                     monkeypatch):
-    # jsonschema compares the two arrays recursively, past Python's recursion limit (#445).
+    # jsonschema compares the value with const recursively, past Python's recursion limit
+    # (#445). A const this deep comes from a host schema, which a JSON file holds.
     a, b = 0, 1
     for _ in range(350):
         a, b = [a], [b]
-    rules = [{"id": "repo.unique", "kinds": ["mcp-config"], "severity": "warning",
-              "message": "expected unique items", "source": "https://example.com/guide",
-              "check": {"type": "schema",
-                        "schema": {"properties": {"items": {"uniqueItems": True}}}}}]
-    root = tree({".mcp.json": json.dumps({"mcpServers": {}, "items": [a, b]}),
-                 ".skillchecker.yaml": {"version": 1, "rules": rules}})
+    profile = ("host: acme\ntitle: acme\nkinds:\n  mcp-config:\n    schema: mcp.schema.json\n"
+               "    rules:\n      - id: host.acme.same\n        severity: warning\n"
+               "        message: expected the same items\n        source: https://example.com/guide\n")
+    root = tree({"hosts/acme/profile.yaml": profile,
+                 "hosts/acme/mcp.schema.json": json.dumps({"properties": {"items": {
+                     "const": b, "x-rule": "host.acme.same"}}}),
+                 ".mcp.json": json.dumps({"mcpServers": {}, "items": a}),
+                 ".skillchecker.yaml": {"version": 1, "host-dirs": ["hosts"]}})
     monkeypatch.chdir(root)
-    assert main(["lint", ".", "--hosts", "spec", "--format", "json"]) == 1
+    assert main(["lint", ".", "--hosts", "acme", "--format", "json"]) == 1
     findings = json.loads(capsys.readouterr().out)["findings"]
     assert [(f["id"], f["path"], f["line"], f["severity"]) for f in findings] == [
         ("repo.not-checked", ".mcp.json", None, "error")]
     assert findings[0]["message"] == "not checked: the schema check stopped: nests too deeply"
+
+
+def _unique_items_found(tree, items: str) -> list:
+    """The findings of a uniqueItems rule on `items`, an array in Codex's config.toml."""
+    rules = [{"id": "repo.unique", "kinds": ["mcp-config"], "severity": "error",
+              "message": "expected unique items", "source": "https://example.com/guide",
+              "check": {"type": "schema",
+                        "schema": {"properties": {"items": {"uniqueItems": True}}}}}]
+    root = tree({".codex/config.toml": f"items = {items}\n",
+                 ".skillchecker.yaml": {"version": 1, "rules": rules}})
+    return [(f.id, f.line, f.message) for f in run(root, ["spec"])]
+
+
+@pytest.mark.parametrize("items, found", [
+    ("[1, 0, 1]", True),
+    # TOML holds nan, which compares as neither less nor greater than a number (#451).
+    ("[1, nan, 1]", True),
+    ("[1, nan, 1.0, inf]", True),
+    # jsonschema's sort put [true] between the two [1], which it then never compared.
+    ("[[1], [true], [1]]", True),
+    # nan is equal to no value, as jsonschema finds of two nan values that are not one object.
+    ("[nan, nan]", False),
+])
+def test_unique_items_finds_a_repeat_beside_nan(tree, items, found):
+    assert _unique_items_found(tree, items) == (
+        [("repo.unique", 1, "expected unique items: items (uniqueItems)")] if found else [])
+
+
+@pytest.mark.parametrize("items", [
+    "[1, 1.0]", "[true, 1]", "[false, 0, '0']", "[[1, true], [1, 1]]", "[{a: 1}, {a: 1.0}]",
+    "[{a: [1]}, {a: [true]}]", "[{1: a}, {true: a}]", "[2020-01-01, 2020-01-01]",
+    "[null, ~]", "[!!binary aGk=, [104, 105]]", "[!!set {a, b}, !!set {b, a}]",
+    "[!!set {1}, !!set {true}]", "[!!omap [a: 1], [[a, 1]]]", "[!!pairs [a: {b: 1}], [[a, {b: 2}]]]",
+])
+def test_unique_items_agrees_with_jsonschema_on_each_yaml_value(items):
+    # A key built from each item stands for jsonschema's comparison of two items (#451).
+    instance = {"items": yaml.safe_load(items)}
+    schema = {"properties": {"items": {"uniqueItems": True}}}
+    assert engine.SchemaValidator(schema).is_valid(instance) == Draft202012Validator(
+        schema).is_valid(instance)
+
+
+def _outcome(validator, instance) -> bool | type:
+    try:
+        return validator.is_valid(instance)
+    except RecursionError:
+        return RecursionError
+
+
+@pytest.mark.parametrize("others", [[], [1], [{"k": 1}], ["deep"]])
+def test_unique_items_checks_an_item_too_deep_for_a_key_as_jsonschema_does(others):
+    # jsonschema compares two items only as deep as they agree; one item 600 objects deep
+    # passes Python's recursion limit if read whole. From 4.22.0 it finds one object twice at
+    # once, where 4.18.0 compares it with itself to the bottom.
+    deep = 0
+    for _ in range(600):
+        deep = {"k": deep}
+    instance = {"items": [deep, *(deep if other == "deep" else other for other in others)]}
+    schema = {"properties": {"items": {"uniqueItems": True}}}
+    assert _outcome(engine.SchemaValidator(schema), instance) == _outcome(
+        Draft202012Validator(schema), instance)
+    if others == ["deep"]:
+        assert _outcome(engine.SchemaValidator(schema), instance) is not True
+
+
+@pytest.mark.parametrize("unique, items", [(False, [1, 1]), (True, "aa")])
+def test_unique_items_passes_a_value_it_does_not_apply_to(unique, items):
+    assert engine.SchemaValidator({"properties": {"items": {"uniqueItems": unique}}}).is_valid(
+        {"items": items})
+
+
+def test_unique_items_names_the_repeat_and_not_the_items():
+    # jsonschema's message holds every item, a YAML alias as often as the array gives it (#451).
+    instance = yaml.safe_load("s: &s " + "x" * 2 ** 16 + "\nitems: [1, *s, " + ", ".join(
+        ["*s"] * 100) + "]\n")
+    errors = engine.SchemaValidator({"properties": {"items": {"uniqueItems": True}}}).iter_errors(
+        instance)
+    assert [(e.message, list(e.path)) for e in errors] == [
+        ("item 2 repeats item 1", ["items"])]
+
+
+@pytest.mark.parametrize("items", ["[.nan, 1, .nan]", "[!!set {a}, !!set {b}, !!set {a}]"])
+def test_unique_items_finds_a_yaml_repeat_jsonschema_sorts_apart(items):
+    # PyYAML gives every .nan as one object, which jsonschema finds equal to itself; a set
+    # sorts as a subset, so {b} is neither before nor after {a}.
+    instance = {"items": yaml.safe_load(items)}
+    assert not engine.SchemaValidator({"properties": {"items": {"uniqueItems": True}}}).is_valid(
+        instance)
+
+
+@pytest.mark.parametrize("second", [0, 1])
+def test_unique_items_compares_two_arrays_hundreds_deep(tree, second):
+    # 0.23.0 reported repo.not-checked here, on Python's recursion limit (#445); each item's
+    # key fits under it. The JSON reader gives two equal arrays as two objects.
+    def nested(leaf: int) -> str:
+        return "[" * 350 + str(leaf) + "]" * 350
+    rules = [{"id": "repo.unique", "kinds": ["mcp-config"], "severity": "error",
+              "message": "expected unique items", "source": "https://example.com/guide",
+              "check": {"type": "schema",
+                        "schema": {"properties": {"items": {"uniqueItems": True}}}}}]
+    root = tree({".mcp.json": f'{{"mcpServers": {{}}, "items": [{nested(0)}, {nested(second)}]}}',
+                 ".skillchecker.yaml": {"version": 1, "rules": rules}})
+    assert [(f.id, f.line) for f in run(root, ["spec"])] == (
+        [("repo.unique", 1)] if second == 0 else [])
+
+
+@pytest.mark.parametrize("items, found", [
+    ("[*h, *h]", True), ("[*h, *g]", False), ("[*m, *m, 1]", True), ("[*m, 1]", False)])
+def test_unique_items_reads_an_alias_once(items, found):
+    # Each level holds the one below ten times: 10**7 numbers in all from 8 lines of YAML, and
+    # a binary value of 64 KiB 100 times.
+    text = "a: &a [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]\n"
+    for prev, name in zip("abcdef", "bcdefg"):
+        text += f"{name}: &{name} [{', '.join([f'*{prev}'] * 10)}]\n"
+    text += ("h: &h [*g, 0]\nbin: &bin !!binary " + base64.b64encode(b"x" * 2 ** 16).decode()
+             + "\nk: &k [" + ", ".join(["*bin"] * 10) + "]\nm: &m [" + ", ".join(["*k"] * 10)
+             + "]\n" + f"items: {items}\n")
+    instance = yaml.safe_load(text)
+    started = time.process_time()
+    valid = engine.SchemaValidator({"properties": {"items": {"uniqueItems": True}}}).is_valid(
+        instance)
+    assert (valid, time.process_time() - started < 3) == (not found, True)
+
+
+def test_unique_items_over_many_tables_takes_time_in_proportion(tree):
+    # Tables do not sort, and jsonschema compared each pair of them (#451).
+    tables = [f"{{name = 't{i}', n = {i}}}" for i in range(5000)]
+    started = time.process_time()
+    found = _unique_items_found(tree, "[" + ", ".join([*tables, tables[0]]) + "]")
+    assert time.process_time() - started < 3
+    assert found == [("repo.unique", 1, "expected unique items: items (uniqueItems)")]
+
+
+@pytest.mark.parametrize("pattern", [
+    "a{4294967296}",  # re raises OverflowError on a repeat count past its limit (#450)
+    "a{" + "9" * 5000 + "}",  # and ValueError on one with more digits than int() converts
+    "a(",  # re.error, as before
+    "(" * 500 + ")" * 500,  # RecursionError, on groups nested past what re's parser recurses
+])
+def test_a_regex_format_value_re_cannot_compile_is_a_finding(tree, capsys, monkeypatch, pattern):
+    rules = [{"id": "repo.check", "kinds": ["mcp-config"], "severity": "error",
+              "message": "invalid", "source": "https://example.org/schema",
+              "check": {"type": "schema",
+                        "schema": {"properties": {"model": {"format": "regex"}}}}}]
+    root = tree({".mcp.json": json.dumps({"model": pattern}),
+                 ".skillchecker.yaml": {"version": 1, "rules": rules}})
+    monkeypatch.chdir(root)
+    assert main(["lint", ".", "--hosts", "spec", "--format", "json"]) == 1
+    findings = json.loads(capsys.readouterr().out)["findings"]
+    assert [(f["id"], f["path"], f["line"], f["message"]) for f in findings] == [
+        ("repo.check", ".mcp.json", 1, "invalid: model (format)")]
 
 
 @pytest.mark.parametrize("call", ["raise", "compile", "escape", "search-value", "search-list",

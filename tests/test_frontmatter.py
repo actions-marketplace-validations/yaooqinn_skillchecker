@@ -1,3 +1,4 @@
+import sys
 import time
 
 import pytest
@@ -551,6 +552,14 @@ def test_a_file_that_is_not_toml_is_an_error_at_its_line_that_shows_no_text_of_i
     # Past both: the depth, whichever the reader stops at first.
     ("a = " + "[" * 99 + "0," * 10_000 + "]" * 99 + "\nb = " + "[" * 405 + "]" * 405,
      ("TOML nests deeper than 100 levels", 1)),
+    # An integer outside 64 bits is found as the walk reads it, the key path parts at its end.
+    ("x = 1\na = 99999999999999999999\nb = " + "[" * 99 + "0," * 10_000 + "]" * 99,
+     ("not TOML: an integer outside 64 bits", 2)),
+    ("x = 1\nb = " + "[" * 99 + "0," * 10_000 + "]" * 99 + "\na = 99999999999999999999",
+     ("not TOML: an integer outside 64 bits", 3)),
+    # A key of 101 parts is found before the walk.
+    ("x = 1\na = 99999999999999999999\n[" + "k." * 100 + "x]\n",
+     ("TOML nests deeper than 100 levels", 1)),
 ])
 def test_a_toml_file_too_deep_or_large_to_walk_is_an_error(text, error):
     doc = parse_bytes(text.encode(), "toml")
@@ -565,15 +574,49 @@ def test_a_toml_file_too_deep_or_large_to_walk_is_an_error(text, error):
     # Many keys of a few parts each, such as the projects a user trusts.
     '[mcp_servers.docs]\ncommand = "npx"\nargs = ["pkg"]\n'
     + "".join(f'[projects."/src/p{i}"]\ntrust_level = "trusted"\n' for i in range(5000)),
+    # Floats whose digits before the point or the exponent would be an integer outside 64 bits.
+    "a = " + "1" * 30 + ".5\nb = " + "1" * 30 + "e5\nc = -" + "1_1" * 10 + "E+5\n",
 ])
 def test_a_toml_file_within_the_limits_is_read(text):
     assert parse_bytes(text.encode(), "toml").error is None
 
 
 @pytest.mark.skipif(not HAS_DIGIT_LIMIT, reason="this Python converts an int of any length")
-def test_an_integer_longer_than_python_converts_is_not_toml(default_int_digit_limit):
-    doc = parse_bytes(("a = 1\nb = " + "1" * 5000 + "\n").encode(), "toml")
-    assert (doc.frontmatter, doc.error) == ({}, ("not TOML", 1))
+@pytest.mark.parametrize("text, line", [
+    ("a = 1\nb = " + "1" * 5000 + "\n", 2),
+    # In an array and an inline table, after digits a string holds and digits of a key (#451).
+    ('a = "' + "1" * 5000 + '"\nb = [\n  1,\n  -' + "1_1" * 2500 + "]\n", 4),
+    ("a = 1\n" + "1" * 5000 + " = 1\nb = {c = 1, d = +" + "1" * 5000 + "}\n", 3),
+    # The reader converts the digits before it reads what follows them.
+    ("a = [\n  " + "1" * 5000 + "abc", 2),
+    ("b = " + "1" * 5000 + "abc\n= 1\n", 1),
+    ("a = 1\nb = " + "1" * 5000 + ".x\n", 2),
+    ("a = 1\nb = " + "1" * 5000 + "_\n= 1\n", 2),
+    ("a = [" + "1" * 5000 + "_x", 1),
+])
+def test_an_integer_longer_than_python_converts_is_outside_64_bits_at_its_line(
+        default_int_digit_limit, text, line):
+    doc = parse_bytes(text.encode(), "toml")
+    assert (doc.frontmatter, doc.error) == ({}, ("not TOML: an integer outside 64 bits", line))
+
+
+@pytest.mark.skipif(not HAS_DIGIT_LIMIT, reason="this Python converts an int of any length")
+@pytest.mark.parametrize("limit", [0, 4300])
+@pytest.mark.parametrize("text, line", [
+    # The reader builds table b before a, and stops at the long integer when it cannot convert it.
+    ("[b]\nx = 1\n[a]\ny = 99999999999999999999\n[b.c]\nz = " + "1" * 5000 + "\n", 4),
+    # Past the long integer, arrays nested deeper than the reader recurses.
+    ("a = 1\nb = " + "1" * 5000 + "\nc = " + "[" * 3000 + "]" * 3000 + "\n", 2),
+])
+def test_the_first_integer_outside_64_bits_in_the_file_is_reported_whatever_python_converts(
+        default_int_digit_limit, limit, text, line):
+    sys.set_int_max_str_digits(limit)
+    assert parse_bytes(text.encode(), "toml").error == ("not TOML: an integer outside 64 bits",
+                                                        line)
+
+
+def test_a_key_of_more_digits_than_python_converts_is_toml(default_int_digit_limit):
+    assert parse_bytes(("1" * 5000 + " = 1\n").encode(), "toml").error is None
 
 
 @pytest.mark.parametrize("text, error", [
@@ -581,6 +624,10 @@ def test_an_integer_longer_than_python_converts_is_not_toml(default_int_digit_li
     ("a = 1\nb = [\n  9223372036854775808]\n", ("not TOML: an integer outside 64 bits", 3)),
     # Read in another base, it passes the digits Python prints (a schema check's message).
     ("x = 0x" + "f" * 3600 + "\n", ("not TOML: an integer outside 64 bits", 1)),
+    # At and past the range in base 8 and 2, which TOML writes without a sign.
+    ("a = 0x7fff_ffff_ffff_ffff\nb = 0o777777777777777777777\nc = 0b" + "1" * 63 + "\n", None),
+    ("a = 1\nb = 0o1000000000000000000000\n", ("not TOML: an integer outside 64 bits", 2)),
+    ("a = 1\nb = 0b1" + "0" * 63 + "\n", ("not TOML: an integer outside 64 bits", 2)),
 ])
 def test_an_integer_outside_64_bits_is_not_toml_as_codex_reads_it(text, error):
     assert parse_bytes(text.encode(), "toml").error == error

@@ -6,6 +6,63 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.23.0
+
+- **`uniqueItems` in a `schema` check compares items by value in one pass (#451):** in a
+  repository rule or a host profile, an array that repeats an item jsonschema's sort kept
+  apart now fails `uniqueItems`, as `[1, 0, 1]` does, so a rule that requires it gets its
+  finding: one with `nan` beside a repeated value, such as TOML's `[1, nan, 1]`, one whose
+  repeats sort around an item Python finds equal to them, such as `[[1], [true], [1]]`, and
+  one whose repeated YAML sets sort around another set, such as
+  `[!!set {a}, !!set {b}, !!set {a}]`. Two `nan` are equal only where the reader gives one
+  object for both, as PyYAML does for every `.nan`; jsonschema 4.22.0 and later find the same,
+  but their sort could keep them apart too, as in `[.nan, 1, .nan]`, and jsonschema 4.18.0 to
+  4.21.1 found them unequal, so with those `[.nan, .nan]` fails now too. An array of two items
+  nested a few hundred levels deep, which 0.23.0 reported as `repo.not-checked`
+  (`the schema check stopped: nests too deeply`) under `uniqueItems`, such as two arrays 331
+  levels deep, is now checked while each item fits under Python's recursion limit: its
+  `repo.not-checked` goes, and the rule's finding comes where items repeat; a deeper item is
+  compared as before. Every other array gets the result it got. So a run that passed can fail,
+  and one that failed can pass; the new findings get fingerprints of their own, and a baseline
+  entry for a `repo.not-checked` that goes no longer matches.
+- **A TOML integer outside 64 bits is found in the order of the file, whatever Python converts
+  (#451):** in a `.codex/config.toml` or another file of a kind read as TOML, a decimal
+  integer of more digits than Python's `int()` converts (4,300 by default) was `not TOML` on
+  line 1; it is now `not TOML: an integer outside 64 bits` on its line, as one written in
+  another base is. Where a file has more than one integer outside 64 bits, the first in the
+  file is the one reported, where it was the first in the order of the tables Python built.
+  The finding that reports it, `repo.frontmatter-unchecked` or a rule that reports the parse
+  failure itself, keeps its id and severity; its line, and for the long decimal integer its
+  detail, can change. `repo.frontmatter-unchecked` keeps its fingerprint, as the detail is not
+  part of it, so a baseline entry for it still matches.
+  An integer outside 64 bits is now the error reported in place of an array or table nested
+  deeper than 100 levels after it, such as `a = 99999999999999999999` before `b = ` and 101
+  nested arrays, and in place of key path parts past 1,000,000 before or after it, which are
+  reported only once the whole file is read; a key or table header of over 100 parts is still
+  reported wherever it is, and so is a syntax error the reader gives a line for, unless a
+  decimal integer of more digits than `int()` converts comes before it.
+- **A regex that `re` cannot compile fails as one it refuses with `re.error` does (#450):** in
+  a `schema` check, of a repository rule or of a host profile, a string under `format: regex`
+  that Python's `re` refuses with an `OverflowError` or a `ValueError`, such as
+  `a{4294967296}`, now fails the format, where lint stopped with a traceback (exit `1`); one it
+  refuses with a `RecursionError`, such as 500 nested groups, now fails it too, where the file
+  got `repo.not-checked` (`the schema check stopped: nests too deeply`). Where that fails the
+  schema, the rule's finding comes at its line, such as `invalid: model (format)`; under `not`
+  or in one branch of `anyOf`, the schema can pass. No shipped host schema uses the format, so
+  only repository rules and `host-dirs` profiles that do are affected. A run that stopped now
+  finishes, and passes where no finding of a severity at or above `--fail-on` comes. The
+  findings are new, with fingerprints of their own, and a baseline entry for a
+  `repo.not-checked` that goes no longer matches: one with a reason is reported unused
+  (`repo.baseline-unused`, `info`), which fails a run with `--fail-on info`. Where that
+  `repo.not-checked` stood in for the whole schema check, the check's other findings in the
+  file come too. No other finding comes, goes or moves. Such a pattern in the schema itself,
+  of a rule or of a host profile's schema file, as a `pattern` or a `patternProperties` name,
+  is now a config error,
+  `invalid JSON Schema: ... is not a 'regex'`, which exits `2`, where it also stopped lint with
+  a traceback. A `text-absent`
+  check's pattern or prefilter, or a `field-pattern` check's pattern, of nested groups is a
+  config error that now says `... is not a 'regex'` where it said `nested too deeply`.
+
 ### Added
 
 - `security.mcp-literal-credential` (#430), a warning in the `security` pack: a value of an MCP
@@ -29,6 +86,23 @@ All notable changes to this project are listed here. The format follows
   config with the pack gets these findings on upgrade.
 
 ### Fixed
+
+- `uniqueItems` in a `schema` check no longer misses a repeated value: jsonschema sorts the
+  items and compares neighbours, and `nan`, unordered with any number, or an item Python finds
+  equal to two others that jsonschema does not, could keep the two apart. It no longer takes
+  time by the square of the items either, as jsonschema took for items it cannot sort, such as
+  tables. Each item now gets a key equal to another's just when jsonschema finds the two
+  equal, and each key is looked up once; an array with an item too deep for its key is checked
+  by jsonschema as before (#451).
+- A TOML decimal integer of more digits than Python's `int()` converts (4,300 by default) is
+  `not TOML: an integer outside 64 bits` on its own line, as Codex refuses it, where the reader
+  stopped without a position and the error was `not TOML` on line 1 (#451).
+- A `schema` check no longer stops lint with a traceback on a string under `format: regex` that
+  Python's `re` cannot compile for a reason other than `re.error`: a repeat count past its
+  limit (`OverflowError`) or with more digits than `int()` converts (`ValueError`). The string
+  fails the format, as the config file's own `regex` check already found, as does one whose
+  groups nest past what `re` recurses (`RecursionError`); such a pattern in the schema itself is
+  a config error (#450).
 
 - The judge measurement's `measure.py` (`bench/judge`, not part of the package) runs the judge
   it checks (#461). It ran `python -m skillchecker`, which imports a `skillchecker` package in
