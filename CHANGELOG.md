@@ -22,10 +22,26 @@ All notable changes to this project are listed here. The format follows
   `--fail-on info` can fail on the warnings too. The findings are new, with fingerprints of
   their own, so a baseline that 0.24.0 wrote does not accept them: to accept one, add its
   entry, with a reason, to the baseline. The rule's message now also names an image with no
-  digest; the fingerprint does not hash the message, so no finding's fingerprint moves, and no
-  finding 0.24.0 gave goes. A config with neither the pack nor a rule of its own with
-  `check: {type: mcp-unpinned-package}` gets no new finding; such a rule reads the same
-  launchers and gives the same `repo.not-checked`.
+  digest; the fingerprint does not hash the message, so no finding's fingerprint moves, and
+  this change removes no finding 0.24.0 gave. A config with neither the pack nor a rule of
+  its own with `check: {type: mcp-unpinned-package}` gets no new finding; such a rule reads
+  the same launchers and gives the same `repo.not-checked`.
+- **`security.mcp-unpinned-package` reads launcher arguments as uv and npm do (#434):** with
+  `rule-packs: [security]`, on a server that `uvx`, `uv tool run`, `npx` or `npm exec`
+  starts, warnings go where the launcher installs no package, such as `uvx python3.13d`,
+  `uvx --from cpython3.12 python`, `uvx 'python>=3.13.dev0'`, `uvx -vh some-mcp` or
+  `npm exec -h --package=some-mcp`: a run with `--fail-on warning` that 0.24.0 failed can
+  pass, and a baseline entry that accepted one is reported as `repo.baseline-unused` (info),
+  which fails a run with `--fail-on info`. Warnings come where it does install one, such as
+  `uvx python-lsp-server` or `npm exec --strict-allow-scripts some-mcp`, so a run with
+  `--fail-on warning` that 0.24.0 passed can fail; they are new, with fingerprints of their
+  own, so a baseline that 0.24.0 wrote does not accept them. A fingerprint hashes the finding's
+  detail, which names the package, so a server whose package now reads otherwise, such as
+  `npx --yes false --package=some-mcp` (now `npx false`), loses its finding and gets a new one.
+  Warnings of one file with the same detail are numbered in order (`-1`, `-2`), so where one
+  of them goes, such as the first in `uvx --from 'python>=3.13.dev0' --with
+  'python>=3.13.dev0' python`, the one that stays takes the first number: the entry that
+  accepted the gone one accepts it, and the stayed one's own entry is reported unused.
 
 ### Added
 
@@ -51,18 +67,24 @@ All notable changes to this project are listed here. The format follows
   so a server that installs no package is no longer reported, and one that does is:
   - `uvx` and `uv tool run` take a command or a `--from` value as a Python interpreter as uv
     reads a tool name: `python` or an implementation's long name, alone, with `@<version>`,
-    or followed by a version request such as `3.13d`, `3.13rc1`, `3.13-rc1` or
-    `>=3.12,<3.13`, in any case. `uvx python3.13d` and `uvx --from cpython3.12 python` are no
-    longer reported, and `uvx python-lsp-server` or `uvx cp312` (each a package for uv) now
-    is. Help or the version inside a cluster of short options
+    or followed by a version request such as `3.13d`, `3.13rc1`, `3.13-rc1`,
+    `>=3.12,<3.13` or `>=3.13.dev0`, also after a space (`python >=3.12`), in any case, with a
+    variant only right after the last digit. `uvx python3.13d`,
+    `uvx --from cpython3.12 python` and `uvx 'python>=3.13.dev0'` are no longer reported, and
+    `uvx python-lsp-server` or `uvx cp312` (each a package for uv) now is. Help or the version
+    inside a cluster of short options
     (`uvx -vh some-mcp`) runs nothing and is not reported.
   - `npm exec` and `npx` with `-h`, `-H`, `-?`, `--help` or `--usage` (usage), `-v` or
     `--version`, or `--versions` run no command, and are not reported, unless a later value of
-    the same setting turns it off (`--usage=false`, `--no-usage`), as npm reads a Boolean
-    setting. `npx` reads no value after an npm Boolean
-    option, so in `npx --yes false --package=...` the package is `false`, which is reported,
-    and a following `true` or `false` only after `--no`, `--no-usage`, `--no-version` and
-    `--no-versions`, which it does not know as Boolean. npm's `--strict-allow-scripts` and
+    the same setting turns it off (`--usage=false`, `--no-usage`, `--no-no-usage=false`), as
+    npm reads a Boolean setting. `npx` reads no value after an npm Boolean
+    option, so in `npx --yes false --package=...` the package is `false`, which is reported.
+    After `--no` or a `--no-` option other than `--no-install`, with no `=value`, npx skips a
+    next argument that does not start with `-` while it looks for the command, and npm reads
+    that argument as the option's value where the option's type takes it (after `--no-yes`,
+    only `true` or `false`); the check reads a `true` or `false`
+    value after `--no` and a `no-` form of `usage`, `version` or `versions` (`--no-usage`,
+    `--no-no-usage`). npm's `--strict-allow-scripts` and
     `--dangerously-allow-all-scripts` are flags, so the package after them is read.
   - A `.github/mcp.json` in the bare format is read when the lint root is the `.github`
     folder of a Git checkout, as it is from the checkout's root; this also gives
