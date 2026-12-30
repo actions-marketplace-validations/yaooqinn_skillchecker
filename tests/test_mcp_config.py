@@ -108,6 +108,9 @@ def _unpinned_details(tree, command, args):
     # uv refuses a pre-release of a major version alone, so this is a package too.
     ("uvx", ["python3rc1"], "uvx python3rc1"),
     ("uvx", ["--from", "python3rc1", "some-bin"], "uvx python3rc1"),
+    # uv reads a variant only right after a digit, so these are packages.
+    ("uvx", ["python3.13rct"], "uvx python3.13rct"),
+    ("uvx", ["--from", "pypy3.10bt", "some-bin"], "uvx pypy3.10bt"),
     # uv reads a `--from` value as an interpreter request too: only `--with` installs here.
     ("uvx", ["--from", "cpython3.12", "--with", "helper-lib", "some-bin"], "uvx helper-lib"),
     # npm reads a following false as a flag's value, and the last value of an option: usage
@@ -123,6 +126,12 @@ def _unpinned_details(tree, command, args):
     # npx reads a value after each --no- option it does not know as Boolean, as after --no.
     ("npx", ["--usage", "--no-usage", "true", "some-mcp"], "npx some-mcp"),
     ("npx", ["--versions", "--no-versions", "true", "some-mcp"], "npx some-mcp"),
+    # nopt drops each `no-` of an option's name and turns its value over for each one, so a
+    # later `--no-no-usage=false` turns usage off.
+    ("npm", ["exec", "--usage", "--no-no-usage=false", "--package=some-mcp", "--", "some-bin"],
+     "npm exec some-mcp"),
+    ("npx", ["-v", "--no-no-version=false", "some-mcp"], "npx some-mcp"),
+    ("npm", ["exec", "--usage", "--no-no-no-usage", "some-mcp"], "npm exec some-mcp"),
     # npx reads no value after a flag (npx-cli.js): `false` is the package, and the rest is its.
     ("npx", ["--yes", "false", "--package=some-mcp@1.2.3"], "npx false"),
     # npx expands --no to --no-yes, which it reads as an option with a value.
@@ -192,6 +201,11 @@ def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     ("uvx", ["python312.alpha2"]),
     ("uvx", ["Python>=3.12,<3.13"]),
     ("uvx", ["--from", "python>=3.13rc1", "python"]),
+    # A specifier's version takes PEP 440's post- and dev-release segments too.
+    ("uvx", ["python>=3.13.dev0"]),
+    ("uvx", ["--from", "python>=3.12.post1,<3.14", "python"]),
+    # uv's specifier parser skips whitespace before an operator.
+    ("uvx", ["--from", "python >=3.12", "python"]),
     # uv reads a `--from` value as an interpreter request too, and then runs the command in it.
     ("uvx", ["--from", "cpython3.12", "python"]),
     ("uvx", ["--help", "some-mcp"]),
@@ -648,10 +662,15 @@ def test_a_github_folder_linted_as_the_root_reads_its_mcp_file_in_the_bare_forma
     assert [p for _, p, *_ in _copilot(root / ".github")] == found
 
 
-def test_an_interpreter_request_is_read_in_linear_time(tree):
+@pytest.mark.parametrize("request_", [
+    "python" + ">=1 " * 26 + "!",
+    # Each separator between a version's segments has one reading.
+    "python" + ">=1rc.post.dev," * 13 + "!",
+])
+def test_an_interpreter_request_is_read_in_linear_time(tree, request_):
     import time
     start = time.monotonic()
-    assert _unpinned_details(tree, "uvx", ["python" + ">=1 " * 26 + "!"]) == []
+    assert _unpinned_details(tree, "uvx", [request_]) == []
     assert time.monotonic() - start < 5
 
 

@@ -2425,6 +2425,10 @@ _NPM_NO_EXEC = MappingProxyType({
     "-h": "usage", "-H": "usage", "-?": "usage", "--help": "usage", "--usage": "usage",
     "--no-usage": "usage", "-v": "version", "--version": "version", "--no-version": "version",
     "--versions": "versions", "--no-versions": "versions"})
+# nopt drops each `no-` of a long option's name and turns its value over for each one, so two
+# cancel: `--no-no-usage` sets usage as `--usage` does. Only a setting's own name: nopt expands
+# a shorthand such as `--help` only as written, so `--no-no-help` sets no usage.
+_NPM_NO_NO = re.compile(r"\A--(?:no-no-)+(?=(?:no-)?(?:usage|version|versions)(?:=|\Z))")
 _NPM_FLAGS = frozenset({"-y", "--yes", "--no", "--no-install", "--ws", "--workspaces",
                         "--include-workspace-root", "--prefer-online", "--prefer-offline",
                         "--offline", "-q", "--quiet", "--silent", "--strict-allow-scripts",
@@ -2448,16 +2452,25 @@ _UV_VALUED = frozenset({
 # with `@` (uv reads a version after it, or refuses the command) or a version request of its
 # documented formats right after it (`PythonRequest::try_from_tool_name`): a version of one
 # to three numbers, with a PEP 440 pre-release when it has a minor version (`312` is 3.12),
-# or comma-separated specifiers, then a variant. Any other name, such as `python-lsp-server`
-# or `cp312`, is a package.
+# or comma-separated specifiers, whose versions may also have PEP 440's post- and
+# dev-release segments, after any whitespace; then a variant, which uv reads only after the
+# last digit (`python3.13rct` is a package). Any other name, such as `python-lsp-server` or
+# `cp312`, is a package.
 _UV_RELEASE = r"\d+(?:\.\d+){0,2}"
 _UV_PRE = r"(?:[-_.]?(?:a|b|c|rc|alpha|beta|pre|preview)[-_.]?\d*)?"
-_UV_SPECIFIER = rf"(?:===|==|~=|!=|<=|>=|<|>)\s*{_UV_RELEASE}(?:\.\*|{_UV_PRE})\s*"
+# A separator before a post- or dev-release segment is matched only after a digit: after a
+# label, the label's own separator takes it, as uv's parser does, so a version has one
+# reading and a long list of specifiers that does not match fails in linear time.
+_UV_POST_DEV = (r"(?:(?<=\d)-\d+|(?:(?<=\d)[-_.])?(?:post|rev|r)[-_.]?\d*)?"
+                r"(?:(?:(?<=\d)[-_.])?dev[-_.]?\d*)?")
+_UV_SPECIFIER = (rf"(?:===|==|~=|!=|<=|>=|<|>)\s*{_UV_RELEASE}"
+                 rf"(?:\.\*|{_UV_PRE}{_UV_POST_DEV})\s*")
 _UV_PYTHON = re.compile(
     r"(?:python|cpython|pypy|graalpy|pyodide)(?:@.*|(?:"
     rf"(?:\d+\.\d+(?:\.\d+)?|\d\d+){_UV_PRE}|\d"
-    rf"|{_UV_SPECIFIER}(?:,\s*{_UV_SPECIFIER})*"
-    r")\+?(?:t|d|td|freethreaded|debug|freethreaded\+debug|gil|gil\+debug)?)?", re.I | re.S)
+    rf"|\s*{_UV_SPECIFIER}(?:,\s*{_UV_SPECIFIER})*"
+    r")(?:(?<=\d)\+?(?:t|d|td|freethreaded|debug|freethreaded\+debug|gil|gil\+debug)?)?)?",
+    re.I | re.S)
 
 
 class _Runner(NamedTuple):
@@ -2514,6 +2527,8 @@ def _npm_packages(args: list, start: int, runner: _Runner) -> list[tuple[int, st
     lists do not know comes before it, which may take it as its value; none when an option
     makes npm run no command, such as `--usage`, unless a later value of its setting turns it
     off (`--usage=false`)."""
+    if runner.no_exec:  # npm's own runners, which read their options as nopt does
+        args = [_NPM_NO_NO.sub("--", arg) if isinstance(arg, str) else arg for arg in args]
     options, first = _options(args, start, runner.valued | runner.package, runner.booleans,
                               interleaved=runner.interleaved)
     settings = {runner.no_exec[name]: (value != "false") != name.startswith("--no-")
