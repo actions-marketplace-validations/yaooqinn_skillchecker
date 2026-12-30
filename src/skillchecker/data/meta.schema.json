@@ -115,7 +115,8 @@
         {"properties": {"type": {"const": "sibling-absent"}, "file": {"$ref": "#/$defs/file-name"}},
          "required": ["file"], "additionalProperties": false},
         {"properties": {"type": {"const": "mcp-unpinned-package"}}, "additionalProperties": false},
-        {"properties": {"type": {"const": "mcp-all-tools"}}, "additionalProperties": false}
+        {"properties": {"type": {"const": "mcp-all-tools"}}, "additionalProperties": false},
+        {"properties": {"type": {"const": "mcp-literal-credential"}}, "additionalProperties": false}
       ]
     },
     "rule-base": {

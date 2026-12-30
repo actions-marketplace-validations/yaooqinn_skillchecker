@@ -1,5 +1,6 @@
-"""MCP server configurations: the security pack's unpinned launcher rule and the copilot host's
-all-tools rules (docs/mcp-config.md)."""
+"""MCP server configurations: the security pack's unpinned launcher and literal credential
+rules and the copilot host's all-tools rules (docs/mcp-config.md)."""
+import base64
 import json
 import os
 
@@ -8,6 +9,7 @@ import pytest
 from helpers import needs_symlinks
 from skillchecker.cli import main, run
 from skillchecker.config import ConfigError
+from skillchecker.emit import EMITTERS
 
 PACK = {"version": 1, "rule-packs": ["security"]}
 UNPINNED = "security.mcp-unpinned-package"
@@ -98,6 +100,36 @@ def _unpinned_details(tree, command, args):
      "uvx git+https://***@example.org/some-mcp.git"),
     ("npx", ["-y", "git+https://example.org/some-mcp.git#path:/a\tsecret"],
      "npx git+https://example.org/some-mcp.git#***"),
+    # uv reads a command as an interpreter only when a version request follows the name, and
+    # by an implementation's long name only: these are packages.
+    ("uvx", ["python-lsp-server"], "uvx python-lsp-server"),
+    ("uvx", ["pypy-tools"], "uvx pypy-tools"),
+    ("uvx", ["cp312"], "uvx cp312"),
+    # uv refuses a pre-release of a major version alone, so this is a package too.
+    ("uvx", ["python3rc1"], "uvx python3rc1"),
+    ("uvx", ["--from", "python3rc1", "some-bin"], "uvx python3rc1"),
+    # uv reads a `--from` value as an interpreter request too: only `--with` installs here.
+    ("uvx", ["--from", "cpython3.12", "--with", "helper-lib", "some-bin"], "uvx helper-lib"),
+    # npm reads a following false as a flag's value, and the last value of an option: usage
+    # is off.
+    ("npm", ["exec", "--usage", "false", "some-mcp"], "npm exec some-mcp"),
+    ("npm", ["exec", "--usage", "--usage=false", "--package=some-mcp", "--", "some-bin"],
+     "npm exec some-mcp"),
+    # Its aliases set the same setting, and --no-<setting> turns it off.
+    ("npm", ["exec", "-h", "--usage=false", "--package=some-mcp", "--", "some-bin"],
+     "npm exec some-mcp"),
+    ("npm", ["exec", "some-mcp", "--usage", "--no-usage"], "npm exec some-mcp"),
+    ("npx", ["--version", "--no-version", "some-mcp"], "npx some-mcp"),
+    # npx reads a value after each --no- option it does not know as Boolean, as after --no.
+    ("npx", ["--usage", "--no-usage", "true", "some-mcp"], "npx some-mcp"),
+    ("npx", ["--versions", "--no-versions", "true", "some-mcp"], "npx some-mcp"),
+    # npx reads no value after a flag (npx-cli.js): `false` is the package, and the rest is its.
+    ("npx", ["--yes", "false", "--package=some-mcp@1.2.3"], "npx false"),
+    # npx expands --no to --no-yes, which it reads as an option with a value.
+    ("npx", ["--no", "false", "some-mcp"], "npx some-mcp"),
+    # npm's install-script switches, which the npm exec page lists as Boolean.
+    ("npm", ["exec", "--strict-allow-scripts", "some-mcp"], "npm exec some-mcp"),
+    ("npx", ["--dangerously-allow-all-scripts", "some-mcp"], "npx some-mcp"),
     ("npx", ["-y", "github:owner/some-mcp?t=se\ncret"], "npx github:owner/some-mcp?***"),
 ])
 def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
@@ -126,7 +158,6 @@ def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     ("uvx", ["python@3.12", "-m", "server"]),
     ("uv", ["run", "--with", "some-mcp", "server.py"]),
     ("node", ["server.js", "some-mcp"]),
-    ("bash", ["-c", "uvx some-mcp"]),
     ("npx-wrapper", ["some-mcp"]),
     # npm takes any of its configuration options, most with a value: after one it does not
     # list, the next argument may be its value.
@@ -154,7 +185,37 @@ def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     # A Python interpreter, and help, are no package.
     ("uvx", ["cpython", "-m", "server"]),
     ("uvx", ["python3.13t", "-m", "server"]),
+    ("uvx", ["python3.13d", "-V"]),
+    ("uvx", ["python3.13rc1"]),
+    # PEP 440 spellings of a pre-release, which uv's version parser takes.
+    ("uvx", ["python3.13-rc1"]),
+    ("uvx", ["python312.alpha2"]),
+    ("uvx", ["Python>=3.12,<3.13"]),
+    ("uvx", ["--from", "python>=3.13rc1", "python"]),
+    # uv reads a `--from` value as an interpreter request too, and then runs the command in it.
+    ("uvx", ["--from", "cpython3.12", "python"]),
     ("uvx", ["--help", "some-mcp"]),
+    # Help or the version inside a cluster of short options prints it and runs nothing.
+    ("uvx", ["-vh", "some-mcp"]),
+    ("uvx", ["-qV", "some-mcp"]),
+    ("uvx", ["-hp3.12", "some-mcp"]),
+    # npm reads -h, -H, -?, --help and --usage as usage, which it prints in place of running,
+    # and -v, --version and --versions as a request for its version (lib/npm.js).
+    ("npm", ["exec", "-h", "--package=some-mcp"]),
+    ("npm", ["exec", "-H", "--package=some-mcp"]),
+    ("npm", ["exec", "some-mcp", "--help"]),
+    ("npm", ["exec", "some-mcp", "-?"]),
+    ("npm", ["exec", "some-mcp", "--usage"]),
+    # nopt reads a Boolean option with any value but `false` as on.
+    ("npm", ["exec", "--usage=1", "some-mcp"]),
+    # Another setting turned off leaves usage on.
+    ("npm", ["exec", "--usage", "--version=false", "some-mcp"]),
+    # --no-usage false turns usage back on, as nopt negates the value.
+    ("npx", ["--usage", "--no-usage", "false", "some-mcp"]),
+    ("npx", ["-h", "some-mcp"]),
+    ("npm", ["exec", "some-mcp", "--version"]),
+    ("npx", ["--package=some-mcp", "-v", "some-bin"]),
+    ("npm", ["exec", "some-mcp", "--versions"]),
     # npm reads these as an archive and a folder.
     ("npx", ["-y", "alias@some-mcp.tgz"]),
     ("npx", ["-y", "alias@."]),
@@ -166,6 +227,376 @@ def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
 ])
 def test_a_pinned_or_unread_launch_is_not_reported(tree, command, args):
     assert _unpinned_details(tree, command, args) == []
+
+
+@pytest.mark.parametrize("args, shown", [
+    (["run", "some-mcp"], "some-mcp"),
+    (["run", "some-mcp>=1.0", "serve"], "some-mcp>=1.0"),
+    (["run", "--spec", "some-mcp", "some-bin"], "some-mcp"),
+    (["run", "--spec=git+https://github.com/owner/some-mcp", "some-bin"],
+     "git+https://github.com/owner/some-mcp"),
+    # Options that take a value: the next argument is the value, not the app.
+    (["run", "--python", "3.12", "some-mcp"], "some-mcp"),
+    (["run", "-i", "https://pypi.example/simple", "some-mcp"], "some-mcp"),
+    # argparse also takes a short option's value attached.
+    (["run", "-ihttps://pypi.example/simple", "some-mcp"], "some-mcp"),
+    (["run", "--backend", "uv", "--cooldown", "7", "some-mcp"], "some-mcp"),
+    (["run", "--no-cache", "--quiet", "some-mcp"], "some-mcp"),
+    (["run", "--with", "helper-lib", "some-mcp==1.0.0"], "helper-lib"),
+    (["run", "--", "some-mcp"], "some-mcp"),
+    # The last --spec is the one pipx reads.
+    (["run", "--spec", "some-mcp==1.0.0", "--spec", "some-mcp", "some-bin"], "some-mcp"),
+])
+def test_pipx_run_of_an_unpinned_package_is_reported(tree, args, shown):
+    assert _unpinned_details(tree, "pipx", args) == [f"server 's': pipx run {shown}"]
+
+
+@pytest.mark.parametrize("args", [
+    ["run", "some-mcp==1.0.0"],
+    ["run", "--spec", "some-mcp==1.0.0", "some-bin"],
+    ["run", "--spec", "git+https://github.com/owner/some-mcp@v1.0", "some-bin"],
+    # The app after --spec is a command, not a package.
+    ["run", "--spec", "some-mcp==1.0.0", "some-mcp"],
+    # A script, a local path, and __pypackages__ install no package.
+    ["run", "server.py"],
+    ["run", "--path", "some-bin"],
+    ["run", "--pypackages", "some-bin"],
+    ["run", "https://example.org/server.py"],
+    # What follows the app is its own.
+    ["run", "some-mcp==1.0.0", "--spec", "other"],
+    # Help runs nothing.
+    ["run", "--help", "some-mcp"],
+    # An option pipx does not document may take the next argument.
+    ["run", "--unknown", "some-mcp"],
+    ["install", "some-mcp"],
+    # The last --spec is the one pipx reads.
+    ["run", "--spec", "some-mcp", "--spec", "some-mcp==1.0.0", "some-bin"],
+    # With no app, pipx refuses the command.
+    ["run", "--spec", "some-mcp"],
+    ["run", "--with", "some-mcp"],
+])
+def test_pipx_run_of_a_pinned_or_unread_package_is_not_reported(tree, args):
+    assert _unpinned_details(tree, "pipx", args) == []
+
+
+@pytest.mark.parametrize("command, args, shown", [
+    ("bunx", ["some-mcp"], "bunx some-mcp"),
+    ("bunx", ["--bun", "some-mcp@latest", "serve"], "bunx some-mcp@latest"),
+    ("bunx", ["-p", "some-mcp", "some-bin"], "bunx some-mcp"),
+    ("bunx", ["--package=@scope/some-mcp@^1.0.0", "some-bin"], "bunx @scope/some-mcp@^1.0.0"),
+    ("bunx", ["--cwd", "/srv", "--silent", "some-mcp"], "bunx some-mcp"),
+    ("bunx.exe", ["some-mcp"], "bunx some-mcp"),
+    ("bun", ["x", "some-mcp"], "bun x some-mcp"),
+    ("pnpm", ["dlx", "some-mcp"], "pnpm dlx some-mcp"),
+    ("pnpm", ["dlx", "--package=some-mcp", "--package", "helper-lib@1.0.0", "some-bin"],
+     "pnpm dlx some-mcp"),
+    ("pnpm", ["dlx", "--allow-build", "esbuild", "-s", "some-mcp@next"], "pnpm dlx some-mcp@next"),
+    ("pnpx", ["some-mcp"], "pnpx some-mcp"),
+    ("pnx", ["github:owner/some-mcp"], "pnx github:owner/some-mcp"),
+    ("yarn", ["dlx", "some-mcp"], "yarn dlx some-mcp"),
+    ("yarn", ["dlx", "-q", "-p", "some-mcp@^2", "some-bin"], "yarn dlx some-mcp@^2"),
+    # bunx reads npm's -y and its own -b as flags.
+    ("bunx", ["-y", "some-mcp"], "bunx some-mcp"),
+    ("bunx", ["-b", "--yes", "some-mcp@latest"], "bunx some-mcp@latest"),
+    # In shell mode, a --package value is still installed.
+    ("pnpm", ["dlx", "--shell-mode", "--package=helper-lib", "some-bin | cat"],
+     "pnpm dlx helper-lib"),
+    # Without --package, shell mode installs the command's package too (`opts.package ??
+    # [command]`).
+    ("pnpm", ["dlx", "-c", "some-mcp@latest"], "pnpm dlx some-mcp@latest"),
+    ("pnpx", ["--shell-mode", "some-mcp"], "pnpx some-mcp"),
+])
+def test_bun_pnpm_and_yarn_runners_of_an_unpinned_package_are_reported(tree, command, args, shown):
+    assert _unpinned_details(tree, command, args) == [f"server 's': {shown}"]
+
+
+@pytest.mark.parametrize("command, args", [
+    ("bunx", ["some-mcp@1.2.3"]),
+    ("bunx", ["-p", "some-mcp@1.2.3", "some-bin"]),
+    # bunx passes what follows the package to it.
+    ("bunx", ["some-mcp@1.2.3", "--package=other"]),
+    ("bun", ["run", "start"]),
+    ("bun", ["x", "--unknown", "some-mcp"]),
+    ("pnpm", ["dlx", "some-mcp@1.2.3"]),
+    # The catalog's version is not in the file.
+    ("pnpm", ["dlx", "some-mcp@catalog:"]),
+    # In shell mode, only --package values are packages when given; a command with a space is
+    # no package spec.
+    ("pnpm", ["dlx", "-c", "some-bin --flag"]),
+    ("pnpm", ["dlx", "--shell-mode", "--package=some-mcp@1.2.3", "some-bin | cat"]),
+    ("pnpm", ["exec", "some-mcp"]),
+    ("yarn", ["dlx", "some-mcp@1.2.3"]),
+    ("yarn", ["some-mcp"]),
+])
+def test_bun_pnpm_and_yarn_runners_of_a_pinned_or_unread_package_are_not_reported(
+        tree, command, args):
+    assert _unpinned_details(tree, command, args) == []
+
+
+@pytest.mark.parametrize("command, args, shown", [
+    ("dnx", ["Some.Mcp"], "dnx Some.Mcp"),
+    ("dnx", ["Some.Mcp@2.*", "--yes"], "dnx Some.Mcp@2.*"),
+    ("dnx", ["Some.Mcp@[1.0,2.0)"], "dnx Some.Mcp@[1.0,2.0)"),
+    ("dnx", ["Some.Mcp@"], "dnx Some.Mcp@"),
+    # Options that take a value, before or after the package.
+    ("dnx", ["--source", "https://feed.example/v3/index.json", "Some.Mcp"], "dnx Some.Mcp"),
+    ("dnx", ["-v", "q", "Some.Mcp", "--add-source", "https://feed.example"], "dnx Some.Mcp"),
+    ("dnx", ["--prerelease", "Some.Mcp", "-y"], "dnx Some.Mcp"),
+    ("dnx", ["Some.Mcp", "--version", "1.*"], "dnx Some.Mcp@1.*"),
+    # What follows `--` is the tool's, not a version.
+    ("dnx", ["Some.Mcp", "--", "--version", "1.2.3"], "dnx Some.Mcp"),
+    # System.CommandLine also takes ':' between an option and its value.
+    ("dnx", ["-v:q", "Some.Mcp"], "dnx Some.Mcp"),
+    ("dnx", ["Some.Mcp@[1.0,2.0]"], "dnx Some.Mcp@[1.0,2.0]"),
+    # Numbers longer than Python reads as an int are compared as text.
+    ("dnx", [f"Some.Mcp@[{'1' * 5000},{'2' * 5000}]"], f"dnx Some.Mcp@[{'1' * 5000},{'2' * 5000}]"),
+    ("dotnet", ["tool", "execute", "Some.Mcp"], "dotnet tool execute Some.Mcp"),
+    ("dotnet", ["tool", "exec", "Some.Mcp"], "dotnet tool exec Some.Mcp"),
+    ("dotnet", ["dnx", "Some.Mcp"], "dotnet dnx Some.Mcp"),
+    ("dnx.cmd", ["Some.Mcp"], "dnx Some.Mcp"),
+])
+def test_dnx_of_an_unpinned_package_is_reported(tree, command, args, shown):
+    assert _unpinned_details(tree, command, args) == [f"server 's': {shown}"]
+
+
+@pytest.mark.parametrize("command, args", [
+    ("dnx", ["Some.Mcp@5.0.0-rc.5-26219.1", "--yes"]),
+    # A bare version is exact, of one to four numbers, as is a one-version range.
+    ("dnx", ["Some.Mcp@1.2.3"]),
+    ("dnx", ["Some.Mcp@1.2"]),
+    ("dnx", ["Some.Mcp@1.2.3.4+build"]),
+    ("dnx", ["Some.Mcp@[1.2.3]"]),
+    ("dnx", ["Some.Mcp@[1.2.3,1.2.3]"]),
+    # NuGet reads 1.0.0.0 as 1.0.0.
+    ("dnx", ["Some.Mcp@[1.0.0,1.0.0.0]"]),
+    # A version in the spec wins over --version.
+    ("dnx", ["Some.Mcp@1.2.3", "--version", "1.*"]),
+    ("dnx", ["Some.Mcp", "--version:1.2.3"]),
+    ("dnx", ["Some.Mcp", "--version", "1.2.3"]),
+    ("dnx", ["--version=1.2.3", "Some.Mcp"]),
+    # What follows `--` is the tool's.
+    ("dnx", ["Some.Mcp@1.2.3", "--", "--version", "1.*"]),
+    ("dnx", ["--help", "Some.Mcp"]),
+    ("dnx", ["--unknown", "Some.Mcp"]),
+    ("dnx", ["./tools/server.nupkg"]),
+    ("dotnet", ["run", "--project", "Some.Mcp"]),
+    ("dotnet", ["tool", "run", "some-mcp"]),
+])
+def test_dnx_of_a_pinned_or_unread_package_is_not_reported(tree, command, args):
+    assert _unpinned_details(tree, command, args) == []
+
+
+DIGEST = "sha256:" + "0123456789abcdef" * 4
+
+
+@pytest.mark.parametrize("command, args, shown", [
+    ("docker", ["run", "-i", "--rm", "ghcr.io/owner/some-mcp"], "docker run ghcr.io/owner/some-mcp"),
+    ("docker", ["run", "-i", "--rm", "owner/some-mcp:latest"], "docker run owner/some-mcp:latest"),
+    # A tag can be moved to another image, a version tag too: only a digest pins one.
+    ("docker", ["run", "-i", "--rm", "owner/some-mcp:1.2.3"], "docker run owner/some-mcp:1.2.3"),
+    ("docker", ["run", "some-mcp:main"], "docker run some-mcp:main"),
+    # Options that take a value, with it apart, after '=' or attached to a short option.
+    ("docker", ["run", "-e", "TOKEN", "--env=A=1", "-p8080:80", "-v", "/a:/b", "owner/some-mcp"],
+     "docker run owner/some-mcp"),
+    # Short flags in one cluster, and one that ends with an option that takes a value.
+    ("docker", ["run", "-it", "--rm", "owner/some-mcp"], "docker run owner/some-mcp"),
+    ("docker", ["run", "-ite", "TOKEN", "owner/some-mcp"], "docker run owner/some-mcp"),
+    # -h is --hostname, which takes a value.
+    ("docker", ["run", "-h", "mcp", "owner/some-mcp"], "docker run owner/some-mcp"),
+    ("docker", ["run", "--rm=true", "--name", "mcp", "localhost:5000/some-mcp"],
+     "docker run localhost:5000/some-mcp"),
+    ("docker", ["container", "run", "owner/some-mcp"], "docker container run owner/some-mcp"),
+    ("docker.exe", ["run", "owner/some-mcp"], "docker run owner/some-mcp"),
+    ("podman", ["run", "--rm", "-i", "quay.io/owner/some-mcp"], "podman run quay.io/owner/some-mcp"),
+    ("podman", ["run", "--tls-verify", "docker://quay.io/owner/some-mcp:latest"],
+     "podman run docker://quay.io/owner/some-mcp:latest"),
+    ("podman", ["run", "--secret", "token", "--userns=keep-id", "owner/some-mcp"],
+     "podman run owner/some-mcp"),
+    ("podman", ["container", "run", "owner/some-mcp"], "podman container run owner/some-mcp"),
+    # A flag given `=false` is off.
+    ("docker", ["run", "--help=false", "owner/some-mcp"], "docker run owner/some-mcp"),
+    ("podman", ["run", "--rootfs=false", "owner/some-mcp"], "podman run owner/some-mcp"),
+    # Docker has no transports: this is an image `oci-archive` with a tag.
+    ("docker", ["run", "oci-archive:some-mcp.tar"], "docker run oci-archive:some-mcp.tar"),
+    # Hidden aliases that take a value.
+    ("docker", ["run", "--net", "host", "owner/some-mcp"], "docker run owner/some-mcp"),
+    ("docker", ["run", "[2001:db8::1]:5000/owner/some-mcp:latest"],
+     "docker run [2001:db8::1]:5000/owner/some-mcp:latest"),
+    # Both read a boolean as Go does: 0 and f are false too.
+    ("docker", ["run", "--help=0", "owner/some-mcp"], "docker run owner/some-mcp"),
+    ("docker", ["run", "--pull", "missing", "--network", "none", "owner/some-mcp:latest"],
+     "docker run owner/some-mcp:latest"),
+    # An upper-case first component is a registry host, as docker splits a name.
+    ("docker", ["run", "REGISTRY/team/some-mcp:latest"], "docker run REGISTRY/team/some-mcp:latest"),
+    ("podman", ["run", "--rootfs=f", "owner/some-mcp"], "podman run owner/some-mcp"),
+    # docker:// selects a registry, whatever the name.
+    ("podman", ["run", "docker://oci-archive:some-mcp.tar"],
+     "podman run docker://oci-archive:some-mcp.tar"),
+])
+def test_a_container_image_with_no_digest_is_reported(tree, command, args, shown):
+    assert _unpinned_details(tree, command, args) == [f"server 's': {shown}"]
+
+
+@pytest.mark.parametrize("command, args", [
+    ("docker", ["run", "-i", "--rm", f"owner/some-mcp@{DIGEST}"]),
+    ("docker", ["run", "-i", "--rm", f"ghcr.io/owner/some-mcp:1.2.3@{DIGEST}"]),
+    ("docker", ["run", "--pull", "missing", "--network", "none", f"owner/some-mcp@{DIGEST}"]),
+    # An image ID names one image.
+    ("docker", ["run", "0123456789abcdef" * 4]),
+    ("docker", ["run", "${IMAGE}"]),
+    ("docker", ["run", "-i", "owner/some-mcp:${VERSION}"]),
+    # What follows the image is its command.
+    ("docker", ["run", f"owner/some-mcp@{DIGEST}", "other/image"]),
+    ("docker", ["run", "--help", "owner/some-mcp"]),
+    ("podman", ["run", f"[2001:db8::1]:5000/owner/some-mcp@{DIGEST}"]),
+    # An option the reference does not list may take the next argument as its value.
+    ("docker", ["run", "--unknown", "x", f"owner/some-mcp@{DIGEST}"]),
+    ("docker", ["run", "-iZ", "owner/some-mcp"]),
+    ("docker", ["run", "-Zi", "owner/some-mcp"]),
+    # Not an image reference: docker refuses upper case in a name.
+    ("docker", ["run", "Owner/Some-MCP"]),
+    ("docker", ["exec", "-i", "container", "some-mcp"]),
+    ("docker", ["compose", "run", "some-mcp"]),
+    # A local transport, or a root file system, pulls no image.
+    ("podman", ["run", "oci-archive:some-mcp.tar"]),
+    ("podman", ["run", "containers-storage:some-mcp"]),
+    ("podman", ["run", "--rootfs", "image-fs", "some-bin"]),
+    ("podman", ["run", "-i", f"quay.io/owner/some-mcp@{DIGEST}"]),
+])
+def test_a_container_image_with_a_digest_or_unread_is_not_reported(tree, command, args):
+    assert _unpinned_details(tree, command, args) == []
+
+
+@pytest.mark.parametrize("command, args, shown", [
+    ("/bin/bash", ["-lc", "uvx --from some-mcp some-bin"], "bash -c uvx some-mcp"),
+    ("sh", ["-c", "npx -y some-mcp"], "sh -c npx some-mcp"),
+    ("zsh", ["-l", "-c", "exec npx -y 'some-mcp@latest'"], "zsh -c npx some-mcp@latest"),
+    ("bash", ["-c", "uvx --from \"some-mcp[cli]>=1.0\" some-bin"], "bash -c uvx some-mcp[cli]>=1.0"),
+    ("dash", ["-eo", "pipefail", "-c", "pipx run some-mcp"], "dash -c pipx run some-mcp"),
+    # A variable set for the command only comes before it.
+    ("sh", ["-c", "NODE_OPTIONS=--no-warnings npx -y some-mcp"], "sh -c npx some-mcp"),
+    ("bash", ["-c", "docker run -i --rm owner/some-mcp"], "bash -c docker run owner/some-mcp"),
+    ("cmd", ["/c", "npx", "-y", "some-mcp"], "cmd /c npx some-mcp"),
+    ("cmd.exe", ["/d", "/s", "/C", "npx", "-y", "some-mcp@latest"], "cmd /c npx some-mcp@latest"),
+    # cmd strips the quotes a host puts around one argument with spaces.
+    ("C:\\Windows\\System32\\cmd.exe", ["/c", "npx -y some-mcp"], "cmd /c npx some-mcp"),
+    ("cmd", ["/k", "uvx", "some-mcp"], "cmd /c uvx some-mcp"),
+    # A shell in a shell.
+    ("sh", ["-c", "bash -c 'npx -y some-mcp'"], "sh -c bash -c npx some-mcp"),
+    # Each argument after the command is one word, one with a space too.
+    ("cmd", ["/c", "docker", "run", "--label", "description=MCP server", "owner/some-mcp"],
+     "cmd /c docker run owner/some-mcp"),
+    # A variable set for the command has an unquoted '='.
+    ("sh", ["-c", "MODE='demo' npx some-mcp"], "sh -c npx some-mcp"),
+    # Eight shells deep is read.
+    ("cmd", ["/c", "cmd"] * 7 + ["/c", "npx", "some-mcp"], "cmd /c " * 8 + "npx some-mcp"),
+])
+def test_a_launcher_in_a_simple_shell_string_is_reported(tree, command, args, shown):
+    assert _unpinned_details(tree, command, args) == [f"server 's': {shown}"]
+
+
+@pytest.mark.parametrize("command, args", [
+    ("sh", ["-c", "npx -y some-mcp@1.2.3"]),
+    ("cmd", ["/c", "npx", "-y", "some-mcp@1.2.3"]),
+    ("bash", ["-lc", "node server.js"]),
+    ("bash", ["scripts/start.sh", "npx"]),
+    ("bash", ["-c", "echo use npx some-mcp"]),
+    # The command string is the first argument after the options, the rest its $0 and $1.
+    ("sh", ["-c", "node server.js", "npx", "some-mcp"]),
+    ("cmd", ["/c", "start.cmd", "npx"]),
+    # A string that names no launcher is not read, whatever its form.
+    ("sh", ["-c", "cd /srv && exec node server.js"]),
+    ("powershell", ["-Command", "npx -y some-mcp"]),
+    # Each argument after the command is a word, one with a space too.
+    ("cmd", ["/c", "npx", "-y", "some-mcp@1.2.3", "C:\\My Docs"]),
+    # A chain of shells deeper than the check follows, with no launcher.
+    ("cmd", ["/c", "cmd"] * 8 + ["/c", "node", "server.js"]),
+    # A shell that only reads the string's syntax runs nothing.
+    ("bash", ["-nc", "npx some-mcp"]),
+    ("bash", ["-o", "noexec", "-c", "npx some-mcp"]),
+    # A quoted '=' makes the word the command, not a variable: npx is its argument.
+    ("sh", ["-c", "'MODE=demo' npx some-mcp"]),
+])
+def test_a_shell_string_with_no_unpinned_launcher_is_not_reported(tree, command, args):
+    root = tree({".mcp.json": _servers(s=_stdio(command, *args)), ".skillchecker.yaml": PACK})
+    assert [f.id for f in run(root, ["spec"]) if f.id in (UNPINNED, "repo.not-checked")] == []
+
+
+@pytest.mark.parametrize("command, args", [
+    ("bash", ["-lc", "cd /srv && npx -y some-mcp@1.2.3"]),
+    ("sh", ["-c", "token=$(gh auth token); exec npx -y some-mcp"]),
+    ("sh", ["-c", "npx -y \"$PKG\""]),
+    ("sh", ["-c", "npx -y $PKG"]),
+    ("bash", ["-c", "npx -y some-mcp | tee log"]),
+    ("bash", ["-c", "npx -y some-mcp-*"]),
+    ("bash", ["-c", "npx -y some-mcp\nnpx other"]),
+    ("bash", ["-c", "time npx -y some-mcp"]),
+    ("bash", ["-c", "exec -a name npx -y some-mcp"]),
+    ("sh", ["-c", "npx -y 'some-mcp"]),
+    ("cmd", ["/c", "npx", "-y", "some-mcp", "&&", "echo", "done"]),
+    ("cmd", ["/c", "npx", "-y", "%PKG%"]),
+    ("cmd", ["/c", "\"npx\" -y some-mcp"]),
+    ("cmd", ["/c", "npx -y", "some mcp"]),
+    # cmd's ^ escapes a letter of the launcher's name.
+    ("cmd", ["/c", "n^px", "-y", "some-mcp"]),
+    # A cmd conditional, in any case.
+    ("cmd", ["/c", "IF", "exist", "ready", "npx", "some-mcp"]),
+    # A quoted launcher, in a string that is not read.
+    ("sh", ["-c", "cd /srv && \"/usr/bin/docker\" 'run' owner/some-mcp"]),
+    ("sh", ["-c", "cd /srv && \"do\"cker run owner/some-mcp"]),
+    ("bash", ["-c", "cd /srv && docker \\\nrun owner/some-mcp"]),
+    ("sh", ["-c", "cd /srv && 'C:\\nodejs\\npx.cmd' -y some-mcp"]),
+    # A chain of shells deeper than the check follows: nine shells, and more.
+    ("cmd", ["/c", "cmd"] * 8 + ["/c", "npx", "some-mcp"]),
+    ("cmd", ["/c", "cmd"] * 600 + ["/c", "npx", "some-mcp"]),
+])
+def test_a_launcher_in_another_shell_string_is_reported_as_not_checked(tree, command, args):
+    text = json.dumps({"mcpServers": {"s": {"command": command, "args": args}}}, indent=2)
+    root = tree({".mcp.json": text, ".skillchecker.yaml": PACK})
+    findings = [f for f in run(root, ["spec"]) if f.id in (UNPINNED, "repo.not-checked")]
+    # The string's line: cmd's command starts after /c, a POSIX shell's string is the last here.
+    string = json.dumps(args[1] if command == "cmd" else args[-1])
+    line = next(n for n, row in enumerate(text.splitlines(), 1)
+                if row.strip().rstrip(",") == string)
+    assert [(f.id, f.line, f.severity.value) for f in findings] == [
+        ("repo.not-checked", line, "error")]
+    switch = "/c" if command == "cmd" else "-c"
+    assert findings[0].message.endswith(
+        f": server 's': the {command} {switch} string names a package launcher in a form the "
+        "mcp-unpinned-package check does not read")
+
+
+def test_a_rule_of_the_repo_names_no_pack_rule_for_a_string_it_does_not_read(tree):
+    rule = {"id": "repo.launch", "kinds": ["mcp-config"], "severity": "warning", "message": "m",
+            "source": "https://example.test/guide", "check": {"type": "mcp-unpinned-package"}}
+    root = tree({".mcp.json": _servers(s=_stdio("sh", "-c", "cd /srv && npx -y some-mcp")),
+                 ".skillchecker.yaml": {"version": 1, "rules": [rule]}})
+    [finding] = [f for f in run(root, ["spec"]) if f.id == "repo.not-checked"]
+    assert "security." not in finding.message
+
+
+@pytest.mark.parametrize("command, args, spec_at", [
+    # A string holds every word: the finding is on its line.
+    ("sh", ["-c", "npx -y some-mcp"], 1),
+    ("cmd", ["/c", "npx -y some-mcp"], 1),
+    # Each word its own argument: the finding is on the spec's.
+    ("cmd", ["/c", "npx", "-y", "some-mcp"], 3),
+])
+def test_a_shell_warning_is_on_the_line_of_the_string_or_the_spec(tree, command, args, spec_at):
+    text = json.dumps({"mcpServers": {"s": {"command": command, "args": args}}}, indent=2)
+    root = tree({".mcp.json": text, ".skillchecker.yaml": PACK})
+    line = text.splitlines().index("        " + json.dumps(args[spec_at])) + 1
+    assert [(f.id, f.line) for f in run(root, ["spec"]) if f.id == UNPINNED] == [(UNPINNED, line)]
+
+
+@pytest.mark.parametrize("command, args, shown", [
+    ("pnpm", ["dlx", "--package=some-mcp", "--package", "helper-lib", "some-bin"],
+     ["pnpm dlx some-mcp", "pnpm dlx helper-lib"]),
+    ("pipx", ["run", "--with", "helper-lib", "some-mcp"], ["pipx run helper-lib", "pipx run some-mcp"]),
+])
+def test_each_unpinned_package_of_one_launch_is_reported(tree, command, args, shown):
+    assert sorted(_unpinned_details(tree, command, args)) == sorted(
+        f"server 's': {s}" for s in shown)
 
 
 def test_the_finding_is_a_pack_warning_on_the_line_of_the_package_spec(tree):
@@ -202,6 +633,26 @@ def test_without_the_pack_no_mcp_rule_runs(tree):
 def test_each_mcp_file_is_read(tree, path, text):
     root = tree({path: text, ".skillchecker.yaml": PACK})
     assert [(p, m.split(": ", 1)[1]) for _, p, _, m in _pack(root)] == [(path, "server 's': npx some-mcp")]
+
+
+@pytest.mark.parametrize("git, found", [(True, ["mcp.json"]), (False, [])])
+def test_a_github_folder_linted_as_the_root_reads_its_mcp_file_in_the_bare_format(tree, git, found):
+    # Its path from the Git root is .github/mcp.json, as for a kind's globs.
+    server = {**_stdio("npx", "some-mcp"), "tools": ["*"], "env": {"GITHUB_TOKEN": GITHUB}}
+    root = tree({".github/mcp.json": json.dumps({"s": server}),
+                 ".github/.skillchecker.yaml": PACK})
+    if git:
+        (root / ".git").mkdir()
+    assert [p for _, p, _, _ in _pack(root / ".github")] == found
+    assert [p for p, _, _ in _credentials(root / ".github")] == found
+    assert [p for _, p, *_ in _copilot(root / ".github")] == found
+
+
+def test_an_interpreter_request_is_read_in_linear_time(tree):
+    import time
+    start = time.monotonic()
+    assert _unpinned_details(tree, "uvx", ["python" + ">=1 " * 26 + "!"]) == []
+    assert time.monotonic() - start < 5
 
 
 def test_a_plugin_manifest_is_read_for_its_mcp_servers_only(tree):
@@ -621,3 +1072,325 @@ def test_a_toml_file_of_a_kind_read_as_markdown_keeps_its_frontmatter_servers(tr
                  ".skillchecker.yaml": {"version": 1, "kinds": {"custom": ["**/*.toml"]},
                                         "rules": [rule]}})
     assert [(f.id, f.line) for f in run(root, ["spec"])] == [("repo.launch", 3)]
+
+
+CREDENTIAL = "security.mcp-literal-credential"
+# Made-up values in each credential's shape, built from parts so that no secret scanner reads
+# this file as holding one.
+GITHUB = "ghp" + "_" + "a1B2" * 9
+GITHUB_FINE = "github" + "_pat_" + "a1B2" * 20 + "c3"
+AWS = "AKIA" + "Q7" * 8
+SLACK = "xoxb" + "-" + "1234-5678-" + "a1B2" * 6
+SK = "sk" + "-proj-" + "a1B2" * 10
+SUPABASE = "sbp" + "_" + "0a1b" * 10
+CONTEXT7 = "ctx7sk" + "-" + "0a1b2c3d-0a1b-0a1b-0a1b-0a1b2c3d4e5f"
+SLACK_APP = "xapp" + "-" + "1-A0123-" + "a1B2" * 6
+ANTHROPIC = "sk" + "-ant-api03-" + "a1B2" * 10
+BEARER = "Bearer " + "a1B2" * 8
+# RFC 7617: base64 of user-id ":" password, here one with no digit.
+BASIC = "Basic " + base64.b64encode(b"user:secretpass").decode()
+
+
+def _credentials(root, hosts=("spec",)):
+    return [(f.path, f.line, f.message.split(": ", 1)[1]) for f in run(root, list(hosts))
+            if f.id == CREDENTIAL]
+
+
+def _env_and_headers(env=None, headers=None, path=".mcp.json"):
+    server = {"command": "node", "args": ["server.js"]}
+    server.update({} if env is None else {"env": env})
+    server.update({} if headers is None else {"url": "https://mcp.example.test", "headers": headers})
+    return {path: _servers(s=server), ".skillchecker.yaml": PACK}
+
+
+@pytest.mark.parametrize("field, key, value, label", [
+    ("env", "GITHUB_TOKEN", GITHUB, "a GitHub token"),
+    ("env", "GH_TOKEN", GITHUB_FINE, "a GitHub token"),
+    ("env", "AWS_ACCESS_KEY_ID", AWS, "an AWS access key ID"),
+    ("env", "SLACK_BOT_TOKEN", SLACK, "a Slack token"),
+    ("env", "SLACK_APP_TOKEN", SLACK_APP, "a Slack token"),
+    ("env", "OPENAI_API_KEY", SK, "an sk- API key"),
+    ("env", "ANTHROPIC_API_KEY", ANTHROPIC, "an sk- API key"),
+    ("env", "SUPABASE_ACCESS_TOKEN", SUPABASE, "a Supabase access token"),
+    ("headers", "CONTEXT7_API_KEY", CONTEXT7, "a Context7 API key"),
+    # The shape, whatever the name.
+    ("env", "SETTINGS", GITHUB, "a GitHub token"),
+    ("headers", "X-Api-Key", SK, "an sk- API key"),
+    # Anywhere in the value, also after a placeholder of the same shape.
+    ("env", "GITHUB_TOKEN", "ghp" + "_" + "x" * 36 + " " + GITHUB, "a GitHub token"),
+    # A reference's default value is written in the file.
+    ("env", "GITHUB_TOKEN", "${GITHUB_TOKEN:-" + GITHUB + "}", "a GitHub token"),
+    ("headers", "Authorization", "Bearer ${API_TOKEN:-" + "a1B2" * 8 + "}", "credentials"),
+    # Also under the name input or env, as Claude Code reads `${input:-...}`.
+    ("headers", "Authorization", "Bearer ${input:-" + "a1B2" * 4 + "}", "credentials"),
+    # An env value with a scheme, as mcp-remote passes an Authorization header through env.
+    ("env", "AUTH_HEADER", BEARER, "credentials"),
+    ("env", "AUTH_HEADER", BASIC, "credentials"),
+    # An Authorization header's credentials (RFC 9110), with or without a scheme, from 16
+    # characters.
+    ("headers", "Authorization", BEARER, "credentials"),
+    ("headers", "Authorization", "Bearer " + "a1" * 8, "credentials"),
+    ("headers", "authorization", "Basic " + "dXNlcjpwYXNzd29yZDEy", "credentials"),
+    ("headers", "Authorization", BASIC, "credentials"),
+    ("headers", "Authorization", "a1B2" * 8, "credentials"),
+    # In an Authorization header, after any scheme.
+    ("headers", "Authorization", "Token " + "a1B2" * 8, "credentials"),
+    # A shape in Authorization is named by its shape.
+    ("headers", "Authorization", "Bearer " + GITHUB, "a GitHub token"),
+    ("headers", "Authorization", "Bearer sbp" + "_oauth_" + "0a1b" * 10, "a Supabase access token"),
+    # The shortest random parts.
+    ("env", "GITHUB_TOKEN", "ghp" + "_" + "a1" * 15, "a GitHub token"),
+    ("env", "T", "sbp" + "_oauth_" + "a1" * 15, "a Supabase access token"),
+    ("env", "T", "sbp" + "_v0_" + "a1" * 15, "a Supabase access token"),
+    # GitHub's, AWS's and Slack's other prefixes.
+    ("env", "T", "gho" + "_" + "a1B2" * 9, "a GitHub token"),
+    ("env", "T", "ghs" + "_" + "a1B2" * 9, "a GitHub token"),
+    ("env", "T", "ghu" + "_" + "a1B2" * 9, "a GitHub token"),
+    ("env", "T", "ghr" + "_" + "a1B2" * 9, "a GitHub token"),
+    ("env", "T", "ASIA" + "Q7" * 8, "an AWS access key ID"),
+    ("env", "T", "xwfp" + "-" + "a1B2" * 6, "a Slack token"),
+    # Supabase's OAuth and versioned access tokens.
+    ("env", "SUPABASE_ACCESS_TOKEN", "sbp" + "_oauth_" + "0a1b" * 10, "a Supabase access token"),
+    ("env", "SUPABASE_ACCESS_TOKEN", "sbp" + "_v0_" + "0a1b" * 10, "a Supabase access token"),
+    # Basic credentials of any length, padded or not.
+    ("headers", "Authorization", "Basic " + base64.b64encode(b"u:p1").decode(), "credentials"),
+])
+def test_a_literal_credential_in_env_or_headers_is_reported(tree, field, key, value, label):
+    assert not any(c.isdigit() for c in BASIC.split()[1])
+    root = tree(_env_and_headers(**{field: {key: value}}))
+    assert [detail for *_, detail in _credentials(root)] == [f"{field} value: {label}"]
+
+
+@pytest.mark.parametrize("field, key, value", [
+    # Each host's references to a variable (docs/mcp-config.md, Variable references), also one
+    # whose name has a credential's shape.
+    ("env", "GITHUB_TOKEN", "${GITHUB_TOKEN}"),
+    ("env", "GITHUB_TOKEN", "${" + GITHUB + "}"),
+    ("env", "GITHUB_TOKEN", "$" + GITHUB),
+    ("env", "GITHUB_TOKEN", "${env:" + GITHUB + "}"),
+    ("env", "GITHUB_TOKEN", "${input:github-token}"),
+    ("env", "OPENAI_API_KEY", "${input:" + SK + "}"),
+    ("headers", "Authorization", "Bearer ${API_TOKEN}"),
+    ("headers", "Authorization", "Bearer ${input:api-token}"),
+    ("headers", "Authorization", "Bearer $API_TOKEN"),
+    ("env", "AUTH_HEADER", "Bearer ${API_TOKEN}"),
+    # In env, a value is read as an Authorization header's credentials only after a scheme, and
+    # only after Bearer or Basic.
+    ("env", "T", "a1B2" * 8),
+    ("env", "AUTH_HEADER", "Token " + "a1B2" * 8),
+    # The text around a reference is not joined across it.
+    ("headers", "Authorization", "Bearer ${ORG}" + "a1B2" * 4),
+    # Placeholders: a credential's random part with no digit, or no letter.
+    ("env", "GITHUB_TOKEN", "ghp" + "_" + "x" * 36),
+    ("env", "OPENAI_API_KEY", "sk-" + "your-api-key-goes-here"),
+    ("env", "ANTHROPIC_API_KEY", "sk-ant-api03-" + "your-api-key-goes-here"),
+    ("env", "AWS_ACCESS_KEY_ID", "AKIA" + "X" * 16),
+    ("headers", "Authorization", "Bearer YOUR_API_TOKEN_HERE"),
+    ("headers", "Authorization", "Bearer replace-with-your-read-only-token"),
+    ("headers", "Authorization", "Bearer " + "1234" * 8),
+    # A version in a prefix is no random part.
+    ("env", "OPENROUTER_API_KEY", "sk-or-v1-" + "your-api-key-goes-here"),
+    ("env", "SLACK_APP_TOKEN", "xapp-1-" + "your-app-level-token"),
+    # Basic credentials that are not base64 of a user-id, ':' and a password (RFC 7617).
+    ("headers", "Authorization", "Basic YOUR_BASE64_CREDENTIALS"),
+    ("headers", "Authorization", "Basic " + base64.b64encode(b"no colon in this one 42").decode()),
+    # Too short to be a credential, or not credentials (RFC 9110 token68).
+    ("headers", "Authorization", "Bearer abc123"),
+    ("headers", "Authorization", "Bearer " + "a1" * 7 + "a"),
+    ("headers", "Authorization", "Bearer a1b2 c3d4 e5f6 g7h8 i9j0"),
+    # Runs of 7 letters and digits, each with both, are no random part.
+    ("headers", "Authorization", "Bearer a1b2c3d-e4f5g6h-i7j8k9l"),
+    ("env", "GITHUB_TOKEN", "ghp" + "_" + "a1" * 14 + "a"),
+    ("env", "T", "sbp" + "_oauth_" + "a1" * 14 + "a"),
+    ("env", "T", "sbp" + "_v0_" + "a1" * 14 + "a"),
+    ("env", "AWS_ACCESS_KEY_ID", "AKIA" + "Q7" * 8 + "Q"),
+    # Not a credential: a name that reads as one, with a path, a flag, a secret manager's
+    # reference or a class name; a long value in another header.
+    ("env", "API_TOKEN_FILE", "/home/user/.config/token-2024.txt"),
+    ("env", "HF_HUB_DISABLE_IMPLICIT_TOKEN", "1"),
+    ("env", "OPENROUTER_API_KEY", "op://Private/openrouter-2/credential"),
+    ("env", "AZURE_TOKEN_CREDENTIALS", "AzureCliCredential"),
+    ("headers", "x-organization-id", "123e4567-e89b-12d3-a456-426614174000"),
+    # A shape inside a longer word.
+    ("env", "NAME", "my" + GITHUB),
+])
+def test_a_reference_placeholder_or_other_value_is_not_reported(tree, field, key, value):
+    assert _credentials(tree(_env_and_headers(**{field: {key: value}}))) == []
+
+
+def test_the_credential_finding_is_a_pack_warning_on_the_line_of_its_key(tree):
+    text = ('{\n  "mcpServers": {\n    "api": {\n      "url": "https://mcp.example.test",\n'
+            f'      "headers": {{\n        "Accept": "*/*",\n        "Authorization": "{BEARER}"\n'
+            '      }\n    }\n  }\n}\n')
+    root = tree({".mcp.json": text, ".skillchecker.yaml": PACK})
+    [finding] = [f for f in run(root, ["spec"]) if f.id == CREDENTIAL]
+    assert (finding.path, finding.line, finding.host, finding.severity.value) == (
+        ".mcp.json", 7, "repo", "warning")
+    assert finding.message.endswith(": headers value: credentials")
+
+
+@pytest.mark.parametrize("path, text", [
+    (".vscode/mcp.json", json.dumps({"servers": {"s": {"command": "node", "env": {"T": GITHUB}}}})),
+    (".github/mcp.json", json.dumps({"s": {"command": "node", "env": {"T": GITHUB}}})),
+    ("home/.copilot/mcp-config.json", _servers(s={"command": "node", "env": {"T": GITHUB}})),
+    ("p/.claude-plugin/plugin.json",
+     json.dumps({"name": "p", "mcpServers": {"s": {"command": "node", "env": {"T": GITHUB}}}})),
+    (CODEX, f'[mcp_servers.s]\ncommand = "node"\n[mcp_servers.s.env]\nT = "{GITHUB}"\n'),
+])
+def test_each_mcp_file_is_read_for_credentials(tree, path, text):
+    root = tree({path: text, ".skillchecker.yaml": PACK})
+    assert [(p, detail) for p, _, detail in _credentials(root)] == [
+        (path, "env value: a GitHub token")]
+
+
+def test_codex_http_headers_are_read_for_credentials_and_its_variable_names_are_not(tree):
+    # Each of these names a variable; a name in a credential's shape is still a name.
+    text = ('[mcp_servers.api]\nurl = "https://mcp.example.test"\n'
+            f'bearer_token_env_var = "{GITHUB}"\nenv_vars = ["{GITHUB}"]\n'
+            f'env_http_headers = {{ "Authorization" = "{BEARER.split()[1]}", "X-Key" = "{GITHUB}" }}\n'
+            f'http_headers = {{ "Authorization" = "{BEARER}" }}\n')
+    root = tree({CODEX: text, ".skillchecker.yaml": PACK})
+    assert _credentials(root) == [(CODEX, 6, "http_headers value: credentials")]
+
+
+def test_http_headers_are_read_for_credentials_in_a_json_file(tree):
+    # Codex reads a plugin's .mcp.json servers as its config.toml's, headers under http_headers.
+    server = {"url": "https://mcp.example.test", "http_headers": {"Authorization": BEARER}}
+    root = tree({".mcp.json": _servers(s=server), ".skillchecker.yaml": PACK})
+    assert [detail for *_, detail in _credentials(root)] == ["http_headers value: credentials"]
+
+
+TOKEN_ENV = {"command": "node", "env": {"T": GITHUB}}
+
+
+@pytest.mark.parametrize("files, path, count", [
+    # A server of the plugin's .mcp.json that its Claude Code manifest declares again.
+    ({"p/.claude-plugin/plugin.json": json.dumps({"name": "p", "mcpServers": {"s": {"command": "x"}}}),
+      "p/.mcp.json": _servers(s=TOKEN_ENV)}, "p/.mcp.json", 1),
+    # An inline server before a path in a manifest's list, and the first of two definitions.
+    ({"p/.claude-plugin/plugin.json": json.dumps(
+        {"name": "p", "mcpServers": [{"s": TOKEN_ENV}, "./other.json", {"t": TOKEN_ENV},
+                                     {"t": {"command": "x"}}]})},
+     "p/.claude-plugin/plugin.json", 2),
+    # Servers under servers, beside mcpServers, also under a name both use.
+    ({".mcp.json": json.dumps({"mcpServers": {"a": {"command": "x"}, "s": TOKEN_ENV},
+                               "servers": {"s": TOKEN_ENV}}, indent=1)},
+     ".mcp.json", 2),
+    # Inline servers in an Agent Plugins manifest, which forbids them.
+    ({"p/plugin.json": json.dumps({"$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+                                   "name": "p", "mcpServers": {"s": TOKEN_ENV}})}, "p/plugin.json", 1),
+    # A list in a manifest no host reads as one.
+    ({"p/plugin.json": json.dumps({"name": "p", "mcpServers": [{"s": TOKEN_ENV}]})}, "p/plugin.json", 1),
+])
+def test_a_credential_is_reported_in_a_server_no_host_loads(tree, files, path, count):
+    # The credential is written in the file whether or not a host starts the server.
+    root = tree({**files, ".skillchecker.yaml": PACK})
+    assert [(p, detail) for p, _, detail in _credentials(root)] == [
+        (path, "env value: a GitHub token")] * count
+
+
+def test_each_credential_of_one_server_is_a_finding_on_its_own_line(tree):
+    root = tree(_env_and_headers(env={"GITHUB_TOKEN": GITHUB, "OPENAI_API_KEY": SK},
+                                 headers={"Authorization": BEARER}))
+    findings = _credentials(root)
+    assert [detail for *_, detail in findings] == [
+        "env value: a GitHub token", "env value: an sk- API key", "headers value: credentials"]
+    assert len({line for _, line, _ in findings}) == 3
+
+
+def test_one_credential_written_twice_is_two_findings(tree):
+    # Each finding shows only the field and the shape, so two copies of one credential show
+    # alike, on one line or on two; each is a finding of its own.
+    servers = [{"s": {"command": "n", "env": {"T": GITHUB}}}, {"s": {"command": "n", "env": {"T": GITHUB}}}]
+    root = tree({"p/.claude-plugin/plugin.json": json.dumps({"name": "p", "mcpServers": servers}),
+                 ".mcp.json": _servers(a=TOKEN_ENV, b=TOKEN_ENV),
+                 "q/.mcp.json": json.dumps({"s": {"command": "n", "env": {"A": GITHUB, "B": GITHUB}}}),
+                 ".skillchecker.yaml": PACK})
+    detail = "env value: a GitHub token"
+    assert sorted(_credentials(root)) == [(".mcp.json", 6, detail), (".mcp.json", 12, detail)] + [
+        ("p/.claude-plugin/plugin.json", 1, detail)] * 2 + [("q/.mcp.json", 1, detail)] * 2
+
+
+UUID = "123e4567-e89b-12d3-a456-426614174000"
+
+
+SHORT_BASIC = base64.b64encode(b"u:p").decode()
+LONG_BASIC = base64.b64encode(b"user:secretpass").decode()
+
+
+@pytest.mark.parametrize("server, values, secret, names", [
+    # A short Basic token that starts a long server name: a preview of the name is the token.
+    (SHORT_BASIC + " service name", {"headers": {"Authorization": "Basic " + SHORT_BASIC}},
+     SHORT_BASIC, [SHORT_BASIC + " service name"]),
+    # A Basic token inside a longer key.
+    ("svc", {"env": {"AUTH_" + LONG_BASIC: "Basic " + LONG_BASIC}},
+     LONG_BASIC, ["svc", "AUTH_" + LONG_BASIC]),
+    # A UUID bearer token that is also the server's name.
+    (UUID, {"env": {"REMOTE_AUTH_HEADER": "Bearer " + UUID}}, UUID, [UUID, "REMOTE_AUTH_HEADER"]),
+    # A UUID bearer token as a word of the server's name.
+    ("api " + UUID, {"headers": {"Authorization": "Bearer " + UUID}}, UUID, ["api " + UUID]),
+    # Credentials of a shape as the server's name and the key.
+    (GITHUB, {"env": {SK: GITHUB}}, GITHUB, [GITHUB, SK]),
+    # A generic bearer token as the server's name and the key.
+    ("a1B2" * 8, {"env": {"a1B2" * 8: "Bearer " + "a1B2" * 8}}, "a1B2" * 8, ["a1B2" * 8]),
+], ids=["short-basic-starts-a-server-name", "basic-inside-a-key", "uuid-bearer-is-the-server-name",
+        "uuid-bearer-in-a-server-name", "shaped-names", "bearer-names"])
+def test_no_output_format_shows_a_credential_through_a_server_name_or_a_key(
+        tree, capsys, monkeypatch, server, values, secret, names):
+    # A finding names neither the server nor the key, so no name the file chose can carry the
+    # credential into a report.
+    # A report of an absolute root shows the root, and pytest's temporary path can hold a piece
+    # of the credential (pytest-4567); linted as '.', the report shows only the file's own path.
+    # The tree sits in a directory named after such a piece so that every run meets the case.
+    piece = secret[:4]
+    root = tree({f"{piece}/.mcp.json": _servers(**{server: {"url": "https://mcp.example.test", **values}}),
+                 f"{piece}/.skillchecker.yaml": PACK}) / piece
+    monkeypatch.chdir(root)
+    for fmt in EMITTERS:
+        assert main(["lint", ".", "--hosts", "spec", "--format", fmt, "--fail-on", "never"]) == 0
+        out, err = capsys.readouterr()
+        assert CREDENTIAL in out
+        shown = out + err
+        assert [secret[i:i + 4] for i in range(len(secret) - 3) if secret[i:i + 4] in shown] == []
+        assert [name for name in names if name in shown] == []
+
+
+def test_an_unclosed_reference_run_is_read_in_linear_time(tree):
+    import time
+    root = tree({".mcp.json": _servers(s={"command": "n", "env": {"T": "${" * 50000}}),
+                 ".skillchecker.yaml": PACK})
+    start = time.monotonic()
+    assert _credentials(root) == []
+    assert time.monotonic() - start < 5
+
+
+def test_values_and_fields_of_other_types_are_skipped(tree):
+    server = {"command": "node", "env": ["T=" + GITHUB],
+              "headers": {"A": None, "B": 3, "C": [GITHUB], "Authorization": BEARER}}
+    root = tree({".mcp.json": _servers(s=server, t={"command": "node", "env": None}),
+                 ".skillchecker.yaml": PACK})
+    assert [detail for *_, detail in _credentials(root)] == ["headers value: credentials"]
+
+
+def test_a_credential_in_args_or_a_url_is_not_read(tree):
+    # docs/mcp-config.md, Left out: the rule reads env, headers and http_headers only.
+    local = _stdio("npx", "-y", "some-mcp@1.0.0", "--access-token", SUPABASE, "--api-key=" + CONTEXT7)
+    remote = {"url": f"https://{GITHUB}@mcp.example.test/mcp?key={SK}"}
+    root = tree({".mcp.json": _servers(s=local, t=remote), ".skillchecker.yaml": PACK})
+    assert _credentials(root) == []
+
+
+def test_a_credential_rule_alone_says_an_mcp_file_it_cannot_read_was_not_checked(tree):
+    rule = {"id": "repo.credential", "kinds": ["mcp-config"], "severity": "warning", "message": "m",
+            "source": "https://example.test/guide", "check": {"type": "mcp-literal-credential"}}
+    root = tree({".mcp.json": "{not json", ".skillchecker.yaml": {"version": 1, "rules": [rule]}})
+    assert [f.id for f in run(root, ["spec"])] == ["repo.frontmatter-unchecked"]
+
+
+@pytest.mark.parametrize("fmt", list(EMITTERS))
+def test_no_output_format_prints_the_credential(tree, capsys, fmt):
+    root = tree(_env_and_headers(env={"GITHUB_TOKEN": GITHUB}, headers={"Authorization": BEARER}))
+    assert main(["lint", str(root), "--hosts", "spec", "--format", fmt, "--fail-on", "never"]) == 0
+    out, err = capsys.readouterr()
+    assert CREDENTIAL in out
+    assert GITHUB not in out + err and BEARER.split()[1] not in out + err

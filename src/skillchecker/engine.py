@@ -1,17 +1,20 @@
 """Walk the tree, classify files by kind and run the data-defined rules on each file."""
+import base64
 import json
 import os
 import posixpath
 import re
+import shlex
 import stat
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Hashable, Iterable, Iterator
+from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from html.entities import html5
 from pathlib import Path, PurePosixPath, PureWindowsPath
-from typing import Any, cast
+from types import MappingProxyType
+from typing import Any, NamedTuple, cast
 from urllib.parse import unquote, urlsplit
 
 import yaml
@@ -29,7 +32,7 @@ from .model import number as number_findings
 # Check types that read the parsed frontmatter mapping; they cannot run when it does not parse.
 MAPPING_CHECKS = frozenset({"schema", "name-matches-dir", "duplicate-keys", "field-pattern",
                             "field-max-length", "field-true", "mcp-unpinned-package",
-                            "mcp-all-tools"})
+                            "mcp-all-tools", "mcp-literal-credential"})
 
 # The kinds whose files the hosts read as Markdown, whatever their name. In the role of one of
 # them a file is never read as JSON; in the role of any other kind it is read as JSON when its
@@ -2304,25 +2307,24 @@ def check_schema(check: dict, ctx: Context) -> Iterator[Hit]:
         yield hit if isinstance(hit, Finding) else hit[1:]
 
 
-def _inline_servers(value: object, after_files: bool) -> dict[str, tuple[tuple[str | int, ...], dict]]:
-    """The servers a manifest's `mcpServers` value declares inline, by name, with their key
-    paths: the members of an object, or of each object in a list, where a later definition of
-    a name replaces an earlier one, as Claude Code reads it. With `after_files`, only those of
+def _inline_servers(value: object, after_files: bool
+                    ) -> list[tuple[str, tuple[str | int, ...], dict]]:
+    """(name, key path, entry) of each server a manifest's `mcpServers` value declares inline,
+    in order: the members of an object, or of each object in a list, where Claude Code reads a
+    later definition of a name in place of an earlier one. With `after_files`, only those of
     the objects after the last path in the list, whose file may replace the ones before it."""
     groups: list[tuple[int | None, object]] = [(None, value)]
     if isinstance(value, list):
         files = [i for i, group in enumerate(value) if isinstance(group, str)]
         start = files[-1] + 1 if after_files and files else 0
         groups = [(i, group) for i, group in enumerate(value) if i >= start]
-    servers: dict[str, tuple[tuple[str | int, ...], dict]] = {}
-    for i, group in groups:
-        for name, entry in group.items() if isinstance(group, dict) else ():
-            if isinstance(entry, dict):
-                servers[name] = (("mcpServers", *(() if i is None else (i,)), name), entry)
-    return servers
+    return [(name, ("mcpServers", *(() if i is None else (i,)), name), entry)
+            for i, group in groups
+            for name, entry in (group.items() if isinstance(group, dict) else ())
+            if isinstance(entry, dict)]
 
 
-def _mcp_servers(ctx: Context, keys: tuple[str, ...], pack: bool
+def _mcp_servers(ctx: Context, keys: tuple[str, ...], pack: bool, loaded: bool = True
                  ) -> Iterator[tuple[tuple[str | int, ...], str, dict]]:
     """(key path, name, entry) of each MCP server the file declares, whose value is an object:
     the members of the object under the first of `keys` the file has, else, in a `.mcp.json`,
@@ -2335,35 +2337,42 @@ def _mcp_servers(ctx: Context, keys: tuple[str, ...], pack: bool
     declares again is replaced by it. Else as Copilot CLI reads: only a file a Copilot CLI
     manifest names is read in the bare format. A file read as TOML, Codex's config.toml,
     declares its servers under `mcp_servers` only, and only with `pack`: Copilot CLI reads no
-    TOML."""
+    TOML. Without `loaded`, each server the file writes, whether or not a host loads it: under
+    each of `keys`, every definition of a name in a manifest's list (of a key a JSON object
+    repeats, the parser keeps the last value), and the servers a host leaves out or replaces
+    (an Agent Plugins manifest's, those before a path in a manifest's list, and those of a
+    `.mcp.json` its plugin's manifest declares again)."""
     top = ctx.doc.frontmatter
     if ctx.parser == "toml":
         if not pack:
             return
         keys = ("mcp_servers",)
     if posixpath.basename(ctx.path) == "plugin.json":
-        if _agent_plugins_schema(top):
+        if loaded and _agent_plugins_schema(top):
             return
         value = top.get("mcpServers")
-        listed = pack and ("/" + ctx.path).endswith("/" + PLUGIN_MANIFEST)
+        listed = not loaded or pack and ("/" + ctx.path).endswith("/" + PLUGIN_MANIFEST)
         servers = _inline_servers(value if listed or not isinstance(value, list) else None,
-                                  after_files=True)
+                                  after_files=loaded)
     else:
-        key = next((k for k in keys if k in top), None)
+        present = [k for k in keys if k in top][:1 if loaded else None]
         namers = ctx.plugins.values() if pack else (ctx.plugins["copilot"],)
-        bare = key is None and (
+        bare = not present and (
             posixpath.basename(ctx.path) == ".mcp.json"
-            or ("/" + ctx.path).endswith("/.github/mcp.json")
+            or any(("/" + p + ctx.path).endswith("/.github/mcp.json") for p in ctx.above)
             or any(plugins.names_mcp(ctx.path) for plugins in namers))
-        group = top[key] if key is not None else top if bare else None
-        servers = {name: ((*(() if key is None else (key,)), name), entry)
+        groups = [((key,), top[key]) for key in present] or ([((), top)] if bare else [])
+        servers = [(name, (*path, name), entry) for path, group in groups
                    for name, entry in (group.items() if isinstance(group, dict) else ())
-                   if isinstance(entry, dict)}
-        if pack and posixpath.basename(ctx.path) == ".mcp.json":
+                   if isinstance(entry, dict)]
+        if loaded and pack and posixpath.basename(ctx.path) == ".mcp.json":
             manifest = ctx.plugins["claude-code"].manifest(posixpath.dirname(ctx.path))
-            for name in _inline_servers((manifest or {}).get("mcpServers"), after_files=False):
-                servers.pop(name, None)
-    for name, (path, entry) in servers.items():
+            replaced = {name for name, _, _ in
+                        _inline_servers((manifest or {}).get("mcpServers"), after_files=False)}
+            servers = [server for server in servers if server[0] not in replaced]
+    if loaded:  # a later definition of a name replaces an earlier one, in its place
+        servers = list({name: (name, path, entry) for name, path, entry in servers}.values())
+    for name, path, entry in servers:
         yield path, name, entry
 
 
@@ -2407,9 +2416,19 @@ def _options(args: list, start: int, valued: frozenset[str], booleans: frozenset
 _NPM_VALUED = frozenset({"--package", "--call", "-c", "--workspace", "-w", "--registry",
                          "--userconfig", "--globalconfig", "--prefix", "--cache", "--node-options",
                          "--script-shell", "--loglevel", "--allow-scripts"})
+# The npm options after which npm runs no command, by the setting each sets: `usage`, its
+# short forms and `--help`, which print the usage, and `version` and `versions`, which print
+# versions or run `npm version` (lib/npm.js; @npmcli/config's definitions). As nopt reads a
+# Boolean setting, the last value given counts, any value but `false` turns it on, and
+# `--no-<setting>` turns it off.
+_NPM_NO_EXEC = MappingProxyType({
+    "-h": "usage", "-H": "usage", "-?": "usage", "--help": "usage", "--usage": "usage",
+    "--no-usage": "usage", "-v": "version", "--version": "version", "--no-version": "version",
+    "--versions": "versions", "--no-versions": "versions"})
 _NPM_FLAGS = frozenset({"-y", "--yes", "--no", "--no-install", "--ws", "--workspaces",
                         "--include-workspace-root", "--prefer-online", "--prefer-offline",
-                        "--offline", "-q", "--quiet", "--silent"})
+                        "--offline", "-q", "--quiet", "--silent", "--strict-allow-scripts",
+                        "--dangerously-allow-all-scripts", *_NPM_NO_EXEC})
 # The `uv tool run` options that take a value, as its CLI reference lists them.
 _UV_VALUED = frozenset({
     "--allow-insecure-host", "--trusted-host", "--build-constraint", "--build-constraints", "-b",
@@ -2424,52 +2443,124 @@ _UV_VALUED = frozenset({
     "--reinstall-package", "--resolution", "--tls-ca-store", "--torch-backend",
     "--upgrade-group", "--upgrade-package", "-P", "--with", "-w", "--with-editable",
     "--with-requirements"})
-# A Python interpreter uv runs in the command's place, with or without a version, such as
-# `python`, `python3.13t`, `cpython@3.12` or `pypy3`: its request formats.
-_UV_PYTHON = re.compile(r"(?:python|cpython|cp|pypy|pp|graalpy|gp|pyodide)[0-9.]*t?(?:[@-].*)?",
-                        re.S)
+# A Python interpreter uv runs in the command's place, such as `python`, `python3.13t`,
+# `cpython@3.12` or `pypy3`: `python` or an implementation's long name, in any case, alone or
+# with `@` (uv reads a version after it, or refuses the command) or a version request of its
+# documented formats right after it (`PythonRequest::try_from_tool_name`): a version of one
+# to three numbers, with a PEP 440 pre-release when it has a minor version (`312` is 3.12),
+# or comma-separated specifiers, then a variant. Any other name, such as `python-lsp-server`
+# or `cp312`, is a package.
+_UV_RELEASE = r"\d+(?:\.\d+){0,2}"
+_UV_PRE = r"(?:[-_.]?(?:a|b|c|rc|alpha|beta|pre|preview)[-_.]?\d*)?"
+_UV_SPECIFIER = rf"(?:===|==|~=|!=|<=|>=|<|>)\s*{_UV_RELEASE}(?:\.\*|{_UV_PRE})\s*"
+_UV_PYTHON = re.compile(
+    r"(?:python|cpython|pypy|graalpy|pyodide)(?:@.*|(?:"
+    rf"(?:\d+\.\d+(?:\.\d+)?|\d\d+){_UV_PRE}|\d"
+    rf"|{_UV_SPECIFIER}(?:,\s*{_UV_SPECIFIER})*"
+    r")\+?(?:t|d|td|freethreaded|debug|freethreaded\+debug|gil|gil\+debug)?)?", re.I | re.S)
 
 
-def _npm_packages(args: list, start: int, npx: bool) -> list[tuple[int, str]]:
-    """(index, spec) of each package `npx` or `npm exec` installs for `args`: the `--package`
-    values (`-p` too in npx, where it is not `--parseable`), else, unless `--call` names the
-    command, the first positional argument, unless an option the lists do not know comes
-    before it, which may take it as its value. npx reads its options up to the package; npm,
-    up to `--`."""
-    package = {"--package", "-p"} if npx else {"--package"}
-    options, first = _options(args, start, _NPM_VALUED | package, _NPM_FLAGS, interleaved=not npx)
-    packages = [(i, value) for name, value, i in options if name in package and value]
-    if (packages or first is None or any(name in ("--call", "-c") for name, _, _ in options)
-            or any(value is None and name not in _NPM_FLAGS
+class _Runner(NamedTuple):
+    """How a runner of npm packages reads its options: those that take a value, its flags,
+    those that name a package to install, and those after which the command is a call or a
+    shell string, so that only the named packages are installed. `interleaved`: it reads
+    options anywhere before `--`, as npm does, not only up to the package; `booleans`: the
+    flags that take a following `true` or `false` as their value; `no_exec`: the options
+    after which it runs nothing, by the setting each sets."""
+    valued: frozenset[str]
+    flags: frozenset[str]
+    package: frozenset[str]
+    call: frozenset[str]
+    interleaved: bool = False
+    booleans: frozenset[str] = frozenset()
+    no_exec: Mapping[str, str] = MappingProxyType({})
+
+
+_RUNNERS = {
+    # npx reads its options up to the package (`-p` is npx's `--package`, npm's
+    # `--parseable`), and, as npx-cli.js splits them, no value after an npm Boolean option,
+    # but one after `--no`, which it expands to `--no-yes`, and the other `--no-` options,
+    # which it does not know as Boolean; npm exec up to `--`, and a following `true` or
+    # `false` after any flag.
+    "npx": _Runner(_NPM_VALUED, _NPM_FLAGS, frozenset({"--package", "-p"}),
+                   frozenset({"--call", "-c"}),
+                   booleans=frozenset({"--no", "--no-usage", "--no-version", "--no-versions"}),
+                   no_exec=_NPM_NO_EXEC),
+    "npm exec": _Runner(_NPM_VALUED, _NPM_FLAGS, frozenset({"--package"}),
+                        frozenset({"--call", "-c"}), interleaved=True, booleans=_NPM_FLAGS,
+                        no_exec=_NPM_NO_EXEC),
+    # bunx's options, from its page and its parser (bunx_command.rs), which also takes npm's
+    # `-y`/`--yes` and `--no`/`-n` as flags; it reads them before the package.
+    "bunx": _Runner(frozenset({"--cwd", "--env-file", "--minimum-release-age", "--registry"}),
+                    frozenset({"--bun", "-b", "--no-install", "--no", "-n", "--yes", "-y",
+                               "--use-system-ca", "--use-openssl-ca", "--use-bundled-ca",
+                               "--trust", "--verbose", "--silent"}),
+                    frozenset({"--package", "-p"}), frozenset()),
+    # pnpm dlx's options, from its page; in shell mode it still installs the command's
+    # package without --package (`opts.package ?? [command]`).
+    "pnpm dlx": _Runner(frozenset({"--allow-build", "--minimum-release-age",
+                                   "--minimum-release-age-exclude", "--cpu", "--os", "--libc"}),
+                        frozenset({"--shell-mode", "-c", "--silent", "-s"}),
+                        frozenset({"--package"}), frozenset()),
+    "yarn dlx": _Runner(frozenset(), frozenset({"--quiet", "-q"}), frozenset({"--package", "-p"}),
+                        frozenset()),
+}
+
+
+def _npm_packages(args: list, start: int, runner: _Runner) -> list[tuple[int, str]]:
+    """(index, spec) of each package a runner of npm packages, such as `npx`, installs for
+    `args`: the values of its package options, else, unless an option makes the command a
+    call or a shell string, the first positional argument, unless an option the runner's
+    lists do not know comes before it, which may take it as its value; none when an option
+    makes npm run no command, such as `--usage`, unless a later value of its setting turns it
+    off (`--usage=false`)."""
+    options, first = _options(args, start, runner.valued | runner.package, runner.booleans,
+                              interleaved=runner.interleaved)
+    settings = {runner.no_exec[name]: (value != "false") != name.startswith("--no-")
+                for name, value, _ in options if name in runner.no_exec}
+    if any(settings.values()):
+        return []
+    packages = [(i, value) for name, value, i in options if name in runner.package and value]
+    if (packages or first is None or any(name in runner.call for name, _, _ in options)
+            or any(value is None and name not in runner.flags
                    for name, value, i in options if i < first)):
         return packages
     return [(first, args[first])]
 
 
-def _uv_short(arg: object) -> object:
-    """A cluster of uv's short options, such as `-vp3.12` or `-whelper`, as the option that
-    takes a value in it with that value (`-p=3.12`), as uv reads it; any other argument as it
-    is."""
+def _short(arg: object, valued: frozenset[str], flags: frozenset[str] | None = None,
+           stops: frozenset[str] = frozenset()) -> object:
+    """A cluster of short options, such as `-vp3.12`, `-whelper` or `-ite`, as the option that
+    takes a value in it with that value (`-p=3.12`), as uv and docker read one; with `flags`,
+    a cluster of flags only as its last (`-t`), and one with a letter that is neither as it
+    is; without, any letters before the option that takes a value are flags, and a cluster
+    with none stays as it is, unless a letter of `stops`, such as uv's help, comes first: the
+    cluster is then that option (`-vh` is `-h`). Any other argument as it is."""
     if not isinstance(arg, str) or not re.match(r"-[A-Za-z]", arg):
         return arg
     for at, letter in enumerate(arg[1:], 1):
-        if f"-{letter}" in _UV_VALUED:
+        if f"-{letter}" in valued:
             value = arg[at + 1:].removeprefix("=")
             return f"-{letter}={value}" if value else f"-{letter}"
-        if not letter.isalpha():
-            break
-    return arg
+        if f"-{letter}" in stops:
+            return f"-{letter}"
+        if not letter.isalpha() or flags is not None and f"-{letter}" not in flags:
+            return arg
+    return arg if flags is None else f"-{arg[-1]}"
 
 
 def _uv_packages(args: list, start: int) -> list[tuple[int, str]]:
     """(index, spec) of each package `uv tool run` installs for `args`: the `--from` value,
     else the command, unless it names a Python interpreter, and each requirement of each
-    `--with` value, a list split at each comma before a name; none for help or the version."""
-    args = [_uv_short(arg) for arg in args]
+    `--with` value, a list split at each comma before a name; none for help or the version,
+    also inside a cluster of short options (`-vh`), where uv reads each letter as an option."""
+    # clap reads a cluster's letters in turn, and stops at help or the version.
+    args = [_short(arg, _UV_VALUED, stops=frozenset({"-h", "-V"})) for arg in args]
     options, first = _options(args, start, _UV_VALUED)
     if any(name in ("-h", "--help", "-V", "--version") for name, _, _ in options):
         return []
-    packages = [(i, value) for name, value, i in options if name == "--from" and value]
+    packages = [(i, value) for name, value, i in options
+                if name == "--from" and value and not _UV_PYTHON.fullmatch(value)]
     packages += [(i, requirement) for name, value, i in options
                  if name in ("--with", "-w") and value
                  for requirement in re.split(r",(?=\s*[A-Za-z0-9])(?![^\[]*\])", value)]
@@ -2564,20 +2655,411 @@ def _python_unpinned(spec: str) -> bool:
     return not any(c[1] == "===" or c[1] == "==" and "*" not in c[2] for c in clauses if c)
 
 
-def _launched(command: str, args: list) -> tuple[str, list[tuple[int, str]], bool] | None:
-    """(the launcher as shown, (index in `args`, spec) of each package it installs, whether the
-    specs are Python's) for a server that starts `npx`, `npm exec` (or `npm x`), `uvx` or
-    `uv tool run`, by the command's base name without .exe or .cmd; else None."""
+# The `pipx run` options that take a value, and its flags, as its CLI reference lists them.
+_PIPX_VALUED = frozenset({"--python-args", "--with", "--spec", "--python", "--fetch-python",
+                          "--index-url", "-i", "--pip-args", "--cooldown", "--backend"})
+_PIPX_FLAGS = frozenset({"-h", "--help", "-q", "--quiet", "-v", "--verbose", "--skip-maintenance",
+                         "--global", "--no-cache", "--refresh", "--no-path-check", "--path",
+                         "--pypackages", "--fetch-missing-python", "--system-site-packages",
+                         "--editable", "-e"})
+
+
+def _pipx_packages(args: list, start: int) -> list[tuple[int, str]]:
+    """(index, spec) of each package `pipx run` installs for `args`: each `--with` value, and
+    the last `--spec` value, else the app, which pipx reads as a requirement, unless it names
+    a script (`.py`) or `--path` or `--pypackages` asks for a local one. Options come before
+    the app; none for help, or after an option the reference does not list, which may take
+    the next argument, or with no app, which pipx refuses."""
+    args = [_short(arg, _PIPX_VALUED) for arg in args]
+    options, first = _options(args, start, _PIPX_VALUED)
+    if first is None or any(name in ("-h", "--help") or value is None and name not in _PIPX_FLAGS
+                            for name, value, _ in options):
+        return []
+    packages = [(i, value) for name, value, i in options if name == "--with"]
+    specs = [(i, value) for name, value, i in options if name == "--spec"]
+    if specs:
+        packages.append(specs[-1])
+    elif (not args[first].lower().endswith(".py")
+          and not any(name in ("--path", "--pypackages") for name, _, _ in options)):
+        packages.append((first, args[first]))
+    return sorted(packages)
+
+
+# What a launcher installs: (index in `args`, package spec, whether the spec names no exact
+# version), and the launcher as a finding shows it.
+_Package = tuple[int, str, Callable[[str], bool]]
+
+# The `dotnet tool exec` options that take a value, and its flags: those its page lists, and
+# `--version`, which the SDK's command defines (docs/mcp-config.md).
+_DNX_VALUED = frozenset({"-a", "--arch", "--add-source", "--configfile", "--framework",
+                         "--source", "-v", "--verbosity", "--version"})
+_DNX_FLAGS = frozenset({"--allow-roll-forward", "--disable-parallel", "--ignore-failed-sources",
+                        "--interactive", "--no-http-cache", "--prerelease", "-y", "--yes",
+                        "-h", "--help", "-?"})
+# A NuGet version as NuGetVersion parses it: one to four numbers, a release label and build
+# metadata; the SDK reads a bare one as exact, as it does a range of one version ('[1.2.3]').
+_NUGET_VERSION = r"\s*\d+(?:\.\d+){0,3}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?\s*"
+
+
+def _dnx_packages(args: list, start: int) -> list[tuple[int, str]]:
+    """(index, spec) of the package `dotnet tool exec` runs: the first positional argument,
+    `<id>[@<version>]`, with the `--version` value as its version when it has none. Options
+    may come before or after it, up to `--`, their value after a space, '=' or ':', as
+    System.CommandLine reads them; none for help, or after an option the lists do not know
+    before it, which may take it as its value."""
+    args = [re.sub(r"\A(-[^:=]+):", r"\1=", arg)
+            if isinstance(arg, str) and arg.split(":", 1)[0] in _DNX_VALUED else arg
+            for arg in args]
+    options, first = _options(args, start, _DNX_VALUED, interleaved=True)
+    if first is None or any(name in ("-h", "--help", "-?") or i < first and (
+            value is None and name not in _DNX_FLAGS) for name, value, i in options):
+        return []
+    versions = [value for name, value, _ in options if name == "--version" and value]
+    spec = args[first]
+    return [(first, f"{spec}@{versions[-1]}" if versions and "@" not in spec else spec)]
+
+
+def _nuget_unpinned(spec: str) -> bool:
+    """Whether `<id>[@<version>]` names a NuGet package and no exact version; the SDK splits
+    it at each '@' and reads the first two parts. Any other spec, such as a path, is not."""
+    package, *versions = spec.split("@")
+    version = versions[0] if versions else ""
+    # A range of one version: `[1.2.3]`, or equal inclusive bounds, `[1.2.3,1.2.3]`.
+    single = re.fullmatch(rf"\[({_NUGET_VERSION})(?:,({_NUGET_VERSION}))?\]", version)
+    return bool(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", package)) and not (
+        re.fullmatch(_NUGET_VERSION, version)
+        or single and (single[2] is None or _nuget_key(single[1]) == _nuget_key(single[2])))
+
+
+def _nuget_key(version: str) -> tuple:
+    """A NuGet version as NuGet compares it: four numbers, missing ones 0 (`1.0` is
+    `1.0.0.0`), and the release label in any case; build metadata is ignored. Each number is
+    compared as its digits without leading zeros, which needs no int of unbounded length."""
+    core, _, label = version.strip().split("+")[0].partition("-")
+    numbers = [part.lstrip("0") or "0" for part in core.split(".")]
+    return (*numbers, *["0"] * (4 - len(numbers)), label.lower())
+
+
+# The `docker run` options that take a value, and its flags (type bool), as its reference's
+# options table lists them.
+_DOCKER_VALUED = frozenset({
+    "--add-host", "--annotation", "--attach", "-a", "--blkio-weight", "--blkio-weight-device",
+    "--cap-add", "--cap-drop", "--cgroup-parent", "--cgroupns", "--cidfile", "--cpu-count",
+    "--cpu-percent", "--cpu-period", "--cpu-quota", "--cpu-rt-period", "--cpu-rt-runtime",
+    "--cpu-shares", "-c", "--cpus", "--cpuset-cpus", "--cpuset-mems", "--detach-keys",
+    "--device", "--device-cgroup-rule", "--device-read-bps", "--device-read-iops",
+    "--device-write-bps", "--device-write-iops", "--dns", "--dns-option", "--dns-search",
+    "--domainname", "--entrypoint", "--env", "-e", "--env-file", "--expose", "--gpus",
+    "--group-add", "--health-cmd", "--health-interval", "--health-retries",
+    "--health-start-interval", "--health-start-period", "--health-timeout", "--hostname", "-h",
+    "--io-maxbandwidth", "--io-maxiops", "--ip", "--ip6", "--ipc", "--isolation", "--label",
+    "-l", "--label-file", "--link", "--link-local-ip", "--log-driver", "--log-opt",
+    "--mac-address", "--memory", "-m", "--memory-reservation", "--memory-swap",
+    "--memory-swappiness", "--mount", "--name", "--network", "--network-alias",
+    "--oom-score-adj", "--pid", "--pids-limit", "--platform", "--publish", "-p", "--pull",
+    "--restart", "--runtime", "--security-opt", "--shm-size", "--stop-signal", "--stop-timeout",
+    "--storage-opt", "--sysctl", "--tmpfs", "--ulimit", "--umask", "--user", "-u", "--userns",
+    "--uts", "--volume", "-v", "--volume-driver", "--volumes-from", "--workdir", "-w",
+    # Hidden in the reference, and registered with a value in cli/command/container/opts.go.
+    "--dns-opt", "--net", "--net-alias"})
+_DOCKER_FLAGS = frozenset({
+    "--detach", "-d", "--help", "--init", "--interactive", "-i", "--no-healthcheck",
+    "--oom-kill-disable", "--privileged", "--publish-all", "-P", "--quiet", "-q", "--read-only",
+    "--rm", "--sig-proxy", "--tty", "-t", "--use-api-socket"})
+# The `podman run` options that take a value (`**--name**=*value*`), and its flags, as its man
+# page and the option files it includes list them.
+_PODMAN_VALUED = frozenset({
+    "--add-host", "--annotation", "--arch", "--attach", "-a", "--authfile", "--blkio-weight",
+    "--blkio-weight-device", "--cap-add", "--cap-drop", "--cert-dir", "--cgroup-conf",
+    "--cgroup-parent", "--cgroupns", "--cgroups", "--chrootdirs", "--cidfile",
+    "--conmon-pidfile", "--cpu-period", "--cpu-quota", "--cpu-shares", "-c", "--cpus",
+    "--cpuset-cpus", "--cpuset-mems", "--creds", "--decryption-key", "--detach-keys",
+    "--device", "--device-cgroup-rule", "--device-read-bps", "--device-read-iops",
+    "--device-write-bps", "--device-write-iops", "--dns", "--dns-option", "--dns-search",
+    "--entrypoint", "--env", "-e", "--env-file", "--env-merge", "--expose", "--gidmap", "--gpus",
+    "--group-add", "--group-entry", "--health-cmd", "--health-interval",
+    "--health-log-destination", "--health-max-log-count", "--health-max-log-size",
+    "--health-on-failure", "--health-retries", "--health-start-interval",
+    "--health-start-period", "--health-startup-cmd", "--health-startup-interval",
+    "--health-startup-retries", "--health-startup-success", "--health-startup-timeout",
+    "--health-timeout", "--hostname", "-h", "--hosts-file", "--hostuser", "--image-volume",
+    "--init-path", "--ip", "--ip6", "--ipc", "--label", "-l", "--label-file", "--link-local-ip",
+    "--log-driver", "--log-opt", "--mac-address", "--memory", "-m", "--memory-reservation",
+    "--memory-swap", "--memory-swappiness", "--mount", "--name", "--net", "--network",
+    "--network-alias", "--oom-score-adj", "--os", "--passwd-entry", "--personality", "--pid",
+    "--pidfile", "--pids-limit", "--platform", "--pod", "--pod-id-file", "--preserve-fds",
+    "--publish", "-p", "--pull", "--rdt-class", "--requires", "--restart", "--retry",
+    "--retry-delay", "--runtime", "--sched-policy", "--sdnotify", "--seccomp-policy",
+    "--secret", "--security-opt", "--shm-size", "--shm-size-systemd", "--stop-signal",
+    "--stop-timeout", "--subgidname", "--subuidname", "--sysctl", "--systemd", "--timeout",
+    "--tmpfs", "--tz", "--uidmap", "--ulimit", "--umask", "--unsetenv", "--user", "-u",
+    "--userns", "--uts", "--variant", "--volume", "-v", "--volumes-from", "--workdir", "-w"})
+_PODMAN_FLAGS = frozenset({
+    "--detach", "-d", "--disable-content-trust", "--env-host", "--help", "--http-proxy",
+    "--init", "--interactive", "-i", "--no-healthcheck", "--no-hostname", "--no-hosts",
+    "--oom-kill-disable", "--passwd", "--privileged", "--publish-all", "-P", "--quiet", "-q",
+    "--read-only", "--read-only-tmpfs", "--replace", "--rm", "--rmi", "--rootfs", "--sig-proxy",
+    "--tls-verify", "--tty", "-t", "--unsetenv-all"})
+# A path component of an image name, as the distribution reference grammar writes it.
+_IMAGE_COMPONENT = re.compile(r"[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*")
+
+
+def _image(args: list, start: int, valued: frozenset[str], flags: frozenset[str]
+           ) -> list[tuple[int, str]]:
+    """(index, reference) of the image `docker run` or `podman run` starts: the first
+    positional argument, as both read their options up to it; none for help, for podman's
+    `--rootfs`, whose argument is a folder, or after an option the lists do not know, which
+    may take the next argument as its value."""
+    args = [_short(arg, valued, flags) for arg in args]
+    options, first = _options(args, start, valued)
+    # A flag given a false value is off, as both read a boolean (Go's strconv.ParseBool).
+    if first is None or any(name in ("--help", "--rootfs") and value not in _GO_FALSE
+                            or value is None and name not in flags
+                            for name, value, _ in options):
+        return []
+    return [(first, args[first])]
+
+
+_GO_FALSE = frozenset({"0", "f", "F", "false", "FALSE", "False"})
+
+
+# Podman's transports for an image it does not pull from a registry.
+_PODMAN_LOCAL = re.compile(
+    r"(?:containers-storage|dir|docker-archive|docker-daemon|oci|oci-archive|sif):")
+
+
+def _image_unpinned(ref: str, *, podman: bool = False) -> bool:
+    """Whether an image reference names an image in a registry by a name, with or without a
+    tag, and no digest. An image ID, a digest, podman's local transports (`oci-archive:` and
+    the like; for docker, such a prefix is a name and a tag) and text that is no reference,
+    such as one with an upper-case name, are not."""
+    if podman:
+        if ref.startswith("docker://"):
+            ref = ref.removeprefix("docker://")
+        elif _PODMAN_LOCAL.match(ref):
+            return False
+    if re.fullmatch(r"(?:sha256:)?[0-9a-f]{64}", ref) or "@" in ref:
+        return False
+    head, slash, last = ref.rpartition("/")
+    name, colon, tag = last.partition(":")
+    if colon and not re.fullmatch(r"\w[\w.-]{0,127}", tag, re.A):
+        return False
+    components = f"{head}{slash}{name}".split("/")
+    # The first of several components is a registry host when it has a '.' or a port, is
+    # localhost or an IPv6 address in brackets, or has an upper-case letter, which no
+    # repository name has (docker's splitDockerDomain).
+    if len(components) > 1 and re.fullmatch(
+            r"(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::[0-9]+)?", components[0]) and (
+            re.search(r"[.:A-Z]", components[0]) or components[0] == "localhost"):
+        components = components[1:]
+    return all(_IMAGE_COMPONENT.fullmatch(component) for component in components)
+
+
+def _npm_specs(runner: str) -> Callable[[list, int], list[tuple[int, str]]]:
+    return lambda args, start: _npm_packages(args, start, _RUNNERS[runner])
+
+
+def _image_refs(valued: frozenset[str], flags: frozenset[str]
+                ) -> Callable[[list, int], list[tuple[int, str]]]:
+    return lambda args, start: _image(args, start, valued, flags)
+
+
+def _podman_image_unpinned(ref: str) -> bool:
+    return _image_unpinned(ref, podman=True)
+
+
+# Each launcher, by the command's base name and the arguments that name it, with the reader of
+# the packages it installs and the test of their specs.
+_LAUNCHERS: dict[tuple[str, tuple[str, ...]],
+                 tuple[Callable[[list, int], list[tuple[int, str]]], Callable[[str], bool]]] = {
+    ("npx", ()): (_npm_specs("npx"), _npm_unpinned),
+    ("npm", ("exec",)): (_npm_specs("npm exec"), _npm_unpinned),
+    ("npm", ("x",)): (_npm_specs("npm exec"), _npm_unpinned),
+    ("bunx", ()): (_npm_specs("bunx"), _npm_unpinned),
+    ("bun", ("x",)): (_npm_specs("bunx"), _npm_unpinned),
+    ("pnpm", ("dlx",)): (_npm_specs("pnpm dlx"), _npm_unpinned),
+    ("pnpx", ()): (_npm_specs("pnpm dlx"), _npm_unpinned),
+    ("pnx", ()): (_npm_specs("pnpm dlx"), _npm_unpinned),
+    ("yarn", ("dlx",)): (_npm_specs("yarn dlx"), _npm_unpinned),
+    ("uvx", ()): (_uv_packages, _python_unpinned),
+    ("uv", ("tool", "run")): (_uv_packages, _python_unpinned),
+    ("pipx", ("run",)): (_pipx_packages, _python_unpinned),
+    ("dnx", ()): (_dnx_packages, _nuget_unpinned),
+    ("dotnet", ("tool", "exec")): (_dnx_packages, _nuget_unpinned),
+    ("dotnet", ("tool", "execute")): (_dnx_packages, _nuget_unpinned),
+    ("dotnet", ("dnx",)): (_dnx_packages, _nuget_unpinned),
+    ("docker", ("run",)): (_image_refs(_DOCKER_VALUED, _DOCKER_FLAGS), _image_unpinned),
+    ("docker", ("container", "run")): (_image_refs(_DOCKER_VALUED, _DOCKER_FLAGS),
+                                       _image_unpinned),
+    ("podman", ("run",)): (_image_refs(_PODMAN_VALUED, _PODMAN_FLAGS), _podman_image_unpinned),
+    ("podman", ("container", "run")): (_image_refs(_PODMAN_VALUED, _PODMAN_FLAGS),
+                                       _podman_image_unpinned),
+}
+
+
+class _Unread(NamedTuple):
+    """A shell's command string, at `index` in a server's `args`, that names a launcher in a
+    form the check does not read; `shell` is the shell and its switch, such as `sh -c`."""
+    index: int
+    shell: str
+
+
+def _launched(command: str, args: list, depth: int = 0
+              ) -> tuple[str, list[_Package]] | _Unread | None:
+    """(the launcher as shown, each package it installs) for a server that starts one of
+    `_LAUNCHERS`, by the command's base name without .exe or .cmd, also inside a shell's
+    command string (`_shell_launched`), `depth` shells deep; else None."""
     name = re.sub(r"\.(?:exe|cmd)\Z", "", re.split(r"[/\\]", command)[-1].lower())
-    if name == "npx":
-        return "npx", _npm_packages(args, 0, True), False
-    if name == "npm" and args[:1] in (["exec"], ["x"]):
-        return f"npm {args[0]}", _npm_packages(args, 1, False), False
-    if name == "uvx":
-        return "uvx", _uv_packages(args, 0), True
-    if name == "uv" and args[:2] == ["tool", "run"]:
-        return "uv tool run", _uv_packages(args, 2), True
-    return None
+    for (launcher, words), (packages, unpinned) in _LAUNCHERS.items():
+        if name == launcher and args[:len(words)] == list(words):
+            return (" ".join([name, *words]),
+                    [(i, spec, unpinned) for i, spec in packages(args, len(words))])
+    return _shell_launched(name, args, depth)
+
+
+# A launcher's name and the words that name it, as a word of a shell string.
+_LAUNCHER_WORDS = re.compile("|".join(
+    r"(?<![\w.-])" + re.escape(name) + r"(?:\.exe|\.cmd)?"
+    + "".join(r"\s+" + re.escape(word) for word in words) + r"(?![\w.-])"
+    for name, words in _LAUNCHERS), re.I)
+
+
+def _names_launcher(text: str, posix: bool) -> bool:
+    """Whether a shell string the check does not read names a launcher, as written or with
+    what the shell takes out of a word first: for a POSIX shell, quotes, backslashes and line
+    continuations (`"do"cker`, `docker \\` and a new line, then `run`); for cmd, quotes and
+    `^`."""
+    return any(_LAUNCHER_WORDS.search(form) for form in (
+        text, re.sub(r"\\\r?\n|[\"'\\]" if posix else r"[\"^]", "", text)))
+# How many shells deep a launcher is read, so that a chain such as `cmd /c cmd /c ...` is
+# reported as not read, not followed until Python's recursion limit.
+_SHELL_DEPTH = 8
+# The POSIX shells read, and their long options: those that take a value, and flags. A short
+# option cluster with `o` or `O` takes the next argument as its value (`-o pipefail`).
+_SHELLS = frozenset({"sh", "bash", "zsh", "dash"})
+_SHELL_VALUED = frozenset({"--rcfile", "--init-file"})
+_SHELL_FLAGS = frozenset({"--login", "--noprofile", "--norc", "--posix", "--restricted",
+                          "--noediting", "--verbose"})
+# The reserved words that start a compound command, and bash's `time`, which times a pipeline.
+_SHELL_RESERVED = frozenset({"!", "{", "}", "case", "coproc", "do", "done", "elif", "else",
+                             "esac", "fi", "for", "function", "if", "in", "select", "then",
+                             "time", "until", "while", "[[", "]]"})
+
+
+def _posix_command(args: list) -> int | None:
+    """The index in `args` of the command string a POSIX shell runs with `-c`: the first
+    argument after its options, which come first, in clusters such as `-lc` or `-eo VALUE`;
+    None without `-c`, with `-n` or `-o noexec` (`set`: read commands but do not execute
+    them), or after an option the lists do not know."""
+    command, noexec, i = False, False, 0
+    while i < len(args) and isinstance(args[i], str):
+        arg = args[i]
+        if arg == "--":
+            i += 1
+            break
+        if arg in _SHELL_FLAGS:
+            i += 1
+        elif arg in _SHELL_VALUED:
+            i += 2
+        elif re.fullmatch(r"[-+][A-Za-z]+", arg):
+            command = command or arg[0] == "-" and "c" in arg
+            if "n" in arg[1:] or "o" in arg[1:] and args[i + 1:i + 2] == ["noexec"]:
+                noexec = arg[0] == "-"
+            i += 2 if re.search("[oO]", arg[1:]) else 1
+        elif arg.startswith(("-", "+")):
+            return None
+        else:
+            break
+    return i if command and not noexec and i < len(args) and isinstance(args[i], str) else None
+
+
+def _posix_words(text: str) -> list[str] | None:
+    """The words of `text` as a POSIX shell splits it (`shlex`), after the variables set for
+    the command (`NAME=value`, whose `=` is not quoted), when it is one simple command with
+    nothing for the shell to expand: no operator, redirection, substitution, pattern or line
+    break outside quotes, no `$`, backquote or backslash inside double quotes, no `#` or `~`
+    that starts a word, and no unclosed quote; else None."""
+    quote, start, raw = "", True, [""]
+    for ch in text:
+        if quote:
+            if ch == quote:
+                quote = ""
+            elif quote == '"' and ch in "$`\\":
+                return None
+        elif ch in "'\"":
+            quote = ch
+        elif ch in "|&;<>()$`\\*?[{}!\n" or start and ch in "#~":
+            return None
+        start = not quote and ch in " \t"
+        if start:
+            raw.append("")
+        else:
+            raw[-1] += ch
+    if quote:
+        return None
+    words, raw = shlex.split(text), [word for word in raw if word]
+    assignments = 0
+    while assignments < len(raw) and re.match(r"[A-Za-z_]\w*=", raw[assignments], re.A):
+        assignments += 1
+    return words[assignments:]
+
+
+def _cmd_words(args: list) -> list[str] | None:
+    """The words cmd runs after `/c` or `/k` for `args`, when they hold none of cmd's special
+    characters (`&<>()^|`, `%` and `!` of variables, and `@` before the command) nor a quote:
+    one argument with spaces, which a host quotes and cmd unquotes, is split at them; of
+    several, each is a word, when the first, the command, has no space and so no quote
+    before it for cmd to strip; else None."""
+    if not args or not all(isinstance(arg, str) for arg in args) or args[0].startswith("@") or any(
+            re.search(r"[\"&<>()^|%!]", arg) for arg in args):
+        return None
+    if len(args) == 1:
+        return args[0].split()
+    return None if re.search(r"\s", args[0]) or not args[0] else list(args)
+
+
+def _shell_launched(name: str, args: list, depth: int
+                    ) -> tuple[str, list[_Package]] | _Unread | None:
+    """For a POSIX shell's `-c` string or cmd's `/c` (or `/k`) command, the launcher it
+    starts, read as `_launched` reads a server's command, when the string is one simple
+    command, after `exec` and the variables set for it; `_Unread` when it is not one and
+    names a launcher, or when it is `_SHELL_DEPTH` shells deep; else None."""
+    if name in _SHELLS:
+        at, shell = _posix_command(args), f"{name} -c"
+        words = None if at is None else _posix_words(args[at])
+        text = "" if at is None else args[at]
+    elif name == "cmd":
+        at = 0
+        while at < len(args) and isinstance(args[at], str) and re.fullmatch(
+                r"/(?:[dqaus]|[efv]:(?:on|off)|t:[0-9a-f]{1,2})", args[at], re.I):
+            at += 1
+        if not (at < len(args) and isinstance(args[at], str) and args[at].lower() in ("/c", "/k")):
+            return None
+        at, shell = at + 1, "cmd /c"
+        words = _cmd_words(args[at:])
+        text = " ".join(arg for arg in args[at:] if isinstance(arg, str))
+    else:
+        return None
+    if at is None:
+        return None
+    named = _names_launcher(text, name in _SHELLS)
+    if depth >= _SHELL_DEPTH:
+        return _Unread(at, shell) if named else None
+    if name in _SHELLS and words and words[0] == "exec":  # cmd has no exec
+        words = None if words[1:2] and words[1].startswith("-") else words[1:]
+    # cmd reads its commands in any case; a POSIX shell's reserved words are lower case.
+    first = words[0] if words and name in _SHELLS else words[0].lower() if words else None
+    if words is None or first in _SHELL_RESERVED:
+        return _Unread(at, shell) if named else None
+    launch = _launched(words[0], words[1:], depth + 1) if words else None
+    if isinstance(launch, _Unread):
+        return _Unread(at, shell)
+    if launch is None:
+        return None
+    # One argument after /c may hold every word; else each word is its own argument there.
+    single = name in _SHELLS or len(args) - at == 1
+    return (f"{shell} {launch[0]}",
+            [(at if single else at + 1 + i, spec, unpinned) for i, spec, unpinned in launch[1]])
 
 
 def check_mcp_unpinned_package(check: dict, ctx: Context) -> Iterator[Hit]:
@@ -2587,10 +3069,17 @@ def check_mcp_unpinned_package(check: dict, ctx: Context) -> Iterator[Hit]:
                   if isinstance(command, str) and isinstance(args, list) else None)
         if launch is None:
             continue
-        launcher, packages, python = launch
-        for i, spec in packages:
+        if isinstance(launch, _Unread):
+            # A check that could not read what it reads must not pass (NOT_CHECKED).
+            yield Finding.make(
+                NOT_CHECKED, ctx.path, ctx.doc.line_of((*path, "args", launch.index)),
+                f"server {name!r}: the {launch.shell} string names a package launcher in a "
+                "form the mcp-unpinned-package check does not read")
+            continue
+        launcher, packages = launch
+        for i, spec, unpinned in packages:
             # A host substitution such as ${VERSION} leaves the version out of the file.
-            if "$" not in spec and (_python_unpinned if python else _npm_unpinned)(spec):
+            if "$" not in spec and unpinned(spec):
                 # A URL's user and password, up to the last '@' before the host, a query and a
                 # fragment, which can hold a token, are not shown: each to the end of the
                 # spec, as a URL parser drops tabs and line breaks and whitespace ends nothing.
@@ -2608,6 +3097,81 @@ def check_mcp_all_tools(check: dict, ctx: Context) -> Iterator[Hit]:
         if (isinstance(tools, list) and "*" in tools
                 and isinstance(entry.get("command", entry.get("url")), str)):
             yield ctx.doc.line_of((*path, "tools", tools.index("*"))), f"server {name!r}"
+
+
+# A credential by the shape its issuer documents (docs/mcp-config.md, A credential in env or
+# headers): a prefix, then a random part (_random).
+_CREDENTIAL_SHAPES = tuple((label, re.compile(r"(?<![A-Za-z0-9_])" + shape)) for label, shape in (
+    ("a GitHub token", r"(?:gh[pousr]|github_pat)_([A-Za-z0-9_]{30,})"),
+    ("an AWS access key ID", r"(?:AKIA|ASIA)([A-Z0-9]{16})(?![A-Za-z0-9])"),
+    ("a Slack token", r"(?:xox[a-z]|xapp|xwfp)-([A-Za-z0-9-]{10,})"),
+    ("an sk- API key", r"sk-([A-Za-z0-9_-]{20,})"),
+    ("a Supabase access token", r"sbp_(?:oauth_|v0_)?([A-Za-z0-9]{30,})"),
+    ("a Context7 API key", r"ctx7sk-([A-Za-z0-9-]{30,})"),
+))
+# An Authorization header's credentials (RFC 9110, section 11.4): an optional scheme, then a
+# token68.
+_AUTHORIZATION = re.compile(r"(?:([A-Za-z0-9!#$%&'*+.^_`|~-]+) +)?([A-Za-z0-9._~+/-]+=*)")
+# The hosts' variable references (docs/mcp-config.md, Variable references): `${NAME}`,
+# `${env:NAME}`, `${input:id}` and `$NAME` stand for text that is not in the file;
+# `${NAME:-default}` for its default, which is.
+_REFERENCE = re.compile(r"\$\{([^{}]*)\}|\$[A-Za-z_][A-Za-z0-9_]*")
+
+
+def _random(part: str) -> bool:
+    """Whether `part` holds a random run: 8 or more letters and digits, both, between other
+    characters. A placeholder (`xxxx...`, `your-key-here`, `1234...`) holds none, nor does a
+    version in a prefix, such as `v1-` or `api03-`."""
+    return any(re.search(r"[A-Za-z]", run) and re.search(r"[0-9]", run)
+               for run in re.findall(r"[A-Za-z0-9]{8,}", part))
+
+
+def _basic(token: str) -> bool:
+    """Whether `token` is Basic credentials (RFC 7617): base64 of a user-id, ':' and a
+    password."""
+    try:
+        return b":" in base64.b64decode(token, validate=True)
+    except ValueError:
+        return False
+
+
+def _credential(header: str | None, value: str) -> str | None:
+    """What credential `value` holds as written in the file, or None; `header` is the
+    lower-case name of the header it is sent in, None for an environment variable, whose value
+    is read as an Authorization header's after the scheme `Bearer` or `Basic`, as mcp-remote
+    passes one. A reference with no default reads as `$`, which no credential holds, so the
+    text on its two sides is not read as one."""
+    written = _REFERENCE.sub(
+        lambda ref: ref[1].partition(":-")[2] if ref[1] and ":-" in ref[1] else "$", value)
+    for label, shape in _CREDENTIAL_SHAPES:
+        if any(_random(match[1]) for match in shape.finditer(written)):
+            return label
+    match = _AUTHORIZATION.fullmatch(written.strip())
+    if match is None or header != "authorization" and (
+            header is not None or (match[1] or "").lower() not in ("bearer", "basic")):
+        return None
+    if (match[1] or "").lower() == "basic":
+        return "credentials" if _basic(match[2]) else None
+    return "credentials" if len(match[2]) >= 16 and _random(match[2]) else None
+
+
+def check_mcp_literal_credential(check: dict, ctx: Context) -> Iterator[Hit]:
+    # Codex names the headers it sends as written `http_headers`, in its config.toml and in a
+    # plugin's JSON file alike; its `env_http_headers` and `bearer_token_env_var` name
+    # variables, as `env_vars` does.
+    fields = ("env", "headers", "http_headers")
+    for path, _, entry in _mcp_servers(ctx, ("mcpServers", "servers"), pack=True, loaded=False):
+        for field in fields:
+            values = entry.get(field)
+            for key, value in values.items() if isinstance(values, dict) else ():
+                label = isinstance(value, str) and _credential(
+                    None if field == "env" else str(key).lower(), value)
+                if label:
+                    # The finding shows only the field and the shape; the line locates it. A
+                    # server name or a key is the file's text, which can hold the credential
+                    # itself, so neither is shown. Findings that show alike stay apart by path.
+                    yield (ctx.doc.line_of((*path, field, key)), f"{field} value: {label}",
+                           Unmasked(repr((*path, field, key))))
 
 
 CHECKS: dict[str, Callable[[dict, Context], Iterator[Hit]]] = {
@@ -2635,6 +3199,7 @@ CHECKS: dict[str, Callable[[dict, Context], Iterator[Hit]]] = {
     "sibling-absent": check_sibling_absent,
     "mcp-unpinned-package": check_mcp_unpinned_package,
     "mcp-all-tools": check_mcp_all_tools,
+    "mcp-literal-credential": check_mcp_literal_credential,
 }
 
 

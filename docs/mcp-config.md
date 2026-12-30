@@ -1,6 +1,7 @@
 # MCP server configurations: design
 
-Status: implemented. `security.mcp-unpinned-package` ships in the `security` rule pack
+Status: implemented. `security.mcp-unpinned-package` and, after 0.23.0,
+`security.mcp-literal-credential` ship in the `security` rule pack
 ([`security.yaml`](../src/skillchecker/data/packs/security.yaml)), and
 `host.copilot.mcp-all-tools`, `host.copilot.plugin-manifest-all-tools` and
 `host.copilot.mcp-config-json` in the `copilot` host profile
@@ -13,7 +14,10 @@ Every count in this document was measured on 2026-12-23 on the public repositori
 [`scripts/corpus.yaml`](../scripts/corpus.yaml) lists, each at the commit it pins, `slow` ones
 included ([Corpus](#corpus)), except those of the `config.toml` sections, measured on
 2026-12-24 on that corpus and on a sample of public files
-([Measured on Codex's config.toml files](#measured-on-codexs-configtoml-files)).
+([Measured on Codex's config.toml files](#measured-on-codexs-configtoml-files)), and those of
+[A credential in env or headers](#a-credential-in-env-or-headers), whose pages were read and
+whose counts were measured on 2026-12-29, as were the launcher pages and the counts of
+[More launchers](#more-launchers).
 
 ## Problem
 
@@ -62,6 +66,21 @@ note says "not documented".
   compatibility" under 2.4.0.
 - The [Agent Plugins specification 1.0.0](https://github.com/agentplugins/agent-plugins-spec/blob/a22c4937fb463d79e4a9d361580aa56d2116a631/spec/1.0.0.md),
   sections 7.2 and 9.2.
+- Credential formats, read on 2026-12-29: GitHub's
+  [token formats](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/about-authentication-to-github#githubs-token-formats),
+  AWS IAM's [unique ID prefixes](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_identifiers.html#identifiers-unique-ids),
+  Slack's [token types](https://docs.slack.dev/authentication/tokens/), Anthropic's
+  [API key page](https://platform.claude.com/docs/en/get-api-key), OpenAI's
+  [admin API key reference](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/admin_api_keys),
+  Supabase's [Management API reference](https://supabase.com/docs/reference/api/introduction)
+  (`Bearer sbp_...`) and [personal access tokens](https://supabase.com/docs/guides/platform/personal-access-tokens)
+  (a scoped token starts with `sbp_fc`) and its CLI's
+  [access token pattern](https://github.com/supabase/cli/blob/811f6b9ac9a31f1cfe825a0c49c5f99998a0b6c7/apps/cli/src/auth/access-token.ts)
+  (`/^sbp_(oauth_|v0_)?[a-f0-9]{40}$/`: an OAuth token starts with `sbp_oauth_`), Context7's
+  [API keys](https://context7.com/docs/howto/api-keys) ("The format is `ctx7sk-...`"),
+  [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-11.4), sections 11.2 and
+  11.4 (`credentials` and `token68`), and [RFC 7617](https://www.rfc-editor.org/rfc/rfc7617.html#section-2),
+  section 2 (Basic credentials).
 - The launchers: uv's [tools concept page](https://docs.astral.sh/uv/concepts/tools/#tool-versions),
   [tools guide](https://docs.astral.sh/uv/guides/tools/#requesting-specific-versions) and
   [CLI reference](https://docs.astral.sh/uv/reference/cli/#uv-tool-run); npm's
@@ -69,6 +88,24 @@ note says "not documented".
   the [PEP 508](https://peps.python.org/pep-0508/) requirement grammar and the
   [version specifiers](https://packaging.python.org/en/latest/specifications/version-specifiers/)
   specification.
+- The launchers of #431, read on 2026-12-29: pipx's [CLI reference](https://pipx.pypa.io/stable/reference/cli.html)
+  (`pipx run`) and [examples](https://pipx.pypa.io/stable/reference/examples.html); Bun's
+  [`bunx` page](https://bun.com/docs/pm/bunx); pnpm's [`pnx` page](https://pnpm.io/cli/dlx)
+  (`pnpm dlx`); Yarn's [`yarn dlx`](https://yarnpkg.com/cli/dlx); .NET's
+  [`dotnet tool exec`](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-tool-exec)
+  and the SDK's [`VersionRangeUtilities.cs`](https://github.com/dotnet/sdk/blob/f3f4919724e5d54a0c42983848e9f124eb84e8cc/src/Cli/dotnet/Commands/Tool/Install/VersionRangeUtilities.cs),
+  with NuGet's [`NuGetVersionFactory.cs`](https://github.com/NuGet/NuGet.Client/blob/1c8d35c3f51d9fc0d7fa69dab289530f7066b58b/src/NuGet.Core/NuGet.Versioning/NuGetVersionFactory.cs)
+  (one to four numbers); Docker's [`docker run`](https://docs.docker.com/reference/cli/docker/container/run/)
+  reference (its options table, at
+  [`docker/cli@58061ce`](https://github.com/docker/cli/blob/58061ce5aee82acd508c2d43605dbd7b18fb05de/docs/reference/commandline/container_run.md)),
+  [`docker image pull`](https://docs.docker.com/reference/cli/docker/image/pull/) and
+  [building best practices](https://docs.docker.com/build/building/best-practices/#pin-base-image-versions);
+  Podman's [`podman run`](https://docs.podman.io/en/latest/markdown/podman-run.1.html) man page
+  and the option files it includes; POSIX's [`sh`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/sh.html)
+  and [Shell Command Language](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html)
+  (quoting, simple commands, reserved words, `exec`); Python's
+  [`shlex`](https://docs.python.org/3/library/shlex.html); and Windows'
+  [`cmd`](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/cmd).
 
 ## What the docs say
 
@@ -126,7 +163,8 @@ A local (stdio) server has `command` and `args`, and `env`; a remote one `url` a
 contain a single executable token, not a shell command string"; Claude Code's
 `claude mcp add`: "Everything after `--` is passed to the server untouched". Whether every host
 starts `command` without a shell is not documented; the check reads `command` and `args` as the
-literal list, with no shell parsing.
+literal list, with no shell parsing, except a shell's own command string in `args`
+(`sh -c "..."`, `cmd /c ...`), read as [How a launcher is read](#how-a-launcher-is-read) says.
 
 Copilot CLI's command reference, "Local server configuration fields" and "Remote server
 configuration fields": `tools` is required, "Tools to enable: `[\"*\"]` for all, or a list of
@@ -145,6 +183,7 @@ field; Codex documents `enabled_tools` as an allow list, with no wildcard.
 | VS Code, portable | `${NAME}`, `${NAME:-default}` | `command`, `args`, `env`, header values |
 | VS Code, editor-managed | `${env:NAME}`, `${input:id}` | not listed field by field |
 | Agent Plugins 1.0.0 | `${PLUGIN_ROOT}`, `${PLUGIN_DATA}` only | `args`, `env`, `cwd`; no environment variables |
+| Codex (`config.toml`) | none documented: `http_headers` hold "static values"; `env_vars`, `bearer_token_env_var` and `env_http_headers` name the variables to read | `env_vars` (for `env`), `bearer_token_env_var` and `env_http_headers` (for headers) |
 
 Each host asks not to write a credential in a shared file: Copilot CLI ("Do not commit
 credentials in a project-level MCP configuration"), VS Code ("Do not commit tokens,
@@ -169,6 +208,31 @@ about "a header value that looks like a literal credential".
   the command. "Package names provided without a specifier will be matched with whatever
   version exists in the local project", else the package is installed into the npm cache,
   which the CLI reuses.
+- pipx: `pipx run`, in its CLI reference: "Download the latest version of a package to a
+  temporary virtual environment, then run an app from it. The environment will be cached
+  and reused for up to 14 days"; `--spec` takes "The package name or specific installation source", such as
+  `mypackage==2.0.0` or `git+https://github.com/user/repo.git@branch`, and `--with` "Extra
+  dependencies". Without `--spec`, pipx reads the app as a requirement (`pipx run 'pkg==1.0'`
+  installs that version), unless it names a script ([examples](https://pipx.pypa.io/stable/reference/examples.html):
+  "A bare filename is ambiguous: pipx runs it as a local file when the file exists, otherwise
+  as a PyPI package").
+- bun: "`bunx` is an alias for `bun x`"; "With a version (`bunx my-cli@2`), it does not use
+  the local package", and "`bunx my-cli` asks the registry for newer versions of the package
+  and of its dependencies once a day".
+- pnpm: `pnx`, with the aliases `pnpm dlx` and `pnpx`, "Fetches a package from the registry
+  without installing it as a dependency, hotloads it, and runs whatever default command binary
+  it exposes"; a `catalog:` version comes from the workspace's catalogs.
+- Yarn: `yarn dlx` "makes your project non-deterministic (Yarn doesn't keep track of the
+  packages installed through `dlx` - neither their name, nor their version)".
+- .NET: `dnx` and `dotnet dnx` run `dotnet tool exec`, which "Checks the version (or version
+  range) you specify (or the latest version if none is specified) against your configured
+  NuGet feeds"; `dotnetsay@2.1.0` "runs version 2.1.0", `dotnetsay@2.*` the latest in 2.x.
+- Docker and Podman: `docker run [OPTIONS] IMAGE [COMMAND] [ARG...]` and
+  `podman run [options] image [command [arg ...]]` pull the image when it is missing; a tag
+  can be moved to another image, a digest cannot ([An image's tag](#an-images-tag)).
+- Shells: `sh -c` reads "commands from the *command_string* operand", the first operand after
+  the options; `cmd /c` "Carries out the command specified by `<string>`", and its page lists
+  the characters `/c` treats as special and how it strips quotes.
 
 So an entry without an exact version does not fetch the newest release at every start: it
 runs what the cache, a local install or the registry gives on that machine at that time. Two
@@ -222,7 +286,8 @@ may give the kind other globs, except a plugin manifest (`plugin.json`), which t
 as strict JSON and which is read so, and a file whose name ends in `.toml`, which is read as
 TOML ([Codex's config.toml](#codexs-configtoml)). The server map is the object under `mcpServers`, else
 under `servers`; in a `.mcp.json` or a `.github/mcp.json`, the project files for which Copilot
-CLI documents it, and in a file a manifest names, which the hosts' pages call an MCP
+CLI documents it (`.github/mcp.json` by its path from the Git root, as a kind's globs match, so
+also when the lint root is the `.github` folder), and in a file a manifest names, which the hosts' pages call an MCP
 configuration file such as `.mcp.json`, a top-level object with neither key is read in the bare
 format. In a Claude
 Code manifest (`.claude-plugin/plugin.json`), `mcpServers` may also be a list of paths and
@@ -245,6 +310,10 @@ that host's profile."
 - An unpinned launcher depends on the launcher, not on the host that starts it. So
   `security.mcp-unpinned-package` is a pack rule, on the `mcp-config` kind, opt-in with the
   pack.
+- A credential written in `env` or `headers` is one whatever host reads the file, and Copilot
+  CLI, VS Code and the Agent Plugins specification ask not to write one
+  ([Variable references](#variable-references)). So
+  `security.mcp-literal-credential` is a pack rule too.
 - `"tools": ["*"]` means "all tools" only in Copilot's format: Copilot CLI and the portable
   format VS Code reads for the Copilot harness. So the rule is the `copilot` host's. Its
   `mcp-config` entry checks the files Copilot CLI reads, `**/.mcp.json`,
@@ -265,7 +334,8 @@ that host's profile."
 
 | Rule | Severity | Reports |
 |---|---|---|
-| `security.mcp-unpinned-package` | warning | a server whose `command` is `npx`, `npm exec`, `uvx` or `uv tool run` and whose package spec names no exact version, or names a Git source with no ref |
+| `security.mcp-unpinned-package` | warning | a server whose `command` starts a package launcher (`npx`, `npm exec`, `bunx`, `pnpm dlx`, `yarn dlx`, `uvx`, `uv tool run`, `pipx run`, `dnx`), also inside a shell's command string, on a package spec that names no exact version, or a Git source with no ref, or that starts `docker run` or `podman run` on an image with no digest |
+| `security.mcp-literal-credential` | warning | a value of a server's `env`, `headers` or `http_headers` (Codex's name for headers) that holds a credential as written, not a variable reference ([A credential in env or headers](#a-credential-in-env-or-headers)) |
 | `host.copilot.mcp-all-tools` | info | a server whose `tools` list holds `"*"`, in a file Copilot CLI reads |
 | `host.copilot.plugin-manifest-all-tools` | info | the same, inline in the plugin manifest Copilot CLI reads |
 | `host.copilot.mcp-config-json` | warning | a file Copilot CLI reads that is not a JSON object, with or without comments and trailing commas |
@@ -274,6 +344,8 @@ that host's profile."
 read are. `mcp-all-tools` is info: the docs give `["*"]` as the default and the example, and a
 tool call still asks for approval unless the session allows it; the finding shows a reviewer
 what the server may do, and does not fail a run with the default `--fail-on error`.
+`mcp-literal-credential` is a warning, as the hosts' pages ask not to commit a credential, and
+the user's step is to revoke it and replace it with a reference.
 
 #### How a launcher is read
 
@@ -283,22 +355,115 @@ launcher reads them:
 - `npx`, and `npm` with `exec` (or its alias `x`) first. `--package` (and `-p`, for `npx`
   only; in `npm` it is `--parseable`), `--call`/`-c`, `--workspace`/`-w`, `--registry`,
   `--userconfig`, `--globalconfig`, `--prefix`, `--cache`, `--node-options`,
-  `--script-shell` and `--loglevel` take a value, as the npm page and Copilot CLI's "Private
-  npm registry" section list; `-y`/`--yes`, `--no`, `--no-install`, `--ws`/`--workspaces`,
-  `--include-workspace-root`, `--prefer-online`, `--prefer-offline`, `--offline`,
-  `-q`/`--quiet` and `--silent` are flags. npm takes "any npm config value", most with a value,
-  so after another option the next argument may be its value: then no positional argument is
-  read as a package. `npx` reads options up to the first positional argument, and passes what
-  follows to the command; `npm exec` reads them anywhere before `--` ("npm will parse the
-  `--package` option first"). The packages are the `--package` values, else the first
-  positional argument; with `--call` and no `--package`, none.
+  `--script-shell`, `--loglevel` and `--allow-scripts` take a value, as the npm page and
+  Copilot CLI's "Private npm registry" section list; `-y`/`--yes`, `--no`, `--no-install`,
+  `--ws`/`--workspaces`, `--include-workspace-root`, `--prefer-online`, `--prefer-offline`,
+  `--offline`, `-q`/`--quiet`, `--silent`, `--strict-allow-scripts` and
+  `--dangerously-allow-all-scripts` are flags. npm takes "any npm config value", most with a
+  value, so after another option the next argument may be its value: then no positional
+  argument is read as a package. `npx` reads options up to the first positional argument, and
+  passes what follows to the command; it reads no value after an npm Boolean option, so in
+  `npx --yes false ...` the package is `false`, but reads a following `true` or `false` as the
+  value of `--no`, which it expands to `--no-yes`
+  ([`npx-cli.js`](https://github.com/npm/cli/blob/7acc37758c66bd6c7fb04d80e21b61c2e886a71a/bin/npx-cli.js)
+  puts `--` before the first argument that is neither an option nor the value of one, and takes
+  a value only after an option that is not an npm Boolean one). `npm exec` reads them anywhere
+  before `--` ("npm will parse the `--package` option first"), and a following `true` or
+  `false` as a flag's value. The packages are the `--package` values, else the first
+  positional argument; with `--call` and no `--package`, none. With `-h`, `-H`, `-?`, `--help`
+  or `--usage`, npm prints the usage, with `-v` or `--version` its version, and with
+  `--versions` it runs `npm version`, and runs no command
+  ([`lib/npm.js`](https://github.com/npm/cli/blob/7acc37758c66bd6c7fb04d80e21b61c2e886a71a/lib/npm.js);
+  the `usage`, `version` and `versions` definitions of `@npmcli/config`), so none is read.
+  Each is a Boolean setting, read as
+  [nopt](https://github.com/npm/nopt/blob/9c341d2f1f166e8856a913ad111142f2319ff8f4/lib/nopt-lib.js) reads one: the last value
+  given counts, any value but `false` turns it on (`--usage=1`), and `--no-usage` turns it
+  off.
 - `uvx`, and `uv` with `tool run` first: options come before the command. The options that
   take a value are those the CLI reference lists for `uv tool run` with a value, such as
   `--from`, `--with`/`-w`, `--python`/`-p` and `--index`; a short option's value may be
   attached (`-whelper`). The packages are the `--from` value, else the command, and each
   requirement of each `--with` value, a list split at each comma before a name (not one inside
-  `[extras]` or before a version clause). The command `python`, with or without a version, is
-  no package.
+  `[extras]` or before a version clause). A `--from` value or a command that names a Python
+  interpreter is no package: uv reads `python` or an implementation's long name (`cpython`,
+  `pypy`, `graalpy`, `pyodide`), in any case, alone, with `@<version>`, or followed by a
+  version request of the page's formats (`3.12`, `>=3.12,<3.13`, `3.13t`, `3.12.0d`,
+  `3.13+freethreaded`), a version with a minor part also with a PEP 440 pre-release
+  (`3.13rc1`, `3.13-rc1`, `>=3.13rc1`), as
+  [`PythonRequest::try_from_tool_name`](https://github.com/astral-sh/uv/blob/26bb5c78b06c26b55bf29f766eeb5ab703ad0f1d/crates/uv-python-types/src/request.rs)
+  reads a tool name; any other name, such as `python-lsp-server` or `cp312`, is a package.
+  Help or the version, also in a cluster of short options before any option that takes a
+  value (`-vh`), prints it and runs nothing, so none is read.
+- `bunx`, and `bun` with `x` first: as `npx`, options up to the package ("The `--bun` flag must
+  occur _before_ the executable name"); `-p`/`--package`, `--cwd`, `--env-file`,
+  `--minimum-release-age` and `--registry` take a value, the page's other flags do not, nor do
+  `-b` (`--bun`), and npm's `-y`/`--yes` and `--no`/`-n`, which bunx's parser
+  ([`bunx_command.rs`](https://github.com/oven-sh/bun/blob/dab3439b1193/src/runtime/cli/bunx_command.rs))
+  takes as flags. The packages are the `--package` values, else the first positional argument.
+- `pnpm dlx`, `pnpx` and `pnx` (the page's aliases): `--package`, `--allow-build`,
+  `--minimum-release-age`, `--minimum-release-age-exclude`, `--cpu`, `--os` and `--libc` take a
+  value; `--shell-mode`/`-c` and `--silent`/`-s` are flags. The packages are the `--package`
+  values, else the first positional argument, which pnpm installs in shell mode too
+  ([`dlx.ts`](https://github.com/pnpm/pnpm/blob/v10.0.0/exec/plugin-commands-script-runners/src/dlx.ts):
+  `opts.package ?? [command]`).
+- `yarn dlx`: `-p`/`--package` takes a value and `-q`/`--quiet` is a flag; the packages are the
+  `--package` values, else the command.
+- After an option the lists above do not know, as for npm, no positional argument is read as a
+  package.
+- `pipx run`: options come before the app (`app ...`, the rest of the line); `--spec`,
+  `--with`, `--python`, `--python-args`, `--fetch-python`, `--index-url`/`-i`, `--pip-args`,
+  `--cooldown` and `--backend` take a value, as the CLI reference lists them. The packages are
+  each `--with` value and the last `--spec` value, else the app, which pipx reads as a
+  requirement ([`run.py`](https://github.com/pypa/pipx/blob/main/src/pipx/commands/run.py)),
+  unless it ends in `.py` or is a URL, or `--path` or `--pypackages` asks for a local one;
+  pipx also runs a local file of any other name, which the check, reading no file, reports as
+  a package. With no app, which pipx refuses, or after an option the reference does not list,
+  none is read.
+- `dnx`, and `dotnet` with `tool execute` (or its alias `tool exec`) or `dnx` first: the first positional argument is the
+  package, `<id>[@<version>]`; options may come before or after it, up to `--`, and the page's
+  `--source`, `--add-source`, `--configfile`, `--framework`, `-a`/`--arch` and
+  `-v`/`--verbosity` take a value, as does `--version`, which the SDK's command reads as the
+  version of a package with none; a value may follow a space, `=` or `:`
+  ([System.CommandLine](https://learn.microsoft.com/en-us/dotnet/standard/commandline/syntax#option-argument-delimiters)).
+- `docker run` and `podman run`, also as `container run`: both read options up to the image,
+  the first positional argument. The options that take a value are those of the `docker run`
+  reference's options table whose type is not `bool`, with the aliases it hides (`--net`,
+  `--net-alias`, `--dns-opt`, registered with a value in
+  [`opts.go`](https://github.com/docker/cli/blob/58061ce5aee82acd508c2d43605dbd7b18fb05de/cli/command/container/opts.go)),
+  and those of the `podman run` man page written `**--name**=*value*`; short flags may be
+  clustered (`-it`), and a short option's value may be attached (`-p8080:80`). Help, and
+  Podman's `--rootfs`, which runs a folder, not an image, read no image, unless given a false
+  value (`=false`, `=0`, `=f`, as Go reads a boolean); Podman's local transports
+  (`oci-archive:` and the like) are no registry image, `docker://` is one,
+  while for Docker such a prefix is an image name with a tag. The first of several name
+  components is the registry host when it has a `.` or a port, is `localhost`, or has an
+  upper-case letter, as docker's `splitDockerDomain` reads a name. After an option the lists
+  do not know, no image is read.
+- A shell's command string: `sh`, `bash`, `zsh` or `dash` with `-c` (also in a cluster such as
+  `-lc`, with `-o <option>` read as an option and its value) runs the first argument after its
+  options as a command ([`sh`](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/sh.html));
+  `cmd` with `/c` or `/k`, after its other switches, runs the rest of its arguments. The string
+  is read as the server's `command` and `args` when it is one simple command: for a POSIX
+  shell, words as `shlex` splits them with POSIX rules, with nothing for the shell to expand or
+  run first (no `|`, `&`, `;`, `<`, `>`, `(`, `)`, `$`, backquote, backslash, `*`, `?`, `[`,
+  `{`, `}`, `!` or line break outside quotes, no `$`, backquote or backslash inside double
+  quotes, no `#` or `~` that starts a word, no reserved word such as `if` or `time` first),
+  after `exec` and the variables set for the command (`NAME=value`); for `cmd`, arguments with
+  none of the characters its page names special for `/c` (`& < > ( ) @ ^ |`, `@` only before
+  the command), no `%` or `!` of a variable, and no quote: one argument split at its spaces,
+  which a host quotes and `cmd` unquotes (its page: "If the first character is an opening
+  quotation mark, it's stripped along with the closing quotation mark"), or several, each one
+  word, when the first, the command, has no space. A POSIX shell given `-n` or `-o noexec`
+  only reads the string and runs nothing, so it is not read. A string in another form that
+  names a launcher, such as `cd /srv && npx -y <package>` or `npx -y "$PKG"`, or a launcher more
+  than 8 shells deep, is reported as `repo.not-checked` (an error) on its line:
+  `server '<name>': the sh -c string names a package launcher in a form the
+  mcp-unpinned-package check does not read`. Whether such a string names a launcher is read
+  after taking out what the shell takes out of a word (quotes, a POSIX shell's backslashes and
+  line continuations, cmd's `^`), so `"do"cker run` names `docker run`. A check that could not
+  read what it reads must not pass, as for every check (`repo.not-checked`); the finding does
+  not guess the package, nor whether the launcher's name is a command there: `echo npx > log`
+  is reported too. A string that names no launcher is not reported in any form.
 
 A package spec is reported when:
 
@@ -311,12 +476,155 @@ A package spec is reported when:
   version and `===` are exact, as is `@<version>`;
 - a Git source has no ref: `github:owner/repo`, `owner/repo`, `git+https://...` with no `#ref`
   (npm; a `#path:` folder or a `#semver:` range is no ref, a `#semver:` exact version is) or no
-  `@ref` (uv).
+  `@ref` (uv, pipx);
+- a NuGet package (`dnx`) has no version, or a version range, such as `2.*` or `[1.0,2.0)`:
+  the SDK reads a bare version, of one to four numbers with a release label, as exact
+  ([`VersionRangeUtilities.cs`](https://github.com/dotnet/sdk/blob/f3f4919724e5d54a0c42983848e9f124eb84e8cc/src/Cli/dotnet/Commands/Tool/Install/VersionRangeUtilities.cs):
+  "interpret 'bare' versions as NuGet exact versions"), as is a range of one version
+  (`[1.2.3]`, or equal inclusive bounds, `[1.2.3,1.2.3]`);
+- an image reference names an image in a registry, with or without a tag, and no digest:
+  `owner/image`, `owner/image:latest`, and `owner/image:1.2.3` too
+  ([An image's tag](#an-images-tag)).
 
 Other specs are not reported: a path, an archive (`.tgz`, `.whl` and the like, with or without
 a folder), a URL, a Git source with a ref (a branch, a tag or a commit; a branch is not told
 apart), a spec with a `$` substitution, whose value is not in the file (`${VERSION}`), or text
-that is no package spec.
+that is no package spec; of images, one with a digest (`owner/image@sha256:...`, with or
+without a tag), an image ID (64 hexadecimal digits), podman's local transports
+(`oci-archive:`, `dir:` and the like), and a reference docker refuses, such as one with an
+upper-case name.
+
+#### An image's tag
+
+The existing reading counts `pkg@1.2.3` as pinned: the registries do not take a version's
+files again (npm's [`npm unpublish`](https://github.com/npm/cli/blob/7acc37758c66bd6c7fb04d80e21b61c2e886a71a/docs/lib/content/commands/npm-unpublish.md):
+"that specific name and version combination can never be reused"; PyPI's
+[publishing troubleshooting](https://docs.pypi.org/publishing/troubleshooting/): "PyPI does
+not allow for a filename to be reused"; NuGet's
+[package creation guide](https://learn.microsoft.com/en-us/nuget/create-packages/creating-a-package-msbuild):
+"Packages are immutable"), so the version names fixed content. A tag of an image does not, a
+version tag included, and the Docker pages say so:
+
+- [`docker image pull`](https://docs.docker.com/reference/cli/docker/image/pull/#pull-an-image-by-digest-immutable-identifier),
+  "Pull an image by digest (immutable identifier)": "When using tags, you can `docker pull` an
+  image again to make sure you have the most up-to-date version of that image. For example,
+  `docker pull ubuntu:26.04` pulls the latest version of the Ubuntu 26.04 image", and pulling
+  by digest "allows you to 'pin' an image to that version".
+- [Building best practices](https://docs.docker.com/build/building/best-practices/#pin-base-image-versions),
+  "Pin base image versions": "Image tags are mutable, meaning a publisher can update a tag to
+  point to a new image."
+- [`docker run`](https://docs.docker.com/reference/cli/docker/container/run/) pulls an image
+  only when it is missing (`--pull`, default `missing`), so a machine that has the tag runs the
+  image it pulled before, and another the image the tag names now: the registry and the cache
+  decide, as for an unpinned package.
+
+So an image is pinned only by a digest, or an image ID; a tag, `latest`, a version or any other,
+is reported, and the finding shows it (`docker run owner/image:1.2.3`), so a reader sees that a
+version tag was read. This departs from the analogy with `pkg@1.2.3` because the pages argue
+otherwise; it is the reading of a reference, not of a version, so no tag is told apart.
+
+#### A credential in env or headers
+
+`security.mcp-literal-credential` reads each server the file writes, whether or not a host
+loads it: under `mcpServers` and under `servers`, else in the bare format; inline in a plugin
+manifest, in each object of its list, an Agent Plugins manifest's too; under `mcp_servers` in
+TOML; each definition of a name in a manifest's list, and a server of a plugin's `.mcp.json`
+that its manifest declares again ([Bounds](#bounds)). A credential is in the file whether or not
+a host starts the server it is written for. In each, it reads the values of `env`, `headers`
+and `http_headers`, which Codex reads for headers in its `config.toml` and in a plugin's JSON
+file alike, whose servers it reads into the same configuration
+([`plugin_config.rs`](https://github.com/openai/codex/blob/cfbdbdcc4a6308425c91e70d30fca332f1bdd530/codex-rs/codex-mcp/src/plugin_config.rs)),
+and reports a value that holds a credential as written:
+
+- a credential's shape, anywhere in the value: a documented prefix, with no letter, digit or
+  `_` right before it, then a random part:
+
+  | Shape | Prefix, then the random part | Source |
+  |---|---|---|
+  | GitHub token | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_` or `github_pat_`, then 30 or more letters, digits or `_` | GitHub's token formats |
+  | AWS access key ID | `AKIA` or `ASIA`, then 16 upper-case letters or digits, and no more | IAM's unique ID prefixes |
+  | Slack token | `xox` and a letter (`xoxb-`, `xoxp-`), `xapp-` or `xwfp-`, then 10 or more letters, digits or `-` | Slack's token types |
+  | `sk-` API key | `sk-` (such as `sk-ant-` or `sk-admin-`), then 20 or more letters, digits, `_` or `-` | Anthropic's API key page, OpenAI's admin key reference |
+  | Supabase access token | `sbp_`, `sbp_oauth_` or `sbp_v0_`, then 30 or more letters or digits | Supabase's Management API reference, personal access tokens and CLI |
+  | Context7 API key | `ctx7sk-`, then 30 or more letters, digits or `-` | Context7's API keys |
+
+- in a header named `Authorization`, in any case, its credentials as RFC 9110 writes them
+  (section 11.4): an optional scheme, such as `Bearer` or `Basic`, and a space, then a `token68`
+  (section 11.2), the whole header, spaces at its ends aside. After `Basic`, the `token68` is
+  base64 of text with a `:`, a user-id and a password as RFC 7617 (section 2) writes them, of
+  any length; after any other scheme, or none, it is 16 or more characters and holds a random
+  part. An `env` value that is the scheme `Bearer` or `Basic` and a `token68` is read the same
+  way: mcp-remote's README passes an `Authorization` header through `env` as
+  `"AUTH_HEADER": "Bearer <auth-token>"`.
+
+A random part is what a placeholder lacks: a run of 8 or more letters and digits, between other
+characters or the ends, that holds both a letter and a digit. A version in a prefix, such as
+the `api03` of Anthropic's `sk-ant-api03-`, the `v1` of `sk-or-v1-` or the `1` of `xapp-1-`,
+is too short to be one.
+
+A reference holds no credential: before the shapes are read, each of the hosts' references
+([Variable references](#variable-references)), `${VAR}`, `${env:NAME}`, `${input:id}` and
+`$VAR`, is read as a `$`, which no credential holds, so the text on its two sides is not read
+as one; `${VAR:-default}` is read as its default, which is written in the file, also when
+`VAR` is `env` or `input`, as Claude Code reads `${input:-...}`. So
+`Bearer ${TOKEN}` is not reported, nor `${input:<id>}` with no `:-` in its id
+([Bounds](#bounds)), and a credential in a default is.
+
+Placeholders. The hosts' examples write placeholders such as `YOUR-API-KEY`, which a user
+fills in in a copy the review does not see. A value with no random part is read as a
+placeholder: `ghp_` and 36 `x`, `sk-` and words, `Bearer YOUR_TOKEN`,
+`Bearer replace-with-your-token`. A made-up value with letters and digits in a credential's
+shape, as in a test fixture, is reported: its text does not tell it from a real one.
+
+The finding is on the line of the key, and names only the field and the shape:
+`headers value: credentials`, or `env value: a GitHub token`. It never shows the value, the
+server's name or the key. A name is text the file chose, and it can hold the credential itself
+or a part of it: a server named after its token, a key with the token inside it, or a short
+Basic token that starts a longer name, which any preview of the name would show whole. Masking
+names that pass as credentials cannot rule that out, and it hides ordinary names, such as
+`Okta`, which decodes as base64 with a `:` in it. The line, which the finding gives, locates
+the server and the key. Two findings that show alike, such as one credential written for two
+servers, are two findings: each is told apart by its server and key, which only a digest
+keeps.
+
+#### Measured on literal credentials
+
+Measured on 2026-12-29, linting with the six hosts and `rule-packs: [security]`, with this
+change and without it, and comparing the findings; each finding of the rule was then read
+against its file by its key and the value's shape (its length, its character classes and a
+token prefix), never by printing the value.
+
+- **The corpus** ([Corpus](#corpus)): the rule reports none of the 113 `env`, `headers` and
+  `http_headers` values of its servers, and no finding comes or goes (178,491 findings either
+  way). Its 9 `Authorization` headers are each a scheme and a variable reference.
+- **Public samples**, since the corpus holds no true case: GitHub code search on 2026-12-29,
+  each file fetched by its Git blob SHA and put at `<owner>__<repo>/<path>` in one tree per
+  sample, as for [Codex's config.toml files](#measured-on-codexs-configtoml-files). The search
+  API gives the first 1,000 results of a query; the `.mcp.json` sample is the union of two runs
+  of its query, whose results differed.
+
+| Sample (query) | Files | Values read | Reported |
+|---|---|---|---|
+| `.codex/config.toml` (`mcp_servers filename:config.toml`) | 604 in 591 repositories | 284 `env`, 18 `http_headers` | 5 |
+| `.mcp.json` (`mcpServers filename:.mcp.json`) | 698 in 667 repositories | 288 `env`, 50 `headers`, 1 `http_headers` | 9 |
+| `.vscode/mcp.json` (`servers filename:mcp.json path:.vscode`) | 788 in 788 repositories | 336 `env`, 113 `headers` | 11 |
+
+No other finding comes or goes in any sample. Each of the 25 findings is a credential written
+in the file, in the shape its detail names, on the reported line: 14 `Authorization` headers,
+each `Bearer` and a value of 20 to 187 characters with letters and digits (such as a UUID, a
+prefix and 32 random characters, or a JSON Web Token), and none a reference or a word; 5
+Supabase access tokens (`sbp_` and 40 hexadecimal digits); 3 `sk-` API keys, 2 Context7 API
+keys (`ctx7sk-` and a UUID) and a GitHub token (`ghp_` and 36 characters, 8 of them digits).
+Precision is 25 of 25.
+
+Not reported, as placeholders: 4 `Authorization` values in the `config.toml` sample (in one
+demo repository, `Bearer` and words joined by `-`, three times; in a test fixture, `Basic` and
+words) and the same words in its demo repository's `.mcp.json`; a `ghp_` value of 36 letters
+and no digit in a scanner's test fixture; and in the JSON samples `Bearer` values of words or
+of fewer than 16 characters, and `env` values in capitals and `_` that name the key to fill in.
+
+The Supabase prefixes `sbp_oauth_` and `sbp_v0_` were added after this measurement; the
+samples were not linted again with them.
 
 ### How the files enter the engine
 
@@ -328,32 +636,47 @@ that is no package spec.
   settings, which already stripped comments, uses the same function. A `plugin.json` is read
   with the `json` parser, and a file whose name ends in `.toml` with the `toml` parser
   (`frontmatter.parse_toml`, [How a config.toml is read](#how-a-configtoml-is-read)).
-- Two check types, `mcp-unpinned-package` and `mcp-all-tools`, read the parsed object. They
-  are mapping checks: as for every such check, a file that does not parse gets
+- Three check types, `mcp-unpinned-package`, `mcp-literal-credential` and `mcp-all-tools`,
+  read the parsed object. They are mapping checks: as for every such check, a file that does
+  not parse gets
   `repo.frontmatter-unchecked` unless a rule of a selected host reports the error, as
   `host.copilot.mcp-config-json` does for the files Copilot CLI reads. That holds for the
   file's other kinds too: a `.mcp.json` that is not a JSON object and is also of a kind a
   repository rule reads gets the host's warning in place of the error, since the one error is
   reported once.
-- A finding's line is the line of the package spec, or of the `"*"`; its detail names the
-  server and, for a launcher, the launcher and the spec, such as
-  `server 'docs': uvx markitdown-mcp`.
+- A finding's line is the line of the package spec, of the `"*"`, or of the key whose value
+  holds a credential; its detail names the server and, for a launcher, the launcher and the
+  spec, such as `server 'docs': uvx markitdown-mcp`; for a credential, only the field and the
+  shape, such as `env value: a GitHub token`.
 
 ### Left out
 
-- **A literal credential in `env` or `headers`.** In the corpus, 111 `env` and `headers`
-  values hold 35 whose name reads as a credential (`TOKEN`, `SECRET`, `PASSW`, `API_KEY`,
-  `AUTH` and the like); 33 of them are variable references, and the other two are not
-  credentials: a flag (`..._DISABLE_IMPLICIT_TOKEN` set to `1`) and a path
-  (`..._TOKEN_FILE`). A rule on the name alone reports 2 values, both false; the corpus holds
-  no true case to measure a narrower rule against (#430).
-- **Other launchers**: `pipx run`, `bunx`, `pnpm dlx`, `yarn dlx`, `dnx`, `docker run` (an
-  image with no digest), `uv run --with`, and a launcher inside a shell string
-  (`bash -c "uvx ..."`) or behind
-  `cmd /c`. The corpus starts none of the first four; it starts `docker run` 4 times (one image
-  with a digest, one with a version tag, one `:latest`, one untagged), `dnx` once, with an
-  exact version, and `uvx` inside a shell string in 2 entries (#431). The `config.toml` sample
-  runs `uv run --with` once, on a range
+- **A credential by its name alone**, a value of no known shape under a name that reads as a
+  credential (`TOKEN`, `SECRET`, `API_KEY` and the like). In the corpus, 111 `env` and
+  `headers` values hold 35 such names; 33 of them are variable references, and the other two
+  are not credentials: a flag (`..._DISABLE_IMPLICIT_TOKEN` set to `1`) and a path
+  (`..._TOKEN_FILE`). The samples of
+  [Measured on literal credentials](#measured-on-literal-credentials) add a secret manager's
+  reference (`op://...`), a credential class name (`AzureCliCredential`), more paths, and
+  placeholders. The values there that may be a credential of no known shape are few:
+  passwords of 5 to 10 lower-case letters (MySQL, Postgres, RabbitMQ, a game server's RCON)
+  and one value under a `..._SECRET` name in an example app, words and a UUID; whether any is
+  in use cannot be told from the file. A long random value under any name is no better: those
+  samples hold a UUID organization ID in a header, a SHA-256 digest and a wallet address in
+  `env`.
+- **Other credential shapes**, such as Google's `AIza`, GitLab's `glpat-`, npm's `npm_`,
+  Hugging Face's `hf_` or Stripe's `sk_live_`: none is in the `env` or `headers` of the corpus
+  or the samples. A JSON Web Token in an `Authorization` header is reported as its credentials.
+- **A credential elsewhere in a server entry**, such as in `args` or in the query of a `url`:
+  not read. The rule's shapes are in `args` 4 times in the samples (2 Context7 API keys in the
+  `config.toml` sample, 2 Supabase access tokens after `--access-token` in the `.vscode/mcp.json`
+  sample), in no `url`, and nowhere in the corpus. Codex's `oauth.client_secret`, where
+  `codex mcp add --oauth-client-secret` stores a secret, is not read either; none of the 604
+  `config.toml` files sets it.
+- **Other launchers**: `uv run --with`, which installs a package for a script, a launcher behind
+  another wrapper, such as `powershell -Command`, `wsl`, `mise x --` or `env`, and global
+  options before a launcher's subcommand (`docker --context <name> run`, `pnpm --dir <dir>
+  dlx`). The `config.toml` sample runs `uv run --with` once, on a range
   ([Measured on Codex's config.toml files](#measured-on-codexs-configtoml-files)).
 - **A wildcard elsewhere**: the Codex page documents `enabled_tools` as a tool allow list and
   no wildcard for it; Claude Code's `.mcp.json` has no `tools` field.
@@ -400,10 +723,59 @@ differ from the launcher:
   a token; a query or a fragment is masked to the end of the spec, tabs and line breaks
   included, which a URL parser drops; the rest of the spec is shown as
   written.
-- Where this reading differs from a launcher's own parser, such as a help flag inside an
-  option cluster, an interpreter variant (`python3.13d`), a value npx reads as a positional
-  argument, or an npm flag not in the list, the check can report a spec the launcher does not
-  install, or miss one (#434).
+- Where this reading differs from a launcher's own parser, the check can report a spec the
+  launcher does not install, or miss one. Such cases: an interpreter request in a spelling
+  outside uv's documented formats, which uv's parser may read the other way
+  (`python3.256`, a number above 255, is a package), and `pythonw`,
+  which uv reads as Python on Windows only; a cluster of npm short options (`-yh`), read as one option the
+  check does not know; and, before the package of `npx`, an option not in the lists above,
+  after which the check reads no package, while npx reads the next argument as the package
+  when npm defines the option as Boolean, else as its value unless it starts with `-`. So npx
+  also reads any such argument after `--no` or another `--no-` option as its value and goes on
+  reading options, where the check reads only `true` or `false` and stops at the next
+  argument; and it expands an alias given a value, such as `-h=false`, to `--usage false`,
+  which leaves usage on, where the check reads it as off. nopt reads a value other than
+  `true` or `false` given with `=` to a Boolean option, such as `--usage=1`, as a positional
+  argument; the check reads no argument from it.
+- A file named `plugin.json` that a `kinds` map gives the `mcp-config` kind is read as a
+  plugin manifest, strict JSON with inline servers only: Copilot CLI reads a `plugin.json` at
+  a plugin's root as its manifest, and any folder may be a plugin's root, so the name does not
+  tell a manifest from another file. Such a file with comments gets `repo.frontmatter-unchecked`,
+  as any file of the kind that does not parse.
+- `pipx run` reads its options with Python's `argparse`, which also takes an unambiguous
+  prefix of a long option (`--spe` for `--spec`); the check reads the names as written, so
+  such a prefix is an option it does not know, and no package is read after it. `bunx`,
+  `pnpm dlx` and `yarn dlx` take more options than their pages list, such as pnpm's
+  configuration options; after one, no package is read.
+- `docker run` reads a value after its hidden aliases `--net`, `--net-alias` and `--dns-opt`,
+  and the check does too; another option it does not list is an option the check does not
+  know, and no image is read after it. Podman resolves
+  a short name, such as `owner/image`, through the registries in `registries.conf`, so which
+  registry gives the image is not in the file either; it is reported as any image with no
+  digest.
+- A shell string is read only in its simple forms ([How a launcher is read](#how-a-launcher-is-read)).
+  A POSIX shell reads its options as the check does only for the flags and options listed;
+  after another long option, the string is not read and nothing is reported. `cmd`'s page also
+  asks for quotes around ``[ ] { } = ; ' + , ` ~``, which the check reads as part of a word:
+  the page does not say what `/c` does with them unquoted. How a host joins `args` into a
+  Windows command line is not documented;
+  the check reads one argument with spaces after `/c` as cmd unquotes it, and several as
+  separate words when the first has no space, as a host quotes an argument with spaces and
+  `cmd` strips no quote when the line does not start with one; it reads any other mix as not
+  one simple command. A launcher behind a wrapper word in a simple string, such as
+  `env FOO=1 npx ...` or `nohup npx ...`, is not read, as for a server whose command is that
+  wrapper. In a string that is not read, a launcher whose words something other than space
+  separates, such as a redirection (`docker 2>/dev/null run ...`), is not found, so that
+  string is not reported.
+- `security.mcp-literal-credential` reads a JSON file as its reader gives it: of a key that one
+  object repeats, such as a server's name or an `env` name, only the last value, which is the
+  one JSON readers keep; and in the bare format a server named `mcpServers` or `servers` is
+  read as that key's map of servers. A credential in such a value is not reported.
+- `security.mcp-literal-credential` reads the text after the first `:-` in a reference as its
+  default, whatever comes before it; it does not tell the hosts apart. So a VS Code
+  `${input:<id>}` whose id holds `:-`, such as
+  `${input:profile:-<text>}`, is reported when `<text>` holds a credential, though VS Code
+  reads the whole reference as an input's id.
 
 ## Corpus
 
@@ -425,7 +797,8 @@ through `uvx`; 27 name no version, 12 `@latest`, 3 a range and 4 a Git source wi
 is the pattern the message names: precision 46 of 46. The other `npx` and `uvx` servers name an
 exact version, such as `@azure/mcp@4.0.0-beta.12`, `since-cutoff==0.5.0`, an alias
 `<name>@npm:<package>@0.16.9`, or a Git source with a ref (`github:<owner>/<repo>#v1.3.0`).
-Two entries that run `uvx` inside a shell string are not read (#431).
+Two entries that run `uvx` inside a shell string were not read before #431
+([More launchers](#more-launchers)).
 
 | Repository | File | Line | Server: launcher and spec | Why |
 |---|---|---|---|---|
@@ -506,6 +879,86 @@ of a release called `latest`, which a URL is not read as a package spec
 ([How a launcher is read](#how-a-launcher-is-read)); the others start a local command or
 connect to a URL. None has a `tools` list with `"*"`, and Copilot CLI reads none of them.
 
+### More launchers
+
+Measured on 2026-12-29 for #431, linting with the six hosts and `rule-packs: [security]`, with
+this change and without it (`main` at 0.24.0), and comparing the findings by fingerprint, which
+does not hash the rule's message. Each new finding was read against its file by its launcher
+and its package argument only (for an image, the reference and the options before it).
+
+**The corpus** ([Corpus](#corpus)): of its 524 server entries, the launchers this change adds
+start `docker run` 4 times and `dnx` once, and a shell string names `uvx` in 2; none starts
+`pipx`, `bunx`, `pnpm dlx` or `yarn dlx`. 5 findings come (178,491 to 178,496) and none goes:
+
+| Repository | File | Line | Finding | Why |
+|---|---|---|---|---|
+| anthropics/claude-plugins-official | `external_plugins/terraform/.mcp.json` | 9 | `server 'terraform': docker run hashicorp/terraform-mcp-server:0.4.0` | a version tag |
+| github/awesome-copilot | `plugins/awesome-copilot/mcp.json` | 11 | `server 'awesome-copilot': docker run ghcr.io/microsoft/mcp-dotnet-samples/awesome-copilot:latest` | `:latest` |
+| microsoft/skills | `.vscode/mcp.json` | 91 | `server 'terraform': docker run hashicorp/terraform-mcp-server` | no tag |
+| hashgraph-online/awesome-codex-plugins | `plugins/mimfort/rag_for_git/.mcp.json` | 5 | `server 'reviewer': bash -c uvx rag-reviewer` | `/bin/bash -lc "uvx --from rag-reviewer reviewer-mcp"`, no version |
+| hashgraph-online/awesome-codex-plugins | `plugins/sysevol-ai/CodeNib/.codex-plugin/plugin.json` | 30 | `repo.not-checked`: the `sh -c` string names a package launcher in a form the check does not read | a script of 20 lines that picks `codenib` or `uvx --from "codenib[graph,mcp]>=0.2.5"` at run time |
+
+The image with a digest and `dnx` on an exact version
+(`Microsoft.FluentUI.AspNetCore.McpServer@5.0.0-rc.5-26219.1`) are not reported.
+
+**Public samples**: GitHub code search on 2026-12-29, each file fetched at the commit of its
+search result and checked against the result's Git blob SHA, and put at
+`<owner>__<repo>/<path>` in one tree per sample, as in
+[Measured on literal credentials](#measured-on-literal-credentials). The search API gives the
+first 1,000 results of a query; a file that could not be fetched at its blob SHA was left out
+(one in each of the first two samples).
+The first three samples are the queries of that section; the last is the union of 16 queries,
+`<word> filename:.mcp.json` and `<word> filename:mcp.json` for each of `pipx`, `bunx`, `dlx`,
+`dnx`, `docker`, `podman`, `bash` and `cmd`, the first 300 results of each, so it is chosen for
+these launchers and is not a random sample.
+
+| Sample (query) | Files | Warnings added | `repo.not-checked` added | Removed |
+|---|---|---|---|---|
+| `.mcp.json` (`mcpServers filename:.mcp.json`) | 713 | 21: `cmd /c` 7, `docker run` 5, `pnpx` 4, `bunx` 4, `yarn dlx` 1 | 1 | 0 |
+| `.vscode/mcp.json` (`servers filename:mcp.json path:.vscode`) | 790 | 90: `docker run` 60, `cmd /c` 12, `bunx` 11, `pnpm dlx` 5, `podman run` 2 | 0 | 0 |
+| `.codex/config.toml` (`mcp_servers filename:config.toml`) | 607 | 45: `pnpm dlx` 21, `cmd /c` 16, `bunx` 6, `docker run` 2 | 7 | 0 |
+| Launchers (the 16 queries above) | 2,532 | 1,597: `bunx` and `bun x` 427, `pnpm dlx` 313, `cmd /c` 300, `docker run` 280, `dnx` and `dotnet` 152, `pipx run` 51, `podman run` 37, a POSIX shell's `-c` 18, `yarn dlx` 15, `pnpx` 4 | 93 | 0 |
+
+In the first three samples every new finding was read against its file. Each warning is the
+pattern its detail names, on the line of its spec, and its package
+argument is the one the launcher installs: every `cmd /c` one is `npx` on a package with no
+version or `@latest`; the `bunx`, `pnpx`, `pnpm dlx` and `yarn dlx` ones are a package with no
+version or `@latest` (5 of the `bunx` ones pass `--no-install`, which runs an installed copy and
+fetches none, and 4 pass `-y`; the file still names no version); of the 69 images, 46 have no tag, 5 `:latest`,
+17 a version tag (such as `ghcr.io/github/github-mcp-server:1.0.2`), and 1 the tag `local` of a
+local build. No image in these three samples has a digest. Each `repo.not-checked` is a string
+with `$`, `;`, `&&` or a script around a launcher, such as `token=$(gh auth token) ...; exec npx
+-y mcp-remote ...`; 2 of the 8 name an exact version inside (`fallow@4.0.1`,
+`firecrawl-mcp@3.42.0`), which the check does not read out of such a string. The `docker`
+servers not read start `docker mcp gateway run` or `docker compose`, not `docker run`.
+
+In the launchers sample, 4 findings of each launcher, drawn at random (74 in all), were read the
+same way, each right: such as `pipx run --python /usr/local/bin/python3.12 analytics-mcp`,
+`dnx Community.Mcp.DotNet@1.*`, `dotnet dnx -y uno.devserver --mcp-app` (the package after a
+flag), `cmd /c dnx NuGet.Mcp.Server --source <feed> --yes`, `podman run ... --tmpfs <spec> -v
+<spec> ... ghcr.io/ebirn/rea-container:latest` and `sh -c "exec podman run -i --rm --pull
+newer docker.io/timsmart/effect-mcp"`; its `repo.not-checked` strings are scripts such as
+`source .env && npx -y ... "$PG_DATABASE_URL"`. After the first review round, `bunx -y` is
+read (136 more findings, 2 of them under `cmd /c`, such as `bunx -y @upstash/context7-mcp`),
+and 4 `cmd /c npx` servers with an argument holding a space after the package, such as a
+Windows path, went from `repo.not-checked` to a warning on the package; those 4, and 6 of the
+136 drawn at random, were read too, each right. Its servers that start `docker` or `podman`
+and are not read start `docker mcp gateway run`, `docker compose` or `docker exec` (or
+`podman exec`), and one runs `pipx` with no `run`.
+
+### Launcher edge cases
+
+Measured for #434 as for [More launchers](#more-launchers), with this change and without it
+(`main` after #431), on the corpus and on the first three public samples of that section (the
+same files). No finding comes or goes: the corpus has 178,496 findings with and without it, and
+the `.mcp.json`, `.vscode/mcp.json` and `.codex/config.toml` samples 306, 512 and 307. None of
+their servers takes a path this change reads otherwise: of their 119 `uvx` servers, none
+starts a command or `--from` value that begins with an interpreter's name, the one `python`
+command among them comes after `--from`, which names the package, and none has a cluster of
+short options with `h` or `V`; of their 998 `npx` and `npm exec` servers, none passes a usage
+option, an install-script switch, or `true` or `false`; and each tree is linted at its root,
+where the `.github` reading does not change (the corpus holds no `.github/mcp.json`).
+
 ## Codex's config.toml
 
 Read on 2026-12-24. The source links are to the Codex source at `rust-v0.180.0`.
@@ -581,9 +1034,11 @@ no page names it and the loader at that tag reads no such file, so it is not in 
 - **Servers**: the members of the top-level `mcp_servers` table whose value is a table, read
   for a launcher as a JSON server is ([How a launcher is read](#how-a-launcher-is-read)). Codex
   has no other key for them and no bare format.
-- **Rules**: of the shipped rules, `security.mcp-unpinned-package` only, as the launchers are
-  the same whatever the file's format; a repository rule of the `mcp-unpinned-package` type
-  reads the servers too. The `mcp-all-tools` check, the `copilot` host's, reads none: Copilot
+- **Rules**: of the shipped rules, `security.mcp-unpinned-package`, as the launchers are
+  the same whatever the file's format, and `security.mcp-literal-credential`, which reads
+  `env`, `headers` and `http_headers` ([A credential in env or headers](#a-credential-in-env-or-headers));
+  a repository rule of either type reads the servers too. The `mcp-all-tools` check, the
+  `copilot` host's, reads none: Copilot
   CLI reads no TOML. The format is the parser's that read the file in the rule's role, so a
   `.toml` file of another kind, such as one a config reads as Markdown, keeps its frontmatter.
 - **No `codex` host rule.** The one Codex behavior a host rule could report is a file that is
@@ -611,14 +1066,24 @@ no page names it and the loader at that tag reads no such file, so it is not in 
   on the other.
 - A BOM at the start is skipped, as Codex's reader skips it.
 - A file that is not TOML is the error `not TOML`, on the line the reader names (or the last
-  line, for an error at the end of the document, and line 1 for an integer longer than Python
-  converts). The reader's own message is not shown: it can quote the file, such as a table
+  line, for an error at the end of the document). The reader's own message is not shown: it
+  can quote the file, such as a table
   name it says is declared twice, and it differs between Python versions and Tomli releases,
   which would move a fingerprint. An integer outside the 64-bit range, which Python's readers
   take, is `not TOML: an integer outside 64 bits`, on its line: Codex's reader refuses it, as
   TOML requires, its `toml::Value` holding an `i64`
   ([`toml` 0.9.11 `value.rs#L438-L448`](https://github.com/toml-rs/toml/blob/toml-v0.9.11/crates/toml/src/value.rs#L438-L448),
   [`de/deserializer/value.rs#L95-L106`](https://github.com/toml-rs/toml/blob/toml-v0.9.11/crates/toml/src/de/deserializer/value.rs#L95-L106)).
+  So is a decimal integer of more digits than Python's `int()` converts (4,300 by default), on
+  which the reader stops without naming a position: the walk below reads the text up to it,
+  which the reader has accepted, and gives its line. Of several, the first in the file is
+  reported, whatever `int()` converts. The walk stops there, so an array or table nested
+  deeper than 100 levels after it is not reported, nor are key path parts past 1,000,000
+  before or after it, which the walk reports only at its end; a key or table header of over
+  100 parts is found before the reader runs, so it is reported wherever it is. A syntax error
+  the reader names a position for is reported in place of every integer, as the walk does
+  not run then, unless a decimal integer `int()` refuses comes before it, where the reader
+  stops first: for such a file, the error follows the digit limit.
 - The reader gives values without their positions, so `_TomlWalk` walks the text the
   reader has accepted and records the line of each key, table and array item by key path, as
   `_json_key_lines` does for JSON: table headers, an array of tables by its index, dotted and
@@ -633,9 +1098,11 @@ no page names it and the loader at that tag reads no such file, so it is not in 
   (`TOML has over 1,000,000 key path parts`, on the line where they run out,
   `MAX_PATH_PARTS`), such as 10,000 items 99 levels deep; a flat file, such as a user's 5,000
   trusted projects, stays far below it. Past the parts, the walk keeps no more paths and goes
-  on, so a file past both limits gets the depth error, which is also what a reader that stops
-  first gives (a `RecursionError`, or Tomli's own limit of 400 levels): each Python gives one
-  finding. The 176 files below have at most 178 key paths, 786 parts and 7 levels.
+  on, so a file past both limits gets the depth error, and one past the parts that holds an
+  integer outside 64 bits, before or after, gets the integer's error; the depth error is also
+  what a reader that stops first gives (a `RecursionError`, or Tomli's own limit of 400
+  levels): each Python gives one finding. The 176 files below have at most 178 key paths, 786
+  parts and 7 levels.
 - Before the reader runs, a dotted key or a table header of more than 100 parts is the same
   depth error (`_toml_key_too_deep`, a run of dots outside strings and comments): the reader
   keeps each prefix of a dotted key, so its memory grows by the square of the key's parts, and

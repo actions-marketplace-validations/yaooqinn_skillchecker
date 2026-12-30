@@ -1193,7 +1193,11 @@ class _TomlWalk:
     product of its depth and its items: past MAX_PATH_PARTS parts in all, the walk keeps no more
     paths and goes on, so that a path deeper than MAX_DEPTH, which raises at once, takes
     precedence, as it does where a reader stops first on depth; the depth error is on line 1,
-    where a reader's own limit puts it, so each Python gives one finding."""
+    where a reader's own limit puts it, so each Python gives one finding.
+
+    It stops at the first integer outside 64 bits, in the order of the text, whatever int()
+    converts; so it also runs on a text the reader stopped in at an integer int() refuses,
+    which the reader has read up to there."""
 
     def __init__(self, text: str, line_of: Callable[[int], int]):
         self.text, self.line_of = text, line_of
@@ -1267,19 +1271,34 @@ class _TomlWalk:
                 if text[i] == ",":
                     i = _TOML_GAP.match(text, i + 1).end()
             return i + 1
+        if _toml_integer_outside_64_bits(text, i):
+            raise Unwalkable("not TOML: an integer outside 64 bits", self.line_of(i))
         return _TOML_VALUE.match(text, i).end()
 
 
-def _outside_64_bits(value: object, path: KeyPath = ()) -> KeyPath | None:
-    """The key path of the first integer of `value` outside the 64-bit range, which Codex's
-    TOML reader refuses as TOML requires, and Python's does not; None when there is none.
-    Recursive: called once the walk has bounded the depth."""
-    if isinstance(value, int) and not isinstance(value, bool):
-        return path if not -2 ** 63 <= value < 2 ** 63 else None
-    items = (value.items() if isinstance(value, dict)
-             else enumerate(value) if isinstance(value, list) else ())
-    return next((p for key, item in items
-                 if (p := _outside_64_bits(item, (*path, key))) is not None), None)
+# An integer as the reader reads one: in base 16, 8 or 2, or a decimal one up to the last digit
+# of its run, unless a fraction or an exponent makes it a float. The reader converts those
+# decimal digits before it reads what follows them, and stops there when int() cannot.
+_TOML_INTEGER = re.compile(r"0x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*|0o[0-7](?:_?[0-7])*|0b[01](?:_?[01])*"
+                           r"|[+-]?(?:0|[1-9](?:_?[0-9])*)(?![0-9]|_[0-9]|\.[0-9]|[eE][+-]?[0-9])")
+
+
+def _toml_integer_outside_64_bits(text: str, i: int) -> bool:
+    """Whether the value at `i` is an integer outside the 64-bit range, which Codex's TOML
+    reader refuses as TOML requires, and Python's does not. A date's year reads as an integer
+    here, inside the range. A decimal one of over 19 digits is outside it without int(), which
+    can refuse so many digits."""
+    found = _TOML_INTEGER.match(text, i)
+    if found is None:
+        return False
+    digits = found[0].replace("_", "")
+    if digits[:2] in ("0x", "0o", "0b"):
+        value = int(digits, 0)  # int() converts any number of digits in these bases
+    elif len(digits.lstrip("+-")) > 19:
+        return True
+    else:
+        value = int(digits)
+    return not -2 ** 63 <= value < 2 ** 63
 
 
 def parse_toml(text: str) -> Document:
@@ -1298,9 +1317,17 @@ def parse_toml(text: str) -> Document:
         lines_of_keys = _TomlWalk(text, line_of).run()
     except Unwalkable as exc:
         return Document(lines, {}, error=(str(exc), exc.line))
-    except RecursionError:  # past MAX_DEPTH, where the reader stops; Tomli 2.5 at 400 levels
-        return Document(lines, {}, error=(f"TOML nests deeper than {MAX_DEPTH} levels", 1))
-    except ValueError as exc:  # TOMLDecodeError, or an integer longer than int() converts
+    except (RecursionError, ValueError) as exc:  # TOMLDecodeError among them
+        if not isinstance(exc, tomllib.TOMLDecodeError):
+            # The reader stopped without a position, past MAX_DEPTH where it recurses too deep
+            # (Tomli 2.5 at 400 levels), or at an integer int() refuses, and has read the text up
+            # to there: the walk stops at that depth, or at an integer outside 64 bits before it.
+            try:
+                _TomlWalk(text, line_of).run()
+            except Unwalkable as stop:
+                return Document(lines, {}, error=(str(stop), stop.line))
+            if isinstance(exc, RecursionError):
+                return Document(lines, {}, error=(f"TOML nests deeper than {MAX_DEPTH} levels", 1))
         # The reader counts lines by LF only; the index it names gives the line as counted here.
         at = _TOML_ERROR_AT.search(str(exc))  # else "(at end of document)", or no position
         index = len(text) if isinstance(exc, tomllib.TOMLDecodeError) else 0
@@ -1308,7 +1335,4 @@ def parse_toml(text: str) -> Document:
             starts = [0, *(m.end() for m in re.finditer("\n", text))]
             index = starts[int(at[1]) - 1] + int(at[2]) - 1
         return Document(lines, {}, error=("not TOML", line_of(index)), error_text=str(exc))
-    if (wide := _outside_64_bits(value)) is not None:
-        return Document(lines, {}, error=("not TOML: an integer outside 64 bits",
-                                          lines_of_keys[wide]))
     return Document(lines, value, lines_of_keys)

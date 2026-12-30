@@ -47,7 +47,7 @@ whatever names reach it (a link, or `pkg` and `PKG` on a case-insensitive volume
 Exit codes: `0` no finding at or above `--fail-on`; `1` at least one; `2` bad input, such as
 an unknown host, a malformed config or a path that is not a directory.
 
-`skillchecker --version` prints the installed version, such as `skillchecker 0.23.0`, and exits
+`skillchecker --version` prints the installed version, such as `skillchecker 0.24.0`, and exits
 `0`. `skillchecker baseline write` writes a baseline that hides every current finding
 ([Write a baseline](#write-a-baseline)).
 
@@ -249,7 +249,7 @@ measurement are in [docs/security-judge.md](docs/security-judge.md).
 
 ```yaml
 - uses: actions/checkout@v7
-- uses: yaooqinn/skillchecker@v0.23.0
+- uses: yaooqinn/skillchecker@v0.24.0
   with:
     paths: .
     hosts: spec,claude-code,copilot
@@ -294,7 +294,7 @@ resources:
     - repository: skillchecker
       type: github
       name: yaooqinn/skillchecker
-      ref: refs/tags/v0.23.0
+      ref: refs/tags/v0.24.0
       endpoint: github  # a GitHub service connection in your project
 
 steps:
@@ -311,7 +311,7 @@ steps:
 | `hosts` | empty | Comma-separated host profiles; empty means the hosts in the config. |
 | `config` | empty | Config file used for every path. |
 | `failOn` | `error` | Fail the step at this severity or higher: `error`, `warning`, `info` or `never`. |
-| `version` | `0.23.0` | The skillchecker version installed from PyPI. |
+| `version` | `0.24.0` | The skillchecker version installed from PyPI. |
 | `pythonVersion` | `3.13` | The Python version `UsePythonVersion@0` selects. |
 
 Each error or warning finding is a `task.logissue` command with the file, line, column and
@@ -343,7 +343,7 @@ its own error stays the one the build shows:
       set -e
       venv=$(mktemp -d "$AGENT_TEMPDIRECTORY/skillchecker-sarif.XXXXXX")
       python -I -m venv "$venv"
-      "$venv/bin/python" -I -m pip install --quiet "skillchecker==0.23.0"
+      "$venv/bin/python" -I -m pip install --quiet "skillchecker==0.24.0"
       mkdir -p "$AGENT_TEMPDIRECTORY/sarif"
       sarif=$(mktemp "$AGENT_TEMPDIRECTORY/skillchecker.sarif.XXXXXX")
       "$venv/bin/python" -I -m skillchecker lint --format sarif --fail-on never -- . > "$sarif"
@@ -496,7 +496,8 @@ Plugins manifest none; a server a Claude Code manifest declares replaces one of 
 the plugin's `.mcp.json`. A file of the kind whose name ends in `.toml`, such as Codex's
 `.codex/config.toml`, is read as TOML instead, with Python's `tomllib` (Tomli on Python
 3.10), and its servers are the tables under `mcp_servers`; of the shipped rules, only
-`security.mcp-unpinned-package` reads them ([design](docs/mcp-config.md#codexs-configtoml)).
+`security.mcp-unpinned-package` and `security.mcp-literal-credential` read them
+([design](docs/mcp-config.md#codexs-configtoml)).
 
 To decide what a plugin loads, a plugin manifest that repeats a name in an object, at any
 depth, such as `{"name": "p", "skills": "./a", "skills": "./b"}`, is read as one that cannot be
@@ -584,7 +585,7 @@ one reports only `repo.schema-unchecked` (an error), once for the file, however 
 stop. It names no key and keeps no other finding of that check, since which key a schema meets
 first, and what it finds before, can change from run to run. Quote such keys to have them
 checked. A schema check that recurses past Python's recursion limit on a deeply nested value,
-such as `uniqueItems` comparing two arrays nested hundreds deep, stops too: it reports
+such as `const` comparing a value nested hundreds deep, stops too: it reports
 `repo.not-checked` (an error) for the file in place of that check's other findings.
 
 Like the reference parser, the frontmatter ends at the first later line that is `---`, even
@@ -754,8 +755,9 @@ Check types:
 | `max-bytes` | A file larger than `max` bytes. |
 | `chain-max-bytes` | A file that a host reads after others, one per folder from a project root down to the file's folder, and cuts or skips because they leave less than its size of a budget of `max` bytes. In each folder the host reads the first of `names` that is a regular file; the project root is the nearest folder at or above the file's that holds one of `markers` (any entry, links followed; in the lint root, a link whose target leaves it counts, as where it leads is not looked up), and without one only the file's folder is read. A file is cut to the bytes left and loaded, using them, only when the text it keeps is not blank (Rust's `str::trim()`); once nothing is left, the next files are skipped unread. The finding shows the whole bytes of the files loaded on the way, its own included. A file over `max` alone, a blank one, or one that another of `names` in its folder replaces, is not reported; a blank file of at most `max` bytes that is cut inside one of its characters is, as the part kept decodes to U+FFFD and is loaded. Folders above the lint root are not read: a marker there starts the count at the root. |
 | `sibling-absent` | A file with a regular file named `file` next to it (it is not read). `file` is a file name, not a path. |
-| `mcp-unpinned-package` | In a file that declares MCP servers (`mcp-config`, [read so](#files-it-checks)), a server that starts `npx`, `npm exec`, `uvx` or `uv tool run` on a package spec with no exact version, or on a Git source with no ref ([design](docs/mcp-config.md#how-a-launcher-is-read)). Servers under `mcpServers`, else `servers`, else the bare format; in a TOML file, under `mcp_servers`. |
+| `mcp-unpinned-package` | In a file that declares MCP servers (`mcp-config`, [read so](#files-it-checks)), a server that starts `npx`, `npm exec`, `bunx`, `pnpm dlx`, `yarn dlx`, `uvx`, `uv tool run`, `pipx run` or `dnx` on a package spec with no exact version, or on a Git source with no ref, or `docker run` or `podman run` on an image with no digest, also inside a POSIX shell's `-c` string or after `cmd /c` when that string is one simple command; a string in another form that names a launcher is reported as `repo.not-checked` ([design](docs/mcp-config.md#how-a-launcher-is-read)). Servers under `mcpServers`, else `servers`, else the bare format; in a TOML file, under `mcp_servers`. |
 | `mcp-all-tools` | In such a file, a server with a `command` or a `url` whose `tools` list holds `"*"`, as Copilot CLI reads it: under `mcpServers` or in the bare format, not under `servers`. |
+| `mcp-literal-credential` | In such a file, a value of a server's `env`, `headers` or `http_headers` (Codex's name for headers) that holds a credential as written ([design](docs/mcp-config.md#a-credential-in-env-or-headers)), in each server the file writes: under `mcpServers` and `servers`, else the bare format, in a manifest's list, and in TOML under `mcp_servers`, also one a host would replace or leave out. The detail names the field and the credential's shape, never the server, the key or the value. |
 
 With `extension-contributes: chatSkills`, `in-root` also accepts a file that an entry of
 `contributes.chatSkills` names in a `package.json` in a directory of the lint root at or above
@@ -996,28 +998,34 @@ glob in `kinds` and rules that name the kind.
 
 ## Security rule pack
 
-`rule-packs: [security]` in the config adds four shipped rules to the repository rules. They
+`rule-packs: [security]` in the config adds five shipped rules to the repository rules. They
 are off unless the config names the pack, and report with the host `repo`, whatever hosts are
 selected. The first three read every `skill`, `skill-file`, `agents-md` and `agent` file;
-`security.mcp-unpinned-package` reads every `mcp-config` file.
+`security.mcp-unpinned-package` and `security.mcp-literal-credential` read every `mcp-config`
+file.
 
 | Rule | Severity | Reports |
 |---|---|---|
 | `security.invisible-unicode` | error | Unicode tag characters outside the three standard subdivision flags, bidirectional controls, a zero-width space outside Thai, Lao, Tibetan, Myanmar and Khmer text, a zero-width joiner or non-joiner outside emoji and the scripts that use them, a byte order mark after the start of a line |
 | `security.download-and-run` | warning | `curl` or `wget` of a URL piped, in the same command, to a shell or Python that reads its program from the pipe; `bash <(curl <URL>)`, `eval "$(curl <URL>)"`; `iwr <URL> \| iex` |
 | `security.decode-and-run` | warning | Base64 text decoded and piped, in the same command, to a shell or interpreter that reads its program from the pipe, or passed to `eval`, `sh -c`, `exec()` |
-| `security.mcp-unpinned-package` | warning | An MCP server whose `command` is `npx`, `npm exec`, `uvx` or `uv tool run` on a package spec with no exact version, such as `some-mcp`, `some-mcp@latest`, `some-mcp@^1.2` or `some-mcp>=1.0` (also in `--with`), or on a Git source with no ref |
+| `security.mcp-unpinned-package` | warning | An MCP server whose `command` starts a package launcher, `npx`, `npm exec`, `bunx`, `pnpm dlx`, `yarn dlx`, `uvx`, `uv tool run`, `pipx run` or `dnx`, on a package spec with no exact version, such as `some-mcp`, `some-mcp@latest`, `some-mcp@^1.2`, `some-mcp>=1.0` (also in `--with`) or `Some.Mcp@2.*`, or on a Git source with no ref; or `docker run` or `podman run` on an image with no digest, a version tag too (`owner/some-mcp:1.2.3`), as a tag can be moved; also inside a shell's command string (`bash -lc "uvx ..."`, `cmd /c npx ...`) |
+| `security.mcp-literal-credential` | warning | A value of an MCP server's `env`, `headers` or `http_headers` (Codex's name for headers) that holds a credential as written, not a variable reference: a GitHub token, an AWS access key ID, a Slack token, an `sk-` API key, a Supabase access token or a Context7 API key by its documented prefix, or an `Authorization` header's credentials (also an `env` value after `Bearer` or `Basic`); a placeholder, with no run of 8 or more letters and digits that holds both, is not reported (Basic credentials are base64 of a user-id, `:` and a password instead). Each server the file writes is read, also one a host replaces or leaves out; of a key a JSON object repeats, the last value. The detail names the field and the credential's shape, never the server, the key or the value ([design](docs/mcp-config.md#a-credential-in-env-or-headers)) |
 
 `security.mcp-unpinned-package` reads a launcher's arguments as its docs describe them: the
-`npm exec` options and the `uv tool run` options that take a value, the `--package` and
-`--from` values, each requirement of a `--with` list, `uvx python`, which is no package; `npx`
-reads its options up to the package, `npm exec` (and `npm x`) up to `--`. Where it may differ:
-after an npm option it does not list, which may take the next argument as its value, it reads
-no positional argument as a package; a uv option that takes a value and is not in its list is
-read as a flag; a spec with a `$` substitution is not read; a launcher inside a shell string
-(`bash -c "uvx ..."`) or behind `cmd /c` is not read; a Git ref may name a branch; other forms
-where its reading differs from the launcher's own parser can be reported or missed (#434). Other
-launchers, such as `pipx run`, `bunx`, `pnpm dlx` or `docker run`, are not read yet (#431).
+options of each launcher that take a value, the `--package`, `--spec` and `--from` values,
+each requirement of a `--with` list, `uvx python`, which is no package; `npx`, `bunx`,
+`pnpm dlx`, `yarn dlx`, `pipx run`, `docker run` and `podman run` read their options up to the
+package or image, `npm exec` (and `npm x`) and `dnx` up to `--`. A POSIX shell's `-c` string
+(`sh`, `bash`, `zsh`, `dash`) and the command after `cmd /c` are read as a server's command
+when they are one simple command, split with POSIX `shlex` rules or at cmd's spaces, with
+nothing for the shell to expand; a string in another form that names a launcher, such as
+`cd /srv && npx -y some-mcp`, is reported as `repo.not-checked` (an error), as the check
+could not read it. Where it may differ: after an option a launcher's lists do not have, which
+may take the next argument as its value, it reads no positional argument as a package; a uv
+option that takes a value and is not in its list is read as a flag; a spec with a `$`
+substitution is not read; a Git ref may name a branch; other forms where its reading differs
+from the launcher's own parser can be reported or missed (#434).
 The design, the sources and the measurements are in [docs/mcp-config.md](docs/mcp-config.md).
 
 `download-and-run` and `decode-and-run` set `redact: true`, so their findings never print the
@@ -1035,7 +1043,15 @@ trials, with 524 MCP server entries, `security.mcp-unpinned-package` reports 46 
 package with no exact version or a Git source with no ref
 ([measurements](docs/mcp-config.md#corpus-findings)); on 176 public Codex
 `.codex/config.toml` files, with 302 servers, it reports 81, each of the same patterns
-([measurements](docs/mcp-config.md#measured-on-codexs-configtoml-files)).
+([measurements](docs/mcp-config.md#measured-on-codexs-configtoml-files)). The launchers added
+for #431 add 4 servers and 1 `repo.not-checked` in the 32 repositories, and 156 servers and 8
+`repo.not-checked` in 2,110 public `.mcp.json`, `.vscode/mcp.json` and `.codex/config.toml`
+files, each the pattern it names
+([measurements](docs/mcp-config.md#more-launchers)).
+`security.mcp-literal-credential` reports none in the 32 repositories, and 25 in 2,090 public
+`.codex/config.toml`, `.mcp.json` and `.vscode/mcp.json` files, each a credential written in
+the file, measured before the Supabase prefixes `sbp_oauth_` and `sbp_v0_` were added
+([measurements](docs/mcp-config.md#measured-on-literal-credentials)).
 
 The pack is a lint for risky patterns that a reviewer should see, not a malware detector: a
 pattern split across lines or encoded is not seen, and most malicious skills of that test split

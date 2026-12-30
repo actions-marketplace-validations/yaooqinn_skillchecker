@@ -6,8 +6,123 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Upgrading from 0.24.0
+
+- **`security.mcp-unpinned-package` reads more launchers and shell strings (#431):** with
+  `rule-packs: [security]`, the rule now also reads servers that start `bunx` (or `bun x`),
+  `pnpm dlx` (or `pnpx`, `pnx`), `yarn dlx`, `pipx run`, `dnx` (or `dotnet tool execute`,
+  `dotnet tool exec`, `dotnet dnx`), `docker run` or `podman run` (also as `container run`), and a launcher inside
+  a POSIX shell's `-c` string (`sh`, `bash`, `zsh`, `dash`) or after `cmd /c` (or `/k`). So a
+  warning comes for each such server on a package with no exact version or an image with no
+  digest, such as `bunx some-mcp@latest`, `docker run owner/some-mcp:1.2.3` (a version tag
+  too, as a tag can be moved) or `cmd /c npx -y some-mcp`. A shell string that names a
+  launcher but is not one simple command, such as `sh -c "cd /srv && exec npx -y some-mcp"`,
+  now gets `repo.not-checked`, an error, on its line, so a run with the default
+  `--fail-on error` that 0.24.0 passed can fail; a run with `--fail-on warning` or
+  `--fail-on info` can fail on the warnings too. The findings are new, with fingerprints of
+  their own, so a baseline that 0.24.0 wrote does not accept them: to accept one, add its
+  entry, with a reason, to the baseline. The rule's message now also names an image with no
+  digest; the fingerprint does not hash the message, so no finding's fingerprint moves, and no
+  finding 0.24.0 gave goes. A config with neither the pack nor a rule of its own with
+  `check: {type: mcp-unpinned-package}` gets no new finding; such a rule reads the same
+  launchers and gives the same `repo.not-checked`.
+
+### Added
+
+- `security.mcp-unpinned-package` reads more package launchers (#431), each as its page
+  documents its options: `bunx` and `bun x`, `pnpm dlx`, `pnpx` and `pnx`, and `yarn dlx`
+  (npm package specs, read as for `npx`); `pipx run` (`--spec`, `--with`, the app as a
+  requirement, as for `uvx`); `dnx`, `dotnet tool execute`, `dotnet tool exec` and `dotnet dnx` (a NuGet package with
+  no version or a version range, such as `Some.Mcp@2.*`; a bare version is exact, as the SDK
+  reads it); and `docker run` and `podman run`, on an image with no digest, whatever its tag,
+  since the Docker pages say a tag can be moved and a digest pins an image. A launcher inside a
+  shell string is read when the string is one simple command: a POSIX shell's `-c` string split
+  as `shlex` splits it, with nothing for the shell to expand, after `exec` and variables set for
+  the command, and the words after `cmd /c` with none of the characters its page names special;
+  a string in another form that names a launcher is reported as `repo.not-checked`, rather
+  than guessed. On the 32 repositories of the release trials it adds 4 warnings and 1
+  `repo.not-checked`; on 2,110 public `.mcp.json`, `.vscode/mcp.json` and `.codex/config.toml`
+  files it adds 156 warnings and 8 `repo.not-checked`, each the pattern it names, and removes
+  none ([docs/mcp-config.md](docs/mcp-config.md#more-launchers)).
+
+### Fixed
+
+- `security.mcp-unpinned-package` reads more launcher arguments as the launcher does (#434),
+  so a server that installs no package is no longer reported, and one that does is:
+  - `uvx` and `uv tool run` take a command or a `--from` value as a Python interpreter as uv
+    reads a tool name: `python` or an implementation's long name, alone, with `@<version>`,
+    or followed by a version request such as `3.13d`, `3.13rc1`, `3.13-rc1` or
+    `>=3.12,<3.13`, in any case. `uvx python3.13d` and `uvx --from cpython3.12 python` are no
+    longer reported, and `uvx python-lsp-server` or `uvx cp312` (each a package for uv) now
+    is. Help or the version inside a cluster of short options
+    (`uvx -vh some-mcp`) runs nothing and is not reported.
+  - `npm exec` and `npx` with `-h`, `-H`, `-?`, `--help` or `--usage` (usage), `-v` or
+    `--version`, or `--versions` run no command, and are not reported, unless a later value of
+    the same setting turns it off (`--usage=false`, `--no-usage`), as npm reads a Boolean
+    setting. `npx` reads no value after an npm Boolean
+    option, so in `npx --yes false --package=...` the package is `false`, which is reported,
+    and a following `true` or `false` only after `--no`, `--no-usage`, `--no-version` and
+    `--no-versions`, which it does not know as Boolean. npm's `--strict-allow-scripts` and
+    `--dangerously-allow-all-scripts` are flags, so the package after them is read.
+  - A `.github/mcp.json` in the bare format is read when the lint root is the `.github`
+    folder of a Git checkout, as it is from the checkout's root; this also gives
+    `security.mcp-literal-credential` and `host.copilot.mcp-all-tools` their findings there.
+
+  A finding that comes is new, with a fingerprint of its own, so a baseline does not accept
+  it. On the 32 repositories of the release trials and the 2,110 public `.mcp.json`,
+  `.vscode/mcp.json` and `.codex/config.toml` files measured for #431, no finding comes or
+  goes ([docs/mcp-config.md](docs/mcp-config.md#launcher-edge-cases)).
+
+## [0.24.0] - 2026-12-29
+
 ### Upgrading from 0.23.0
 
+- **A new warning rule in the `security` pack, `security.mcp-literal-credential` (#430):** a
+  config with `rule-packs: [security]` now runs it on every `mcp-config` file, so a warning
+  comes for each value of an MCP server's `env`, `headers` or `http_headers` that holds a
+  credential of a shape it reads, written as text (Added, below). A run with
+  `--fail-on warning` or `--fail-on info` that 0.23.0 passed can fail; with the default
+  `--fail-on error`, the exit code does not change. The findings are new, with fingerprints of
+  their own, so a baseline that 0.23.0 wrote does not accept them: to accept one, add its
+  entry, with a reason, to the baseline. The rule moves no other finding's fingerprint, the 16
+  hex digits or the `-N`, as the digits hash the rule id, so no baseline entry stops matching
+  for it. A file of the kind that does not parse gets the finding 0.23.0 gave it, such as
+  `repo.frontmatter-unchecked`, or `host.copilot.mcp-config-json` with the `copilot` host, as
+  `security.mcp-unpinned-package` already read it, and a config without the pack gets no new
+  finding.
+- **`uniqueItems` in a `schema` check compares items by value in one pass (#451):** in a
+  repository rule or a host profile, an array that repeats an item jsonschema's sort kept
+  apart now fails `uniqueItems`, as `[1, 0, 1]` does, so a rule that requires it gets its
+  finding: one with `nan` beside a repeated value, such as TOML's `[1, nan, 1]`, one whose
+  repeats sort around an item Python finds equal to them, such as `[[1], [true], [1]]`, and
+  one whose repeated YAML sets sort around another set, such as
+  `[!!set {a}, !!set {b}, !!set {a}]`. Two `nan` are equal only where the reader gives one
+  object for both, as PyYAML does for every `.nan`; jsonschema 4.22.0 and later find the same,
+  but their sort could keep them apart too, as in `[.nan, 1, .nan]`, and jsonschema 4.18.0 to
+  4.21.1 found them unequal, so with those `[.nan, .nan]` fails now too. An array of two items
+  nested a few hundred levels deep, which 0.23.0 reported as `repo.not-checked`
+  (`the schema check stopped: nests too deeply`) under `uniqueItems`, such as two arrays 331
+  levels deep, is now checked while each item fits under Python's recursion limit: its
+  `repo.not-checked` goes, and the rule's finding comes where items repeat; a deeper item is
+  compared as before. Every other array gets the result it got. So a run that passed can fail,
+  and one that failed can pass; the new findings get fingerprints of their own, and a baseline
+  entry for a `repo.not-checked` that goes no longer matches.
+- **A TOML integer outside 64 bits is found in the order of the file, whatever Python converts
+  (#451):** in a `.codex/config.toml` or another file of a kind read as TOML, a decimal
+  integer of more digits than Python's `int()` converts (4,300 by default) was `not TOML` on
+  line 1; it is now `not TOML: an integer outside 64 bits` on its line, as one written in
+  another base is. Where a file has more than one integer outside 64 bits, the first in the
+  file is the one reported, where it was the first in the order of the tables Python built.
+  The finding that reports it, `repo.frontmatter-unchecked` or a rule that reports the parse
+  failure itself, keeps its id and severity; its line, and for the long decimal integer its
+  detail, can change. `repo.frontmatter-unchecked` keeps its fingerprint, as the detail is not
+  part of it, so a baseline entry for it still matches.
+  An integer outside 64 bits is now the error reported in place of an array or table nested
+  deeper than 100 levels after it, such as `a = 99999999999999999999` before `b = ` and 101
+  nested arrays, and in place of key path parts past 1,000,000 before or after it, which are
+  reported only once the whole file is read; a key or table header of over 100 parts is still
+  reported wherever it is, and so is a syntax error the reader gives a line for, unless a
+  decimal integer of more digits than `int()` converts comes before it.
 - **A regex that `re` cannot compile fails as one it refuses with `re.error` does (#450):** in
   a `schema` check, of a repository rule or of a host profile, a string under `format: regex`
   that Python's `re` refuses with an `OverflowError` or a `ValueError`, such as
@@ -30,8 +145,42 @@ All notable changes to this project are listed here. The format follows
   check's pattern or prefilter, or a `field-pattern` check's pattern, of nested groups is a
   config error that now says `... is not a 'regex'` where it said `nested too deeply`.
 
+### Added
+
+- `security.mcp-literal-credential` (#430), a warning in the `security` pack: a value of an MCP
+  server's `env`, `headers` or `http_headers` (Codex's name for headers) that holds a
+  credential as written, not a variable reference, in every `mcp-config` file, in each server
+  the file writes, also one a host replaces or leaves out. A value is a credential when it
+  holds a GitHub token, an AWS access key ID, a Slack token, an `sk-` API key, a Supabase
+  access token (`sbp_`, also an OAuth `sbp_oauth_` or an `sbp_v0_` one) or a Context7 API key
+  by its documented prefix, with a random part (8 or more
+  letters and digits in a row, both), or, in an `Authorization` header or after `Bearer` or
+  `Basic` in `env`, credentials as RFC
+  9110 writes them: an optional scheme, then 16 or more characters that hold a random part,
+  or, after `Basic`, base64 of a user-id, `:` and a password (RFC 7617). So a placeholder such
+  as `Bearer YOUR_TOKEN` or `sk-or-v1-your-key` is not reported. `${VAR}`, `$VAR`,
+  `${env:NAME}` and `${input:id}` are read as no credential, `${VAR:-default}` as its default.
+  The finding names only the field and the credential's shape, such as `env value: a GitHub
+  token`, never the server, the key or the value: a name can hold the credential. On the
+  32 repositories of the release trials it reports none; on 2,090 public `.codex/config.toml`,
+  `.mcp.json` and `.vscode/mcp.json` files it reports 25, each a credential written in the file
+  (measured before the `sbp_oauth_` and `sbp_v0_` prefixes were added)
+  ([docs/mcp-config.md](docs/mcp-config.md#a-credential-in-env-or-headers)). Not read: a
+  credential of no known shape under a name such as `API_KEY`, and one in `args` or a `url`. A
+  config with the pack gets these findings on upgrade.
+
 ### Fixed
 
+- `uniqueItems` in a `schema` check no longer misses a repeated value: jsonschema sorts the
+  items and compares neighbours, and `nan`, unordered with any number, or an item Python finds
+  equal to two others that jsonschema does not, could keep the two apart. It no longer takes
+  time by the square of the items either, as jsonschema took for items it cannot sort, such as
+  tables. Each item now gets a key equal to another's just when jsonschema finds the two
+  equal, and each key is looked up once; an array with an item too deep for its key is checked
+  by jsonschema as before (#451).
+- A TOML decimal integer of more digits than Python's `int()` converts (4,300 by default) is
+  `not TOML: an integer outside 64 bits` on its own line, as Codex refuses it, where the reader
+  stopped without a position and the error was `not TOML` on line 1 (#451).
 - A `schema` check no longer stops lint with a traceback on a string under `format: regex` that
   Python's `re` cannot compile for a reason other than `re.error`: a repeat count past its
   limit (`OverflowError`) or with more digits than `int()` converts (`ValueError`). The string
@@ -3389,7 +3538,8 @@ First preview release.
 - A GitHub Action that prints findings as annotations and sets an `exit-code` output.
 - Runs on Linux and macOS with Python 3.10 or later. Windows is not supported.
 
-[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/yaooqinn/skillchecker/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/yaooqinn/skillchecker/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/yaooqinn/skillchecker/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/yaooqinn/skillchecker/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/yaooqinn/skillchecker/compare/v0.20.0...v0.21.0
