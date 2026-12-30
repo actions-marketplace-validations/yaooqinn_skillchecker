@@ -132,6 +132,13 @@ def _unpinned_details(tree, command, args):
      "npm exec some-mcp"),
     ("npx", ["-v", "--no-no-version=false", "some-mcp"], "npx some-mcp"),
     ("npm", ["exec", "--usage", "--no-no-no-usage", "some-mcp"], "npm exec some-mcp"),
+    # npx reads the argument after any `--no-` option as its value, and nopt a `no-` in any case.
+    ("npx", ["--package=some-mcp", "--no-no-usage", "false", "--", "some-bin"], "npx some-mcp"),
+    ("npx", ["--no-no-usage", "false", "some-mcp"], "npx some-mcp"),
+    ("npm", ["exec", "--usage", "--NO-no-usage=false", "--package=some-mcp", "--", "some-bin"],
+     "npm exec some-mcp"),
+    # After `--` an argument is no option, whatever it spells.
+    ("npm", ["exec", "--", "--no-no-usage"], "npm exec --no-no-usage"),
     # npx reads no value after a flag (npx-cli.js): `false` is the package, and the rest is its.
     ("npx", ["--yes", "false", "--package=some-mcp@1.2.3"], "npx false"),
     # npx expands --no to --no-yes, which it reads as an option with a value.
@@ -204,6 +211,10 @@ def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     # A specifier's version takes PEP 440's post- and dev-release segments too.
     ("uvx", ["python>=3.13.dev0"]),
     ("uvx", ["--from", "python>=3.12.post1,<3.14", "python"]),
+    ("uvx", ["python>=3.12-1"]),
+    # A label with no number takes one separator, and the next segment another.
+    ("uvx", ["python>=3.13rc..post1"]),
+    ("uvx", ["python>=3.13.post..dev0"]),
     # uv's specifier parser skips whitespace before an operator.
     ("uvx", ["--from", "python >=3.12", "python"]),
     # uv reads a `--from` value as an interpreter request too, and then runs the command in it.
@@ -226,6 +237,8 @@ def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     ("npm", ["exec", "--usage", "--version=false", "some-mcp"]),
     # --no-usage false turns usage back on, as nopt negates the value.
     ("npx", ["--usage", "--no-usage", "false", "some-mcp"]),
+    # Two `no-` cancel: `--no-no-usage` turns usage on.
+    ("npm", ["exec", "--no-no-usage", "--package=some-mcp"]),
     ("npx", ["-h", "some-mcp"]),
     ("npm", ["exec", "some-mcp", "--version"]),
     ("npx", ["--package=some-mcp", "-v", "some-bin"]),

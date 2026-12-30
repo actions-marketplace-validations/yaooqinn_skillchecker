@@ -2419,16 +2419,14 @@ _NPM_VALUED = frozenset({"--package", "--call", "-c", "--workspace", "-w", "--re
 # The npm options after which npm runs no command, by the setting each sets: `usage`, its
 # short forms and `--help`, which print the usage, and `version` and `versions`, which print
 # versions or run `npm version` (lib/npm.js; @npmcli/config's definitions). As nopt reads a
-# Boolean setting, the last value given counts, any value but `false` turns it on, and
-# `--no-<setting>` turns it off.
+# Boolean setting, the last value given counts and any value but `false` turns it on.
 _NPM_NO_EXEC = MappingProxyType({
     "-h": "usage", "-H": "usage", "-?": "usage", "--help": "usage", "--usage": "usage",
-    "--no-usage": "usage", "-v": "version", "--version": "version", "--no-version": "version",
-    "--versions": "versions", "--no-versions": "versions"})
-# nopt drops each `no-` of a long option's name and turns its value over for each one, so two
-# cancel: `--no-no-usage` sets usage as `--usage` does. Only a setting's own name: nopt expands
-# a shorthand such as `--help` only as written, so `--no-no-help` sets no usage.
-_NPM_NO_NO = re.compile(r"\A--(?:no-no-)+(?=(?:no-)?(?:usage|version|versions)(?:=|\Z))")
+    "-v": "version", "--version": "version", "--versions": "versions"})
+# A setting's own name with a `no-` before it, as nopt reads one: each `no-`, in any case,
+# turns the value over (`--no-usage` turns usage off, `--no-no-usage` on). Not a short form:
+# nopt expands one only as written, so `--no-help` sets no usage.
+_NPM_NEGATED = re.compile(r"--((?i:no-)+)(usage|version|versions)")
 _NPM_FLAGS = frozenset({"-y", "--yes", "--no", "--no-install", "--ws", "--workspaces",
                         "--include-workspace-root", "--prefer-online", "--prefer-offline",
                         "--offline", "-q", "--quiet", "--silent", "--strict-allow-scripts",
@@ -2458,11 +2456,12 @@ _UV_VALUED = frozenset({
 # `cp312`, is a package.
 _UV_RELEASE = r"\d+(?:\.\d+){0,2}"
 _UV_PRE = r"(?:[-_.]?(?:a|b|c|rc|alpha|beta|pre|preview)[-_.]?\d*)?"
-# A separator before a post- or dev-release segment is matched only after a digit: after a
-# label, the label's own separator takes it, as uv's parser does, so a version has one
-# reading and a long list of specifiers that does not match fails in linear time.
-_UV_POST_DEV = (r"(?:(?<=\d)-\d+|(?:(?<=\d)[-_.])?(?:post|rev|r)[-_.]?\d*)?"
-                r"(?:(?:(?<=\d)[-_.])?dev[-_.]?\d*)?")
+# A separator before a post- or dev-release segment is matched only where no label ends
+# before it: a label's own separator takes the first one after it, as uv's parser does, so a
+# version has one reading and a long list of specifiers that does not match fails in linear
+# time.
+_UV_POST_DEV = (r"(?:(?<![a-z])-\d+|(?:(?<![a-z])[-_.])?(?:post|rev|r)[-_.]?\d*)?"
+                r"(?:(?:(?<![a-z])[-_.])?dev[-_.]?\d*)?")
 _UV_SPECIFIER = (rf"(?:===|==|~=|!=|<=|>=|<|>)\s*{_UV_RELEASE}"
                  rf"(?:\.\*|{_UV_PRE}{_UV_POST_DEV})\s*")
 _UV_PYTHON = re.compile(
@@ -2493,11 +2492,10 @@ _RUNNERS = {
     # npx reads its options up to the package (`-p` is npx's `--package`, npm's
     # `--parseable`), and, as npx-cli.js splits them, no value after an npm Boolean option,
     # but one after `--no`, which it expands to `--no-yes`, and the other `--no-` options,
-    # which it does not know as Boolean; npm exec up to `--`, and a following `true` or
-    # `false` after any flag.
+    # which it does not know as Boolean (_npm_packages adds a setting's); npm exec up to `--`,
+    # and a following `true` or `false` after any flag.
     "npx": _Runner(_NPM_VALUED, _NPM_FLAGS, frozenset({"--package", "-p"}),
-                   frozenset({"--call", "-c"}),
-                   booleans=frozenset({"--no", "--no-usage", "--no-version", "--no-versions"}),
+                   frozenset({"--call", "-c"}), booleans=frozenset({"--no"}),
                    no_exec=_NPM_NO_EXEC),
     "npm exec": _Runner(_NPM_VALUED, _NPM_FLAGS, frozenset({"--package"}),
                         frozenset({"--call", "-c"}), interleaved=True, booleans=_NPM_FLAGS,
@@ -2526,18 +2524,27 @@ def _npm_packages(args: list, start: int, runner: _Runner) -> list[tuple[int, st
     call or a shell string, the first positional argument, unless an option the runner's
     lists do not know comes before it, which may take it as its value; none when an option
     makes npm run no command, such as `--usage`, unless a later value of its setting turns it
-    off (`--usage=false`)."""
-    if runner.no_exec:  # npm's own runners, which read their options as nopt does
-        args = [_NPM_NO_NO.sub("--", arg) if isinstance(arg, str) else arg for arg in args]
-    options, first = _options(args, start, runner.valued | runner.package, runner.booleans,
+    off (`--usage=false`, `--no-usage`)."""
+    flags, booleans = runner.flags, runner.booleans
+    if runner.no_exec:  # npm's own runners
+        # A setting's name with a `no-` is a flag, which npx reads the next argument after,
+        # and nopt a following `true` or `false`.
+        negated = {name for arg in args[start:] if isinstance(arg, str)
+                   for name in [arg.partition("=")[0]] if _NPM_NEGATED.fullmatch(name)}
+        flags, booleans = flags | negated, booleans | negated
+    options, first = _options(args, start, runner.valued | runner.package, booleans,
                               interleaved=runner.interleaved)
-    settings = {runner.no_exec[name]: (value != "false") != name.startswith("--no-")
-                for name, value, _ in options if name in runner.no_exec}
+    settings = {}
+    for name, value, _ in options:
+        if runner.no_exec and (negation := _NPM_NEGATED.fullmatch(name)):
+            settings[negation[2]] = (value != "false") == (len(negation[1]) // 3 % 2 == 0)
+        elif name in runner.no_exec:
+            settings[runner.no_exec[name]] = value != "false"
     if any(settings.values()):
         return []
     packages = [(i, value) for name, value, i in options if name in runner.package and value]
     if (packages or first is None or any(name in runner.call for name, _, _ in options)
-            or any(value is None and name not in runner.flags
+            or any(value is None and name not in flags
                    for name, value, i in options if i < first)):
         return packages
     return [(first, args[first])]
