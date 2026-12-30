@@ -81,7 +81,8 @@ All notable changes to this project are listed here. The format follows
     option, so in `npx --yes false --package=...` the package is `false`, which is reported.
     After `--no` or a `--no-` option other than `--no-install`, with no `=value`, npx skips a
     next argument that does not start with `-` while it looks for the command, and npm reads
-    that argument as the option's value only if it is `true` or `false`; the check reads such a
+    that argument as the option's value where the option's type takes it (after `--no-yes`,
+    only `true` or `false`); the check reads a `true` or `false`
     value after `--no` and a `no-` form of `usage`, `version` or `versions` (`--no-usage`,
     `--no-no-usage`). npm's `--strict-allow-scripts` and
     `--dangerously-allow-all-scripts` are flags, so the package after them is read.

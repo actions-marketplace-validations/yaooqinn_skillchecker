@@ -2416,17 +2416,17 @@ def _options(args: list, start: int, valued: frozenset[str], booleans: frozenset
 _NPM_VALUED = frozenset({"--package", "--call", "-c", "--workspace", "-w", "--registry",
                          "--userconfig", "--globalconfig", "--prefix", "--cache", "--node-options",
                          "--script-shell", "--loglevel", "--allow-scripts"})
-# The npm options after which npm runs no command, by the setting each sets: `usage`, its
-# short forms and `--help`, which print the usage, and `version` and `versions`, which print
-# versions or run `npm version` (lib/npm.js; @npmcli/config's definitions). As nopt reads a
-# Boolean setting, the last value given counts and any value but `false` turns it on.
+# The npm options after which npm runs no command, by the setting each sets: `usage`, which
+# its short forms and `--help` also set, prints the usage, and `version` (also `-v`) and
+# `versions` print versions or run `npm version` (lib/npm.js; @npmcli/config's definitions).
+# As nopt reads a Boolean setting, the last value given counts and any value but `false`
+# turns it on.
 _NPM_NO_EXEC = MappingProxyType({
-    "-h": "usage", "-H": "usage", "-?": "usage", "--help": "usage", "--usage": "usage",
-    "-v": "version", "--version": "version", "--versions": "versions"})
-# A setting's own name with a `no-` before it, as nopt reads one, after one dash or more:
-# each `no-`, in any case, turns the value over (`--no-usage` turns usage off, `--no-no-usage`
-# on). Not a short form: nopt expands one only as written, so `--no-help` sets no usage.
-_NPM_NEGATED = re.compile(r"-+((?i:no-)+)(usage|version|versions)")
+    "-h": "usage", "-H": "usage", "-?": "usage", "--help": "usage", "-v": "version"})
+# A setting's own name, as nopt reads one: after one dash or more, and each `no-` before it,
+# in any case, turns the value over (`--no-usage` turns usage off, `--no-no-usage` on). Not a
+# short form: nopt expands one only as written, so `--no-help` sets no usage.
+_NPM_SETTING = re.compile(r"-+((?i:no-)*)(usage|version|versions)")
 _NPM_FLAGS = frozenset({"-y", "--yes", "--no", "--no-install", "--ws", "--workspaces",
                         "--include-workspace-root", "--prefer-online", "--prefer-offline",
                         "--offline", "-q", "--quiet", "--silent", "--strict-allow-scripts",
@@ -2527,17 +2527,19 @@ def _npm_packages(args: list, start: int, runner: _Runner) -> list[tuple[int, st
     off (`--usage=false`, `--no-usage`)."""
     flags, booleans = runner.flags, runner.booleans
     if runner.no_exec:  # npm's own runners
-        # A setting's name with a `no-` is a flag, which npx reads the next argument after,
-        # and nopt a following `true` or `false`.
-        negated = {name for arg in args[start:] if isinstance(arg, str)
-                   for name in [arg.partition("=")[0]] if _NPM_NEGATED.fullmatch(name)}
-        flags, booleans = flags | negated, booleans | negated
+        # A setting's own name is a flag. nopt reads a following `true` or `false` as its
+        # value; npx, which splits off the options first (npm exec hands them all to nopt),
+        # only after a `no-` one, which it does not know as Boolean.
+        named = [own for arg in args[start:] if isinstance(arg, str)
+                 if (own := _NPM_SETTING.fullmatch(arg.partition("=")[0]))]
+        flags = flags | {own[0] for own in named}
+        booleans = booleans | {own[0] for own in named if own[1] or runner.interleaved}
     options, first = _options(args, start, runner.valued | runner.package, booleans,
                               interleaved=runner.interleaved)
     settings = {}
     for name, value, _ in options:
-        if runner.no_exec and (negation := _NPM_NEGATED.fullmatch(name)):
-            settings[negation[2]] = (value != "false") == (len(negation[1]) // 3 % 2 == 0)
+        if runner.no_exec and (own := _NPM_SETTING.fullmatch(name)):
+            settings[own[2]] = (value != "false") == (len(own[1]) // 3 % 2 == 0)
         elif name in runner.no_exec:
             settings[runner.no_exec[name]] = value != "false"
     if any(settings.values()):

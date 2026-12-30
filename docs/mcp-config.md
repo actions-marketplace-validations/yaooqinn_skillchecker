@@ -379,7 +379,7 @@ launcher reads them:
   [nopt](https://github.com/npm/nopt/blob/9c341d2f1f166e8856a913ad111142f2319ff8f4/lib/nopt-lib.js) reads one: the last value
   given counts, any value but `false` turns it on (`--usage=1`), and `--no-usage` turns it
   off; each `no-` of the name, in any case, turns the value over, so `--no-no-usage` turns it
-  on, as `--usage` does.
+  on, as `--usage` does, and the name may follow one dash (`-usage`).
 - `uvx`, and `uv` with `tool run` first: options come before the command. The options that
   take a value are those the CLI reference lists for `uv tool run` with a value, such as
   `--from`, `--with`/`-w`, `--python`/`-p` and `--index`; a short option's value may be
@@ -735,14 +735,17 @@ differ from the launcher:
   After one with no `=value`, the check reads no positional package, while npx reads the next
   argument as the package when npm defines the option as Boolean; after another option, npx
   skips a next argument that does not start with `-` and goes on looking for the command, and
-  npm then reads that argument as the option's value only if it is `true` or `false`, else as
-  the command. So after `--no` or a `--no-` option other than `--no-install`, such as
+  npm then reads that argument as the option's value where the option's type takes it (after
+  `--no-yes`, only `true` or `false`), else as the command. So after `--no` or a `--no-`
+  option other than `--no-install`, such as
   `--no-yes`, npx goes on reading options past the next argument. The check reads a following
   `true` or `false` as the value of `--no` and of `usage`, `version` or `versions` after one
   or more `no-` (`--no-usage`, `--no-no-usage`, also after one dash: `-no-usage`), and stops
   at any other argument after them, which it reads as the package, so
   `npx -no-usage tsc --package=typescript@5.6.3` is reported as `npx tsc`, where npm installs
-  the `--package` one. After another such option with no `=value`, it reads no positional
+  the `--package` one, and an option past it is not read, so
+  `npx --package=typescript --no-no-usage tsc --no-usage` is not reported, where the last
+  option turns usage off. After another such option with no `=value`, it reads no positional
   package (`npx --no-yes false --package=some-mcp` is not reported), but it reads a
   `--package` before the first positional argument (`npx --no-yes --package=some-mcp
   some-bin`). npx also expands an alias
@@ -973,11 +976,12 @@ option, an install-script switch, or `true` or `false`; and each tree is linted 
 where the `.github` reading does not change (the corpus holds no `.github/mcp.json`).
 
 The follow-up that reads a specifier's post- and dev-release, whitespace before a specifier,
-a variant only after a digit, and the `no-` forms of npm's `usage`, `version` and `versions`
-was measured the same way, against `main` after #434: again no finding comes or goes (178,496,
-306, 512 and 307 findings with and without it). Of the same 119 `uvx` servers, none has a
-command or `--from` value that begins with an interpreter's name but the one `python` after
-`--from`, and of the 998 `npx` and `npm exec` servers, none passes such a `no-` form.
+a variant only after a digit, and npm's `usage`, `version` and `versions` with `no-` or after
+one dash was measured the same way, against `main` after #434: again no finding comes or goes
+(178,496, 306, 512 and 307 findings with and without it). Of the same 119 `uvx` servers, none
+has a command or `--from` value that begins with an interpreter's name but the one `python`
+after `--from`, and of the 998 `npx` and `npm exec` servers, none passes one of those names
+in any spelling.
 
 ## Codex's config.toml
 

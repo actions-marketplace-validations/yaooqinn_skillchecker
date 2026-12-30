@@ -145,6 +145,9 @@ def _unpinned_details(tree, command, args):
     ("npx", ["-no-usage", "some-mcp"], "npx some-mcp"),
     ("npm", ["exec", "-h", "-no-usage", "--package=some-mcp", "--", "some-bin"],
      "npm exec some-mcp"),
+    ("npm", ["exec", "--no-no-usage", "-usage=false", "--package=some-mcp", "--", "some-bin"],
+     "npm exec some-mcp"),
+    ("npm", ["exec", "-usage", "false", "some-mcp"], "npm exec some-mcp"),
     # npx reads no value after a flag (npx-cli.js): `false` is the package, and the rest is its.
     ("npx", ["--yes", "false", "--package=some-mcp@1.2.3"], "npx false"),
     # npx expands --no to --no-yes, which it reads as an option with a value.
@@ -221,6 +224,7 @@ def test_an_unpinned_package_launcher_is_reported(tree, command, args, shown):
     # A label with no number takes one separator, and the next segment another.
     ("uvx", ["python>=3.13rc..post1"]),
     ("uvx", ["python>=3.13.post..dev0"]),
+    ("uvx", ["python>=3.13rc1.post2.dev3"]),
     # uv's specifier parser skips whitespace before an operator.
     ("uvx", ["--from", "python >=3.12", "python"]),
     # uv reads a `--from` value as an interpreter request too, and then runs the command in it.
@@ -679,6 +683,21 @@ def test_a_github_folder_linted_as_the_root_reads_its_mcp_file_in_the_bare_forma
     assert [p for _, p, _, _ in _pack(root / ".github")] == found
     assert [p for p, _, _ in _credentials(root / ".github")] == found
     assert [p for _, p, *_ in _copilot(root / ".github")] == found
+
+
+def test_a_warning_that_stays_takes_the_number_of_one_that_goes(tree):
+    # Warnings of one file with one detail are numbered in order. The `--from` value, once a
+    # package, is an interpreter request now, so the `--with` warning that stays is the -1.
+    server = _stdio("uvx", "--from", "python>=3.13.dev0", "--with", "python>=3.13.dev0",
+                    "python")
+    root = tree({".mcp.json": _servers(s=server), ".skillchecker.yaml": PACK})
+    [first] = [f.fingerprint for f in run(root, ["spec"]) if f.id == UNPINNED]
+    second = first.removesuffix("-1") + "-2"
+    tree({".skillchecker.yaml": {**PACK, "baseline": "b.yaml"},
+          "b.yaml": f"entries:\n  - fingerprint: {first}\n    reason: r\n"
+                    f"  - fingerprint: {second}\n    reason: r\n"})
+    assert [(f.id, f.message) for f in run(root, ["spec"])] == [
+        ("repo.baseline-unused", f"baseline entry matches no finding: {second}")]
 
 
 @pytest.mark.parametrize("request_", [
