@@ -731,17 +731,21 @@ differ from the launcher:
   outside uv's documented formats, which uv's parser may read the other way
   (`python3.256`, a number above 255, is a package), and `pythonw`,
   which uv reads as Python on Windows only; a cluster of npm short options (`-yh`), read as one option the
-  check does not know; and, before the package of `npx`, an option not in the lists above,
-  after which the check reads no package, while npx reads the next argument as the package
-  when npm defines the option as Boolean, else as its value unless it starts with `-`. So npx
-  also reads any such argument after `--no` or a `--no-` option other than `--no-install`,
-  such as `--no-yes`, as its value and goes on reading options. The check reads a following
+  check does not know; and, before the package of `npx`, an option not in the lists above.
+  After one with no `=value`, the check reads no positional package, while npx reads the next
+  argument as the package when npm defines the option as Boolean; after another option, npx
+  skips a next argument that does not start with `-` and goes on looking for the command, and
+  npm then reads that argument as the option's value only if it is `true` or `false`, else as
+  the command. So after `--no` or a `--no-` option other than `--no-install`, such as
+  `--no-yes`, npx goes on reading options past the next argument. The check reads a following
   `true` or `false` as the value of `--no` and of `usage`, `version` or `versions` after one
-  or more `no-` (`--no-usage`, `--no-no-usage`, also after one dash: `-no-usage`) only, and
-  stops at any other argument after them; after another such option it reads no positional
-  package (`npx --no-yes false --package=some-mcp` is not reported, while a `--package` before
-  the first positional argument, as in `npx --no-yes --package=some-mcp some-bin`, is). npx
-  also expands an alias
+  or more `no-` (`--no-usage`, `--no-no-usage`, also after one dash: `-no-usage`), and stops
+  at any other argument after them, which it reads as the package, so
+  `npx -no-usage tsc --package=typescript@5.6.3` is reported as `npx tsc`, where npm installs
+  the `--package` one. After another such option with no `=value`, it reads no positional
+  package (`npx --no-yes false --package=some-mcp` is not reported), but it reads a
+  `--package` before the first positional argument (`npx --no-yes --package=some-mcp
+  some-bin`). npx also expands an alias
   given a value, such as `-h=false`, to `--usage false`,
   which leaves usage on, where the check reads it as off. nopt reads a value other than
   `true` or `false` given with `=` to a Boolean option, such as `--usage=1`, as a positional

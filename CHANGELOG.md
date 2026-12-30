@@ -38,6 +38,10 @@ All notable changes to this project are listed here. The format follows
   own, so a baseline that 0.24.0 wrote does not accept them. A fingerprint hashes the finding's
   detail, which names the package, so a server whose package now reads otherwise, such as
   `npx --yes false --package=some-mcp` (now `npx false`), loses its finding and gets a new one.
+  Warnings of one file with the same detail are numbered in order (`-1`, `-2`), so where one
+  of them goes, such as the first in `uvx --from 'python>=3.13.dev0' --with
+  'python>=3.13.dev0' python`, the one that stays takes the first number: the entry that
+  accepted the gone one accepts it, and the stayed one's own entry is reported unused.
 
 ### Added
 
@@ -74,12 +78,12 @@ All notable changes to this project are listed here. The format follows
     `--version`, or `--versions` run no command, and are not reported, unless a later value of
     the same setting turns it off (`--usage=false`, `--no-usage`, `--no-no-usage=false`), as
     npm reads a Boolean setting. `npx` reads no value after an npm Boolean
-    option, so in `npx --yes false --package=...` the package is `false`, which is reported;
-    after `--no` or a `--no-` option other than `--no-install` it reads the next argument as
-    its value, which the
-    check reads only after `--no` and a `no-` form of `usage`, `version` or `versions`
-    (`--no-usage`, `--no-no-usage`), and only `true` or `false`. npm's
-    `--strict-allow-scripts` and
+    option, so in `npx --yes false --package=...` the package is `false`, which is reported.
+    After `--no` or a `--no-` option other than `--no-install`, with no `=value`, npx skips a
+    next argument that does not start with `-` while it looks for the command, and npm reads
+    that argument as the option's value only if it is `true` or `false`; the check reads such a
+    value after `--no` and a `no-` form of `usage`, `version` or `versions` (`--no-usage`,
+    `--no-no-usage`). npm's `--strict-allow-scripts` and
     `--dangerously-allow-all-scripts` are flags, so the package after them is read.
   - A `.github/mcp.json` in the bare format is read when the lint root is the `.github`
     folder of a Git checkout, as it is from the checkout's root; this also gives
