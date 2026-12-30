@@ -2423,10 +2423,10 @@ _NPM_VALUED = frozenset({"--package", "--call", "-c", "--workspace", "-w", "--re
 _NPM_NO_EXEC = MappingProxyType({
     "-h": "usage", "-H": "usage", "-?": "usage", "--help": "usage", "--usage": "usage",
     "-v": "version", "--version": "version", "--versions": "versions"})
-# A setting's own name with a `no-` before it, as nopt reads one: each `no-`, in any case,
-# turns the value over (`--no-usage` turns usage off, `--no-no-usage` on). Not a short form:
-# nopt expands one only as written, so `--no-help` sets no usage.
-_NPM_NEGATED = re.compile(r"--((?i:no-)+)(usage|version|versions)")
+# A setting's own name with a `no-` before it, as nopt reads one, after one dash or more:
+# each `no-`, in any case, turns the value over (`--no-usage` turns usage off, `--no-no-usage`
+# on). Not a short form: nopt expands one only as written, so `--no-help` sets no usage.
+_NPM_NEGATED = re.compile(r"-+((?i:no-)+)(usage|version|versions)")
 _NPM_FLAGS = frozenset({"-y", "--yes", "--no", "--no-install", "--ws", "--workspaces",
                         "--include-workspace-root", "--prefer-online", "--prefer-offline",
                         "--offline", "-q", "--quiet", "--silent", "--strict-allow-scripts",

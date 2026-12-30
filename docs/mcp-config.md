@@ -734,12 +734,14 @@ differ from the launcher:
   check does not know; and, before the package of `npx`, an option not in the lists above,
   after which the check reads no package, while npx reads the next argument as the package
   when npm defines the option as Boolean, else as its value unless it starts with `-`. So npx
-  also reads any such argument after `--no` or another `--no-` option, such as `--no-yes`, as
-  its value and goes on reading options. The check reads a following `true` or `false` as the
-  value of `--no` and of `usage`, `version` or `versions` after one or more `no-`
-  (`--no-usage`, `--no-no-usage`) only, and stops at any other argument after them; after
-  another `--no-` option it reads no package (`npx --no-yes false --package=some-mcp` is not
-  reported). npx also expands an alias
+  also reads any such argument after `--no` or a `--no-` option other than `--no-install`,
+  such as `--no-yes`, as its value and goes on reading options. The check reads a following
+  `true` or `false` as the value of `--no` and of `usage`, `version` or `versions` after one
+  or more `no-` (`--no-usage`, `--no-no-usage`, also after one dash: `-no-usage`) only, and
+  stops at any other argument after them; after another such option it reads no positional
+  package (`npx --no-yes false --package=some-mcp` is not reported, while a `--package` before
+  the first positional argument, as in `npx --no-yes --package=some-mcp some-bin`, is). npx
+  also expands an alias
   given a value, such as `-h=false`, to `--usage false`,
   which leaves usage on, where the check reads it as off. nopt reads a value other than
   `true` or `false` given with `=` to a Boolean option, such as `--usage=1`, as a positional

@@ -75,7 +75,8 @@ All notable changes to this project are listed here. The format follows
     the same setting turns it off (`--usage=false`, `--no-usage`, `--no-no-usage=false`), as
     npm reads a Boolean setting. `npx` reads no value after an npm Boolean
     option, so in `npx --yes false --package=...` the package is `false`, which is reported;
-    after `--no` or another `--no-` option it reads the next argument as its value, which the
+    after `--no` or a `--no-` option other than `--no-install` it reads the next argument as
+    its value, which the
     check reads only after `--no` and a `no-` form of `usage`, `version` or `versions`
     (`--no-usage`, `--no-no-usage`), and only `true` or `false`. npm's
     `--strict-allow-scripts` and

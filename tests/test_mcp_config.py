@@ -111,6 +111,8 @@ def _unpinned_details(tree, command, args):
     # uv reads a variant only right after a digit, so these are packages.
     ("uvx", ["python3.13rct"], "uvx python3.13rct"),
     ("uvx", ["--from", "pypy3.10bt", "some-bin"], "uvx pypy3.10bt"),
+    # uv refuses a post- or dev-release in a bare version, so this is a package too.
+    ("uvx", ["python3.13.post1"], "uvx python3.13.post1"),
     # uv reads a `--from` value as an interpreter request too: only `--with` installs here.
     ("uvx", ["--from", "cpython3.12", "--with", "helper-lib", "some-bin"], "uvx helper-lib"),
     # npm reads a following false as a flag's value, and the last value of an option: usage
@@ -139,6 +141,10 @@ def _unpinned_details(tree, command, args):
      "npm exec some-mcp"),
     # After `--` an argument is no option, whatever it spells.
     ("npm", ["exec", "--", "--no-no-usage"], "npm exec --no-no-usage"),
+    # nopt and npx read a long option after one dash too.
+    ("npx", ["-no-usage", "some-mcp"], "npx some-mcp"),
+    ("npm", ["exec", "-h", "-no-usage", "--package=some-mcp", "--", "some-bin"],
+     "npm exec some-mcp"),
     # npx reads no value after a flag (npx-cli.js): `false` is the package, and the rest is its.
     ("npx", ["--yes", "false", "--package=some-mcp@1.2.3"], "npx false"),
     # npx expands --no to --no-yes, which it reads as an option with a value.
