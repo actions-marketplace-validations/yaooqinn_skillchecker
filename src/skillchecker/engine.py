@@ -2416,15 +2416,17 @@ def _options(args: list, start: int, valued: frozenset[str], booleans: frozenset
 _NPM_VALUED = frozenset({"--package", "--call", "-c", "--workspace", "-w", "--registry",
                          "--userconfig", "--globalconfig", "--prefix", "--cache", "--node-options",
                          "--script-shell", "--loglevel", "--allow-scripts"})
-# The npm options after which npm runs no command, by the setting each sets: `usage`, its
-# short forms and `--help`, which print the usage, and `version` and `versions`, which print
-# versions or run `npm version` (lib/npm.js; @npmcli/config's definitions). As nopt reads a
-# Boolean setting, the last value given counts, any value but `false` turns it on, and
-# `--no-<setting>` turns it off.
+# The npm options after which npm runs no command, by the setting each sets: `usage`, which
+# its short forms and `--help` also set, prints the usage, and `version` (also `-v`) and
+# `versions` print versions or run `npm version` (lib/npm.js; @npmcli/config's definitions).
+# As nopt reads a Boolean setting, the last value given counts and any value but `false`
+# turns it on.
 _NPM_NO_EXEC = MappingProxyType({
-    "-h": "usage", "-H": "usage", "-?": "usage", "--help": "usage", "--usage": "usage",
-    "--no-usage": "usage", "-v": "version", "--version": "version", "--no-version": "version",
-    "--versions": "versions", "--no-versions": "versions"})
+    "-h": "usage", "-H": "usage", "-?": "usage", "--help": "usage", "-v": "version"})
+# A setting's own name, as nopt reads one: after one dash or more, and each `no-` before it,
+# in any case, turns the value over (`--no-usage` turns usage off, `--no-no-usage` on). Not a
+# short form: nopt expands one only as written, so `--no-help` sets no usage.
+_NPM_SETTING = re.compile(r"-+((?i:no-)*)(usage|version|versions)")
 _NPM_FLAGS = frozenset({"-y", "--yes", "--no", "--no-install", "--ws", "--workspaces",
                         "--include-workspace-root", "--prefer-online", "--prefer-offline",
                         "--offline", "-q", "--quiet", "--silent", "--strict-allow-scripts",
@@ -2448,16 +2450,26 @@ _UV_VALUED = frozenset({
 # with `@` (uv reads a version after it, or refuses the command) or a version request of its
 # documented formats right after it (`PythonRequest::try_from_tool_name`): a version of one
 # to three numbers, with a PEP 440 pre-release when it has a minor version (`312` is 3.12),
-# or comma-separated specifiers, then a variant. Any other name, such as `python-lsp-server`
-# or `cp312`, is a package.
+# or comma-separated specifiers, whose versions may also have PEP 440's post- and
+# dev-release segments, after any whitespace; then a variant, which uv reads only after the
+# last digit (`python3.13rct` is a package). Any other name, such as `python-lsp-server` or
+# `cp312`, is a package.
 _UV_RELEASE = r"\d+(?:\.\d+){0,2}"
 _UV_PRE = r"(?:[-_.]?(?:a|b|c|rc|alpha|beta|pre|preview)[-_.]?\d*)?"
-_UV_SPECIFIER = rf"(?:===|==|~=|!=|<=|>=|<|>)\s*{_UV_RELEASE}(?:\.\*|{_UV_PRE})\s*"
+# A separator before a post- or dev-release segment is matched only where no label ends
+# before it: a label's own separator takes the first one after it, as uv's parser does, so a
+# version has one reading and a long list of specifiers that does not match fails in linear
+# time.
+_UV_POST_DEV = (r"(?:(?<![a-z])-\d+|(?:(?<![a-z])[-_.])?(?:post|rev|r)[-_.]?\d*)?"
+                r"(?:(?:(?<![a-z])[-_.])?dev[-_.]?\d*)?")
+_UV_SPECIFIER = (rf"(?:===|==|~=|!=|<=|>=|<|>)\s*{_UV_RELEASE}"
+                 rf"(?:\.\*|{_UV_PRE}{_UV_POST_DEV})\s*")
 _UV_PYTHON = re.compile(
     r"(?:python|cpython|pypy|graalpy|pyodide)(?:@.*|(?:"
     rf"(?:\d+\.\d+(?:\.\d+)?|\d\d+){_UV_PRE}|\d"
-    rf"|{_UV_SPECIFIER}(?:,\s*{_UV_SPECIFIER})*"
-    r")\+?(?:t|d|td|freethreaded|debug|freethreaded\+debug|gil|gil\+debug)?)?", re.I | re.S)
+    rf"|\s*{_UV_SPECIFIER}(?:,\s*{_UV_SPECIFIER})*"
+    r")(?:(?<=\d)\+?(?:t|d|td|freethreaded|debug|freethreaded\+debug|gil|gil\+debug)?)?)?",
+    re.I | re.S)
 
 
 class _Runner(NamedTuple):
@@ -2480,11 +2492,10 @@ _RUNNERS = {
     # npx reads its options up to the package (`-p` is npx's `--package`, npm's
     # `--parseable`), and, as npx-cli.js splits them, no value after an npm Boolean option,
     # but one after `--no`, which it expands to `--no-yes`, and the other `--no-` options,
-    # which it does not know as Boolean; npm exec up to `--`, and a following `true` or
-    # `false` after any flag.
+    # which it does not know as Boolean (_npm_packages adds a setting's); npm exec up to `--`,
+    # and a following `true` or `false` after any flag.
     "npx": _Runner(_NPM_VALUED, _NPM_FLAGS, frozenset({"--package", "-p"}),
-                   frozenset({"--call", "-c"}),
-                   booleans=frozenset({"--no", "--no-usage", "--no-version", "--no-versions"}),
+                   frozenset({"--call", "-c"}), booleans=frozenset({"--no"}),
                    no_exec=_NPM_NO_EXEC),
     "npm exec": _Runner(_NPM_VALUED, _NPM_FLAGS, frozenset({"--package"}),
                         frozenset({"--call", "-c"}), interleaved=True, booleans=_NPM_FLAGS,
@@ -2513,16 +2524,29 @@ def _npm_packages(args: list, start: int, runner: _Runner) -> list[tuple[int, st
     call or a shell string, the first positional argument, unless an option the runner's
     lists do not know comes before it, which may take it as its value; none when an option
     makes npm run no command, such as `--usage`, unless a later value of its setting turns it
-    off (`--usage=false`)."""
-    options, first = _options(args, start, runner.valued | runner.package, runner.booleans,
+    off (`--usage=false`, `--no-usage`)."""
+    flags, booleans = runner.flags, runner.booleans
+    if runner.no_exec:  # npm's own runners
+        # A setting's own name is a flag. nopt reads a following `true` or `false` as its
+        # value; npx, which splits off the options first (npm exec hands them all to nopt),
+        # only after a `no-` one, which it does not know as Boolean.
+        named = [own for arg in args[start:] if isinstance(arg, str)
+                 if (own := _NPM_SETTING.fullmatch(arg.partition("=")[0]))]
+        flags = flags | {own[0] for own in named}
+        booleans = booleans | {own[0] for own in named if own[1] or runner.interleaved}
+    options, first = _options(args, start, runner.valued | runner.package, booleans,
                               interleaved=runner.interleaved)
-    settings = {runner.no_exec[name]: (value != "false") != name.startswith("--no-")
-                for name, value, _ in options if name in runner.no_exec}
+    settings = {}
+    for name, value, _ in options:
+        if runner.no_exec and (own := _NPM_SETTING.fullmatch(name)):
+            settings[own[2]] = (value != "false") == (len(own[1]) // 3 % 2 == 0)
+        elif name in runner.no_exec:
+            settings[runner.no_exec[name]] = value != "false"
     if any(settings.values()):
         return []
     packages = [(i, value) for name, value, i in options if name in runner.package and value]
     if (packages or first is None or any(name in runner.call for name, _, _ in options)
-            or any(value is None and name not in runner.flags
+            or any(value is None and name not in flags
                    for name, value, i in options if i < first)):
         return packages
     return [(first, args[first])]

@@ -378,7 +378,8 @@ launcher reads them:
   Each is a Boolean setting, read as
   [nopt](https://github.com/npm/nopt/blob/9c341d2f1f166e8856a913ad111142f2319ff8f4/lib/nopt-lib.js) reads one: the last value
   given counts, any value but `false` turns it on (`--usage=1`), and `--no-usage` turns it
-  off.
+  off; each `no-` of the name, in any case, turns the value over, so `--no-no-usage` turns it
+  on, as `--usage` does, and the name may follow one dash (`-usage`).
 - `uvx`, and `uv` with `tool run` first: options come before the command. The options that
   take a value are those the CLI reference lists for `uv tool run` with a value, such as
   `--from`, `--with`/`-w`, `--python`/`-p` and `--index`; a short option's value may be
@@ -389,7 +390,9 @@ launcher reads them:
   `pypy`, `graalpy`, `pyodide`), in any case, alone, with `@<version>`, or followed by a
   version request of the page's formats (`3.12`, `>=3.12,<3.13`, `3.13t`, `3.12.0d`,
   `3.13+freethreaded`), a version with a minor part also with a PEP 440 pre-release
-  (`3.13rc1`, `3.13-rc1`, `>=3.13rc1`), as
+  (`3.13rc1`, `3.13-rc1`, `>=3.13rc1`), and a specifier's version also with a post- or
+  dev-release (`>=3.13.dev0`), after any whitespace (`python >=3.12`); a variant only right
+  after the last digit, so `python3.13rct` is a package, as
   [`PythonRequest::try_from_tool_name`](https://github.com/astral-sh/uv/blob/26bb5c78b06c26b55bf29f766eeb5ab703ad0f1d/crates/uv-python-types/src/request.rs)
   reads a tool name; any other name, such as `python-lsp-server` or `cp312`, is a package.
   Help or the version, also in a cluster of short options before any option that takes a
@@ -728,12 +731,25 @@ differ from the launcher:
   outside uv's documented formats, which uv's parser may read the other way
   (`python3.256`, a number above 255, is a package), and `pythonw`,
   which uv reads as Python on Windows only; a cluster of npm short options (`-yh`), read as one option the
-  check does not know; and, before the package of `npx`, an option not in the lists above,
-  after which the check reads no package, while npx reads the next argument as the package
-  when npm defines the option as Boolean, else as its value unless it starts with `-`. So npx
-  also reads any such argument after `--no` or another `--no-` option as its value and goes on
-  reading options, where the check reads only `true` or `false` and stops at the next
-  argument; and it expands an alias given a value, such as `-h=false`, to `--usage false`,
+  check does not know; and, before the package of `npx`, an option not in the lists above.
+  After one with no `=value`, the check reads no positional package, while npx reads the next
+  argument as the package when npm defines the option as Boolean; after another option, npx
+  skips a next argument that does not start with `-` and goes on looking for the command, and
+  npm then reads that argument as the option's value where the option's type takes it (after
+  `--no-yes`, only `true` or `false`), else as the command. So after `--no` or a `--no-`
+  option other than `--no-install`, such as
+  `--no-yes`, npx goes on reading options past the next argument. The check reads a following
+  `true` or `false` as the value of `--no` and of `usage`, `version` or `versions` after one
+  or more `no-` (`--no-usage`, `--no-no-usage`, also after one dash: `-no-usage`), and stops
+  at any other argument after them, which it reads as the package, so
+  `npx -no-usage tsc --package=typescript@5.6.3` is reported as `npx tsc`, where npm installs
+  the `--package` one, and an option past it is not read, so
+  `npx --package=typescript --no-no-usage tsc --no-usage` is not reported, where the last
+  option turns usage off. After another such option with no `=value`, it reads no positional
+  package (`npx --no-yes false --package=some-mcp` is not reported), but it reads a
+  `--package` before the first positional argument (`npx --no-yes --package=some-mcp
+  some-bin`). npx also expands an alias
+  given a value, such as `-h=false`, to `--usage false`,
   which leaves usage on, where the check reads it as off. nopt reads a value other than
   `true` or `false` given with `=` to a Boolean option, such as `--usage=1`, as a positional
   argument; the check reads no argument from it.
@@ -958,6 +974,14 @@ command among them comes after `--from`, which names the package, and none has a
 short options with `h` or `V`; of their 998 `npx` and `npm exec` servers, none passes a usage
 option, an install-script switch, or `true` or `false`; and each tree is linted at its root,
 where the `.github` reading does not change (the corpus holds no `.github/mcp.json`).
+
+The follow-up that reads a specifier's post- and dev-release, whitespace before a specifier,
+a variant only after a digit, and npm's `usage`, `version` and `versions` with `no-` or after
+one dash was measured the same way, against `main` after #434: again no finding comes or goes
+(178,496, 306, 512 and 307 findings with and without it). Of the same 119 `uvx` servers, none
+has a command or `--from` value that begins with an interpreter's name but the one `python`
+after `--from`, and of the 998 `npx` and `npm exec` servers, none passes one of those names
+in any spelling.
 
 ## Codex's config.toml
 
